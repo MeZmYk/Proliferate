@@ -1,0 +1,13 @@
+# R14 engine: Find // Finality (owner report): Find returns up to two target creature cards from your graveyard.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Find // Finality
+p0graveyard=Grizzly Bears;Hill Giant;Llanowar Elves;Lightning Bolt;Swamp
+p0battlefield=Swamp;Forest;Swamp;Forest;Swamp;Forest
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

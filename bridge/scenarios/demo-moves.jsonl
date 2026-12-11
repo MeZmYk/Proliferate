@@ -1,0 +1,6 @@
+# Turn 1: land + 1-drop creature, then end the turn.
+{"action":"playLand","card":"Forest"}
+{"action":"cast","card":"Llanowar Elves"}
+{"action":"pass"}
+# Turn 3 (our next turn): attack with the Elves.
+{"action":"attack","attackers":["Llanowar Elves"]}

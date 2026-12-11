@@ -1,0 +1,12 @@
+# R11 play-from-other-zones: Future Sight (cast spells from the top of your library); the top card is Grizzly Bears.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Future Sight;Forest;Forest
+p0library=Grizzly Bears;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

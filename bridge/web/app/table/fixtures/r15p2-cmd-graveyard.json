@@ -1,0 +1,224 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "confirm",
+  "prompt": "Put your commander Kellan, Inquisitive Prodigy into the command zone? It is in your graveyard now. No: It stays in your graveyard.",
+  "min": 1,
+  "max": 1,
+  "commanderMove": true,
+  "from": "Graveyard",
+  "ifNot": "It stays in your graveyard.",
+  "card": {
+   "id": 170,
+   "name": "Kellan, Inquisitive Prodigy",
+   "types": [
+    "Creature"
+   ],
+   "subtypes": [
+    "Human",
+    "Detective",
+    "Faerie"
+   ],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "manaCost": "{2}{G}{U}",
+   "commander": true,
+   "text": "Flying\nWhenever Kellan attacks, ...\n// Tail the Suspect {G}{U} Sorcery - Adventure: Investigate."
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Yes",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "No",
+    "button": "cancel"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 149,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 150,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [
+      {
+       "id": 170,
+       "name": "Kellan, Inquisitive Prodigy",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Detective",
+        "Faerie"
+       ],
+       "colors": [
+        "G",
+        "U"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "manaCost": "{2}{G}{U}",
+       "commander": true,
+       "text": "Flying\nWhenever Kellan attacks, ...\n// Tail the Suspect {G}{U} Sorcery - Adventure: Investigate."
+      }
+     ],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ }
+]

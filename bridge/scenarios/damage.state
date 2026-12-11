@@ -1,0 +1,15 @@
+# Damage-splitting table (both seats are bridge players).
+# p0 = "You": Colossal Dreadmaw (6/6 trample) and Craw Wurm (6/4) ready to attack,
+#      Rolling Thunder (X damage divided as you choose among any number of targets) in hand, 5 Mountains.
+# p1 = "Opponent": Raging Goblin (1/1), Hill Giant (3/3), Grizzly Bears and Runeclaw Bear (2/2).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Rolling Thunder
+p0battlefield=Colossal Dreadmaw;Craw Wurm;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Raging Goblin;Hill Giant;Grizzly Bears;Runeclaw Bear
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

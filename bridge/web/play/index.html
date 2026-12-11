@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table</title>
+<link rel="stylesheet" href="/play/play.css">
+</head>
+<body>
+<!-- mtg-ar /play client. GPL-3.0-or-later. Talks to the bridge with the protocol in docs/PROTOCOL.md. -->
+<div id="app">
+  <header id="topbar">
+    <div id="turninfo"><span id="turnowner">Connecting…</span><span id="turnnum"></span></div>
+    <ol id="phases"></ol>
+    <div id="topbuttons">
+      <button id="btn-metrics" title="Show click counter (M)">📊</button>
+      <button id="btn-log" title="Game log (L)">📜</button>
+      <button id="btn-settings" title="Stop settings (S)">⚙️</button>
+    </div>
+  </header>
+
+  <section id="opponents"></section>
+
+  <section id="middle">
+    <div id="stack"></div>
+    <div id="banner" class="hidden"></div>
+  </section>
+
+  <section id="me" class="seat">
+    <div class="battlefield"><div class="row nonland"></div><div class="row lands"></div></div>
+  </section>
+
+  <footer id="bottombar">
+    <div id="mypanel"></div>
+    <div id="hand"></div>
+    <div id="actions">
+      <div id="prompt"></div>
+      <div id="actionbuttons">
+        <button id="btn-hold" class="toggle" title="Hold priority after your next play (H)">✋ Hold</button>
+        <button id="btn-endturn" title="Pass until your next turn; still stops if you're targeted or attacked (E)">End turn</button>
+        <button id="btn-primary" class="primary" title="Space">Pass</button>
+      </div>
+    </div>
+  </footer>
+
+  <aside id="log" class="hidden"><h3>Game log</h3><div id="loglines"></div></aside>
+  <aside id="settings" class="hidden"></aside>
+  <div id="metrics" class="hidden"></div>
+  <div id="zoom" class="hidden"></div>
+  <div id="menu" class="hidden"></div>
+  <div id="modal" class="hidden"><div id="modalbox"></div></div>
+  <div id="toasts"></div>
+  <svg id="arrows"></svg>
+</div>
+<script type="module" src="/play/play.js"></script>
+</body>
+</html>

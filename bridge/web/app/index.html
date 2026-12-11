@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- Proliferate app shell. GPL-3.0-or-later. Served by TesterServer at /app/ (see docs/APP-PLAN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<script>
+  // Relative paths need a trailing slash: /app -> /app/ (keeps ?api= and the #route).
+  if (/\/app$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
+</script>
+<title>Proliferate</title>
+<link rel="icon" href="assets/brand/proliferate-bloom-icon-small.svg" type="image/svg+xml">
+<link rel="icon" href="assets/brand/proliferate-bloom-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="assets/brand/proliferate-bloom-256.png" type="image/png" sizes="256x256">
+<link rel="apple-touch-icon" href="assets/brand/proliferate-bloom-256.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="online.css"><!-- R10: Play with friends (views/online.js) -->
+<link rel="stylesheet" href="common/a11y.css"><!-- R10: text size + high contrast for the shell and the table (keyed on <html>) -->
+<script src="common/prefsync.js"></script><!-- R9: saved settings mirror; must run before any module reads localStorage -->
+<script type="module" src="shell.js"></script>
+</head>
+<body>
+<a href="#main" class="sr-only" id="skip">Skip to content</a>
+<div class="app" id="app">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="#/home" aria-label="Proliferate home">
+      <img class="brand-mark" src="assets/brand/proliferate-bloom-symbol-color.svg" alt="">
+      <span><img class="brand-lockup" src="assets/brand/proliferate-bloom-wordmark-gold.svg" alt="Proliferate"></span>
+    </a>
+    <a class="nav-item" href="#/home" data-route="home"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#home"></use></svg><span class="label">Home</span></a>
+    <a class="nav-item" href="#/play" data-route="play"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg><span class="label">Play</span></a>
+    <a class="nav-item" href="#/online" data-route="online"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#users"></use></svg><span class="label">Play with friends</span></a>
+    <a class="nav-item" href="#/decks" data-route="decks"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#decks"></use></svg><span class="label">Deck Library</span></a>
+    <a class="nav-item" href="#/lab" data-route="lab"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#lab"></use></svg><span class="label">Deck Lab</span></a>
+    <div class="nav-sep" role="separator"></div>
+    <a class="nav-item" href="#/settings" data-route="settings"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#settings"></use></svg><span class="label">Settings</span></a>
+    <a class="nav-item" href="#/support" data-route="support"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#heart"></use></svg><span class="label">Support</span></a>
+    <a class="nav-item" href="#/about" data-route="about"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#info"></use></svg><span class="label">About &amp; Help</span></a>
+    <div class="nav-foot">
+      <div class="server-dot" id="serverDot">Connecting…</div>
+      <div class="tiny" style="margin-top:6px;opacity:.7">Unofficial fan project</div>
+    </div>
+  </nav>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<div class="table-layer" id="tableLayer" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="sr-only" id="live" aria-live="polite"></div>
+<noscript><p style="padding:40px">Proliferate needs JavaScript.</p></noscript>
+</body>
+</html>

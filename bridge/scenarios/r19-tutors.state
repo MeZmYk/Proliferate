@@ -1,0 +1,14 @@
+# R19 rules (#11): every tutor in hand, mana of each colour; the library holds one of each target among Islands.
+# Top-of-library tutors (Enlightened / Mystical / Worldly / Vampiric) leave the card on top: it is the next draw. To-hand
+# tutors (Demonic / Diabolic / Idyllic / Fabricate / Gamble / Trinket Mage) put it in hand.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Enlightened Tutor;Mystical Tutor;Worldly Tutor;Vampiric Tutor;Demonic Tutor;Diabolic Tutor;Idyllic Tutor;Fabricate;Gamble;Trinket Mage
+p0battlefield=Plains;Plains;Plains;Island;Island;Island;Swamp;Swamp;Swamp;Mountain;Forest;Evolving Wilds
+p0library=Island;Island;Island;Island;Island;Timely Ward;Island;Island;Sol Ring;Island;Island;Lightning Bolt;Island;Grizzly Bears;Island;Island;Wrath of God;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

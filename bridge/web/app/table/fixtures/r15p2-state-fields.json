@@ -1,0 +1,451 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "priority",
+  "prompt": "You have priority. Play something or pass.",
+  "min": 1,
+  "max": 1,
+  "options": [
+   {
+    "id": 0,
+    "label": "Pass",
+    "button": "pass"
+   },
+   {
+    "id": 1,
+    "label": "Cast Exalted Angel (You, #121)",
+    "card": {
+     "id": 121,
+     "name": "Exalted Angel",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Angel"
+     ],
+     "colors": [
+      "W"
+     ],
+     "manaCost": "{4}{W}{W}",
+     "text": "Flying\n\nMorph {2}{W}{W} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\n\nWhenever Exalted Angel deals damage, you gain that much life.",
+     "keywords": [
+      "Flying",
+      "Morph {2}{W}{W}"
+     ]
+    },
+    "zone": "Hand",
+    "kindOf": "spell",
+    "cost": "{4}{W}{W}",
+    "affordable": false
+   },
+   {
+    "id": 2,
+    "label": "Cast Exalted Angel (You, #121) - (You may cast this card face down as a 2/2 creature for {3}.)",
+    "card": {
+     "id": 121,
+     "name": "Exalted Angel",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Angel"
+     ],
+     "colors": [
+      "W"
+     ],
+     "manaCost": "{4}{W}{W}",
+     "text": "Flying\n\nMorph {2}{W}{W} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\n\nWhenever Exalted Angel deals damage, you gain that much life.",
+     "keywords": [
+      "Flying",
+      "Morph {2}{W}{W}"
+     ]
+    },
+    "zone": "Hand",
+    "kindOf": "spell",
+    "cost": "{3}",
+    "ability": "(You may cast this card face down as a 2/2 creature for {3}.)",
+    "faceDown": true,
+    "altCost": "Morph (face down for {3})"
+   },
+   {
+    "id": 3,
+    "label": "Cast Bubble Smuggler (You, #123)",
+    "card": {
+     "id": 123,
+     "name": "Bubble Smuggler",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Octopus",
+      "Rogue"
+     ],
+     "colors": [
+      "U"
+     ],
+     "manaCost": "{1}{U}",
+     "text": "Disguise {5}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nAs Bubble Smuggler is turned face up, put four +1/+1 counters on it."
+    },
+    "zone": "Hand",
+    "kindOf": "spell",
+    "cost": "{1}{U}"
+   },
+   {
+    "id": 4,
+    "label": "Cast Bubble Smuggler (You, #123) - (You may cast this card face down for {3} as a 2/2 creature with ward {2}.)",
+    "card": {
+     "id": 123,
+     "name": "Bubble Smuggler",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Octopus",
+      "Rogue"
+     ],
+     "colors": [
+      "U"
+     ],
+     "manaCost": "{1}{U}",
+     "text": "Disguise {5}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nAs Bubble Smuggler is turned face up, put four +1/+1 counters on it."
+    },
+    "zone": "Hand",
+    "kindOf": "spell",
+    "cost": "{3}",
+    "faceDown": true,
+    "altCost": "Disguise (face down for {3})"
+   },
+   {
+    "id": 5,
+    "label": "Cast Consider (You, #161)",
+    "card": {
+     "id": 161,
+     "name": "Consider",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "manaCost": "{U}",
+     "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+    },
+    "zone": "Hand",
+    "kindOf": "spell",
+    "cost": "{U}"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 121,
+       "name": "Exalted Angel",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "colors": [
+        "W"
+       ],
+       "manaCost": "{4}{W}{W}",
+       "text": "Flying\n\nMorph {2}{W}{W} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)\n\nWhenever Exalted Angel deals damage, you gain that much life.",
+       "keywords": [
+        "Flying",
+        "Morph {2}{W}{W}"
+       ]
+      },
+      {
+       "id": 123,
+       "name": "Bubble Smuggler",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Octopus",
+        "Rogue"
+       ],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{1}{U}",
+       "text": "Disguise {5}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nAs Bubble Smuggler is turned face up, put four +1/+1 counters on it."
+      },
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 149,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 150,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 122,
+       "name": "Exalted Angel",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "faceDown": true,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 204,
+       "name": "Pithing Needle",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "manaCost": "{1}",
+       "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+       "chosen": {
+        "name": "Grim Lavamancer"
+       }
+      },
+      {
+       "id": 205,
+       "name": "Cavern of Souls",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "text": "As Cavern of Souls enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+       "chosen": {
+        "type": "Elf"
+       }
+      },
+      {
+       "id": 207,
+       "name": "Painter's Servant",
+       "types": [
+        "Artifact",
+        "Creature"
+       ],
+       "subtypes": [
+        "Scarecrow"
+       ],
+       "colors": [],
+       "power": 1,
+       "toughness": 3,
+       "basePower": 1,
+       "baseToughness": 3,
+       "manaCost": "{2}",
+       "text": "As Painter's Servant enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors.",
+       "chosen": {
+        "colors": [
+         "W"
+        ]
+       }
+      },
+      {
+       "id": 208,
+       "name": "Gemrazer",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Beast"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 6,
+       "toughness": 6,
+       "basePower": 6,
+       "baseToughness": 6,
+       "manaCost": "{3}{G}",
+       "keywords": [
+        "Reach",
+        "Trample"
+       ],
+       "text": "Mutate {1}{G}{G}\nReach, trample\nWhenever this creature mutates, destroy target artifact or enchantment an opponent controls.",
+       "merged": [
+        "Gemrazer",
+        "Hill Giant"
+       ]
+      },
+      {
+       "id": 151,
+       "name": "",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "faceDown": true,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ }
+]

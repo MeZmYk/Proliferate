@@ -1,0 +1,16 @@
+# R18 undo: backing out of casting your commander puts it back in the command zone with its tax unchanged.
+# p0 = "You": Hydroid Krasis ({X}{G}{U}) in the command zone, 3 Forests and 2 Islands.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Lightning Bolt
+p0command=Hydroid Krasis|IsCommander
+p0battlefield=Forest;Forest;Forest;Island;Island
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

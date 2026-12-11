@@ -1,0 +1,1267 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.gson.JsonObject;
+
+import forge.LobbyPlayer;
+import forge.ai.ComputerUtilAbility;
+import forge.ai.ComputerUtilMana;
+import forge.ai.PlayerControllerAi;
+import forge.game.Game;
+import forge.game.GameEntity;
+import forge.game.card.Card;
+import forge.game.card.CardCollectionView;
+import forge.game.combat.Combat;
+import forge.game.combat.CombatUtil;
+import forge.game.keyword.Keyword;
+import forge.game.player.Player;
+import forge.game.player.PlayerView;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+import forge.player.PlayerControllerHuman;
+
+/**
+ * The bridge player's controller. It IS Forge's normal human controller (PlayerControllerHuman),
+ * so casting, targeting, paying costs, choosing modes etc. all run Forge's own human code.
+ * Those questions reach our client through HeadlessGui (dialogs and "inputs").
+ *
+ * We override only three questions, to give the client a clean list of options instead of
+ * Forge's click-to-toggle screens:
+ *   - priority ("what do you play now?")      options = abilities Forge says are playable
+ *   - declare attackers                         options = (creature, defender) pairs CombatUtil allows
+ *   - declare blockers                          options = (blocker, attacker) pairs CombatUtil allows
+ * Forge validates the final attack/block (CombatUtil.validateAttackers / validateBlocks).
+ */
+public class BridgeController extends PlayerControllerHuman {
+
+    private final Decider decider;
+    private int passUntilEndOfTurn = -1;   // turn number for which the player said "pass until end of turn"
+
+    public BridgeController(Game game, Player player, LobbyPlayer lobbyPlayer, Decider decider) {
+        super(game, player, lobbyPlayer);
+        this.decider = decider;
+        this.undo = new UndoSupport(game, player);   // Round 10: Undo for misclicks (Forge's UndoManager)
+        this.castBack = new CastBack();   // R18 undo
+    }
+
+    /**
+     * R15 boards-c: the controller of a player a bridge seat CONTROLS for a turn (Mindslaver, Emrakul, the Promised End,
+     * Worst Fears). Forge's own mind-slave controller (a plain PlayerControllerHuman sharing the master's GUI and input
+     * queue) asked priority and attacks as raw "input:InputPassPriority" / "input:InputAttack" clicks that never offered
+     * the controlled player's spells; this one asks them as normal bridge decisions, through the master's Decider.
+     */
+    public BridgeController(Player slave, LobbyPlayer lobbyPlayer, BridgeController master) {
+        super(slave, lobbyPlayer, master);
+        this.decider = master.decider;
+        this.undo = new UndoSupport(master.getGame(), slave);
+        this.castBack = master.castBack;   // R18 undo: one HeadlessGui (the master's) reads it
+    }
+
+    /** Round 10: Undo for misclicks (see UndoSupport). */
+    private final UndoSupport undo;
+    /** R18 undo: a way back from every question asked while casting at priority (see CastBack). */
+    final CastBack castBack;
+    private boolean askAfterUndo = false;
+    private boolean askAfterSandbox = false;   // R10 goldfish: a Practice sandbox tool changed the game: ask again
+
+    /**
+     * Round 10: ask the priority question with an "undo" field (what Undo would take back, or why it can't); a reply
+     * {"undo":true} rewinds to the previous prompt (Forge's checkpoint) and returns null, and the caller returns an empty
+     * list, so Forge asks this priority again on the restored game.
+     */
+    private Integer askPriority(String prompt, Decider.Options options, JsonObject extra) {
+        undo.checkpoint();
+        JsonObject x = extra == null ? new JsonObject() : extra;
+        x.add("undo", undo.info());
+        int choice = decider.askOneOrUndo("priority", prompt, options, x);
+        if (choice == Decider.SANDBOX) { askAfterSandbox = true; return null; }   // R10 goldfish: Forge asks again on the new board
+        if (choice != Decider.UNDO) return choice;
+        String undone = undo.undo();
+        if (undone != null) { decider.undone(undone); askAfterUndo = true; }
+        else decider.note("error", "Could not undo: " + undo.whyNot());
+        return null;
+    }
+
+    private PlayerView me() { return player.getView(); }
+
+    /**
+     * Coin toss / play-or-draw (also the loser's choice in a rematch). Conceding at this very first question used to
+     * crash Forge (NullPointerException in GameAction.runPreOpeningHandActions): the cancelled player list answered
+     * null, and a player who already lost would also never come round again in that turn-order loop. So the answer
+     * is always a player still in the game: the one picked, else the first player left (Forge then goes on with the
+     * other players; a 2-player game is simply over).
+     */
+    @Override
+    public Player chooseStartingPlayer(boolean isFirstGame) {
+        Player first = null;
+        try {
+            first = super.chooseStartingPlayer(isFirstGame);
+        } catch (RuntimeException e) {
+            if (!decider.hasConceded()) throw e;
+        }
+        if (first == null || first.hasLost() || !getGame().getPlayers().contains(first)) {
+            List<Player> left = getGame().getPlayers();   // players still in the game
+            if (!left.isEmpty()) first = left.get(0);
+            else if (first == null) first = player;
+        }
+        return first;
+    }
+
+    /**
+     * Conceding at the "Keep this hand?" question of a 3+ player game (the first decision when an opponent won the
+     * toss) used to spin forever: the player is still in Forge's mulligan list, the unanswered prompt counts as
+     * "mulligan", and MulliganService asks again and again (100% CPU, turn 0). A player who is out keeps the hand.
+     */
+    @Override
+    public boolean mulliganKeepHand(Player mulliganingPlayer, int cardsToReturn) {
+        if (decider.hasConceded()) return true;
+        boolean keep = super.mulliganKeepHand(mulliganingPlayer, cardsToReturn);
+        return keep || decider.hasConceded();
+    }
+
+    /** Same for London's "put N cards on the bottom" after a mulligan: a player who is out lets Forge pick. */
+    @Override
+    public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
+        if (decider.hasConceded()) return firstCards(hand, cardsToReturn);
+        CardCollectionView picked = super.tuckCardsViaMulligan(hand, cardsToReturn);
+        if (decider.hasConceded() && (picked == null || picked.size() != cardsToReturn)) {
+            return firstCards(hand, cardsToReturn);
+        }
+        return picked;
+    }
+
+    private static CardCollectionView firstCards(CardCollectionView hand, int n) {
+        forge.game.card.CardCollection out = new forge.game.card.CardCollection();
+        for (Card c : hand) { if (out.size() >= n) break; out.add(c); }
+        return out;
+    }
+
+    /**
+     * QA #16: while Forge asks for an amount of mana (X of a spell, "amount of mana to pay"), the largest value this
+     * player's available mana can pay (an estimate: Forge's ComputerUtilMana.getAvailableManaEstimate, incl. the
+     * pool, minus the rest of the cost); -1 otherwise. HeadlessGui marks bigger numbers "affordable":false.
+     */
+    volatile int numberAffordableMax = -1;
+
+    /** QA3 N4: true while Forge asks for X (or another announced amount) of a spell being cast, where null cancels. */
+    volatile boolean announceCancellable = false;
+
+    /**
+     * R15 boards-c: while Forge asks for NEW targets of a spell already on the stack (a copy: Twinferno, Dualcaster Mage,
+     * Reverberate; or Deflecting Swat / Redirect), what it targets now, e.g. "Hill Giant"; null otherwise. In that question
+     * Forge's Cancel KEEPS the current targets: HeadlessGui says so on the button and in the prompt.
+     */
+    volatile String retargetFrom = null;
+    volatile String retargetSpell = null;
+
+    @Override
+    public forge.game.spellability.TargetChoices chooseNewTargetsFor(SpellAbility ability, java.util.function.Predicate<forge.game.GameObject> filter, boolean optional) {
+        String before = retargetFrom, spell = retargetSpell;
+        try {
+            SpellAbility sa = ability.isWrapper() ? ((forge.game.trigger.WrappedAbility) ability).getWrappedAbility() : ability;
+            List<String> now = new ArrayList<>();
+            if (sa.getTargets() != null) for (forge.game.GameObject o : sa.getTargets()) now.add(o instanceof Card c ? c.getName() : String.valueOf(o));
+            retargetFrom = now.isEmpty() ? "" : String.join(", ", now);
+            retargetSpell = (sa.isCopied() ? "the copy of " : "") + (sa.getHostCard() == null ? "the spell" : sa.getHostCard().getName());
+        } catch (RuntimeException e) {
+            retargetFrom = null;   // only a clearer question
+        }
+        forge.gamemodes.match.input.Input openBefore = getInputQueue().getInput();
+        try {
+            return super.chooseNewTargetsFor(ability, filter, optional);
+        } catch (StackOverflowError e) {   // R15 engine-leftovers: see tooDeep
+            tooDeep(openBefore, "choosing new targets");
+            return null;   // Forge: keep the current targets
+        } finally {
+            retargetFrom = before;
+            retargetSpell = spell;
+        }
+    }
+
+    /**
+     * R15 engine-leftovers: Forge asks targets recursively (TargetSelection.chooseTargets calls itself once per prompt
+     * shown), so a target question that keeps coming back could overflow the game thread's stack and end the game for
+     * every player. LiveGame runs the game on a 32 MB stack and HeadlessGui cancels the prompt of a player who left (the
+     * known cause); if it still happens, only this target choice ends: the prompts left open are dropped, the current
+     * targets stay (or the spell is taken back) and the player is told. The game goes on.
+     */
+    private void tooDeep(forge.gamemodes.match.input.Input openBefore, String what) {
+        try {
+            for (int i = 0; i < 100_000; i++) {
+                forge.gamemodes.match.input.Input top = getInputQueue().getInput();
+                if (top == null || top == openBefore) break;
+                getInputQueue().removeInput(top);
+            }
+        } catch (RuntimeException e) {
+            // best effort
+        }
+        System.err.println("[bridge] stack overflow while " + what + " for " + player.getName() + ": stopped there, the game goes on");
+        decider.note("notice", "That chain of choices went too deep for the game engine (" + what + "), so it was stopped there. The game goes on.");
+    }
+
+    /**
+     * R15 table-polish (LO-16): how much generic mana the cost reducers in play take off this spell (Ruby Medallion: 1),
+     * for the X estimate ("Up to 5 is affordable" when 6 was, with a Medallion out). Forge's own CostAdjustment on a copy
+     * of the cost with plenty of generic mana, in test mode and with the AI's controller (so nothing is asked). Spells
+     * whose adjustment chooses or moves cards (delve, convoke, improvise, assist, face-down casts) count 0: the estimate
+     * stays low there, as before.
+     */
+    private int genericReduction(SpellAbility ability, forge.card.mana.ManaCost mana) {
+        try {
+            Card host = ability.getHostCard();
+            if (host == null || !ability.isSpell() || ability.isCastFaceDown() || ability.getActivatingPlayer() == null
+                    || host.hasKeyword(forge.game.keyword.Keyword.DELVE) || host.hasKeyword(forge.game.keyword.Keyword.CONVOKE)
+                    || host.hasKeyword(forge.game.keyword.Keyword.IMPROVISE) || host.hasKeyword(forge.game.keyword.Keyword.ASSIST)
+                    || ability.hasParam("TapCreaturesForMana")) return 0;
+            final int extra = 20;
+            forge.game.mana.ManaCostBeingPaid probe = new forge.game.mana.ManaCostBeingPaid(mana);
+            probe.increaseGenericMana(extra);
+            int before = probe.getConvertedManaCost();
+            player.runWithController(() -> forge.game.cost.CostAdjustment.adjust(probe, ability, player,
+                    new forge.game.card.CardCollection(), true, false), new PlayerControllerAi(getGame(), player, player.getOriginalLobbyPlayer()));
+            return Math.max(0, Math.min(extra, before - probe.getConvertedManaCost()));
+        } catch (RuntimeException e) {
+            return 0;   // only a hint
+        }
+    }
+
+    /**
+     * R15 table-polish (live-practice: "delve asks seven separate questions"): Forge's own screen asks "Delve how many
+     * cards?" and then "Exile which card (1/7)?" once per card. Here it is ONE question: choose up to N cards of your
+     * graveyard to exile (each pays {1} of the generic cost); choosing none = no delve (Forge's Cancel did the same).
+     */
+    @Override
+    public CardCollectionView chooseCardsToDelve(final int genericAmount, final forge.game.card.CardCollection grave) {
+        final int most = Math.min(genericAmount, grave.size());
+        if (most == 0) return forge.game.card.CardCollection.EMPTY;
+        forge.game.GameEntityViewMap<Card, forge.game.card.CardView> map = forge.game.GameEntityView.getMap(grave);
+        List<forge.game.card.CardView> views = new ArrayList<>(map.getTrackableKeys());
+        String title = "Delve: exile up to " + most + " card" + (most == 1 ? "" : "s") + " from your graveyard.";
+        if (castBack.pending()) return forge.game.card.CardCollection.EMPTY;   // R18 undo
+        castBack.here(castBack.active());   // R18 undo: the delve question offers the way back too
+        List<forge.game.card.CardView> chosen;
+        try {
+            chosen = getGui().many(title, "Each one pays {1} of the cost; none is fine.", 0, most, views, null);
+        } finally {
+            castBack.here(false);
+        }
+        if (castBack.pending()) return forge.game.card.CardCollection.EMPTY;
+        forge.game.card.CardCollection out = new forge.game.card.CardCollection();
+        if (chosen != null) for (forge.game.card.CardView v : chosen) { Card c = map.get(v); if (c != null && out.size() < most) out.add(c); }
+        return out;
+    }
+
+    /**
+     * R15 engine-leftovers (G-13): the permanent chosen to sacrifice for an Offering or Emerge cast. Forge keeps it on the
+     * spell (sacrificedAsOffering / sacrificedAsEmerge, the card marked "used to pay"), but each auto-pay preview of the
+     * payment prompt (a TEST run of ComputerUtilMana.payManaCost: CostPayment.handleOfferings(test) at its end) clears
+     * both. The Auto button (the real run) then found no offering, paid nothing, and the payment question came back
+     * forever (Blast-Furnace Hellkite: 31 times); the chosen artifact was also listed as a mana source for its own
+     * payment. HeadlessGui puts it back before every payment question (restoreCostSacrifice). Forge's own casting code
+     * (PlaySpellAbility.payManaCost) kept its own copy, so manual tapping always worked.
+     */
+    private SpellAbility costSacSa;
+    private Card costSacCard;
+
+    @Override
+    public CardCollectionView choosePermanentsToSacrifice(SpellAbility sa, int min, int max, CardCollectionView valid, String message) {
+        CardCollectionView chosen = super.choosePermanentsToSacrifice(sa, min, max, valid, message);
+        if (sa != null && (sa.isOffering() || sa.isEmerge()) && StackWalker.getInstance().walk(frames -> frames.limit(6)
+                .anyMatch(f -> f.getClassName().equals("forge.game.cost.CostAdjustment")))) {
+            costSacSa = sa;
+            costSacCard = chosen == null || chosen.isEmpty() ? null : chosen.getFirst();
+            if (costSacCard == null) {   // Forge then takes the cast back without a word (Patron of the Orochi with no Snake)
+                String kw = sa.isOffering() ? "Offering" : "Emerge", host = sa.getHostCard() == null ? "This spell" : sa.getHostCard().getName();
+                decider.note("notice", host + ": " + (valid == null || valid.isEmpty() ? "you have nothing to sacrifice for " + kw
+                        : "nothing was chosen to sacrifice for " + kw) + ", so the cast was taken back.");
+            }
+        }
+        return chosen;
+    }
+
+    /** R15 engine-leftovers (G-13): see costSacSa. Called by HeadlessGui on the game thread before a payMana question. */
+    void restoreCostSacrifice(SpellAbility sa) {
+        try {
+            if (sa == null || sa != costSacSa || costSacCard == null || !costSacCard.isInPlay()) return;
+            if (sa.isOffering() && sa.getSacrificedAsOffering() == null) {
+                sa.setSacrificedAsOffering(costSacCard);
+                costSacCard.setUsedToPay(true);
+            }
+            if (sa.isEmerge() && sa.getSacrificedAsEmerge() == null) {
+                sa.setSacrificedAsEmerge(costSacCard);
+                costSacCard.setUsedToPay(true);
+            }
+        } catch (RuntimeException e) {
+            // only a repair: never let it break a payment
+        }
+    }
+
+    /** True if Forge's casting code (PlaySpellAbility, which aborts the cast on a null announcement) is asking. */
+    private static boolean calledFromCasting() {
+        return StackWalker.getInstance().walk(frames -> frames.limit(8)
+                .anyMatch(f -> f.getClassName().equals("forge.game.player.PlaySpellAbility")));
+    }
+
+    @Override
+    public Integer announceRequirements(SpellAbility ability, int min, int max, String announce) {
+        if (castBack.pending() && calledFromCasting()) return null;   // R18 undo: backed out earlier in this cast: Forge takes it back
+        int affordable = -1;
+        try {
+            forge.game.cost.Cost cost = ability.getPayCosts();
+            forge.card.mana.ManaCost mana = cost == null || cost.getTotalMana() == null ? null : cost.getTotalMana();
+            boolean manaX = "X".equals(announce) && mana != null && mana.countX() > 0;
+            boolean payAmount = announce != null && announce.toLowerCase().contains("mana");
+            if (manaX || payAmount) {
+                int[] avail = { 0 };
+                player.runWithController(() -> avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
+                        new PlayerControllerAi(getGame(), player, player.getOriginalLobbyPlayer()));
+                int total = avail[0];
+                int reduced = manaX ? genericReduction(ability, mana) : 0;   // R15 table-polish (LO-16): Ruby Medallion & co.
+                affordable = manaX ? Math.max(0, (total - mana.getCMC() + reduced) / Math.max(1, mana.countX())) : total;
+                if (manaX) affordable = CastBack.refineX(player, ability, affordable);   // R18 undo: "only black mana on X" counts Swamps only
+            }
+        } catch (RuntimeException e) {
+            affordable = -1;   // only a hint: never let it break the question
+        }
+        numberAffordableMax = affordable;
+        // QA3 N4: Cancel on "Choose X" while casting. Forge's PlaySpellAbility.announceValuesLikeX treats a null answer
+        // as "cancel the cast" (the spell goes back where it came from, paid mana is refunded: rollbackAbility), and
+        // Forge's own screen offers Cancel there (getInteger -> oneOrNone). Only that caller handles null: effects that
+        // also call this while resolving (BidLife, ChooseNumber) and the "mandatory cost" path (chooseNumber -> one)
+        // do not, so they get no Cancel.
+        forge.game.cost.Cost payCosts = ability.getPayCosts();
+        boolean mandatory = payCosts != null && payCosts.isMandatory();
+        announceCancellable = !mandatory && calledFromCasting();
+        try {
+            return super.announceRequirements(ability, min, max, announce);
+        } finally {
+            numberAffordableMax = -1;
+            announceCancellable = false;
+        }
+    }
+
+    // ------------------------------------------------------------------ "source" of a question (QA round 2)
+
+    /**
+     * The spell or ability a question is about, innermost last: Forge's own entry points that know it (casting, choosing
+     * a mode, a card, a number, yes/no) push it while they run. HeadlessGui adds the host card as "source" to the
+     * decisions asked meanwhile, so the client can show the card the question is about.
+     */
+    private final java.util.Deque<SpellAbility> sources = new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /** The innermost spell/ability a question is about right now, or null. */
+    SpellAbility currentSource() { return sources.peekLast(); }
+
+    private <T> T withSource(SpellAbility sa, java.util.function.Supplier<T> body) {
+        if (sa == null) return body.get();
+        sources.addLast(sa);
+        try {
+            return body.get();
+        } finally {
+            sources.removeLastOccurrence(sa);
+        }
+    }
+
+    @Override
+    public boolean playChosenSpellAbility(SpellAbility chosenSa) {
+        boolean ok;
+        castBack.begin(chosenSa);   // R18 undo: the questions of this cast may offer the way back
+        try {
+            ok = withSource(chosenSa, () -> super.playChosenSpellAbility(chosenSa));
+        } finally {
+            castBack.end();
+        }
+        undo.played(chosenSa, ok);   // Round 10: a cancelled cast changed nothing (Undo skips it)
+        if (ok) decider.rememberTargets(chosenSa);   // R14 engine: tell the player if it later fizzles / had no targets
+        return ok;
+    }
+
+    /**
+     * R15 sweep (P20, Dualcaster Mage "choose target instant or sorcery spell"): a TRIGGER's targets are chosen while it goes
+     * on the stack, with no click prompt open and nothing resolving, so its questions (stack-target lists above all) had no
+     * "source". Push the ability while its targets and trigger questions are asked, as the casting entry points do.
+     */
+    @Override
+    public boolean chooseTargetsFor(SpellAbility currentAbility) {
+        if (castBack.pending()) return false;   // R18 undo: backed out earlier in this cast: Forge takes it back
+        forge.gamemodes.match.input.Input openBefore = getInputQueue().getInput();
+        try {
+            return withSource(currentAbility, () -> super.chooseTargetsFor(currentAbility));
+        } catch (StackOverflowError e) {   // R15 engine-leftovers: see tooDeep
+            tooDeep(openBefore, "choosing targets");
+            return false;   // Forge: no targets chosen (the spell or ability is taken back)
+        }
+    }
+
+    @Override
+    public boolean playTrigger(Card host, forge.game.trigger.WrappedAbility wrapperAbility, boolean isMandatory) {
+        return withSource(wrapperAbility, () -> super.playTrigger(host, wrapperAbility, isMandatory));   // R15 sweep (P20)
+    }
+
+    @Override
+    public List<forge.game.spellability.AbilitySub> chooseModeForAbility(SpellAbility sa, List<forge.game.spellability.AbilitySub> possible,
+                                                                         int min, int num, boolean allowRepeat) {
+        // R18 undo: a spell's modes may be backed out of (Forge's mode list has no cancel); no modes = the cast stops later
+        if (castBack.pending()) return new ArrayList<>();
+        boolean back = castBack.offers(sa);
+        castBack.here(back);
+        castBack.modes(true);
+        try {
+            List<forge.game.spellability.AbilitySub> chosen = withSource(sa, () -> super.chooseModeForAbility(sa, possible, min, num, allowRepeat));
+            return castBack.pending() ? new ArrayList<>() : chosen;
+        } finally {
+            castBack.here(false);
+            castBack.modes(false);
+        }
+    }
+
+    /**
+     * R18 undo: the multikicker / replicate / squad count (Forge: "Choose Amount for Multikicker: {2}", no cancel) says the
+     * most this player can afford ("affordableMax") and offers the way back; a one-time keyword cost (conspire, casualty,
+     * offspring: Forge's yes / no) gets a third answer, Cancel, that backs out of the whole cast.
+     */
+    @Override
+    public int chooseNumberForKeywordCost(SpellAbility sa, forge.game.cost.Cost cost, forge.game.keyword.KeywordInterface keyword, String prompt, int max) {
+        if (castBack.pending()) return 0;
+        boolean back = castBack.offers(sa);
+        if (max <= 0) return 0;
+        if (max == 1) {
+            if (!back) return super.chooseNumberForKeywordCost(sa, cost, keyword, prompt, max);
+            return withSource(sa, () -> {
+                Decider.Options o = new Decider.Options();
+                o.add("Yes");
+                o.add("No");
+                int cancel = o.add("Cancel", castBack.option(null));
+                int id = decider.askOne("confirm", prompt, o, null);
+                if (id == cancel) { castBack.request(); return 0; }
+                return id == 0 ? 1 : 0;
+            });
+        }
+        numberAffordableMax = CastBack.affordableTimes(player, sa, cost);
+        announceCancellable = back;   // HeadlessGui.getInteger: a "Cancel" option (castBack), null when chosen
+        try {
+            Integer v = withSource(sa, () -> getGui().getInteger(prompt, 0, max, 9));
+            if (v == null) { if (back) castBack.request(); return 0; }
+            return Math.max(0, Math.min(max, v));
+        } finally {
+            numberAffordableMax = -1;
+            announceCancellable = false;
+        }
+    }
+
+    /** R18 undo: the optional-costs list (kicker, entwine, gift, buyback; Forge: no cancel) offers the way back. */
+    @Override
+    public List<forge.game.spellability.OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<forge.game.spellability.OptionalCostValue> optionalCost) {
+        if (castBack.pending()) return new ArrayList<>();
+        castBack.here(castBack.offers(chosen));
+        try {
+            List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
+            return castBack.pending() || out == null ? new ArrayList<>() : out;
+        } finally {
+            castBack.here(false);
+        }
+    }
+
+    /** R18 undo: convoke / improvise (Forge: no cancel) offers the way back; HeadlessGui adds the option to the click prompt. */
+    @Override
+    public Map<Card, forge.card.mana.ManaCostShard> chooseCardsForConvokeOrImprovise(SpellAbility sa, forge.card.mana.ManaCost manaCost,
+                                                                                     CardCollectionView untappedCards, boolean artifacts, boolean creatures, Integer maxReduction) {
+        if (castBack.pending()) return new java.util.HashMap<>();
+        castBack.here(castBack.offers(sa));
+        try {
+            Map<Card, forge.card.mana.ManaCostShard> out = super.chooseCardsForConvokeOrImprovise(sa, manaCost, untappedCards, artifacts, creatures, maxReduction);
+            return castBack.pending() ? new java.util.HashMap<>() : out;
+        } finally {
+            castBack.here(false);
+        }
+    }
+
+    /** R18 undo: after a back-out, the cost is refused before any part of it is paid (Forge then takes the cast back). */
+    @Override
+    public forge.game.cost.CostDecisionMakerBase getCostDecisionMaker(Player p, SpellAbility ability, boolean effect, String prompt) {
+        if (castBack.pending() && !effect) return new CastBack.Refuse(p, ability);
+        return super.getCostDecisionMaker(p, ability, effect, prompt);
+    }
+
+    /** R18 undo: after a back-out the mana part (the first one Forge pays) fails too. */
+    @Override
+    public boolean payManaCost(forge.card.mana.ManaCost toPay, forge.game.cost.CostPartMana costPartMana, SpellAbility sa, String prompt,
+                               forge.game.mana.ManaConversionMatrix matrix, boolean effect) {
+        if (castBack.pending() && !effect) return false;
+        return super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
+    }
+
+    /** R18 undo: a back-out at delve / convoke (asked inside the mana payment) ends it before the mana is asked for. */
+    @Override
+    public boolean applyManaToCost(forge.game.mana.ManaCostBeingPaid toPay, SpellAbility ability, String prompt,
+                                   forge.game.mana.ManaConversionMatrix matrix, boolean effect) {
+        if (castBack.pending() && !effect) return false;
+        return super.applyManaToCost(toPay, ability, prompt, matrix, effect);
+    }
+
+    @Override
+    public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title, int min, int max,
+                                                   boolean isOptional, Map<String, Object> params) {
+        return withSource(sa, () -> super.chooseCardsForEffect(sourceList, sa, title, min, max, isOptional, params));
+    }
+
+    @Override
+    public <T extends GameEntity> T chooseSingleEntityForEffect(forge.util.collect.FCollectionView<T> optionList,
+                                                                forge.game.player.DelayedReveal delayedReveal, SpellAbility sa, String title,
+                                                                boolean isOptional, Player targetedPlayer, Map<String, Object> params) {
+        return withSource(sa, () -> super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, targetedPlayer, params));
+    }
+
+    @Override
+    public <T extends GameEntity> List<T> chooseEntitiesForEffect(forge.util.collect.FCollectionView<T> optionList, int min, int max,
+                                                                  forge.game.player.DelayedReveal delayedReveal, SpellAbility sa, String title,
+                                                                  Player targetedPlayer, Map<String, Object> params) {
+        return withSource(sa, () -> super.chooseEntitiesForEffect(optionList, min, max, delayedReveal, sa, title, targetedPlayer, params));
+    }
+
+    @Override
+    public int chooseNumber(SpellAbility sa, String title, int min, int max) {
+        // R15 boards-b: Forge lists EVERY number from min to max as a choice (getGui().one) unless max is Integer.MAX_VALUE, so
+        // "pay any amount of life" (Plague of Vermin at 1,000,000 life) or energy built a decision with a million options
+        // (~40 MB). A long range is asked like X instead: one "number" question (HeadlessGui.getInteger, same 40 limit).
+        if (max - (long) min > 40 && max != Integer.MAX_VALUE) {
+            return withSource(sa, () -> {
+                Integer n = getGui().getInteger(title, min, max, 9);
+                return n == null ? min : n;
+            });
+        }
+        return withSource(sa, () -> super.chooseNumber(sa, title, min, max));
+    }
+
+    @Override
+    public boolean confirmAction(SpellAbility sa, forge.game.player.PlayerActionConfirmMode mode, String message,
+                                 List<String> options, Card cardToShow, Map<String, Object> params) {
+        return withSource(sa, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
+    }
+
+    @Override
+    public CardCollectionView orderMoveToZoneList(CardCollectionView cards, ZoneType destinationZone, SpellAbility source) {
+        return withSource(source, () -> super.orderMoveToZoneList(cards, destinationZone, source));
+    }
+
+    // ------------------------------------------------------------------ priority
+
+    /** Forge asks: "you have priority, what do you play?" Returning null = pass priority. */
+    @Override
+    public List<SpellAbility> chooseSpellAbilityToPlay() {
+        Game game = getGame();
+        if (decider.hasConceded()) return null;   // out of the game (QA #7): never ask, just pass
+        if (decider.stops.enabled()) return smartPriority(game);
+        int turn = game.getPhaseHandler().getTurn();
+        boolean stackEmpty = game.getStack().isEmpty();
+
+        // "Pass until end of turn" keeps passing while the stack is empty. If someone puts a spell
+        // or ability on the stack, we stop and ask again, so the player can respond.
+        if (turn == passUntilEndOfTurn && stackEmpty) {
+            return null;
+        }
+        // Steps the player chose to skip (see Decider.autoPass), unless something is on the stack.
+        if (stackEmpty && decider.autoPasses(String.valueOf(game.getPhaseHandler().getPhase()))) {
+            return null;
+        }
+
+        List<Playable> playable = playableAbilities();
+        Map<Integer, String> cantCast = castReasons(game, playable);   // R16 castable: why each hand card can't be played now
+        String fresh = newlyPlayableStop(game);   // R15 final-table: cards just made playable from exile are always shown once
+        // Only stop if there is something real to do (a spell or ability Forge says we can pay for).
+        // Tapping for mana alone, or spells we can't pay for, are not worth a question.
+        boolean worthAsking = false;
+        for (Playable p : playable) if (p.affordable() && !p.sa().isManaAbility()) worthAsking = true;
+        boolean practiceStop = askAfterSandbox || SandboxSupport.mustStop(game, player, false) != null;   // R10 goldfish
+        askAfterSandbox = false;
+        if (!worthAsking && !askAfterUndo && !practiceStop && fresh == null) {
+            return null;   // nothing we could do: pass without bothering the client
+        }
+        askAfterUndo = false;
+
+        int[] avail = { -1 };   // R19 rules: mana estimate for maybePlay, computed when needed
+        Decider.Options options = new Decider.Options();
+        int pass = options.add("Pass");
+        int endTurn = options.add("Pass until end of turn (stops if something goes on the stack)");
+        int first = options.size();
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            Card card = sa.getHostCard();
+            JsonObject extra = new JsonObject();
+            extra.add("card", ViewJson.card(card, me()));
+            extra.addProperty("zone", String.valueOf(card.getZone() == null ? null : card.getZone().getZoneType()));
+            extra.addProperty("ability", Decider.cleanText(sa.toUnsuppressedString(), extra));
+            JsonObject from = playFrom(sa, card);   // R11: a card played from exile / a graveyard / the top of a library
+            if (from != null) extra.add("playFrom", from);
+            if (sa.isManaAbility()) extra.addProperty("mana", true);
+            if (!p.affordable()) {
+                extra.addProperty("affordable", false);
+                extra.addProperty("maybe", maybePlay(sa, avail));   // R19 rules (#9): "?" only when it may really be payable
+                // QA3 #17: why it doesn't glow (Forge's affordability check); R16 castable: "Not enough mana (needs 2 more)"
+                extra.addProperty("reason", cantCast.getOrDefault(card.getId(), "Not enough mana"));
+            }
+            String verb = sa.isManaAbility() ? "Tap for mana: " : sa.isLandAbility() ? "Play " : sa.isSpell() ? "Cast " : "Activate ";
+            faceOf(sa, card, extra);   // R14 sweep (G-1): which half / face / alternative cost this option casts
+            String shown = ViewJson.label(card, me());
+            if (from != null && sa.isSpell() && extra.has("face") && !sa.isKeyword(Keyword.FUSE) && shown.startsWith(card.getName() + " ("))
+                shown = extra.get("face").getAsString() + shown.substring(card.getName().length()) + " from " + from.get("where").getAsString();   // R15 table-polish
+            String label = verb + shown + (sa.isSpell() || sa.isLandAbility() ? "" : ": " + sa.toUnsuppressedString());
+            options.add(label + (p.affordable() ? "" : " (Forge thinks you can't pay for this yet)"), extra);
+        }
+        disambiguate(options);   // R14 sweep (G-1)
+
+        Integer asked = askPriority("You have priority. Play something or pass.", options, null);
+        if (asked == null) return List.of();   // Round 10: undone; Forge asks again
+        int choice = asked;
+        if (choice == pass || choice == endTurn) undo.chose(null);
+        if (choice == pass) return null;
+        if (choice == endTurn) {
+            passUntilEndOfTurn = turn;
+            return null;
+        }
+        // Forge then runs its normal human flow: casting (and paying), or for a mana ability just
+        // adding the mana to our pool ("floating" it) - then we get priority again.
+        undo.chose(playable.get(choice - first).sa());
+        return List.of(playable.get(choice - first).sa());
+    }
+
+    /**
+     * Priority with smart stops (SmartStops): ask only when the moment matters to this player, and
+     * then list EVERYTHING Forge says is playable (affordable or not), so nothing is ever skipped
+     * because an affordability scan got it wrong. The decision carries "stop" (why we asked),
+     * "smartStops" (current settings) and "autoPassed" (priorities passed without asking so far).
+     */
+    private List<SpellAbility> smartPriority(Game game) {
+        List<Playable> playable = playableAbilities();
+        Map<Integer, String> cantCast = castReasons(game, playable);   // R16 castable: why each hand card can't be played now
+        String fresh = newlyPlayableStop(game);   // R15 final-table (acceptance F4): see newlyPlayableStop
+        boolean hasActions = false, worthResponding = false;
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            if (sa.isManaAbility()) continue;
+            hasActions = true;
+            Card host = sa.getHostCard();
+            boolean permanentAbility = !sa.isSpell() && !sa.isLandAbility() && host != null
+                    && (host.isInZone(ZoneType.Battlefield) || host.isInZone(ZoneType.Command));
+            if (p.affordable() || permanentAbility) worthResponding = true;
+        }
+        SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
+                idleOnMyTurn(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
+        if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
+            askAfterUndo = false;
+            if (!v.ask()) v = new SmartStops.Verdict(true, "Undone: it is your move again");
+        }
+        if (!v.ask()) {   // R10 goldfish: Practice games stop after a sandbox tool and at your main phase every turn
+            String why = askAfterSandbox ? "Practice: your move" : SandboxSupport.mustStop(game, player, decider.stops.passingEverything(game));
+            if (why != null) v = new SmartStops.Verdict(true, why);
+        }
+        askAfterSandbox = false;
+        // R15 final-table (acceptance F4, the owner's Jeska's Will complaint): the priority in which cards became playable from
+        // exile is never passed without asking (End my turn automatically, End turn, any smart stop): the player sees them once
+        // (with an empty stack it is also the reason shown: "You may play Counterspell and Island from exile ...", not "Main phase 1")
+        if (fresh != null && (!v.ask() || (game.getStack().isEmpty() && !String.valueOf(v.reason()).startsWith("Undone"))))
+            v = new SmartStops.Verdict(true, fresh);
+        // Something of yours is targeted but we're not stopping (you're tapped out, End turn / Resolve all is running):
+        // tell the client anyway, so it never happens silently. {"type":"notice","text":"Alice's Murder targets your ..."}
+        String notice = decider.stops.takeNotice();
+        if (notice != null) decider.note("notice", notice);
+        if (!v.ask()) {
+            decider.autoPassCount++;
+            // R14 engine: "Nothing to play: turn passed" is one calm caption a turn ("idle":true); other reasons go to the log
+            if (SmartStops.IDLE_TURN_PASSED.equals(v.reason())) decider.idleTurnPassed();
+            else decider.autoPassed(v.reason());   // Round 6 (e): the reason goes to the client's log (optional "autoPassed" message)
+            return null;
+        }
+        int[] avail = { -1 };   // R19 rules: mana estimate for maybePlay, computed when needed
+        Decider.Options options = new Decider.Options();
+        int pass = options.add("Pass", button("pass"));
+        int first = options.size();
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            Card card = sa.getHostCard();
+            JsonObject extra = new JsonObject();
+            extra.add("card", ViewJson.card(card, me()));
+            extra.addProperty("zone", String.valueOf(card.getZone() == null ? null : card.getZone().getZoneType()));
+            extra.addProperty("ability", Decider.cleanText(sa.toUnsuppressedString(), extra));
+            extra.addProperty("kindOf", sa.isManaAbility() ? "mana" : sa.isLandAbility() ? "land" : sa.isSpell() ? "spell" : "ability");
+            JsonObject from = playFrom(sa, card);   // R11: a card played from exile / a graveyard / the top of a library
+            if (from != null) extra.add("playFrom", from);
+            if (sa.isManaAbility()) extra.addProperty("mana", true);
+            if (!p.affordable()) {
+                extra.addProperty("affordable", false);
+                extra.addProperty("maybe", maybePlay(sa, avail));   // R19 rules (#9): "?" only when it may really be payable
+                // QA3 #17: why it doesn't glow (Forge's affordability check); R16 castable: "Not enough mana (needs 2 more)"
+                extra.addProperty("reason", cantCast.getOrDefault(card.getId(), "Not enough mana"));
+            }
+            if (sa.getPayCosts() != null) extra.addProperty("cost", sa.getPayCosts().toSimpleString());
+            String verb = sa.isManaAbility() ? "Tap for mana: " : sa.isLandAbility() ? "Play " : sa.isSpell() ? "Cast " : "Activate ";
+            JsonObject faced = faceOf(sa, card, extra);
+            String shown = ViewJson.label(card, me());
+            // R15 table-polish (sweep2 polish): a face cast from another zone (an aftermath back half from the graveyard) names
+            // that face, as split cards do: "Cast Dawn (You, #139) from your graveyard", not "Cast Dusk // Dawn ..."
+            if (from != null && sa.isSpell() && faced.has("face") && !sa.isKeyword(Keyword.FUSE) && shown.startsWith(card.getName() + " ("))
+                shown = faced.get("face").getAsString() + shown.substring(card.getName().length());
+            options.add(verb + shown + (sa.isSpell() || sa.isLandAbility() ? "" : ": " + sa.toUnsuppressedString())
+                    + (from != null ? " from " + from.get("where").getAsString() : ""), faced);   // R14 sweep (G-1)
+        }
+        disambiguate(options);   // R14 sweep (G-1)
+        JsonObject extra = new JsonObject();
+        extra.addProperty("stop", v.reason());
+        extra.add("smartStops", decider.stops.toJson(game));
+        extra.addProperty("autoPassed", decider.autoPassCount);
+        Integer asked = askPriority(v.reason(), options, extra);
+        if (asked == null) return List.of();   // Round 10: undone; Forge asks again
+        int choice = asked;
+        if (choice == pass) { undo.chose(null); return null; }
+        undo.chose(playable.get(choice - first).sa());
+        return List.of(playable.get(choice - first).sa());
+    }
+
+    /**
+     * R14 engine: on this player's own turn with an empty stack, is there truly nothing to do? Nothing Forge lists as
+     * playable (any zone: hand, command zone, the playFrom zones; land drops only while one is left) is affordable with
+     * the mana they could produce, no mana is floating, and no unaffordable spell could be paid another way (convoke,
+     * delve, improvise: Forge's affordability scan may not count those). Null when it is not their turn or the stack is
+     * not empty (never auto-advance then).
+     */
+    private SmartStops.Idle idleOnMyTurn(Game game, List<Playable> playable) {
+        try {
+            if (!decider.stops.autoEndTurn()) return null;
+            if (!game.getPhaseHandler().isPlayerTurn(player) || !game.getStack().isEmpty()) return null;
+            if (!player.getManaPool().isEmpty()) return new SmartStops.Idle(false, false);
+            int[] avail = { -1 };   // mana this player could make, colours ignored (Forge's estimate), computed when needed
+            for (Playable p : playable) {
+                SpellAbility sa = p.sa();
+                if (sa.isManaAbility()) continue;
+                // Forge's affordability scan is too careful for "mana of any type" (Gonti), cost reductions and the like:
+                // anything whose mana value the available mana could cover counts as playable (never skip a real play).
+                // R19 rules (#9): ... but only with the colours it needs, and an X spell at X = 1 (CastWhy.realPlay)
+                if (avail[0] < 0) {
+                    avail[0] = 0;
+                    player.runWithController(() -> avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
+                            new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
+                }
+                if (CastWhy.realPlay(sa, player, p.affordable(), avail[0])) return new SmartStops.Idle(false, false);
+            }
+            boolean canAttack = false;
+            if (game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN1) {
+                for (Card c : player.getCreaturesInPlay()) if (CombatUtil.canAttack(c)) { canAttack = true; break; }
+            }
+            return new SmartStops.Idle(true, canAttack);
+        } catch (RuntimeException e) {
+            return null;   // only an optimisation: on any doubt, ask as before
+        }
+    }
+
+    /**
+     * R19 rules (#9): an option Forge thinks can't be paid for gets "maybe":true when the player may still be able to pay
+     * (CastWhy.realPlay: the colours are there and the mana value is within reach, so Forge's check may be too careful: the
+     * table's "?" marker), "maybe":false when it clearly can't be paid now (no "?": the card just says why on hover).
+     */
+    private boolean maybePlay(SpellAbility sa, int[] avail) {
+        try {
+            if (avail[0] < 0) {
+                avail[0] = 0;
+                player.runWithController(() -> avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
+                        new PlayerControllerAi(getGame(), player, player.getOriginalLobbyPlayer()));
+            }
+            return CastWhy.realPlay(sa, player, false, avail[0]);
+        } catch (RuntimeException e) {
+            return true;   // on any doubt: the old "?"
+        }
+    }
+
+    /**
+     * R14 sweep (G-1, owner report Find // Finality): the ways to play one card (split halves, adventure / omen spell, MDFC
+     * faces, overload / dash / evoke and other alternative costs) used to share one label ("Cast Find // Finality ..."), so a
+     * player could not tell Find from Finality. Adds "face" (the half or face this option casts, when it is not the card's
+     * name) and "altCost" (Forge's alternative cost) to the option, and returns extra.
+     */
+    static JsonObject faceOf(SpellAbility sa, Card card, JsonObject extra) {
+        try {
+            if (sa.isSpell() || sa.isLandAbility()) {
+                String face = sa.getCardState() == null ? null : sa.getCardState().getName();
+                if (face != null && !face.isBlank() && !face.equals(card.getName())) extra.addProperty("face", face);
+                // R15 boards-c: a face-down cast (morph / megamorph / disguise) read "... - (You may cast this card face down as a
+                // 2/2 creature for {3}.)" for every such card (disguise's ward too): say which keyword and that it is face down
+                if (sa.isCastFaceDown()) {
+                    String how = card.hasKeyword(Keyword.DISGUISE) ? "Disguise" : card.hasKeyword(Keyword.MEGAMORPH) ? "Megamorph"
+                            : card.hasKeyword(Keyword.MORPH) ? "Morph" : "Face down";
+                    extra.addProperty("faceDown", true);
+                    if (sa.getAlternativeCost() == null) extra.addProperty("altCost", how + " (face down for {3})");
+                }
+                if (sa.getAlternativeCost() != null) extra.addProperty("altCost", sa.getAlternativeCost().name());
+                // R15 sweep (G-1 residue, Flare of Fortitude): an alternative cost from a static ability ("You may sacrifice a
+                // nontoken white creature rather than pay this spell's mana cost") has no AlternativeCost name: say the cost
+                else if (!sa.isBasicSpell() && !sa.isCastFaceDown() && sa.getPayCosts() != null
+                        && java.util.stream.StreamSupport.stream(sa.getOptionalCosts().spliterator(), false)
+                                .anyMatch(c -> c == forge.game.spellability.OptionalCost.AltCost)) {
+                    extra.addProperty("altCost", "Alternative");
+                    extra.addProperty("altCostText", sa.getPayCosts().toSimpleString().replaceFirst("^\\{0\\},\\s*", ""));
+                }
+                if (sa.isKeyword(Keyword.FUSE)) extra.addProperty("face", "both halves (fused)");
+            }
+        } catch (RuntimeException e) {
+            // only a hint: never let it break the question
+        }
+        return extra;
+    }
+
+    /**
+     * R14 sweep (G-1): options with the same label get what tells them apart: "Cast Find // Finality (You, #181) - Find",
+     * "... - Overload", else the start of the ability text. Labels that are already unique are not changed.
+     */
+    static void disambiguate(Decider.Options options) {
+        // R15 boards-c: compare labels WITHOUT the "can't pay yet" suffix (one face affordable, the other not made them
+        // "unique", and the MDFC back face then read "Cast Esika, God of the Tree" while it casts The Prismatic Bridge); an
+        // option that casts another face than the card's name always says which face, even when its label is unique.
+        final String unpayable = " (Forge thinks you can't pay for this yet)";
+        java.util.Map<String, Integer> count = new java.util.HashMap<>();
+        for (com.google.gson.JsonElement e : options.json) count.merge(e.getAsJsonObject().get("label").getAsString().replace(unpayable, ""), 1, Integer::sum);
+        for (com.google.gson.JsonElement e : options.json) {
+            JsonObject o = e.getAsJsonObject();
+            String full = o.get("label").getAsString();
+            boolean cantPay = full.endsWith(unpayable);
+            String label = cantPay ? full.substring(0, full.length() - unpayable.length()) : full;
+            if (count.get(label) < 2 && !o.has("face")) continue;
+            // R15 table-polish: the label already names the face ("Cast Dawn (You, #139) from your graveyard")
+            if (count.get(label) < 2 && o.has("face") && label.contains(" " + o.get("face").getAsString() + " (")
+                    && !label.contains("// " + o.get("face").getAsString() + " (")) continue;
+            String which = o.has("face") ? o.get("face").getAsString()
+                    : o.has("altCostText") ? "instead pay: " + o.get("altCostText").getAsString()   // R15 sweep (G-1 residue)
+                    : o.has("altCost") ? o.get("altCost").getAsString().replaceAll("([a-z])([A-Z])", "$1 $2")
+                    : o.has("ability") ? o.get("ability").getAsString() : null;
+            if (which == null || which.isBlank()) continue;
+            if (which.length() > 70) which = which.substring(0, 67) + "...";
+            o.addProperty("label", label + " - " + which + (cantPay ? unpayable : ""));   // R15 boards-c: suffix kept last
+        }
+    }
+
+    private static JsonObject button(String which) {
+        JsonObject o = new JsonObject();
+        o.addProperty("button", which);
+        return o;
+    }
+
+    /**
+     * R15 sweep (G-12, Toxic Deluge with X = 0): before an optional cost Forge asks "Do you want to pay 0 life?" (also 0
+     * energy, mill 0 cards). Paying nothing changes nothing, and "No" only took the spell back (the cast silently failed),
+     * so it is not a real question: answered yes. Every other payment question is asked as before.
+     */
+    @Override
+    public boolean confirmPayment(forge.game.cost.CostPart costPart, String question, SpellAbility sa) {
+        try {
+            if ((costPart instanceof forge.game.cost.CostPayLife || costPart instanceof forge.game.cost.CostPayEnergy
+                    || costPart instanceof forge.game.cost.CostMill) && sa != null && costPart.getAbilityAmount(sa) == 0) return true;
+        } catch (RuntimeException e) {
+            // on any doubt, ask as before
+        }
+        return super.confirmPayment(costPart, question, sa);
+    }
+
+    /**
+     * R16 castable: a short reason for each card in hand (and commander in the command zone) that can't be played now
+     * (CastWhy), worked out with the AI's controller in place so nothing is asked; ViewJson adds them as "cantCast".
+     */
+    private Map<Integer, String> castReasons(Game game, List<Playable> playable) {
+        java.util.concurrent.atomic.AtomicReference<Map<Integer, String>> out = new java.util.concurrent.atomic.AtomicReference<>(Map.of());
+        try {
+            player.runWithController(() -> out.set(CastWhy.record(game, player, playable)),
+                    new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        return out.get();
+    }
+
+    /** Something we could do at priority, and whether Forge thinks we can pay for it right now. */
+    record Playable(SpellAbility sa, boolean affordable) {}
+
+    /**
+     * R11: where a play comes from when it is not your hand, the battlefield or the command zone (null otherwise):
+     * {"zone":"Exile"|"Graveyard"|"Library","where":"exile","owner":"Alice","mine":true,"top":true,
+     *  "how":"Flashback"|"Escape"|"Foretell"|"Plot"|"May play"|...,"until":"This turn","untilKind":"turn"|"nextTurn"|"lasting"}.
+     */
+    private JsonObject playFrom(SpellAbility sa, Card card) {
+        if (sa.isManaAbility() || card.getZone() == null) return null;
+        ZoneType z = card.getZone().getZoneType();
+        if (z == ZoneType.Hand && player.isControlled()) {
+            // R15 table-polish (boards-c C-8): a Mindslaver turn: the controlled player's hand is not the table's hand, so
+            // its spells go to the "Playable now" tray as "<name>'s hand"
+            JsonObject o = new JsonObject();
+            o.addProperty("zone", "Hand");
+            o.addProperty("owner", player.getName());
+            o.addProperty("mine", false);
+            o.addProperty("where", player.getName() + "'s hand");
+            o.addProperty("controlled", true);
+            return o;
+        }
+        if (z == ZoneType.Hand || z == ZoneType.Battlefield || z == ZoneType.Command || z == ZoneType.Stack) return null;
+        JsonObject o = zoneInfo(player, card);
+        forge.game.spellability.AlternativeCost ac = sa.getAlternativeCost();
+        forge.game.staticability.StaticAbility may = sa.getMayPlay();
+        String how = ac == null ? (may != null ? "May play" : null)
+                : switch (ac) { case Foretold -> "Foretell"; case Plotted -> "Plot"; default -> ac.name(); };
+        if (how != null) o.addProperty("how", how);
+        addUntil(o, may, ac);
+        return o;
+    }
+
+    /**
+     * R15 final-table: the zone part of playFrom ({"zone","owner","mine","where","top"?}) for a card outside the hand, the
+     * battlefield and the command zone; also used for the state's "mayPlay" list (ViewJson.mayPlay).
+     */
+    static JsonObject zoneInfo(Player player, Card card) {
+        ZoneType z = card.getZone() == null ? ZoneType.None : card.getZone().getZoneType();
+        JsonObject o = new JsonObject();
+        String zone = z == ZoneType.Flashback ? "Graveyard" : z.name();
+        o.addProperty("zone", zone);
+        Player owner = card.getOwner();
+        boolean mine = owner == player;
+        o.addProperty("owner", owner == null ? null : owner.getName());
+        o.addProperty("mine", mine);
+        String where = switch (zone) {
+            case "Library" -> "the top of " + (mine ? "your" : owner.getName() + "'s") + " library";
+            case "Graveyard" -> mine ? "your graveyard" : owner.getName() + "'s graveyard";
+            case "Exile" -> mine ? "exile" : owner.getName() + "'s exile";
+            default -> zone.toLowerCase();
+        };
+        o.addProperty("where", where);
+        if (z == ZoneType.Library) o.addProperty("top", true);
+        return o;
+    }
+
+    /** R15 final-table: playFrom's "untilKind" / "until", from the permission's own words (split out of playFrom). */
+    static void addUntil(JsonObject o, forge.game.staticability.StaticAbility may, forge.game.spellability.AlternativeCost ac) {
+        String desc = may != null && may.hasParam("Description") ? may.getParam("Description").toLowerCase() : "";
+        String kind = null, until = null;
+        if (desc.contains("until the end of your next turn") || desc.contains("until end of your next turn")) { kind = "nextTurn"; until = "Until end of your next turn"; }
+        else if (desc.contains("until your next turn")) { kind = "nextTurn"; until = "Until your next turn"; }
+        // R15 final-table: Expressive Iteration's permission says "until end of turn" (it read as no time limit)
+        else if (desc.contains("this turn") || desc.contains("until end of turn") || desc.contains("until the end of turn")) { kind = "turn"; until = "This turn"; }
+        else if (desc.contains("until your next end step")) { kind = "nextTurn"; until = "Until your next end step"; }
+        else if (desc.contains("as long as") || ac != null) kind = "lasting";
+        if (kind == null && may != null) {
+            // R15 final-table: many permissions only say "You may play remembered card." (Prosper, Laelia, Outpost Siege...):
+            // the time limit is the Duration of the effect that granted it (none = until end of turn)
+            try {
+                Card host = may.getHostCard();
+                SpellAbility src = host == null ? null : host.getEffectSourceAbility();
+                if (src != null && host.isImmutable()) {
+                    String d = src.getParam("Duration");
+                    if (d == null || d.equals("EndOfTurn") || d.equals("UntilEndOfTurn") || d.equals("EOT") || d.equals("UntilHostLeavesPlayOrEOT")) { kind = "turn"; until = "This turn"; }
+                    else if (d.equals("UntilTheEndOfYourNextTurn")) { kind = "nextTurn"; until = "Until end of your next turn"; }
+                    else if (d.equals("UntilYourNextTurn")) { kind = "nextTurn"; until = "Until your next turn"; }
+                    else if (d.equals("UntilYourNextEndStep")) { kind = "nextTurn"; until = "Until your next end step"; }
+                    else kind = "lasting";
+                }
+            } catch (RuntimeException e) {
+                // only a hint
+            }
+        }
+        if (kind != null) o.addProperty("untilKind", kind);
+        if (until != null) o.addProperty("until", until);
+    }
+
+    /** R15 final-table: exiled cards this player may play, by card id, as seen at its last priority (newlyPlayableStop). */
+    private Set<Integer> mayPlaySeen = new java.util.HashSet<>();
+
+    /**
+     * R15 final-table (acceptance F4, the owner's Jeska's Will complaint): cards that became playable from exile for this
+     * player since its last priority (Jeska's Will, Light Up the Stage, Chandra's +1, Expressive Iteration, Outpost Siege,
+     * Prosper, Gonti...). Returns the stop reason ("You may play Counterspell and Mountain from exile until the end of your
+     * next turn"), or null when nothing is new; the callers never pass that priority without asking, so the player always
+     * sees them in the "Playable now" tray, affordable or not. The game log names them too (public: they are face up in
+     * exile; a face-down one is "a face-down card"): "You exiled Counterspell and Mountain: you may play them ...".
+     */
+    private String newlyPlayableStop(Game game) {
+        try {
+            Set<Integer> now = new java.util.HashSet<>();
+            List<Card> fresh = new ArrayList<>();
+            for (Card c : game.getCardsIn(ZoneType.Exile)) {
+                if (c.mayPlay(player).isEmpty()) continue;
+                now.add(c.getId());
+                if (!mayPlaySeen.contains(c.getId())) fresh.add(c);
+            }
+            mayPlaySeen = now;
+            if (fresh.isEmpty() || decider.hasConceded()) return null;
+            java.util.Collections.reverse(fresh);   // Forge's exile lists the newest first: name them in the order they were exiled
+            // one sentence per "until" (usually all the same), in the order the cards were exiled
+            Map<String, List<String>> byUntil = new java.util.LinkedHashMap<>();
+            Map<String, List<String>> shownByUntil = new java.util.LinkedHashMap<>();
+            for (Card c : fresh) {
+                JsonObject u = new JsonObject();
+                addUntil(u, c.mayPlay(player).get(0).getAbility(), null);
+                String until = !u.has("until") ? "" : switch (u.get("until").getAsString()) {
+                    case "This turn" -> "this turn";
+                    case "Until end of your next turn" -> "until the end of your next turn";
+                    case "Until your next turn" -> "until your next turn";
+                    case "Until your next end step" -> "until your next end step";
+                    default -> "";
+                };
+                boolean hidden = c.isFaceDown();
+                byUntil.computeIfAbsent(until, k -> new ArrayList<>()).add(hidden ? "a face-down card" : c.getName());
+                shownByUntil.computeIfAbsent(until, k -> new ArrayList<>()).add(c.getName());   // this seat may look at them
+            }
+            boolean you = "You".equals(player.getName());
+            String stop = null;
+            for (Map.Entry<String, List<String>> e : byUntil.entrySet()) {
+                List<String> names = e.getValue();
+                String them = names.size() == 1 ? "it" : "them";
+                String until = e.getKey().isEmpty() ? "" : " " + (you ? e.getKey() : e.getKey().replace("your", "their"));
+                String who = you ? "You" : player.getName();
+                game.getGameLog().add(forge.game.GameLogEntryType.INFORMATION, who + " exiled " + andList(names) + ": "
+                        + (you ? "you" : who) + " may play " + them + until);
+                if (stop == null) stop = "You may play " + andList(shownByUntil.get(e.getKey())) + " from exile" + (e.getKey().isEmpty() ? "" : " " + e.getKey());
+            }
+            return stop;
+        } catch (RuntimeException e) {
+            return null;   // only a hint: never let it break priority
+        }
+    }
+
+    /** "A", "A and B", "A, B and C". */
+    static String andList(List<String> names) {
+        if (names.size() <= 1) return names.isEmpty() ? "" : names.get(0);
+        return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
+    }
+
+    /**
+     * R11: a reason to stop at a moment smart stops would otherwise pass (empty stack), because of a card you may play
+     * from another zone and can afford: mana is floating that could pay for it, or (your end step) it expires.
+     */
+    private String otherZoneStop(Game game, List<Playable> playable) {
+        boolean floating = !player.getManaPool().isEmpty();
+        boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
+        for (Playable p : playable) {
+            if (!p.affordable() || p.sa().isManaAbility()) continue;
+            JsonObject from = playFrom(p.sa(), p.sa().getHostCard());
+            if (from == null) continue;
+            String name = p.sa().getHostCard().getName();
+            String kind = from.has("untilKind") ? from.get("untilKind").getAsString() : "";
+            if (floating) return "Mana is floating: you can still play " + name + " from " + from.get("where").getAsString();
+            if (myEnd && (kind.equals("turn") || kind.equals("nextTurn"))) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played " + from.get("until").getAsString().toLowerCase();
+        }
+        return null;
+    }
+
+    /**
+     * Everything Forge says this player could play right now: abilities of cards in the zones a
+     * player can act from that Forge says are playable (Card.getAllPossibleAbilities(..., true))
+     * and have legal targets. "affordable" is the same test Forge's own UI uses to highlight
+     * playable cards (forge.ai.AvailableActions -> ComputerUtilMana.canPayManaCost); spells that
+     * fail it are still listed (marked affordable:false) because that test can be too careful.
+     * Mana abilities (tap a land for mana) are listed so the player can float mana.
+     */
+    private List<Playable> playableAbilities() {
+        Game game = getGame();
+        Set<Card> cards = new LinkedHashSet<>();
+        cards.addAll(player.getCardsIn(List.of(ZoneType.Hand, ZoneType.Graveyard, ZoneType.Flashback)));
+        cards.addAll(game.getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Exile, ZoneType.Command)));
+        // R11 (Jeska's Will bug): the same zones Forge's own scan uses (ComputerUtilAbility.getAvailableCards): the top card
+        // of every library (Future Sight, Courser of Kruphix, Bolas's Citadel), plus other players' graveyards for
+        // "you may cast ... from a graveyard" effects. Those two only count with a MayPlay permission (see below).
+        Set<Card> needMayPlay = new java.util.HashSet<>();
+        for (Player p : game.getPlayers()) {
+            CardCollectionView lib = p.getCardsIn(ZoneType.Library);
+            if (!lib.isEmpty() && cards.add(lib.get(0))) needMayPlay.add(lib.get(0));
+            if (p != player) for (Card c : p.getCardsIn(ZoneType.Graveyard)) if (cards.add(c)) needMayPlay.add(c);
+        }
+
+        List<Playable> result = new ArrayList<>();
+        int[] xAvail = { -1 };   // R19 rules: mana estimate for X spells, computed when needed
+        // The affordability check is Forge AI code; run it under an AI controller so it never prompts us.
+        player.runWithController(() -> {
+            for (Card card : cards) {
+                for (SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
+                    if (!ComputerUtilAbility.isFullyTargetable(sa)) continue;
+                    if (needMayPlay.contains(card) && sa.getMayPlay() == null) continue;
+                    // R15 boards-a: every player's "Planar Dice" effect may be activated by anyone (Forge: Activator$ Player), so
+                    // the one roll was listed once per player ("Activate Planar Dice (Alice, #..)"): list only your own.
+                    if (sa.getApi() == forge.game.ability.ApiType.RollPlanarDice && card.getOwner() != player) continue;
+                    // R15 live-modes: Forge's "can't be cast" / "can't be activated" statics (the Oathbreaker rule "a signature spell
+                    // only while your Oathbreaker is on the battlefield", Rule of Law, Drannith Magistrate, Pithing Needle...) are only
+                    // checked when the spell is played (PlaySpellAbility: checkRestrictions), so the option was listed and a click did
+                    // nothing at all. Skipped for X costs (a restriction on the mana value can depend on the X chosen later).
+                    boolean xCost = sa.getPayCosts() != null && sa.getPayCosts().hasManaCost() && sa.getPayCosts().getTotalMana().countX() > 0;
+                    if (!xCost && !sa.checkRestrictions(player)) continue;
+                    if (sa.isManaAbility()) {   // only our own permanents' mana abilities, never mid-payment ones
+                        if (card.isInZone(ZoneType.Battlefield) && card.getController() == player) result.add(new Playable(sa, true));
+                        continue;
+                    }
+                    boolean affordable = sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()
+                            || ComputerUtilMana.canPayManaCost(sa, player, 0, false);
+                    // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
+                    // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
+                    // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
+                    if (affordable && xCost) {
+                        if (xAvail[0] < 0) xAvail[0] = Math.max(0, ComputerUtilMana.getAvailableManaEstimate(player, true));
+                        if (!CastWhy.realPlay(sa, player, true, xAvail[0])) affordable = false;
+                    }
+                    result.add(new Playable(sa, affordable));
+                }
+            }
+        }, new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
+        return result;
+    }
+
+    // ------------------------------------------------------------------ combat
+
+    /** Forge asks: "which creatures attack, and whom?" */
+    @Override
+    public void declareAttackers(Player attacker, Combat combat) {
+        List<Card> creatures = new ArrayList<>();
+        List<GameEntity> defenders = new ArrayList<>();
+        Decider.Options options = new Decider.Options();
+        // R14 sweep (G-10): creatures that must attack if able (goad, "attacks each combat if able"): marked "mustAttack", and
+        // named when an attack is refused, so a player (or script) can make a legal attack instead of guessing
+        Map<Card, forge.game.combat.AttackRequirement> reqs = java.util.Collections.emptyMap();
+        try { reqs = combat.getAttackConstraints().getRequirements(); } catch (RuntimeException e) { /* only a hint */ }
+        List<String> mustNames = new ArrayList<>();
+        for (Card c : attacker.getCreaturesInPlay()) {
+            forge.game.combat.AttackRequirement rq = reqs.get(c);
+            boolean must = rq != null && rq.hasRequirement();
+            // R18 attack (owner: "All -> Corvina did not pick all of the things that had to attack"): a must-attack creature says
+            // why ("mustWhy": "Goaded by Corvina") and which of its defenders satisfy the most requirements ("mustBest"; Forge's
+            // own weights, no attack cost), so the table can send it to a legal player when "All -> X" can't take it to X
+            String why = must ? mustWhy(c) : null;
+            Map<GameEntity, Integer> weight = new java.util.HashMap<>();
+            int best = Integer.MIN_VALUE;
+            if (must) {
+                try { for (org.apache.commons.lang3.tuple.Pair<GameEntity, Integer> p : rq.getSortedRequirements()) weight.put(p.getLeft(), p.getRight()); }
+                catch (RuntimeException e) { /* only a hint */ }
+                for (GameEntity d : combat.getDefenders()) {
+                    if (CombatUtil.canAttack(c, d) && CombatUtil.getAttackCost(getGame(), c, d) == null) best = Math.max(best, weight.getOrDefault(d, 0));
+                }
+            }
+            for (GameEntity d : combat.getDefenders()) {
+                if (CombatUtil.canAttack(c, d)) {           // Forge decides who may attack whom
+                    JsonObject extra = new JsonObject();
+                    extra.add("card", ViewJson.card(c, me()));
+                    extra.addProperty("defender", d.getName());
+                    if (must) {   // R14 sweep (G-10)
+                        extra.addProperty("mustAttack", true);
+                        if (!mustNames.contains(c.getName())) mustNames.add(c.getName());
+                        extra.addProperty("mustWhy", why);   // R18 attack
+                        boolean cost = CombatUtil.getAttackCost(getGame(), c, d) != null;
+                        if (cost) extra.addProperty("attackCost", true);
+                        extra.addProperty("mustBest", !cost && best != Integer.MIN_VALUE && weight.getOrDefault(d, 0) == best);
+                    }
+                    options.add(ViewJson.label(c, me()) + " attacks " + d.getName(), extra);
+                    creatures.add(c);
+                    defenders.add(d);
+                }
+            }
+        }
+        if (options.size() == 0) return;   // nobody can attack: no question
+        if (decider.hasConceded()) return;  // out of the game (QA #7): no attack, no question
+        // QA #18: "End turn" pressed on your own turn means "no attacks": skip the declaration without asking.
+        if (decider.stops.endTurnSkipsAttack(getGame(), player)) {
+            decider.autoPassCount++;
+            return;
+        }
+
+        JsonObject why = new JsonObject();   // why we ask (smart-stops clients show it like a priority stop)
+        why.addProperty("stop", "Declare attackers (your turn): you have creatures that can attack");
+
+        String error = null;
+        while (true) {
+            String prompt = "Declare attackers (choose none to not attack)." + (error == null ? "" : " Last try was invalid: " + error);
+            List<Integer> chosen = decider.ask("attack", prompt, options, 0, options.size(), false, why);
+            List<Card> added = new ArrayList<>();
+            error = null;
+            for (int id : chosen) {
+                Card c = creatures.get(id);
+                if (added.contains(c)) { error = c.getName() + " can only attack once"; break; }
+                combat.addAttacker(c, defenders.get(id));
+                added.add(c);
+            }
+            if (error == null && !CombatUtil.validateAttackers(combat)) {   // e.g. a creature that must attack
+                error = "Forge says this attack is not legal (a requirement or restriction is broken)"
+                        + (mustNames.isEmpty() ? "" : ". Must attack if able: " + String.join(", ", mustNames));   // R14 sweep (G-10)
+            }
+            if (error == null || decider.hasConceded()) return;
+            for (Card c : added) combat.removeFromCombat(c);   // undo and ask again
+        }
+    }
+
+    /** R18 attack: why a creature must attack, in plain words ("Goaded by Corvina", "Attacks each combat if able"). */
+    static String mustWhy(Card c) {
+        List<String> why = new ArrayList<>();
+        try {
+            if (c.isGoaded()) {
+                List<String> by = new ArrayList<>();
+                for (Player p : c.getGoaded()) by.add(p.getName());
+                why.add("Goaded by " + String.join(" and ", by));
+            }
+            for (GameEntity e : forge.game.staticability.StaticAbilityMustAttack.entitiesMustAttack(c)) {
+                String s = e.equals(c) ? "Attacks each combat if able" : "Must attack " + e.getName() + " if able";
+                if (!why.contains(s)) why.add(s);
+            }
+        } catch (RuntimeException e) { /* only a hint */ }
+        return why.isEmpty() ? "Must attack if able" : String.join("; ", why);
+    }
+
+    /** Forge asks: "which of your creatures block which attackers?" */
+    @Override
+    public void declareBlockers(Player defender, Combat combat) {
+        List<Card> blockers = new ArrayList<>();
+        List<Card> attackers = new ArrayList<>();
+        Decider.Options options = new Decider.Options();
+        // R15 boards-c: creatures that must block if able (Lure on an attacker, "blocks each combat if able", "must block
+        // CARDNAME"): marked "mustBlock" and named in the prompt, like G-10's mustAttack; before, the prompt invited "choose
+        // none" and only a refused answer said "Llanowar Elves must block an attacker".
+        List<Card> mustBlock = new ArrayList<>();
+        for (Card b : defender.getCreaturesInPlay()) {
+            try {
+                if (CombatUtil.mustBlockAnAttacker(b, combat, null)
+                        || forge.game.staticability.StaticAbilityMustBlock.blocksEachCombatIfAble(b) && CombatUtil.canBlock(b, combat)) mustBlock.add(b);
+            } catch (RuntimeException e) {
+                // only a hint
+            }
+        }
+        for (Card b : defender.getCreaturesInPlay()) {
+            for (Card a : combat.getAttackers()) {
+                if (CombatUtil.canBlock(a, b, combat)) {     // Forge decides who may block whom
+                    JsonObject extra = new JsonObject();
+                    extra.add("card", ViewJson.card(b, me()));
+                    extra.add("attacker", ViewJson.card(a, me()));
+                    if (mustBlock.contains(b)) extra.addProperty("mustBlock", true);   // R15 boards-c
+                    options.add(ViewJson.label(b, me()) + " blocks " + ViewJson.label(a, me()), extra);
+                    blockers.add(b);
+                    attackers.add(a);
+                }
+            }
+        }
+        if (options.size() == 0) return;
+        if (decider.hasConceded()) return;  // out of the game (QA #7)
+
+        String error = null;
+        while (true) {
+            String prompt = "Declare blockers (choose none to not block)." + (error == null ? "" : " Last try was invalid: " + error)
+                    + (mustBlock.isEmpty() ? "" : " Must block if able: " + String.join(", ", mustBlock.stream().map(Card::getName).toList()) + ".");   // R15 boards-c
+            List<Integer> chosen = decider.ask("block", prompt, options, 0, options.size(), false);
+            List<Integer> added = new ArrayList<>();
+            error = null;
+            for (int id : chosen) {
+                if (!CombatUtil.canBlock(attackers.get(id), blockers.get(id), combat)) {   // e.g. already blocking
+                    error = blockers.get(id).getName() + " can't also block " + attackers.get(id).getName();
+                    break;
+                }
+                combat.addBlocker(attackers.get(id), blockers.get(id));
+                added.add(id);
+            }
+            if (error == null) {
+                error = CombatUtil.validateBlocks(combat, defender);   // null = legal
+            }
+            if (error == null || decider.hasConceded()) return;
+            for (int id : added) combat.removeBlockAssignment(attackers.get(id), blockers.get(id));
+        }
+    }
+}

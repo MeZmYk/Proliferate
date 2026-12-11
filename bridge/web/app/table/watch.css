@@ -1,0 +1,53 @@
+/* R18 watch: "Watch the AI" (watch.js). Every rule is scoped to a watch game (.tw-watching) or to watch.js's own elements. */
+
+/* the decision area becomes the watch panel: caption on top, controls below; nothing of a normal turn is shown */
+.tw-watching .tw-actions > :not(.tw-wcap):not(.tw-watchbar) { display: none !important; }
+.tw-watching .tw-b-concede, .tw-watching .tw-b-metrics, .tw-watching .tw-outbar, .tw-watching .tw-holdbar, .tw-watching .tw-playzone,
+.tw-watching .tw-yieldbtn { display: none !important; }
+.tw-watching .tw-actions { justify-content: space-between; gap: 6px; overflow: hidden; }
+
+.tw-wcap { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-height: 0; overflow: hidden; font-size: 12.5px; line-height: 1.35; }
+.tw-wcap-h { display: flex; align-items: center; gap: 6px; color: var(--t-dim); font-size: 11.5px; letter-spacing: .02em; text-transform: uppercase; }
+.tw-wcap-h b { color: var(--t-accent); text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.tw-wcap-h .tw-ic { width: 15px; height: 15px; color: var(--t-accent); }
+.tw-wcap-line { color: var(--t-ink); flex: none; }
+.tw-wcap-line .tw-chip { margin-right: 2px; }
+.tw-wcap-line small { display: block; color: var(--t-accent); opacity: .9; font-size: 11.5px; margin-top: 1px; }
+.tw-wcap-line.tw-wcap-old { color: var(--t-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* R18 finish: the caption fits a short panel (watch.js fitCaps): the older line goes first, then the newest line's text is
+   clamped to 2 lines, then 1; the reason keeps up to 2 lines. The full text is the line's tooltip. */
+.tw-wcap-t { display: block; }
+.tw-wcap-old .tw-wcap-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-wcap-line.tw-wcap-off { display: none; }
+.tw-wcap-old .tw-chip { padding: 0 6px; font-size: 10.5px; line-height: 14px; }   /* the older line: 17 px, so two captions fit at 720p */
+.tw-wcap-line small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tw-wcap-t2 .tw-wcap-line:not(.tw-wcap-old) .tw-wcap-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tw-wcap-t1 .tw-wcap-line:not(.tw-wcap-old) .tw-wcap-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-wcap-line.tw-wcap-old small { display: none; }
+.tw-wcap-line .tw-tk-arrow { font-style: normal; color: var(--t-accent); }
+
+.tw-watchbar { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.tw-wrow { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+/* R19 pause: Pause / Play and Slow / Normal / Fast moved to the top bar (pace.js / pace.css) */
+.tw-wleave .tw-ic { width: 15px; height: 15px; }
+.tw-wleave { display: inline-flex; align-items: center; gap: 5px; }
+.tw-whands { font-size: 12px; white-space: nowrap; }
+
+/* paused: the table's own "Paused" chip (pace.css), the same in every game */
+
+/* the card the watched AI just used */
+.tw-card.tw-wglow > .tw-face > .tw-ring { --rc: var(--t-accent); opacity: 1; }
+
+/* Show all hands: an opponent's hand, small, at the bottom right of its board, beside the commander box (watch.js placeHand);
+   hover / right-click to read a card */
+.tw-watching .tw-opp { position: relative; }
+/* R18 finish: the strip covered the bottom row of the rival's creatures (their power / toughness): it has a fixed height and
+   the board above it leaves that room (the cards size down a little while Show all hands is on). It is the panel's first child
+   with no z-index, so where the board's smallest card size still reaches it (720p, Focus, lands + creatures) the cards stay on top. */
+.tw-whand { --wh: 46px; position: absolute; right: 8px; bottom: 4px; display: flex; align-items: flex-end;
+  box-sizing: border-box; height: var(--wh); padding: 5px 8px 2px 13px; border-radius: 8px; background: color-mix(in srgb, var(--t-bg0) 82%, transparent);
+  border: 1px solid var(--t-line); max-width: calc(100% - 16px); overflow: hidden; }
+.tw-watching .tw-opp:has(> .tw-whand) .tw-oppfield { padding-bottom: 54px; }   /* --wh + 4px below it + 4px clear above it */
+.tw-whand .tw-card { --cw: 26px; margin-left: -8px; flex: none; transition: transform var(--t-fast, .12s); }
+.tw-whand .tw-card:hover { transform: translateY(-4px); z-index: 1; }
+.tw-whand-none { font-size: 11px; color: var(--t-dim); margin-left: -6px; align-self: center; }

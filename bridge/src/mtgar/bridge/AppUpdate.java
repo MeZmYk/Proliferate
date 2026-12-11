@@ -1,0 +1,763 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+
+/**
+ * Automatic updates, run inside the app server (TesterServer --app true):
+ *
+ *   cards  At most once per 24 h (time kept in forge-run/cardsync-auto.json, written only when a check worked, so an
+ *          offline start simply tries again next start), 45 s after the server starts, CardSync's check runs in the
+ *          background (2 GitHub API calls). New/changed card scripts (minus the ones the last update left out because
+ *          they need a newer engine) are offered by the shell ("42 new cards available (from Forge) - Install / Later").
+ *          With "Install new cards automatically" on (update-settings.json, default off) CardSync's update job starts
+ *          by itself and the shell then says "Installed 42 new cards; restart to use them".
+ *   app    At most once per 24 h (and on "Check now"), latest.json is fetched from the GitHub release location in
+ *          release.properties (Release.config): https://github.com/<repo>/releases/latest/download/latest.json, else the
+ *          GitHub API's latest release and its latest.json asset. Not set up / private repo / no release yet / offline
+ *          are quiet states, never errors. A newer version is downloaded on request to %LOCALAPPDATA%\Proliferate/updates
+ *          (size + SHA-256 + Ed25519 signature checked; on any mismatch the file is deleted and nothing changes), then
+ *          extracted to <install>/.update-new/. "Restart to update" starts the Updater (see Updater.java) and ends
+ *          the server; the Updater swaps the folders, keeps the previous version and restarts the app.
+ *
+ * HTTP (AppServer delegates /api/update/...): GET status, POST check {"what":"app"|"cards"}, download, apply,
+ * settings {"autoInstallCards":bool}. See docs/APP-API.md "Automatic updates".
+ */
+final class AppUpdate {
+    private AppUpdate() {}
+
+    static final long DAY_MS = 24L * 3600 * 1000;
+    static final long MAX_ZIP = 2L << 30;   // 2 GB
+    static final String USER_AGENT = "proliferate-updater";
+    static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
+
+    static volatile int port = 7778;
+    private static final HttpClient HTTP = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(15)).build();
+
+    // ------------------------------------------------------------------ files
+
+    static Path stateFile() { return Release.dataDir().resolve("update-state.json"); }
+    static Path settingsFile() { return Release.dataDir().resolve("update-settings.json"); }
+
+    /** The packaged app's folder (ProliferateMain passes -Dproliferate.root); null when running from the project. */
+    static Path packagedRoot() {
+        String r = System.getProperty("proliferate.root");
+        if (r == null || r.isBlank()) return null;
+        Path root = Path.of(r).toAbsolutePath().normalize();
+        return Files.exists(root.resolve("Proliferate.exe")) && Files.isDirectory(root.resolve("app")) ? root : null;
+    }
+
+    static JsonObject readJson(Path f) {
+        try {
+            if (!Files.isRegularFile(f)) return new JsonObject();
+            JsonElement e = JsonParser.parseString(Files.readString(f));
+            return e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
+        } catch (Exception e) {
+            return new JsonObject();
+        }
+    }
+
+    static void writeJson(Path f, JsonObject o) {
+        try {
+            Files.createDirectories(f.getParent());
+            Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
+            Files.writeString(tmp, CardSync.GSON.toJson(o));
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            System.out.println("[update] could not save " + f + ": " + e);
+        }
+    }
+
+    static boolean autoInstallCards() {
+        JsonObject s = readJson(settingsFile());
+        return s.has("autoInstallCards") && s.get("autoInstallCards").getAsBoolean();
+    }
+
+    // ------------------------------------------------------------------ manifest
+
+    /** latest.json: what a release says about itself. */
+    record Manifest(String version, String date, String notes, String url, long size, String sha256, String signature) {
+        JsonObject json() {
+            JsonObject o = new JsonObject();
+            o.addProperty("version", version);
+            o.addProperty("date", date);
+            o.addProperty("notes", notes);
+            o.addProperty("url", url);
+            o.addProperty("size", size);
+            o.addProperty("sha256", sha256);
+            o.addProperty("signature", signature);
+            return o;
+        }
+    }
+
+    /** Parses and sanity-checks latest.json (not the signature: see Release.verify). Throws with a plain reason. */
+    static Manifest parseManifest(String text) throws IOException {
+        JsonObject o;
+        try {
+            JsonElement e = JsonParser.parseString(text);
+            if (!e.isJsonObject()) throw new IOException("latest.json is not a JSON object");
+            o = e.getAsJsonObject();
+        } catch (RuntimeException e) {
+            throw new IOException("latest.json is not valid JSON");
+        }
+        String version = str(o, "version"), url = str(o, "url"), sha = str(o, "sha256"), sig = str(o, "signature");
+        if (version != null && (version.startsWith("v") || version.startsWith("V"))) version = version.substring(1);
+        if (!Release.validVersion(version)) throw new IOException("latest.json has no valid version");
+        // https only (plain http just for a test server on this computer; the signature protects the file either way)
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:"))) {
+            throw new IOException("latest.json has no https download url");
+        }
+        if (sha == null || !SHA256.matcher(sha).matches()) throw new IOException("latest.json has no valid sha256");
+        if (sig == null || sig.isBlank()) throw new IOException("latest.json is not signed");
+        long size;
+        try {
+            size = o.get("size").getAsLong();
+        } catch (RuntimeException e) {
+            throw new IOException("latest.json has no size");
+        }
+        if (size <= 0 || size > MAX_ZIP) throw new IOException("latest.json has an impossible size: " + size);
+        String notes = str(o, "notes");
+        return new Manifest(version, str(o, "date"), notes == null ? "" : notes, url, size, sha.toLowerCase(Locale.ROOT), sig.trim());
+    }
+
+    static String str(JsonObject o, String k) {
+        return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : null;
+    }
+
+    // ------------------------------------------------------------------ app update state (one at a time)
+
+    /** idle, checking, notConfigured, notAvailable, offline, untrusted, upToDate, available, downloading, verified,
+     *  ready, applying, error */
+    static volatile String state = "idle";
+    static volatile String message = "";
+    static volatile Manifest latest;
+    static volatile long downloadDone, downloadTotal;
+    static volatile String lastCheck;
+    private static final Object LOCK = new Object();
+    private static volatile boolean busy;
+
+    static void loadState() {
+        JsonObject s = readJson(stateFile());
+        lastCheck = str(s, "lastCheck");
+        try {
+            if (s.has("latest")) latest = parseManifest(s.get("latest").toString());
+        } catch (IOException e) {
+            latest = null;
+        }
+        Release.Config c = Release.config();
+        if (!c.configured()) {
+            state = "notConfigured";
+            message = "Updates not set up yet.";
+            return;
+        }
+        String outcome = str(s, "outcome");
+        if (latest != null && Release.isNewer(latest.version, Release.current())) {
+            state = "available";
+            message = "Proliferate " + latest.version + " is available.";
+            Path root = packagedRoot();
+            if (root != null && stagedVersion(root) != null && stagedVersion(root).equals(latest.version)) {
+                state = "ready";
+                message = "Proliferate " + latest.version + " is ready. Restart to update.";
+            }
+        } else if (outcome != null) {
+            state = outcome.equals("available") ? "upToDate" : outcome;
+            message = messageFor(state);
+        }
+    }
+
+    static String messageFor(String st) {
+        return switch (st) {
+            case "notConfigured" -> "Updates not set up yet.";
+            case "notAvailable" -> "Updates not available yet.";
+            case "offline" -> "Could not reach the update server; Proliferate tries again at the next start.";
+            case "untrusted" -> "The update information did not pass the signature check, so it was ignored.";
+            case "upToDate" -> "You have the latest version.";
+            default -> "";
+        };
+    }
+
+    /** The version waiting in <root>/.update-new (complete and newer than this one), or null. */
+    static String stagedVersion(Path root) {
+        Path dir = root.resolve(Updater.NEW_DIR);
+        Properties p = Updater.readProps(dir.resolve(Updater.INFO));
+        String v = p.getProperty("version");
+        if (v == null || Updater.checkNew(dir) != null || !Release.isNewer(v, Release.current())) return null;
+        return v;
+    }
+
+    /** Fetches latest.json (direct link, then the GitHub API). Sets state; persists the time unless offline. */
+    static void check() {
+        Release.Config c = Release.config();
+        if (c.notReady() != null) {
+            state = "notConfigured";
+            message = "Updates not set up yet.";
+            return;
+        }
+        synchronized (LOCK) {
+            if (busy) return;
+            busy = true;
+        }
+        String before = state;
+        state = "checking";
+        try {
+            Manifest m;
+            try {
+                m = fetchManifest(c);
+            } catch (NotAvailable e) {
+                finishCheck("notAvailable", null, e.getMessage());
+                return;
+            } catch (IOException | InterruptedException e) {
+                System.out.println("[update] check failed (offline?): " + e);
+                if (latest != null && Release.isNewer(latest.version, Release.current())) {   // keep offering what we already know
+                    state = before.equals("ready") ? "ready" : "available";
+                    message = "Proliferate " + latest.version + (state.equals("ready") ? " is ready. Restart to update." : " is available.");
+                } else {
+                    state = "offline";
+                    message = messageFor("offline");
+                }
+                return;
+            }
+            if (!Release.verify(c.publicKey(), m.version, m.sha256, m.signature)) {
+                System.out.println("[update] latest.json for " + m.version + " has a bad signature; ignored.");
+                finishCheck("untrusted", null, null);
+                return;
+            }
+            finishCheck(Release.isNewer(m.version, Release.current()) ? "available" : "upToDate", m, null);
+        } finally {
+            busy = false;
+        }
+    }
+
+    private static void finishCheck(String outcome, Manifest m, String detail) {
+        lastCheck = Instant.now().toString();
+        JsonObject s = readJson(stateFile());
+        s.addProperty("lastCheck", lastCheck);
+        s.addProperty("outcome", outcome);
+        if (m != null) s.add("latest", m.json());
+        else if (!outcome.equals("upToDate")) s.remove("latest");
+        writeJson(stateFile(), s);
+        latest = outcome.equals("available") ? m : null;
+        Path root = packagedRoot();
+        if (outcome.equals("available") && root != null && m.version.equals(stagedVersion(root))) {
+            state = "ready";
+            message = "Proliferate " + m.version + " is ready. Restart to update.";
+        } else {
+            state = outcome;
+            message = outcome.equals("available") ? "Proliferate " + m.version + " is available." : messageFor(outcome);
+        }
+        if (detail != null) System.out.println("[update] " + detail);
+    }
+
+    /** "No release that everyone can download": private repository, no release yet, or no latest.json in it. */
+    static final class NotAvailable extends IOException {
+        NotAvailable(String m) { super(m); }
+    }
+
+    static Manifest fetchManifest(Release.Config c) throws IOException, InterruptedException {
+        HttpResponse<byte[]> r = get(c.latestJsonUrl());
+        if (r.statusCode() == 200) return parseManifest(new String(r.body(), StandardCharsets.UTF_8));
+        if (c.manifestUrl() != null || (r.statusCode() != 404 && r.statusCode() != 403)) {
+            if (r.statusCode() == 404) throw new NotAvailable("no latest.json at " + c.latestJsonUrl());
+            throw new IOException("HTTP " + r.statusCode() + " for " + c.latestJsonUrl());
+        }
+        // fallback: the GitHub API's latest release, then its latest.json asset
+        HttpResponse<byte[]> api = get(c.apiLatestUrl());
+        if (api.statusCode() == 404) throw new NotAvailable("no public release in " + c.repo() + " (private repository or nothing released yet)");
+        if (api.statusCode() != 200) throw new IOException("GitHub API answered " + api.statusCode());
+        JsonObject rel = JsonParser.parseString(new String(api.body(), StandardCharsets.UTF_8)).getAsJsonObject();
+        if (rel.has("assets")) for (JsonElement a : rel.getAsJsonArray("assets")) {
+            JsonObject asset = a.getAsJsonObject();
+            if (!"latest.json".equals(str(asset, "name"))) continue;
+            String u = str(asset, "browser_download_url");
+            if (u == null || !u.startsWith("https://")) break;
+            HttpResponse<byte[]> m = get(u);
+            if (m.statusCode() == 200) return parseManifest(new String(m.body(), StandardCharsets.UTF_8));
+            throw new NotAvailable("latest.json asset answered " + m.statusCode());
+        }
+        throw new NotAvailable("the latest release of " + c.repo() + " has no latest.json");
+    }
+
+    private static HttpResponse<byte[]> get(String url) throws IOException, InterruptedException {
+        HttpResponse<InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30))
+                .header("User-Agent", USER_AGENT).header("Accept", "application/json, application/octet-stream").GET().build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        byte[] body;
+        try (InputStream in = r.body()) { body = in.readNBytes(1 << 20); }   // manifests are small: 1 MB is plenty
+        return new HttpResponse<>() {
+            public int statusCode() { return r.statusCode(); }
+            public HttpRequest request() { return r.request(); }
+            public java.util.Optional<HttpResponse<byte[]>> previousResponse() { return java.util.Optional.empty(); }
+            public java.net.http.HttpHeaders headers() { return r.headers(); }
+            public byte[] body() { return body; }
+            public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return r.sslSession(); }
+            public URI uri() { return r.uri(); }
+            public HttpClient.Version version() { return r.version(); }
+        };
+    }
+
+    // ------------------------------------------------------------------ download, verify, extract
+
+    /** Downloads m's zip into dir, checking size, SHA-256 and the signature. Returns the verified zip; deletes it on any mismatch. */
+    static Path downloadVerified(Manifest m, String publicKey, Path dir) throws IOException, InterruptedException {
+        if (!Release.verify(publicKey, m.version, m.sha256, m.signature)) throw new IOException("the update's signature is not valid");
+        Files.createDirectories(dir);
+        Path part = dir.resolve("Proliferate-" + m.version + "-windows.zip.part");
+        Path zip = dir.resolve("Proliferate-" + m.version + "-windows.zip");
+        Files.deleteIfExists(part);
+        downloadDone = 0;
+        downloadTotal = m.size;
+        HttpResponse<InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(m.url)).timeout(Duration.ofMinutes(60))
+                .header("User-Agent", USER_AGENT).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        if (r.statusCode() != 200) {
+            r.body().close();
+            throw new IOException("the download answered HTTP " + r.statusCode());
+        }
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        try (InputStream in = r.body(); OutputStream out = Files.newOutputStream(part)) {
+            byte[] buf = new byte[1 << 16];
+            long n = 0;
+            for (int k; (k = in.read(buf)) > 0; ) {
+                n += k;
+                if (n > m.size) throw new IOException("the download is larger than announced");
+                md.update(buf, 0, k);
+                out.write(buf, 0, k);
+                downloadDone = n;
+            }
+            if (n != m.size) throw new IOException("the download stopped early (" + n + " of " + m.size + " bytes)");
+        } catch (IOException e) {
+            Files.deleteIfExists(part);
+            throw e;
+        }
+        String sha = Release.hex(md.digest());
+        if (!sha.equalsIgnoreCase(m.sha256) || !Release.verify(publicKey, m.version, sha, m.signature)) {
+            Files.deleteIfExists(part);
+            throw new IOException("the downloaded file does not match its signature (SHA-256 " + sha.substring(0, 12) + "...), so it was deleted");
+        }
+        Files.move(part, zip, StandardCopyOption.REPLACE_EXISTING);
+        return zip;
+    }
+
+    /**
+     * Extracts the release zip (one top folder "Proliferate/", as package-app.ps1 -Zip makes it; backslash names from
+     * Windows PowerShell's Compress-Archive are accepted) into root/.update-new and checks it is complete.
+     */
+    static void extract(Path zip, Path root, String version, String sha) throws IOException {
+        Path dir = root.resolve(Updater.NEW_DIR).toAbsolutePath().normalize();
+        Updater.deleteTree(dir);
+        Files.createDirectories(dir);
+        try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
+            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                String name = e.getName().replace('\\', '/');
+                while (name.startsWith("/")) name = name.substring(1);
+                if (name.startsWith("Proliferate/")) name = name.substring("Proliferate/".length());
+                if (name.isEmpty()) continue;
+                if (name.contains(":") || List.of(name.split("/")).contains("..")) throw new IOException("the update contains an unsafe path: " + e.getName());
+                Path out = dir.resolve(name).normalize();
+                if (!out.startsWith(dir)) throw new IOException("the update contains an unsafe path: " + e.getName());
+                if (e.isDirectory() || name.endsWith("/")) Files.createDirectories(out);
+                else {
+                    Files.createDirectories(out.getParent());
+                    Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // R14 release: a full disk or a bad zip must not leave a half-unpacked .update-new (hundreds of MB) behind
+            try {
+                Updater.deleteTree(dir);
+            } catch (IOException ignored) {
+                // best effort
+            }
+            throw e;
+        }
+        String bad = Updater.checkNew(dir);
+        if (bad != null) {
+            Updater.deleteTree(dir);
+            throw new IOException(bad);
+        }
+        Properties p = new Properties();
+        p.setProperty("version", version);
+        p.setProperty("sha256", sha);
+        p.setProperty("from", Release.current());
+        p.setProperty("extractedAt", Instant.now().toString());
+        Updater.writeProps(dir.resolve(Updater.INFO), p);
+    }
+
+    static void startDownload() {
+        Manifest m = latest;
+        Release.Config c = Release.config();
+        if (m == null || !Release.isNewer(m.version, Release.current())) throw new IllegalStateException("No newer version to download. Check for updates first.");
+        synchronized (LOCK) {
+            if (busy) throw new IllegalStateException("An update check or download is already running.");
+            busy = true;
+        }
+        state = "downloading";
+        message = "Downloading Proliferate " + m.version + "...";
+        Thread t = new Thread(() -> {
+            try {
+                Path zip = downloadVerified(m, c.publicKey(), Release.updatesDir());
+                Path root = packagedRoot();
+                if (root == null) {
+                    state = "verified";
+                    message = "Proliferate " + m.version + " was downloaded and verified (" + zip + "). Installing works in the packaged app only.";
+                    return;
+                }
+                message = "Unpacking Proliferate " + m.version + "...";
+                extract(zip, root, m.version, m.sha256);
+                Files.deleteIfExists(zip);   // the unpacked copy in .update-new is what gets installed
+                state = "ready";
+                message = "Proliferate " + m.version + " is ready. Restart to update.";
+            } catch (Throwable e) {
+                state = "error";
+                message = "The update was not installed: " + (e.getMessage() == null ? e.toString() : e.getMessage()) + ". Nothing was changed.";
+                System.out.println("[update] " + message);
+            } finally {
+                busy = false;
+            }
+        }, "app-update-download");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** "Restart to update": starts the Updater from a copy of the runtime, then quit (stops the game) ends this server. */
+    static JsonObject apply(Runnable quit) throws IOException {
+        Path root = packagedRoot();
+        if (root == null) return AppServer.error("Installing updates works in the packaged app only.");
+        String v = stagedVersion(root);
+        if (v == null) return AppServer.error("No downloaded update is ready. Download it first.");
+        Path probe = root.resolve(".write-test");
+        try {
+            Files.writeString(probe, "x");
+            Files.delete(probe);
+        } catch (IOException e) {
+            return AppServer.error("Proliferate cannot write to its folder (" + root + "), so it cannot update itself there. "
+                    + "Download the new zip from the releases page and unzip it instead.");
+        }
+        Path upd = Release.updatesDir(), helper = upd.resolve("updater");
+        if (!Files.isDirectory(root.resolve("runtime")) || !Files.isRegularFile(root.resolve("app/bridge.jar"))) {
+            return AppServer.error("This Proliferate folder is incomplete (no runtime or app\\bridge.jar), so it cannot update itself. "
+                    + "Download the new zip from the releases page and unzip it instead.");
+        }
+        try {
+            Updater.deleteTree(helper);
+            Updater.copyTree(root.resolve("runtime"), helper.resolve("runtime"));
+            Files.copy(root.resolve("app/bridge.jar"), helper.resolve("bridge.jar"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            return AppServer.error("Could not prepare the updater in " + helper + ": " + e + ". Nothing was changed.");
+        }
+        Path java = helper.resolve("runtime/bin/java.exe");
+        if (!Files.exists(java)) java = helper.resolve("runtime/bin/java");
+        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-cp", helper.resolve("bridge.jar").toString(), "mtgar.bridge.Updater",
+                "--root", root.toString(), "--port", String.valueOf(port), "--from", Release.current(), "--to", v,
+                "--result", Release.resultFile().toString(), "--log", upd.resolve("updater.log").toString(),
+                "--wait-pid", String.valueOf(ProcessHandle.current().pid())));
+        String launcher = System.getProperty("proliferate.launcherPid");
+        if (launcher != null && launcher.matches("\\d+")) cmd.addAll(List.of("--wait-pid", launcher));
+        Files.deleteIfExists(Release.resultFile());
+        new ProcessBuilder(cmd).directory(upd.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        state = "applying";
+        message = "Restarting to update to " + v + "...";
+        Thread q = new Thread(() -> {
+            try {
+                Thread.sleep(800);   // let the answer reach the page
+                quit.run();
+            } catch (Throwable e) {
+                // exiting anyway
+            } finally {
+                System.out.println("[update] restarting to install " + v);
+                System.exit(0);
+            }
+        }, "app-update-quit");
+        q.start();
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        o.addProperty("restarting", true);
+        o.addProperty("version", v);
+        return o;
+    }
+
+    // ------------------------------------------------------------------ automatic card updates
+
+    static Path cardAutoFile() { return CardSync.shared().run.resolve("cardsync-auto.json"); }
+    static volatile String cardsState = "idle";   // idle, checking, offline, done, installing
+    static volatile String cardsError;
+
+    /** Card scripts the last update left out (most need a newer engine): they are not counted in the notice, or it
+     *  would offer the same unusable scripts every day. They are still tried whenever an update installs. */
+    static Set<String> needsNewerEngine(JsonObject manifest) {
+        Set<String> out = new HashSet<>();
+        JsonObject last = CardSync.obj(manifest, "lastUpdate");
+        if (last.has("failed")) for (JsonElement e : last.getAsJsonArray("failed")) {
+            JsonObject f = e.getAsJsonObject();
+            if (str(f, "file") != null) out.add(str(f, "file"));
+        }
+        return out;
+    }
+
+    /** Runs CardSync's check (force = ignore the 24 h limit); saves what is worth offering in cardsync-auto.json. */
+    static void checkCards(boolean force) {
+        CardSync cs = CardSync.shared();
+        JsonObject auto = readJson(cardAutoFile());
+        Long at = auto.has("checkedAtMs") ? auto.get("checkedAtMs").getAsLong() : null;
+        if (!force && at != null && System.currentTimeMillis() - at < DAY_MS) {
+            maybeAutoInstall();
+            return;
+        }
+        if (!Files.isRegularFile(cs.cardZip())) return;   // not a Forge folder
+        cardsState = "checking";
+        try (CardSync.Lock l = cs.lock()) {
+            if (l == null) {   // a card job is running (Settings or the command line): try again next start
+                cardsState = "idle";
+                return;
+            }
+            CardSync.Plan plan = cs.check(false, new CardSync.Progress());
+            Set<String> skip = needsNewerEngine(cs.manifest());
+            List<String> fresh = new ArrayList<>(), changed = new ArrayList<>();
+            for (String k : plan.added.get(CardSync.Kind.CARD)) if (!skip.contains(k)) fresh.add(k);
+            for (String k : plan.changed.get(CardSync.Kind.CARD)) if (!skip.contains(k)) changed.add(k);
+            JsonObject o = new JsonObject();
+            o.addProperty("checkedAtMs", System.currentTimeMillis());
+            o.addProperty("checkedAt", Instant.now().toString());
+            o.addProperty("upstreamCommit", plan.up.commit());
+            o.addProperty("upstreamDate", plan.up.date());
+            o.addProperty("newCards", fresh.size());
+            o.addProperty("changedCards", changed.size());
+            int other = plan.count(plan.added) + plan.count(plan.changed) - plan.added.get(CardSync.Kind.CARD).size() - plan.changed.get(CardSync.Kind.CARD).size();
+            o.addProperty("otherFiles", other);
+            o.add("sampleNew", cs.names(fresh, plan));
+            writeJson(cardAutoFile(), o);
+            cardsState = "done";
+            cardsError = null;
+            System.out.println("[update] card check: " + fresh.size() + " new, " + changed.size() + " changed cards (Forge " + plan.up.commit().substring(0, 10) + ")");
+        } catch (Throwable e) {   // offline, rate limit, ...: quiet; the time is not saved, so the next start tries again
+            cardsState = "offline";
+            cardsError = e.getMessage() == null ? e.toString() : e.getMessage();
+            System.out.println("[update] card check skipped: " + cardsError);
+            return;
+        }
+        maybeAutoInstall();
+    }
+
+    /** With "Install new cards automatically" on: start CardSync's update when the last check found something. */
+    static void maybeAutoInstall() {
+        if (!autoInstallCards()) return;
+        JsonObject c = cardsJson();
+        if (!c.get("available").getAsBoolean()) return;
+        JsonObject r = CardSync.start(CardSync.shared(), "update");
+        if (r.has("ok") && r.get("ok").getAsBoolean()) {
+            cardsState = "installing";
+            System.out.println("[update] installing new cards automatically");
+        }
+    }
+
+    /** What the shell needs for the card notice. */
+    static JsonObject cardsJson() {
+        CardSync cs = CardSync.shared();
+        JsonObject auto = readJson(cardAutoFile());
+        JsonObject st = cs.status();
+        JsonObject o = new JsonObject();
+        o.addProperty("autoInstall", autoInstallCards());
+        o.addProperty("state", cardsState);
+        String commit = str(auto, "upstreamCommit");
+        int fresh = auto.has("newCards") ? auto.get("newCards").getAsInt() : 0, changed = auto.has("changedCards") ? auto.get("changedCards").getAsInt() : 0;
+        o.addProperty("checkedAt", str(auto, "checkedAt"));
+        o.addProperty("upstreamCommit", commit);
+        o.addProperty("upstreamDate", str(auto, "upstreamDate"));
+        o.addProperty("newCards", fresh);
+        o.addProperty("changedCards", changed);
+        o.add("sampleNew", auto.has("sampleNew") ? auto.get("sampleNew") : new JsonArray());
+        boolean pending = st.get("pendingRestart").getAsBoolean();
+        JsonObject staged = st.has("staged") ? st.getAsJsonObject("staged") : null;
+        String stagedCommit = staged == null ? null : str(staged, "upstreamCommit");
+        String installedCommit = str(st, "installedCommit");
+        boolean installed = commit != null && (commit.equals(installedCommit) || commit.equals(stagedCommit));
+        boolean jobRunning = false;
+        // a card job of this session (Settings, the notice or the automatic install): CardSync keeps it in memory
+        JsonObject job = jobJson();
+        if (job != null) {
+            jobRunning = job.get("running").getAsBoolean();
+            o.add("job", job);
+        }
+        o.addProperty("installing", jobRunning && job != null && "update".equals(str(job, "kind")));
+        o.addProperty("available", commit != null && fresh + changed > 0 && !installed && !pending && !jobRunning);
+        o.addProperty("pendingRestart", pending);
+        if (pending && staged != null && staged.has("lastUpdate")) {
+            JsonObject lu = staged.getAsJsonObject("lastUpdate");
+            o.addProperty("pendingCommit", stagedCommit);
+            o.addProperty("pendingCards", lu.has("installed") ? lu.getAsJsonObject("installed").get("cards").getAsInt() : 0);
+            o.addProperty("pendingNewCards", lu.has("newCards") ? lu.getAsJsonArray("newCards").size() : 0);
+        }
+        if (cardsError != null) o.addProperty("lastError", cardsError);
+        return o;
+    }
+
+    private static JsonObject jobJson() {
+        JsonObject s = CardSync.api(null, "/api/cards/status", "GET");
+        return s != null && s.has("job") ? s.getAsJsonObject("job") : null;
+    }
+
+    // ------------------------------------------------------------------ background start + HTTP
+
+    private static volatile boolean started;
+
+    /** Called by TesterServer in app mode: loads the state, then (after a pause, so startup stays fast) checks both. */
+    static void startBackground(int serverPort) {
+        port = serverPort;
+        if (started) return;
+        started = true;
+        loadState();
+        if (System.getenv("PROLIFERATE_NO_AUTO_UPDATE") != null) return;
+        long delay = 45;
+        try {
+            delay = Long.parseLong(System.getenv().getOrDefault("PROLIFERATE_UPDATE_DELAY", "45").trim());
+        } catch (NumberFormatException e) {
+            // default
+        }
+        long wait = delay;
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(wait * 1000);
+                checkCards(false);
+                if (Release.config().configured() && dueForCheck()) check();
+            } catch (Throwable e) {
+                System.out.println("[update] background check stopped: " + e);
+            }
+        }, "auto-update");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    static boolean dueForCheck() {
+        if (state.equals("ready") || state.equals("downloading")) return false;
+        try {
+            return lastCheck == null || System.currentTimeMillis() - Instant.parse(lastCheck).toEpochMilli() >= DAY_MS;
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    static JsonObject status() {
+        Release.Config c = Release.config();
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        o.addProperty("version", Release.current());
+        o.addProperty("channel", c.channel());
+        o.addProperty("repo", c.placeholder() ? null : c.repo());
+        o.addProperty("releasesPage", c.releasesPage());
+        o.addProperty("configured", c.configured());
+        if (!c.configured()) o.addProperty("notConfiguredReason", c.notReady());
+        Path root = packagedRoot();
+        o.addProperty("packaged", root != null);
+        JsonObject app = new JsonObject();
+        app.addProperty("state", state);
+        app.addProperty("message", message);
+        app.addProperty("lastCheck", lastCheck);
+        Manifest m = latest;
+        if (m != null) {
+            JsonObject l = new JsonObject();
+            l.addProperty("version", m.version);
+            l.addProperty("date", m.date);
+            l.addProperty("notes", m.notes);
+            l.addProperty("size", m.size);
+            l.addProperty("sizeText", Release.mb(m.size));
+            app.add("latest", l);
+        }
+        if (state.equals("downloading")) {
+            app.addProperty("done", downloadDone);
+            app.addProperty("total", downloadTotal);
+        }
+        app.addProperty("canApply", state.equals("ready") && root != null);
+        Properties r = Updater.readProps(Release.resultFile());
+        if (r.getProperty("id") != null) {
+            JsonObject res = new JsonObject();
+            for (String k : List.of("id", "from", "to", "at", "error")) if (r.getProperty(k) != null) res.addProperty(k, r.getProperty(k));
+            res.addProperty("ok", Boolean.parseBoolean(r.getProperty("ok")));
+            app.add("lastResult", res);
+        }
+        o.add("app", app);
+        try {
+            o.add("cards", cardsJson());
+        } catch (RuntimeException e) {
+            JsonObject cj = new JsonObject();
+            cj.addProperty("available", false);
+            cj.addProperty("lastError", String.valueOf(e.getMessage()));
+            o.add("cards", cj);
+        }
+        return o;
+    }
+
+    /** GET /api/update/status, POST /api/update/check | download | apply | settings. null = not ours. */
+    static JsonObject api(HttpExchange ex, String path, String method, Runnable quit) {
+        try {
+            if (path.equals("/api/update/status")) return status();
+            if (!method.equals("POST")) return null;
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            JsonObject req = body.isBlank() ? new JsonObject() : JsonParser.parseString(body).getAsJsonObject();
+            switch (path) {
+                case "/api/update/check" -> {
+                    String what = str(req, "what") == null ? "app" : str(req, "what");
+                    Thread t = new Thread(() -> {
+                        if (what.equals("cards") || what.equals("both")) checkCards(true);
+                        if (what.equals("app") || what.equals("both")) check();
+                    }, "update-check");
+                    t.setDaemon(true);
+                    t.start();
+                    return status();
+                }
+                case "/api/update/download" -> {
+                    startDownload();
+                    return status();
+                }
+                case "/api/update/apply" -> { return apply(quit); }
+                case "/api/update/settings" -> {
+                    JsonObject s = readJson(settingsFile());
+                    if (req.has("autoInstallCards")) s.addProperty("autoInstallCards", req.get("autoInstallCards").getAsBoolean());
+                    writeJson(settingsFile(), s);
+                    if (autoInstallCards()) {
+                        Thread t = new Thread(AppUpdate::maybeAutoInstall, "update-cards-auto");
+                        t.setDaemon(true);
+                        t.start();
+                    }
+                    return status();
+                }
+                default -> { return null; }
+            }
+        } catch (Exception e) {
+            return AppServer.error(e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+}

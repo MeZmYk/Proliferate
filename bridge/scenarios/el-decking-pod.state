@@ -1,0 +1,16 @@
+# R15 engine-leftovers: a three-player game where Alice's library is empty: her draw on her turn ends only her game.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Island
+p0battlefield=Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=Plains
+p1battlefield=Plains
+p1library=
+p2life=20
+p2hand=Forest
+p2battlefield=Forest
+p2library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

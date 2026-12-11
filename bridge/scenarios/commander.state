@@ -1,0 +1,18 @@
+# Commander table (Mutant Menace vs The Fantastic Four, 40 life). Seat 1 = bridge player, seat 2 = Forge AI.
+# p0 = "You": The Wise Mothman in the command zone, Putrefy in hand, 16 lands (enough to cast Mothman,
+#      Putrefy it, and cast it again with commander tax). Library top: Island, then two nonland cards
+#      (Feral Ghoul, Glowing One) so the rad-counter mill on turn 3 mills nonland cards.
+# p1 = "Opponent": Mister Fantastic in the command zone, one land, Fantastic Four cards in the library.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Putrefy
+p0command=The Wise Mothman|IsCommander
+p0battlefield=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Forest;Forest;Forest;Forest;Forest;Island;Island;Island;Island;Island
+p0library=Island;Feral Ghoul;Glowing One;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Path to Exile;Cultivate;Farseek;Island;Island;Island;Island;Island;Island

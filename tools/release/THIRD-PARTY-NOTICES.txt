@@ -1,0 +1,70 @@
+Proliferate - third-party components and notices
+=================================================
+
+Proliferate itself (the bridge in app\bridge.jar and the pages in home\web) is free software under the GNU General
+Public License v3 or later (LICENSE-GPL3.txt). Its complete source code, including the changes it makes to Forge
+(engine/patches), is published in the project's GitHub repository (see README.txt for the address and the tag of this
+version). This file lists what else is bundled. The licence names below are those the projects declare; the full
+licence texts are on each project's site and, for Apache-2.0 components, the NOTICE files are kept inside forge.jar
+(META-INF).
+
+Unofficial Fan Content
+----------------------
+Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
+Card images are loaded from Scryfall (https://scryfall.com) while the app runs; none are included in this package.
+Proliferate is not produced by or endorsed by Scryfall.
+
+Rules engine (app\forge.jar, home\forge-run\res)
+-----------------------------------------------
+Forge - https://github.com/Card-Forge/forge - GNU GPL v3. Card scripts, editions and resources from Forge.
+Proliferate's changes to Forge are in engine/patches of its repository; the Forge commit used is in engine/FORGE_COMMIT.
+
+Libraries bundled inside forge.jar (Forge's dependencies)
+--------------------------------------------------------
+Apache License 2.0:
+  Netty (io.netty) - https://netty.io
+  Gson (com.google.code.gson) - https://github.com/google/gson
+  Guava, failureaccess, listenablefuture (com.google.guava) - https://github.com/google/guava
+  Error Prone annotations, J2ObjC annotations (com.google.errorprone, com.google.j2objc)
+  Apache Commons Lang 3, Commons Math 3, Commons Text - https://commons.apache.org
+  lz4-java (at.yawk.lz4) - https://github.com/yawkat/lz4-java
+  JCTools - https://github.com/JCTools/JCTools
+  JH Labs image filters (com.jhlabs) - http://www.jhlabs.com/ip/filters/
+Eclipse Public License 2.0 / Apache License 2.0 (dual):
+  Eclipse Jetty (org.eclipse.jetty) - https://eclipse.dev/jetty/
+Eclipse Public License 2.0 / GNU LGPL 2.1 (dual):
+  JGraphT - https://jgrapht.org
+BSD-style licences:
+  XStream (com.thoughtworks.xstream) - BSD 3-Clause - https://x-stream.github.io
+  MXParser (io.github.x-stream) - Indiana University Extreme! Lab Software License - https://github.com/x-stream/mxparser
+  TwelveMonkeys ImageIO (com.twelvemonkeys) - BSD 3-Clause - https://github.com/haraldk/TwelveMonkeys
+  MiG Layout (com.miglayout) - BSD - https://www.miglayout.com
+  java-image-scaling (com.mortennobel) - BSD - https://github.com/mortennobel/java-image-scaling
+  JSR-305 annotations (com.google.code.findbugs) - BSD 3-Clause
+MIT licence:
+  SLF4J API (org.slf4j) - https://www.slf4j.org
+  apfloat (org.apfloat) - http://www.apfloat.org
+GNU LGPL:
+  JLayer, MP3SPI, Tritonus share (javazoom, com.googlecode.soundlibs) - http://www.javazoom.net
+Other (see the project for its licence):
+  jUPnP (org.jupnp) - https://github.com/jupnp/jupnp
+  mp3-wav (com.sipgate)
+  Java Servlet API (javax.servlet) - CDDL 1.1 / GPL v2 with Classpath Exception
+
+Java runtime (runtime\)
+-----------------------
+Eclipse Temurin / OpenJDK 17 - GNU GPL v2 with the Classpath Exception. Its licence files are in runtime\legal\.
+
+Sounds and music (home\web\app\assets)
+--------------------------------------
+Sound effects are made from CC0 1.0 (public domain) recordings by Kenney (https://kenney.nl) and Freesound
+(https://freesound.org) contributors; every source is listed in tools/audio/SOURCES.md of the repository.
+The music was composed procedurally for Proliferate (tools/audio/render_music.py) and is GPL-3.0-or-later.
+Icons, logo and brand art were drawn for Proliferate. No web fonts are bundled (the app uses the system fonts).
+
+Online services used at runtime (not bundled)
+---------------------------------------------
+Scryfall (card images, card data, prices) - https://scryfall.com
+Commander Spellbook (combo data, only when online insights are switched on) - https://commanderspellbook.com
+GitHub (app and card updates) - https://github.com

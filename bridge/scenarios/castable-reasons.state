@@ -1,0 +1,14 @@
+# R16 castable: the reason a hand card can't be played ("cantCast"): Flame Slash with no creature anywhere ("No legal
+# targets"); after a land drop the second Mountain ("You already played a land this turn"); Aleatory in the main phase
+# quotes its own condition. (Rule of Law stays on the board: before any spell it stops nothing.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock;Lightning Bolt;Flame Slash;Aleatory;Mountain;Mountain
+p0battlefield=Rule of Law;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

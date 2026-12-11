@@ -1,0 +1,15 @@
+# "Choices" table: trigger ordering, modes, sacrifice and discard (both seats are bridge players).
+# p0 = "You": Soul Warden + Impact Tremors (two different triggers when our creature enters),
+#      Grizzly Bears and Boros Charm (choose one of three modes) in hand.
+# p1 = "Opponent": Diabolic Edict (we choose what to sacrifice) and Mind Rot (we choose 2 discards).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Grizzly Bears;Boros Charm;Craw Wurm;Forest;Forest
+p0battlefield=Soul Warden;Impact Tremors;Forest;Forest;Mountain;Plains
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Diabolic Edict;Mind Rot
+p1battlefield=Swamp;Swamp;Swamp;Swamp
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

@@ -1,0 +1,25 @@
+# R19 pause (fix #13): a 4-player Commander pod; "You" casts Lightning Bolt at Alice on your main phase, then at Bob.
+# Every AI has open mana and cards in hand, so each thinks about a response. Probe: PauseTests.probePod (only when named).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Lightning Bolt;Lightning Bolt
+p0battlefield=The Wise Mothman|IsCommander;Mountain;Mountain;Swamp;Forest
+p0library=Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island
+p1life=40
+p1hand=Grizzly Bears;Hill Giant;Shock
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Island;Island;Plains;Mountain;Llanowar Elves
+p1library=Island;Plains;Forest;Mountain;Island;Plains;Forest;Mountain;Island;Plains;Forest;Mountain
+p2life=40
+p2hand=Grizzly Bears;Giant Growth
+p2command=Dr. Madison Li|IsCommander
+p2battlefield=Island;Island;Plains;Mountain;Forest;Hill Giant
+p2library=Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain
+p3life=40
+p3hand=Hill Giant;Lightning Bolt
+p3command=Captain America, Team Leader|IsCommander
+p3battlefield=Plains;Plains;Island;Mountain;Grizzly Bears
+p3library=Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain

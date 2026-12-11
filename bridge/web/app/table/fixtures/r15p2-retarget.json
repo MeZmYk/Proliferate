@@ -1,0 +1,257 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "target",
+  "retarget": true,
+  "currentTargets": "Hill Giant",
+  "prompt": "Choose new targets for the copy of Lightning Bolt (now: Hill Giant), or keep the current ones.\nLightning Bolt - Lightning Bolt deals 3 damage to any target.\n\nSelect any target",
+  "min": 1,
+  "max": 1,
+  "source": {
+   "id": 302,
+   "name": "Lightning Bolt",
+   "types": [
+    "Instant"
+   ],
+   "subtypes": [],
+   "colors": [
+    "R"
+   ],
+   "manaCost": "{R}",
+   "text": "Lightning Bolt deals 3 damage to any target."
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Keep the current target: Hill Giant",
+    "button": "cancel"
+   },
+   {
+    "id": 1,
+    "label": "Grizzly Bears (You, #138)",
+    "card": {
+     "id": 138,
+     "name": "Grizzly Bears",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Bear"
+     ],
+     "colors": [
+      "G"
+     ],
+     "power": 2,
+     "toughness": 2,
+     "basePower": 2,
+     "baseToughness": 2,
+     "manaCost": "{1}{G}",
+     "text": "",
+     "tapped": false
+    }
+   },
+   {
+    "id": 2,
+    "label": "Hill Giant (Opponent, #203)",
+    "card": {
+     "id": 203,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3,
+     "manaCost": "{3}{R}",
+     "text": "",
+     "tapped": false
+    }
+   },
+   {
+    "id": 3,
+    "label": "You",
+    "player": "You"
+   },
+   {
+    "id": 4,
+    "label": "Opponent",
+    "player": "Opponent"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 904,
+     "source": {
+      "id": 302,
+      "name": "Lightning Bolt",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "R"
+      ],
+      "manaCost": "{R}",
+      "text": "Lightning Bolt deals 3 damage to any target."
+     },
+     "controller": "You",
+     "text": "Lightning Bolt deals 3 damage to any target.",
+     "spell": true,
+     "targets": [
+      {
+       "card": 203
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

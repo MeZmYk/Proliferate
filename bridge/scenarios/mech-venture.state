@@ -1,0 +1,14 @@
+# R15 boards-c: dungeons, the initiative and the Ring. Turn 1: Kick in the Door (venture: choose a dungeon, then rooms),
+# Aarakocra Sneak (you take the initiative: Undercity). Turn 3 upkeep: Call of the Ring (the Ring tempts you: choose your
+# Ring-bearer; "you may pay 2 life"); the initiative's upkeep venture.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Kick in the Door;Aarakocra Sneak
+p0battlefield=Call of the Ring;Grizzly Bears;Hill Giant;Mountain;Mountain;Mountain;Island;Island;Island;Swamp;Swamp
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

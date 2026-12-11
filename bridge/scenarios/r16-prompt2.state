@@ -1,0 +1,14 @@
+# R16 prompt: more question kinds with "abilityText": a copy (Reverberate), divided damage (Rolling Thunder), a target
+# in a graveyard (Raise Dead), a sacrifice choice from a trigger (Fleshbag Marauder) and X spread among targets (Fireball).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock;Reverberate;Rolling Thunder;Raise Dead;Fleshbag Marauder;Fireball
+p0graveyard=Grizzly Bears
+p0battlefield=Runeclaw Bear;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Wastes;Wastes
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1battlefield=Hill Giant;Raging Goblin;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

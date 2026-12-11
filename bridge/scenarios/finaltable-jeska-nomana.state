@@ -1,0 +1,14 @@
+# R15 final-table (acceptance F4, the owner's report): Jeska's Will with the last mana, land already played, Opponent's hand
+# empty: the three exiled cards are unaffordable; the turn must not pass by itself before the player has seen them.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0landsplayed=1
+p0hand=Jeska's Will
+p0battlefield=Mountain;Mountain;Mountain;Grizzly Bears|IsCommander
+p0library=Monastery Swiftspear;Mountain;Lightning Bolt;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

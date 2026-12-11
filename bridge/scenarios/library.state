@@ -1,0 +1,16 @@
+# Library table: scry, "look at the top 3 and put them back in any order", surveil.
+# p0 = "You": Preordain (scry 2, draw), Ponder (reorder top 3, may shuffle, draw),
+#      Notion Rain (surveil 2, draw 2, lose 2 life); 4 Islands + a Swamp to cast them all.
+#      The library order is known so the test can check where each card went.
+# p1 = "Opponent": nothing to do.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Preordain;Ponder;Notion Rain
+p0battlefield=Island;Island;Island;Island;Swamp
+p0library=Forest;Mountain;Plains;Island;Swamp;Grizzly Bears;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,9 @@
+# R15 boards-b: simultaneous eliminations / a drawn game. Earthquake X=2 (the test sets the life totals and the players).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0hand=Earthquake
+p0battlefield=Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1battlefield=Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

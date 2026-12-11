@@ -1,0 +1,256 @@
+// Small shared helpers for the game table. GPL-3.0-or-later.
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** R14 table (extreme boards): 12,345 up to a million, then 1.2M / 3.4B; anything not a number is shown as it is. */
+export function fmtNum(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return String(n ?? '');
+  const a = Math.abs(n);
+  if (a < 1e6) return Math.round(n).toLocaleString('en-US');
+  const [d, u] = a < 1e9 ? [1e6, 'M'] : a < 1e12 ? [1e9, 'B'] : [1e12, 'T'];
+  return (n / d).toFixed(Math.abs(n / d) < 100 ? 1 : 0).replace(/\.0$/, '') + u;
+}
+
+/** Create an element: el('div', 'cls other', '<b>html</b>') */
+export function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export const isType = (c, t) => !!c && (c.types || []).includes(t);
+export const isLand = c => isType(c, 'Land');
+export const isCreature = c => isType(c, 'Creature');
+
+/** "Cast Shock (You, #136)" -> "Cast Shock" */
+export const shortLabel = label => String(label ?? '').replace(/\s*\((?:[^()]*#\d+)\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Key for remembered answers: numbers and ids removed so the same question matches next time. */
+export const promptKey = text => String(text || '').replace(/\(\s*#?\d+\s*\)|#\d+|\d+/g, '#').trim();
+
+/**
+ * R14 table: an optional "cast / play / put this card?" question (Chandra's +1, cascade, "you may cast that card"):
+ * 'cast' | 'play' | 'put' | null. Such questions are never answered for you (no remembered answer, no auto rule) and
+ * get the card-confirm dialog. Server fields (if sent) win: offer {verb}, mayCast / mayPlay, important.
+ */
+export function offerVerb(d) {
+  if (!d || d.kind !== 'confirm' || d.reveal) return null;
+  const o = d.offer && typeof d.offer === 'object' ? d.offer : null;
+  if (o && /^(cast|play|put)$/i.test(o.verb || '')) return o.verb.toLowerCase();
+  if (d.mayCast) return 'cast';
+  if (d.mayPlay) return 'play';
+  const p = cleanForge(d.prompt || '');
+  // R15 live-practice: the coin toss ("Would you like to play or draw?", buttons Play / Draw) is not a card offer: it got
+  // the card dialog with "Don't play" for Draw
+  if (/play or draw|coin toss/i.test(p) || (d.options || []).some(x => /^draw$/i.test(String(x.label || '').trim()))) return null;
+  if (/command zone|triggered ability|\bpay\b(?!ing its mana cost)/i.test(p)) return null;
+  const m = /\b(?:do you want to |would you like to |you may )?(cast|play)\b(?! (?:first|second|a game))/i.exec(p);
+  if (m && /\?|\bwithout paying\b|\bthat card\b|\(\d+\)/i.test(p)) return m[1].toLowerCase();
+  if (/\bput\b.+\bonto the battlefield\b/i.test(p) && /\?/.test(p)) return 'put';
+  return null;
+}
+
+/** Mana cost text "{2}{W}{U/P}" -> pip spans (symbols drawn as styled circles, letter inside: never colour alone). */
+export function manaPips(cost, cls = '') {
+  if (!cost) return '';
+  const parts = String(cost).match(/\{[^}]+\}/g);
+  if (!parts) return `<span class="tw-costtext">${esc(cost)}</span>`;
+  return `<span class="tw-pips ${cls}">` + parts.map(p => {
+    const s = p.slice(1, -1).toUpperCase();
+    const k = /^[WUBRGC]$/.test(s) ? s : /^\d+$|^X$/.test(s) ? 'N' : s.includes('/') ? 'H' : s === 'T' ? 'T' : 'N';
+    return `<i class="tw-pip tw-pip-${k}" title="${esc(p)}">${esc(s === 'T' ? '⟳' : s.replace('/', ''))}</i>`;
+  }).join('') + '</span>';
+}
+
+/** Replace {X} symbols inside rules text with pips. */
+export const richText = text => esc(text || '').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
+
+/** Settings shared with the old /play client (same localStorage key, same shape). */
+export const DEFAULTS = {
+  stops: {
+    enabled: true, myStops: ['MAIN1', 'MAIN2'], theirStops: [], stopWhenTargeted: true, stopWhenAttacked: true,
+    stopOnMassEffects: true, stopBeforeMyTurn: true, stopOnEveryOpponentSpell: false, endTurnInterrupts: true, aiPaceMs: 600,
+    autoEndTurn: true,    // R14: "End my turn automatically when I have nothing to play" (server SmartStops.autoEndTurn)
+    yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
+  },
+  autoPay: true,
+  autoPayPreview: true,   // R10: show which sources auto-pay will tap and wait for Space (off = pay at once)
+  commanderHome: true,
+  autoPickSingle: true,   // R2-24: a single legal target is picked for you after a short highlight
+  autoOrderTriggers: true,   // QA3 N3: triggers whose order cannot matter are ordered for you (toast)
+  autoOrderNoChoice: true,   // QA4 A2: all your own triggers and none targets or chooses: ordered for you (toast)
+  pauseOnReveals: false,     // QA3 N7: an opponent's "Looking at cards in X's hand" is acknowledged for you
+  remembered: {},
+  rememberedOrders: {},
+  rememberedTargets: {},     // QA3 N3: source card name -> {player} or {card: name}: "Always target Ashling with Queza"
+};
+
+export function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('play.settings') || '{}') || {}; } catch { saved = {}; }
+  const s = Object.assign(structuredClone(DEFAULTS), saved);
+  s.stops = Object.assign(structuredClone(DEFAULTS.stops), saved.stops || {});
+  s.remembered ||= {}; s.rememberedOrders ||= {}; s.rememberedTargets ||= {};
+  if (!Array.isArray(s.stops.yieldTo)) s.stops.yieldTo = [];
+  delete s.stops.hold; delete s.stops.endTurn; delete s.stops.resolveAll;   // one-shot flags never persist
+  return s;
+}
+export const saveSettings = s => { try { localStorage.setItem('play.settings', JSON.stringify(s)); } catch { /* private mode */ } };
+
+// [key, full name, short name for narrow screens (R2-19: readable words, the full name is the tooltip)]
+export const PHASES = [
+  ['UNTAP', 'Untap', 'Untap'], ['UPKEEP', 'Upkeep', 'Upkeep'], ['DRAW', 'Draw', 'Draw'], ['MAIN1', 'Main 1', 'Main 1'],
+  ['COMBAT_BEGIN', 'Combat', 'Combat'], ['COMBAT_DECLARE_ATTACKERS', 'Attackers', 'Attack'], ['COMBAT_DECLARE_BLOCKERS', 'Blockers', 'Block'],
+  ['COMBAT_DAMAGE', 'Damage', 'Damage'], ['COMBAT_END', 'End combat', 'End cmb'], ['MAIN2', 'Main 2', 'Main 2'],
+  ['END_OF_TURN', 'End step', 'End'], ['CLEANUP', 'Cleanup', 'Cleanup'],
+];
+export const phaseIndex = ph => {
+  if (ph === 'COMBAT_FIRST_STRIKE_DAMAGE') ph = 'COMBAT_DAMAGE';
+  return PHASES.findIndex(p => p[0] === ph);
+};
+
+/** Small SVG icon set (stroke icons, currentColor). */
+const ICONS = {
+  hand: '<path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1V4a1.5 1.5 0 0 1 3 0v6m0-4.5a1.5 1.5 0 0 1 3 0V12m0-3a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L4 14a1.6 1.6 0 0 1 2.6-1.8L7 13"/>',
+  library: '<rect x="5.5" y="3" width="13" height="18" rx="2"/><path d="M12 7.5l3.2 4.5-3.2 4.5-3.2-4.5z"/>',   // R19 finish (#5): a card back in line style (frame + emblem), grey like hand / graveyard / exile
+  grave: '<path d="M7 21V10a5 5 0 0 1 10 0v11M5 21h14M12 9v6M9.5 11.5h5"/>',
+  exile: '<path d="M7 8.2c-2.2 0-3.9 1.7-3.9 3.8s1.7 3.8 3.9 3.8c3.2 0 6.8-7.6 10-7.6 2.2 0 3.9 1.7 3.9 3.8s-1.7 3.8-3.9 3.8c-3.2 0-6.8-7.6-10-7.6z"/>',   // Round 6: an infinity sign
+  poison: '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/><path d="M10 14h4"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+  sword: '<path d="M14.5 3H21v6.5L10 20.5l-3-3z"/><path d="M5 15l4 4M3 21l3-3"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  spark: '<path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19"/>',
+  log: '<path d="M6 4h10l3 3v13H6z"/><path d="M9 10h7M9 14h7M9 18h4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>',
+  exit: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  hold: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11M12 15v2"/>',   // R19 finish (#2): a lock (keep priority), not two bars like Pause
+  stop: '<circle cx="12" cy="12" r="8"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  sleep: '<path d="M9 7h5l-5 6h5M15 13h4l-4 5h4"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  link: '<path d="M10 14l4-4M8 12l-2 2a3 3 0 0 0 4 4l2-2M16 12l2-2a3 3 0 0 0-4-4l-2 2"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',   // R10
+};
+export const icon = (name, cls = '') => `<svg class="tw-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+/** Human-readable name for a player relative to me. */
+export const who = (name, me) => name === me ? 'You' : name;
+
+/** Initials for a player avatar. */
+export const initials = name => String(name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+/** Forge's loss reason enum -> words ("LifeReachedZero" -> "life reached 0"). */
+const REASONS = {
+  LifeReachedZero: 'life reached 0', CommanderDamage: '21 commander damage', Poisoned: '10 poison counters', Milled: 'drew from an empty library',
+  Conceded: 'conceded', ConcededToAI: 'conceded', SpellEffect: 'a card effect', OpponentWon: 'an opponent won', IntentionalDraw: 'agreed draw',
+};
+export const reasonText = r => !r ? '' : REASONS[r] || String(r).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+
+/** QA3 N22: Forge's third-person verbs after "You" ("You gains 2 life" -> "You gain 2 life"). */
+const YOU_VERB = { gains: 'gain', loses: 'lose', draws: 'draw', discards: 'discard', sacrifices: 'sacrifice', controls: 'control', puts: 'put',
+  reveals: 'reveal', mills: 'mill', creates: 'create', exiles: 'exile', returns: 'return', searches: 'search', shuffles: 'shuffle', pays: 'pay',
+  chooses: 'choose', has: 'have', is: 'are', scries: 'scry', surveils: 'surveil', takes: 'take', gets: 'get', deals: 'deal', casts: 'cast' };
+export const youGrammar = t => String(t ?? '').replace(/\bYou (gains|loses|draws|discards|sacrifices|controls|puts|reveals|mills|creates|exiles|returns|searches|shuffles|pays|chooses|has|is|scries|surveils|takes|gets|deals|casts)\b/g, (m, v) => 'You ' + YOU_VERB[v]);
+/** QA3 N20: Forge tags in stack / trigger text: "[Phase: Brannoc]", "(Targeting: [[Dungrove Elder]])", "[[Name]]". */
+export const stripTags = t => String(t ?? '')
+  .replace(/\s*\[Phase:[^\]]*\]/gi, '')
+  .replace(/\(\s*Targeting:\s*((?:\[\[[^\]]+\]\][,\s]*)+)\)/gi, (m, list) => '(targeting ' + list.replace(/\[\[|\]\]/g, '').trim() + ')')
+  .replace(/\[\[([^\]]+)\]\]/g, '$1');
+
+/** Stack text without ids and without placeholder P/T ("Psychosis Crawler - Creature * / *" -> "... - Creature"). */
+export function cleanStackText(t, name) {
+  const s = youGrammar(stripTags(t)).replace(/\s*\(\d+\)/g, '')
+    .replace(/\b(Creature)\s+([*\dX+-]+)\s*\/\s*([*\dX+-]+)/g, (m, w, p, q) => (/[*X]/.test(p + q) ? w : `${w} ${p}/${q}`));
+  // R19 finish (#7): Forge's "Hate Mirage - Corvina creates …": the stack item already shows the card and its controller,
+  // so the "<its own name> - " lead is dropped (only that exact name; any other text stays as it is)
+  const lead = name ? name + ' - ' : '';
+  if (!lead || !s.startsWith(lead) || s.length - lead.length < 3) return s;
+  const r = s.slice(lead.length);
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+
+/** Forge markup that still reaches the log or labels: "[Zone Changer: Temple of Plenty]" -> "Temple of Plenty", "[Player: You]" -> "You". */
+export const cleanForge = t => youGrammar(stripTags(t))
+  .replace(/\s*\[(?:Card|Activator|SpellAbility|Player)[^\]]*\]\s*$/, '')
+  .replace(/\[(?:Zone Changer|Player|Card|Source|Target|Activator)[^\]:]*:\s*([^\]]+)\]/g, '$1')
+  .replace(/\s*\(#?\d+\)/g, '')
+  // R19 finish (#7): "Land Tax (38)\n\nSelect up to 3 cards…" read "Land Tax Select up to 3…": a short first line (the
+  // card's name) without its own punctuation gets ": " before the next paragraph ("Land Tax: Select up to 3…"); and
+  // "Soul Warden (12) : you gain 1 life" loses the space before its colon ("Soul Warden: you gain 1 life")
+  .replace(/^([^\n]{0,59}[^\s.!?:;,(—-])[ \t]*(?:\r?\n[ \t]*){2,}(?=\S)/, '$1: ')
+  .replace(/(\S)[ \t]+:(?=\s)/g, '$1:')
+  .replace(/\s{2,}/g, ' ').trim();
+
+// ---------------------------------------------------------------- QA4 A2: saved trigger orders that generalise
+/** One trigger row -> its source name and its text without ids, numbers or Forge tags. */
+export function triggerParts(o) {
+  const lab = cleanForge(o.label || '');
+  const m = /^([^:]{1,60}):\s*(.*)$/.exec(lab);
+  const src = (o.card && o.card.name) || (m ? m[1].trim() : lab);
+  const text = promptKey((m ? m[2] : lab).replace(/\[[^\]]*\]/g, '')).replace(/\s+/g, ' ').trim().toLowerCase();
+  const sk = promptKey(src).replace(/\s*#$/, '').trim().toLowerCase();   // legacy keys hold "Name #" (ids made '#')
+  return { src: sk, kind: sk + ': ' + text };
+}
+/** Keys a saved order is stored under: the exact multiset (old format), the set of trigger kinds, the set of sources. */
+export function orderKeys(d) {
+  const items = d.options.filter(o => !o.button);
+  const parts = items.map(triggerParts);
+  return {
+    exact: d.options.map(o => promptKey(o.label)).sort().join('|'),
+    kinds: 'kinds:' + [...new Set(parts.map(p => p.kind))].sort().join('|'),
+    srcs: 'srcs:' + [...new Set(parts.map(p => p.src))].sort().join('|'),
+  };
+}
+/** Save the order the player chose under all three keys. */
+export function saveOrder(settings, d, seqIds) {
+  const k = orderKeys(d);
+  const byId = id => d.options.find(o => o.id === id);
+  const uniq = a => [...new Set(a)];
+  settings.rememberedOrders[k.exact] = seqIds.map(id => promptKey(byId(id).label));
+  settings.rememberedOrders[k.kinds] = uniq(seqIds.map(id => triggerParts(byId(id)).kind));
+  settings.rememberedOrders[k.srcs] = uniq(seqIds.map(id => triggerParts(byId(id)).src));
+}
+/**
+ * The saved order for this group, or null: the exact group first, then the same trigger kinds in any count
+ * (Irulan + 1, 2 or 3 Fate Unravelers), then the same source cards. Items of one kind keep the server's order.
+ */
+export function applySavedOrder(settings, d) {
+  const items = d.options.filter(o => !o.button);
+  const saved = settings.rememberedOrders || {};
+  const k = orderKeys(d);
+  if (saved[k.exact]) {
+    const used = new Set(), ids = [];
+    for (const lab of saved[k.exact]) {
+      const o = items.find(x => promptKey(x.label) === lab && !used.has(x.id));
+      if (o) { ids.push(o.id); used.add(o.id); }
+    }
+    if (ids.length === items.length) return ids;
+  }
+  for (const [key, field] of [[k.kinds, 'kind'], [k.srcs, 'src']]) {
+    const rank = saved[key];
+    if (!Array.isArray(rank)) continue;
+    const r = items.map((o, i) => ({ o, i, at: rank.indexOf(triggerParts(o)[field]) }));
+    if (r.some(x => x.at < 0)) continue;
+    return r.sort((a, b) => a.at - b.at || a.i - b.i).map(x => x.o.id);
+  }
+  // orders saved before QA4 (exact groups only): one with the same trigger kinds teaches this group too
+  const want = k.kinds;
+  for (const [key, list] of Object.entries(saved)) {
+    if (/^(kinds|srcs):/.test(key) || !Array.isArray(list)) continue;
+    const kinds = list.map(lab => triggerParts({ label: lab }).kind);
+    if ('kinds:' + [...new Set(kinds)].sort().join('|') !== want) continue;
+    const rank = [...new Set(kinds)];
+    return items.map((o, i) => ({ o, i, at: rank.indexOf(triggerParts(o).kind) })).sort((a, b) => a.at - b.at || a.i - b.i).map(x => x.o.id);
+  }
+  return null;
+}

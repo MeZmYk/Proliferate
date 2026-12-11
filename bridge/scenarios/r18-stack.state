@@ -1,0 +1,17 @@
+# R18 attack (owner report A): five identical Slug tokens (one stack on the table) and a Grizzly Bears. You (p0) vs Corvina
+# (p1) and Brannoc (p2). Declaring 3 of the 5 Slugs (by option id, as the table's stack counter does) attacks with exactly 3.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=T:b_1_1_slug|Id:802;T:b_1_1_slug|Id:803;T:b_1_1_slug|Id:804;T:b_1_1_slug|Id:805;T:b_1_1_slug|Id:806;Grizzly Bears|Id:807;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Island;Island
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p2life=40
+p2hand=
+p2battlefield=Mountain;Mountain
+p2library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

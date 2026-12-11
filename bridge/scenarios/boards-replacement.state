@@ -1,0 +1,12 @@
+# R15 boards-b: two replacement effects that need ordering: Hardened Scales + Corpsejack Menace, Battlegrowth on
+# Grizzly Bears: Scales first = (1+1)x2 = 4 counters, Corpsejack first = 1x2+1 = 3.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Battlegrowth
+p0battlefield=Hardened Scales;Corpsejack Menace;Grizzly Bears;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1battlefield=Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

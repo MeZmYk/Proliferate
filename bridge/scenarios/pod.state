@@ -1,0 +1,27 @@
+# 4-player Commander pod (free-for-all). Seat 1 "You" = bridge (Mutant Menace); seats 2-4 = Forge AI precons:
+# "Alice" (The Fantastic Four), "Bob" (Science!), "Carol" (Avengers Assemble).
+# You: The Wise Mothman (commander, 3/3 flying) and Feral Ghoul (2/2 menace) ready to attack.
+# Carol is at 2 life with no creatures, so an unblocked Feral Ghoul knocks her out.
+# Everyone has lands and their commander in the command zone, so the AIs can play on later turns.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=The Wise Mothman|IsCommander;Feral Ghoul;Swamp;Swamp;Forest;Forest;Island
+p0library=Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Island;Island;Plains;Forest
+p1library=Island;Plains;Forest;Mountain;Island;Plains;Forest;Mountain;Island;Plains;Forest;Mountain
+p2life=40
+p2hand=
+p2command=Dr. Madison Li|IsCommander
+p2battlefield=Island;Island;Plains;Mountain
+p2library=Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain
+p3life=2
+p3hand=
+p3command=Captain America, Team Leader|IsCommander
+p3battlefield=Plains;Plains;Island;Mountain
+p3library=Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain

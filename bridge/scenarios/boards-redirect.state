@@ -1,0 +1,15 @@
+# R15 boards-b: damage prevention + redirection that need ordering: the opponent's Lightning Bolt targets you; you respond
+# with Harm's Way (redirect 2 to the opponent) and Healing Salve (prevent 3). Harm's Way first: you 20, opponent 18;
+# Healing Salve first: you 20, opponent 20.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=Harm's Way;Healing Salve
+p0battlefield=Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1putonstack=Lightning Bolt->human
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

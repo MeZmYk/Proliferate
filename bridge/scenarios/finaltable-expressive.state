@@ -1,0 +1,13 @@
+# R15 final-table: Expressive Iteration (its permission says "until end of turn"): the exiled card is listed as "this turn".
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0landsplayed=1
+p0hand=Expressive Iteration
+p0battlefield=Island;Mountain
+p0library=Shock;Grizzly Bears;Counterspell;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

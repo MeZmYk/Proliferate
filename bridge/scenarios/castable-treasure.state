@@ -1,0 +1,15 @@
+# R16 castable: "any colour" sources count toward "affordable": 1 Mountain + 4 Treasures + Birds of Paradise + a Gold token
+# = 7 mana. Lava Axe (5) and Shivan Dragon (6, RR) are affordable only through them; Bogardan Hellkite (8) needs 1 more.
+# Jaya's Immolating Inferno (Krenko out): X up to 5.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Lava Axe;Shivan Dragon;Bogardan Hellkite;Jaya's Immolating Inferno
+p0battlefield=Krenko, Mob Boss;Mountain;Birds of Paradise;T:c_a_gold_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

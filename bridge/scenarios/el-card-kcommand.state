@@ -1,0 +1,14 @@
+# R15 engine-leftovers (sweep hard-fail review): Kolaghan's Command: the Opponent discards a card and Llanowar Elves take 2.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Kolaghan's Command
+p0battlefield=Swamp;Mountain;Mountain
+p0graveyard=Grizzly Bears
+p1hand=Plains;Island
+p1battlefield=Llanowar Elves;Plains
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1library=Plains;Plains;Plains;Plains;Plains;Plains

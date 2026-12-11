@@ -1,0 +1,490 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Entry point of the packaged desktop app (tools/package-app.ps1 -> dist/Proliferate/Proliferate.exe).
+ *
+ * Layout of the packaged folder:
+ *   Proliferate/Proliferate.exe    jpackage launcher (runs this class)
+ *   Proliferate/runtime/             bundled Java (with bin/java.exe)
+ *   Proliferate/app/                 bridge.jar + forge.jar
+ *   Proliferate/home/web/            the app's pages (bridge/web)
+ *   Proliferate/home/forge-run/res/  Forge's card database and resources (card scripts packed in cardsfolder.zip)
+ *   Proliferate/home/decks-seed/     starter decks copied to Documents\Proliferate\decks on first run
+ *
+ * It starts the app server (TesterServer --app true) as a child Java process whose working folder is home/forge-run
+ * (Forge reads res/ relative to it), waits until http://127.0.0.1:7778/app/ answers, then opens it in an Edge or Chrome
+ * app window. If the server is already running (second launch), it only opens the window.
+ * User data: Documents\Proliferate\decks (your decks), Documents\Proliferate\results (test reports), logs in home/logs
+ * (R14 release: or %LOCALAPPDATA%\Proliferate\logs when the install folder is read-only). Test overrides:
+ * PROLIFERATE_DOCS_DIR (the user folder), PROLIFERATE_PROFILE_DIR (the window profile), PROLIFERATE_DATA_DIR,
+ * PROLIFERATE_HEAP_MB, PROLIFERATE_START_WAIT (seconds), PROLIFERATE_QUIET (server --quiet true: no sound).
+ * The app was called Stackwise before 0.2.0: on the first start, if Documents\Proliferate does not exist yet and
+ * Documents\Stackwise does, everything in it is COPIED over (the old folder is never moved or deleted).
+ * Round 9: the page's settings are mirrored in Documents\Proliferate\prefs.json (server --prefs, AppServer.Prefs), and
+ * once that file exists the window opens in its own browser profile (%LOCALAPPDATA%\Proliferate\window-profile) so it
+ * is its own browser process and the autoplay switch applies (music without a click); see Launcherless.
+ */
+public final class ProliferateMain {
+    private ProliferateMain() {}
+
+    // PROLIFERATE_PORT / PROLIFERATE_WS_PORT: other ports (tests, or if 7778/7779 are taken). Every PROLIFERATE_*
+    // switch also accepts its old STACKWISE_* name as a fallback (the app was called Stackwise before 0.2.0).
+    static final int PORT = intEnv("PORT", 7778);
+    static final int WS_PORT = intEnv("WS_PORT", 7779);
+    /** Seconds without the app page before the server ends itself (PROLIFERATE_IDLE_EXIT; 0 = never). Above 60: a
+     *  minimised window's timers run about once a minute. */
+    static final int IDLE_EXIT = intEnv("IDLE_EXIT", 150);
+
+    /** PROLIFERATE_name, else the old STACKWISE_name, else null. */
+    static String env(String name) {
+        String v = System.getenv("PROLIFERATE_" + name);
+        return v != null ? v : System.getenv("STACKWISE_" + name);
+    }
+
+    static int intEnv(String name, int def) {
+        try { return Integer.parseInt(env(name).trim()); } catch (Exception e) { return def; }
+    }
+
+    /** PROLIFERATE_NO_WINDOW (or the old STACKWISE_NO_WINDOW) set: start the server only, no window (tests). */
+    static boolean noWindow() { return env("NO_WINDOW") != null; }
+
+    public static void main(String[] args) throws Exception {
+        // R14 release: never end silently. The packaged exe has no console, so any failure before the window opens
+        // (no free port, a read-only folder, the server crashing while it loads) used to look like "nothing happens".
+        try {
+            launch();
+        } catch (Throwable e) {
+            e.printStackTrace();
+            fail("Proliferate could not start: " + (e.getMessage() == null ? e.toString() : e.getMessage()), lastLog);
+            System.exit(1);
+        }
+    }
+
+    /** The server's log of this start (for the error message); null until it is known. */
+    private static volatile Path lastLog;
+
+    static void launch() throws Exception {
+        Path jar = Path.of(ProliferateMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path appDir = jar.getParent();
+        Path root = appDir.getParent();
+        Path home = root.resolve("home");
+        int port = PORT, wsPort = WS_PORT;
+        String url = "http://127.0.0.1:" + port + "/app/";
+        Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater)
+        Path docs = userFolder();   // R14 release: Documents\Proliferate (OneDrive-aware; PROLIFERATE_DOCS_DIR for tests)
+        Path prefs = docs.resolve("prefs.json");   // Round 9: the page's settings mirror (see Launcherless.openAppWindow)
+        Path logs = logsFolder(home);   // R14 release: home\logs, or %LOCALAPPDATA%\Proliferate\logs when the install folder is read-only
+        Path portFile = logs.resolve("server.port");
+
+        // R14 release: a running copy of this install that had to move off the usual port (see below) is found again
+        int remembered = readPort(portFile);
+        if (remembered > 0 && remembered != port && answers("http://127.0.0.1:" + remembered + "/app/") && ownServer(remembered, root)) {
+            if (!noWindow()) Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs);
+            return;
+        }
+        if (answers(url)) {
+            if (ownServer(port, root)) {   // this install is already running: just show it
+                if (!noWindow()) Launcherless.openAppWindow(url, prefs);
+                return;
+            }
+            // Something else holds the port: an older copy of Proliferate (another folder, an older version, a dev
+            // server). Reusing it showed that copy's old pages and decks, so ask it to quit like its own Quit button,
+            // and if it will not let go, run this install on free ports instead.
+            System.out.println("Another Proliferate is using port " + port + "; asking it to close.");
+            post("http://127.0.0.1:" + port + "/api/app/quit");
+            for (int t = 0; t < 30 && answers(url); t++) Thread.sleep(500);
+        }
+        // R14 release: a port held by any other program (not only an HTTP server) used to make the server fail to bind
+        // and end at once, silently. Both ports are checked before the start and replaced by free ones if taken.
+        boolean moved = false;
+        if (!portFree(port)) { port = freePort(); moved = true; }
+        if (!portFree(wsPort) || wsPort == port) { wsPort = freePort(); moved = true; }
+        if (moved) {
+            url = "http://127.0.0.1:" + port + "/app/";
+            System.out.println("Port " + PORT + " or " + WS_PORT + " is in use by another program; using ports " + port + "/" + wsPort + ".");
+        }
+
+        migrateOldFolder(docs.resolveSibling("Stackwise"), docs);   // before 0.2.0 the app was called Stackwise
+        Path decks = docs.resolve("decks"), results = docs.resolve("results");
+        Files.createDirectories(decks);
+        Files.createDirectories(results);
+        seedDecks(home.resolve("decks-seed"), decks);
+
+        Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
+        if (!Files.exists(java)) java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
+        String cp = appDir.resolve("bridge.jar") + File.pathSeparator + appDir.resolve("forge.jar");
+        // R14 release: the heap follows the PC (40% of the memory, 1.5 to 2.5 GB; PROLIFERATE_HEAP_MB overrides) instead
+        // of a fixed 4 GB that a 4 GB laptop cannot back; an out-of-memory error ends the server (and says so) instead of
+        // leaving a half-working game.
+        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-Xmx" + heapMb() + "m", "-XX:+ExitOnOutOfMemoryError", "-XX:+UseStringDeduplication",
+                // R14: Forge calls System.gc() once per game (a 140-190 ms pause); run it concurrently instead
+                "-XX:+ExplicitGCInvokesConcurrent",
+                "-Dio.netty.tryReflectionSetAccessible=true",
+                "-Dfile.encoding=UTF-8",
+                // app updates (AppUpdate): where this install lives, and which process to wait for while updating
+                "-Dproliferate.root=" + root, "-Dproliferate.launcherPid=" + ProcessHandle.current().pid(),
+                "-cp", cp, "mtgar.bridge.TesterServer",
+                "--port", String.valueOf(port), "--ws-port", String.valueOf(wsPort), "--page", home.resolve("web").resolve("tester.html").toString(), "--app", "true",
+                "--my-decks", decks.toString(), "--results", results.toString(), "--prefs", prefs.toString(),
+                // Round 6 (d): closing the window ends the 4 GB server: once the page stops polling (/api/status every
+                // 5 s) for IDLE_EXIT s and no game or deck test is running (TesterServer.startIdleExit). 0 = never.
+                "--idle-exit-seconds", String.valueOf(IDLE_EXIT)));
+        if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
+        if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
+        Path log = logs.resolve("server.log");
+        rotate(log);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
+        lastLog = log;
+        Process server = new ProcessBuilder(cmd).directory(home.resolve("forge-run").toFile())
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        Runtime.getRuntime().addShutdownHook(new Thread(server::destroy));
+
+        boolean up = false;
+        // up to six minutes: the first start reads the cards, and a virus scanner checking the new files can slow it a lot
+        long until = System.currentTimeMillis() + START_WAIT_MS;
+        while (System.currentTimeMillis() < until && server.isAlive() && !up) {
+            up = answers(url);
+            if (!up) Thread.sleep(500);
+        }
+        if (!up) {
+            boolean alive = server.isAlive();
+            if (alive) server.destroy();
+            fail(alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
+                    : "Proliferate's server stopped while starting (exit code " + server.exitValue() + ").", log);
+            System.exit(1);
+        }
+        try {
+            Files.writeString(portFile, port + "\n");
+        } catch (IOException e) {
+            // only used to find this copy again from a second launch
+        }
+        if (!noWindow()) Launcherless.openAppWindow(url, prefs);   // env var: tests
+        int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
+        // Quit, idle exit and "restart to update" end with 0; anything else is a crash (or out of memory)
+        if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
+                + (code == 3 ? " It ran out of memory." : ""), log);
+        System.exit(code);
+    }
+
+    /** Set by the shutdown hook path: the launcher itself is being closed, so a non-zero exit is not a crash. */
+    private static volatile boolean shuttingDown;
+    static { Runtime.getRuntime().addShutdownHook(new Thread(() -> shuttingDown = true)); }
+
+    /** How long the launcher waits for the server's first answer (PROLIFERATE_START_WAIT seconds, default 360). */
+    static final long START_WAIT_MS = 1000L * intEnv("START_WAIT", 360);
+
+    // ------------------------------------------------------------------ R14 release: folders, heap, errors
+
+    /**
+     * The user folder: PROLIFERATE_DOCS_DIR when set (tests), else Documents\Proliferate. "Documents" is the classic
+     * %USERPROFILE%\Documents when Proliferate (or Stackwise) already lives there, else the folder Windows itself calls
+     * Documents (OneDrive can move it, e.g. to %USERPROFILE%\OneDrive\Documents), else the classic one.
+     */
+    static Path userFolder() {
+        String override = env("DOCS_DIR");
+        if (override != null && !override.isBlank()) return Path.of(override).toAbsolutePath();
+        Path classic = Path.of(System.getProperty("user.home"), "Documents");
+        if (Files.isDirectory(classic.resolve("Proliferate")) || Files.isDirectory(classic.resolve("Stackwise"))) return classic.resolve("Proliferate");
+        if (isWindows()) {
+            try {
+                File d = javax.swing.filechooser.FileSystemView.getFileSystemView().getDefaultDirectory();
+                if (d != null && d.isDirectory()) return d.toPath().resolve("Proliferate");
+            } catch (Throwable e) {
+                // no desktop support: the classic folder
+            }
+        }
+        return classic.resolve("Proliferate");
+    }
+
+    /** home\logs when it can be written, else <data folder>\logs (an install in Program Files is read-only). */
+    static Path logsFolder(Path home) throws IOException {
+        Path own = home.resolve("logs");
+        if (writable(own)) return own;
+        Path data = Release.dataDir().resolve("logs");
+        Files.createDirectories(data);
+        return data;
+    }
+
+    static boolean writable(Path dir) {
+        try {
+            Files.createDirectories(dir);
+            Path probe = Files.createTempFile(dir, ".write-test", ".tmp");
+            Files.delete(probe);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** server.log -> server.previous.log (best effort). */
+    static void rotate(Path log) {
+        try {
+            if (Files.exists(log)) Files.move(log, log.resolveSibling("server.previous.log"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            // still in use or read-only: the new start writes over it
+        }
+    }
+
+    static int readPort(Path f) {
+        try {
+            int p = Integer.parseInt(Files.readString(f).trim());
+            return p > 0 && p < 65536 ? p : -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** -Xmx for the server in MB: PROLIFERATE_HEAP_MB, else heapFor(physical memory). */
+    static int heapMb() {
+        int env = intEnv("HEAP_MB", -1);
+        return env >= 512 ? env : heapFor(physicalMemory());
+    }
+
+    /**
+     * 40% of the physical memory, at least 1536 MB, at most 2560 MB. R14 perf (docs/QA-R14/perf.md): a 4-player
+     * Commander game peaks at 570-730 MB live heap (1.0-1.3 GB committed); this audit measured 922 MB in a 3-game
+     * deck test. 2560 MB leaves plenty of room without reserving 4 GB.
+     */
+    static int heapFor(long physicalBytes) {
+        if (physicalBytes <= 0) return 2560;   // unknown
+        long part = physicalBytes * 2 / 5 / (1024 * 1024);
+        return (int) Math.max(1536, Math.min(2560, part));
+    }
+
+    /** Total physical memory in bytes, or -1 (needs the jdk.management module; package-app.ps1 adds it). */
+    static long physicalMemory() {
+        try {
+            Object os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+            Class<?> c = Class.forName("com.sun.management.OperatingSystemMXBean");
+            if (!c.isInstance(os)) return -1;
+            for (String m : List.of("getTotalMemorySize", "getTotalPhysicalMemorySize")) {
+                try {
+                    return ((Number) c.getMethod(m).invoke(os)).longValue();
+                } catch (NoSuchMethodException e) {
+                    // older name below
+                }
+            }
+        } catch (Throwable e) {
+            // not available
+        }
+        return -1;
+    }
+
+    /**
+     * Tells the user what went wrong (a message box, as the packaged exe has no console) with the log's path and its
+     * last lines, and offers to open the log folder. PROLIFERATE_NO_WINDOW (tests): printed only.
+     */
+    static void fail(String what, Path log) {
+        StringBuilder msg = new StringBuilder(what);
+        if (log != null) {
+            msg.append("\n\nThe log file is:\n").append(log);
+            String tail = tail(log, 12);
+            if (!tail.isBlank()) msg.append("\n\nIts last lines:\n").append(tail);
+        }
+        msg.append("\n\nIf this keeps happening, please report it (with the log file) on the project's GitHub Issues page.");
+        System.err.println(msg);
+        if (noWindow() || java.awt.GraphicsEnvironment.isHeadless()) return;
+        try {
+            Object[] options = log != null ? new Object[]{"Open the log folder", "Close"} : new Object[]{"Close"};
+            javax.swing.JTextArea text = new javax.swing.JTextArea(msg.toString(), Math.min(24, msg.toString().split("\n").length + 1), 80);
+            text.setEditable(false);
+            text.setLineWrap(true);
+            text.setWrapStyleWord(true);
+            int pick = javax.swing.JOptionPane.showOptionDialog(null, new javax.swing.JScrollPane(text), "Proliferate",
+                    javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.ERROR_MESSAGE, null, options, options[0]);
+            if (log != null && pick == 0 && isWindows()) new ProcessBuilder("explorer.exe", log.getParent().toString()).start();
+        } catch (Throwable e) {
+            // no desktop: the message is in the console / log
+        }
+    }
+
+    /** The last n lines of a text file (at most 64 KB read), or "". */
+    static String tail(Path f, int n) {
+        try {
+            if (f == null || !Files.isRegularFile(f)) return "";
+            long size = Files.size(f);
+            byte[] b;
+            try (var ch = Files.newByteChannel(f)) {
+                ch.position(Math.max(0, size - 65536));
+                java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate((int) Math.min(size, 65536));
+                while (buf.hasRemaining() && ch.read(buf) > 0) { }
+                b = java.util.Arrays.copyOf(buf.array(), buf.position());
+            }
+            String[] lines = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\r?\n");
+            return String.join("\n", java.util.Arrays.copyOfRange(lines, Math.max(0, lines.length - n), lines.length));
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** True when the server on this port reports this same install folder (its /api/status appRoot). */
+    static boolean ownServer(int port, Path root) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
+            String body = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/status"))
+                    .timeout(java.time.Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString()).body();
+            // plain text match (the launcher's classpath has no JSON library): "appRoot":"C:\\...\\Proliferate"
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"appRoot\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(body);
+            if (!m.find()) return false;
+            String theirs = m.group(1).replace("\\\\", "\\").replace("\\/", "/");
+            return !theirs.isBlank() && Path.of(theirs).toAbsolutePath().normalize().equals(root.toAbsolutePath().normalize());
+        } catch (Exception e) {
+            return false;   // no appRoot: a server from before this check, or not Proliferate at all
+        }
+    }
+
+    static void post(String url) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
+            http.send(HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(3))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+        } catch (Exception ignored) {
+            // it may close the connection while quitting
+        }
+    }
+
+    static boolean portFree(int port) {
+        try (java.net.ServerSocket s = new java.net.ServerSocket()) {
+            s.bind(new java.net.InetSocketAddress("127.0.0.1", port));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static int freePort() throws IOException {
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { return s.getLocalPort(); }
+    }
+
+    static boolean answers(String url) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
+            // R14 release: a request timeout too; a program that accepts the connection but never answers HTTP (found by
+            // the port test) used to hang the launcher for ever, with no window and no message
+            return http.send(HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(4)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode() < 500;
+        } catch (IOException | InterruptedException e) {
+            return false;
+        }
+    }
+
+    /** One-time move to the new name: when the new user folder does not exist yet and the old one does, COPY the old
+     *  folder's whole contents (decks, results, anything else) into it. The old folder is left exactly as it was.
+     *  The copy goes into "<new>.partial" first and is renamed when complete, so an interrupted copy is finished on
+     *  the next start instead of leaving a half-filled new folder that would stop the migration. */
+    static void migrateOldFolder(Path old, Path neu) {
+        if (Files.exists(neu) || !Files.isDirectory(old)) return;
+        Path tmp = neu.resolveSibling(neu.getFileName() + ".partial");
+        try (var walk = Files.walk(old)) {
+            for (Path p : (Iterable<Path>) walk::iterator) {
+                Path to = tmp.resolve(old.relativize(p).toString());
+                if (Files.isDirectory(p)) Files.createDirectories(to);
+                else if (!Files.exists(to)) Files.copy(p, to, StandardCopyOption.COPY_ATTRIBUTES);
+            }
+            Files.move(tmp, neu);
+            System.out.println("Copied your decks and results from " + old + " to " + neu + " (the old folder is kept).");
+        } catch (IOException e) {
+            System.err.println("Could not copy " + old + " to " + neu + ": " + e);
+        }
+    }
+
+    /** First run: copy the starter decks (never overwrites a deck you already have). */
+    static void seedDecks(Path seed, Path decks) throws IOException {
+        if (!Files.isDirectory(seed)) return;
+        try (var s = Files.list(seed)) {
+            for (Path p : (Iterable<Path>) s::iterator) {
+                Path to = decks.resolve(p.getFileName().toString());
+                if (!Files.exists(to)) Files.copy(p, to, StandardCopyOption.COPY_ATTRIBUTES);
+            }
+        }
+    }
+
+    static boolean isWindows() { return System.getProperty("os.name").toLowerCase().contains("win"); }
+
+    /**
+     * Opens a URL as an app window (Edge, then Chrome, with --app=), else the default browser.
+     *
+     * Round 9 (owner: the music must start when the app opens, without a click): Edge's autoplay switch only applies when
+     * it starts a NEW browser process; with Edge already running (startup boost) the window joined it and the switch was
+     * ignored. So the window gets its own profile folder (%LOCALAPPDATA%\Proliferate\window-profile) = its own process,
+     * where the switches apply. A new profile has an empty localStorage, so this is done only once the settings mirror
+     * (prefsFile, written by the page through /api/prefs) exists: the first launch after this update still opens the
+     * usual profile, whose page copies its settings to the mirror; from the next launch on the own profile is used and
+     * common/prefsync.js copies the settings in before the app reads them. PROLIFERATE_SHARED_PROFILE=1: never.
+     */
+    static final class Launcherless {
+        static void openAppWindow(String url, Path prefsFile) {
+            List<String> browsers = new ArrayList<>();
+            if (isWindows()) {
+                for (String env : List.of("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) {
+                    String base = System.getenv(env);
+                    if (base != null) browsers.add(base + "/Microsoft/Edge/Application/msedge.exe");
+                }
+                for (String env : List.of("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) {
+                    String base = System.getenv(env);
+                    if (base != null) browsers.add(base + "/Google/Chrome/Application/chrome.exe");
+                }
+            }
+            List<String> flags = windowFlags(url, prefsFile);
+            for (String b : browsers) {
+                if (new File(b).exists()) {
+                    try {
+                        List<String> cmd = new ArrayList<>();
+                        cmd.add(b);
+                        cmd.addAll(flags);
+                        new ProcessBuilder(cmd).start();
+                        return;
+                    } catch (IOException ignored) {
+                        // try the next one
+                    }
+                }
+            }
+            try {
+                java.awt.Desktop.getDesktop().browse(URI.create(url));
+            } catch (Exception e) {
+                System.err.println("Open " + url + " in your browser.");
+            }
+        }
+
+        /** The browser switches for the app window (own profile only when the settings mirror exists). */
+        static List<String> windowFlags(String url, Path prefsFile) {
+            List<String> flags = new ArrayList<>(List.of("--app=" + url, "--window-size=1440,900",
+                    "--autoplay-policy=no-user-gesture-required"));
+            Path profile = windowProfile();
+            // R9c (owner: music still waited for a click): always the own profile now. The settings mirror exists for every
+            // install that ran the R9 build once; with no mirror there is nothing to carry over (a fresh install).
+            if (profile != null && env("SHARED_PROFILE") == null) {
+                flags.add("--user-data-dir=" + profile);
+                flags.addAll(OWN_PROFILE_FLAGS);
+            }
+            return flags;
+        }
+
+        /** No first-run / welcome / default-browser / sync prompts in the app's own profile, and no background process. */
+        static final List<String> OWN_PROFILE_FLAGS = List.of("--no-first-run", "--no-default-browser-check",
+                "--disable-sync", "--disable-background-mode", "--disable-features=msEdgeWelcomePage,msImplicitSignin,SigninIntercept",
+                "--disk-cache-size=268435456");   // R14 release: the profile's cache (mostly card images) stays under 256 MB
+
+        /** %LOCALAPPDATA%\Proliferate\window-profile (null when LOCALAPPDATA is not set, e.g. not Windows). */
+        static Path windowProfile() {
+            String own = env("PROFILE_DIR");   // R14 release: tests point the window profile into a scratch folder
+            if (own != null && !own.isBlank()) return Path.of(own).toAbsolutePath();
+            String data = System.getenv("PROLIFERATE_DATA_DIR");
+            if (data != null && !data.isBlank()) return Path.of(data, "window-profile").toAbsolutePath();
+            String local = System.getenv("LOCALAPPDATA");
+            return local == null || local.isBlank() ? null : Path.of(local, "Proliferate", "window-profile");
+        }
+    }
+}

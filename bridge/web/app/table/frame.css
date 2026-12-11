@@ -1,0 +1,143 @@
+/* Proliferate table framing (Round 6). GPL-3.0-or-later.
+   A restrained card-game frame language on top of table.css (loaded right after it): a thin double rule with an
+   aged-gold edge, one original corner ornament (chamfered bracket, diamond inlay, fine flourish) on the major
+   panels, a clipped bevel on small controls, and a faint engraved emblem + centre medallion under the felt.
+   Everything is inline SVG/CSS: no raster images, no filters, no animations on the battlefield layers.
+   The emblem language is our own (concentric rings, an abstract five-node compass, invented runes,
+   constellation lines); it imitates no existing game's symbols. */
+
+:root {
+  --frame-metal: linear-gradient(135deg, rgba(226, 195, 138, .62), rgba(140, 104, 60, .26) 26%, rgba(240, 214, 160, .52) 50%, rgba(118, 86, 48, .24) 74%, rgba(214, 178, 112, .55));
+  --frame-rule: rgba(226, 195, 138, .14);
+  --font-heading: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", Georgia, serif;
+  --orn-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cg fill='none' stroke='%23e2c38a' stroke-linecap='round'%3E %3Cpath d='M.5 15V6L6 .5H15' stroke-width='1' stroke-opacity='.85'/%3E %3Cpath d='M3 12.5V7.2L7.2 3H12.5' stroke-width='.6' stroke-opacity='.5'/%3E %3Cpath d='M15 .5c2.2 0 3.2 1 3.4 2.4M.5 15c0 2.2 1 3.2 2.4 3.4' stroke-width='.7' stroke-opacity='.6'/%3E %3Cpath d='M6.6 4.4l2.2 2.2-2.2 2.2-2.2-2.2z' fill='%23e2c38a' fill-opacity='.75' stroke='none'/%3E %3Ccircle cx='18.6' cy='3.4' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E%3Ccircle cx='3.4' cy='18.6' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E %3C/g%3E%3C/svg%3E");
+  --orn-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cg transform='rotate(90 11 11)' fill='none' stroke='%23e2c38a' stroke-linecap='round'%3E %3Cpath d='M.5 15V6L6 .5H15' stroke-width='1' stroke-opacity='.85'/%3E %3Cpath d='M3 12.5V7.2L7.2 3H12.5' stroke-width='.6' stroke-opacity='.5'/%3E %3Cpath d='M15 .5c2.2 0 3.2 1 3.4 2.4M.5 15c0 2.2 1 3.2 2.4 3.4' stroke-width='.7' stroke-opacity='.6'/%3E %3Cpath d='M6.6 4.4l2.2 2.2-2.2 2.2-2.2-2.2z' fill='%23e2c38a' fill-opacity='.75' stroke='none'/%3E %3Ccircle cx='18.6' cy='3.4' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E%3Ccircle cx='3.4' cy='18.6' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E %3C/g%3E%3C/svg%3E");
+  --orn-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cg transform='rotate(180 11 11)' fill='none' stroke='%23e2c38a' stroke-linecap='round'%3E %3Cpath d='M.5 15V6L6 .5H15' stroke-width='1' stroke-opacity='.85'/%3E %3Cpath d='M3 12.5V7.2L7.2 3H12.5' stroke-width='.6' stroke-opacity='.5'/%3E %3Cpath d='M15 .5c2.2 0 3.2 1 3.4 2.4M.5 15c0 2.2 1 3.2 2.4 3.4' stroke-width='.7' stroke-opacity='.6'/%3E %3Cpath d='M6.6 4.4l2.2 2.2-2.2 2.2-2.2-2.2z' fill='%23e2c38a' fill-opacity='.75' stroke='none'/%3E %3Ccircle cx='18.6' cy='3.4' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E%3Ccircle cx='3.4' cy='18.6' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E %3C/g%3E%3C/svg%3E");
+  --orn-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Cg transform='rotate(270 11 11)' fill='none' stroke='%23e2c38a' stroke-linecap='round'%3E %3Cpath d='M.5 15V6L6 .5H15' stroke-width='1' stroke-opacity='.85'/%3E %3Cpath d='M3 12.5V7.2L7.2 3H12.5' stroke-width='.6' stroke-opacity='.5'/%3E %3Cpath d='M15 .5c2.2 0 3.2 1 3.4 2.4M.5 15c0 2.2 1 3.2 2.4 3.4' stroke-width='.7' stroke-opacity='.6'/%3E %3Cpath d='M6.6 4.4l2.2 2.2-2.2 2.2-2.2-2.2z' fill='%23e2c38a' fill-opacity='.75' stroke='none'/%3E %3Ccircle cx='18.6' cy='3.4' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E%3Ccircle cx='3.4' cy='18.6' r='.7' fill='%23e2c38a' fill-opacity='.6' stroke='none'/%3E %3C/g%3E%3C/svg%3E");
+  --emblem: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' viewBox='0 0 1000 1000'%3E%3Cg fill='none' stroke='%23efdcae' stroke-opacity='0.055' stroke-width='1.2'%3E%3Ccircle cx='500' cy='500' r='470'/%3E%3Ccircle cx='500' cy='500' r='462'/%3E%3Ccircle cx='500' cy='500' r='380'/%3E%3Ccircle cx='500' cy='500' r='374'/%3E%3Ccircle cx='500' cy='500' r='300'/%3E%3Ccircle cx='500' cy='500' r='228'/%3E%3Ccircle cx='500' cy='500' r='224'/%3E%3Ccircle cx='500' cy='500' r='150'/%3E%3Ccircle cx='500' cy='500' r='70'/%3E%3Ccircle cx='500' cy='500' r='420' stroke-dasharray='2 10'/%3E%3Cpath d='M962 500L940 500'/%3E%3Cpath d='M961.37 524.18L954.38 523.81'/%3E%3Cpath d='M959.47 548.29L952.51 547.56'/%3E%3Cpath d='M956.31 572.27L949.4 571.18'/%3E%3Cpath d='M951.9 596.06L945.06 594.6'/%3E%3Cpath d='M946.26 619.57L932.73 615.95'/%3E%3Cpath d='M939.39 642.77L932.73 640.6'/%3E%3Cpath d='M931.31 665.57L924.78 663.06'/%3E%3Cpath d='M922.06 687.91L915.66 685.07'/%3E%3Cpath d='M911.65 709.74L905.41 706.57'/%3E%3Cpath d='M900.1 731L881.05 720'/%3E%3Cpath d='M887.47 751.62L881.6 747.81'/%3E%3Cpath d='M873.77 771.56L868.1 767.44'/%3E%3Cpath d='M859.04 790.75L853.6 786.34'/%3E%3Cpath d='M843.33 809.14L838.13 804.45'/%3E%3Cpath d='M826.68 826.68L816.78 816.78'/%3E%3Cpath d='M809.14 843.33L804.45 838.13'/%3E%3Cpath d='M790.75 859.04L786.34 853.6'/%3E%3Cpath d='M771.56 873.77L767.44 868.1'/%3E%3Cpath d='M751.62 887.47L747.81 881.6'/%3E%3Cpath d='M731 900.1L720 881.05'/%3E%3Cpath d='M709.74 911.65L706.57 905.41'/%3E%3Cpath d='M687.91 922.06L685.07 915.66'/%3E%3Cpath d='M665.57 931.31L663.06 924.78'/%3E%3Cpath d='M642.77 939.39L640.6 932.73'/%3E%3Cpath d='M619.57 946.26L615.95 932.73'/%3E%3Cpath d='M596.06 951.9L594.6 945.06'/%3E%3Cpath d='M572.27 956.31L571.18 949.4'/%3E%3Cpath d='M548.29 959.47L547.56 952.51'/%3E%3Cpath d='M524.18 961.37L523.81 954.38'/%3E%3Cpath d='M500 962L500 940'/%3E%3Cpath d='M475.82 961.37L476.19 954.38'/%3E%3Cpath d='M451.71 959.47L452.44 952.51'/%3E%3Cpath d='M427.73 956.31L428.82 949.4'/%3E%3Cpath d='M403.94 951.9L405.4 945.06'/%3E%3Cpath d='M380.43 946.26L384.05 932.73'/%3E%3Cpath d='M357.23 939.39L359.4 932.73'/%3E%3Cpath d='M334.43 931.31L336.94 924.78'/%3E%3Cpath d='M312.09 922.06L314.93 915.66'/%3E%3Cpath d='M290.26 911.65L293.43 905.41'/%3E%3Cpath d='M269 900.1L280 881.05'/%3E%3Cpath d='M248.38 887.47L252.19 881.6'/%3E%3Cpath d='M228.44 873.77L232.56 868.1'/%3E%3Cpath d='M209.25 859.04L213.66 853.6'/%3E%3Cpath d='M190.86 843.33L195.55 838.13'/%3E%3Cpath d='M173.32 826.68L183.22 816.78'/%3E%3Cpath d='M156.67 809.14L161.87 804.45'/%3E%3Cpath d='M140.96 790.75L146.4 786.34'/%3E%3Cpath d='M126.23 771.56L131.9 767.44'/%3E%3Cpath d='M112.53 751.62L118.4 747.81'/%3E%3Cpath d='M99.9 731L118.95 720'/%3E%3Cpath d='M88.35 709.74L94.59 706.57'/%3E%3Cpath d='M77.94 687.91L84.34 685.07'/%3E%3Cpath d='M68.69 665.57L75.22 663.06'/%3E%3Cpath d='M60.61 642.77L67.27 640.6'/%3E%3Cpath d='M53.74 619.57L67.27 615.95'/%3E%3Cpath d='M48.1 596.06L54.94 594.6'/%3E%3Cpath d='M43.69 572.27L50.6 571.18'/%3E%3Cpath d='M40.53 548.29L47.49 547.56'/%3E%3Cpath d='M38.63 524.18L45.62 523.81'/%3E%3Cpath d='M38 500L60 500'/%3E%3Cpath d='M38.63 475.82L45.62 476.19'/%3E%3Cpath d='M40.53 451.71L47.49 452.44'/%3E%3Cpath d='M43.69 427.73L50.6 428.82'/%3E%3Cpath d='M48.1 403.94L54.94 405.4'/%3E%3Cpath d='M53.74 380.43L67.27 384.05'/%3E%3Cpath d='M60.61 357.23L67.27 359.4'/%3E%3Cpath d='M68.69 334.43L75.22 336.94'/%3E%3Cpath d='M77.94 312.09L84.34 314.93'/%3E%3Cpath d='M88.35 290.26L94.59 293.43'/%3E%3Cpath d='M99.9 269L118.95 280'/%3E%3Cpath d='M112.53 248.38L118.4 252.19'/%3E%3Cpath d='M126.23 228.44L131.9 232.56'/%3E%3Cpath d='M140.96 209.25L146.4 213.66'/%3E%3Cpath d='M156.67 190.86L161.87 195.55'/%3E%3Cpath d='M173.32 173.32L183.22 183.22'/%3E%3Cpath d='M190.86 156.67L195.55 161.87'/%3E%3Cpath d='M209.25 140.96L213.66 146.4'/%3E%3Cpath d='M228.44 126.23L232.56 131.9'/%3E%3Cpath d='M248.38 112.53L252.19 118.4'/%3E%3Cpath d='M269 99.9L280 118.95'/%3E%3Cpath d='M290.26 88.35L293.43 94.59'/%3E%3Cpath d='M312.09 77.94L314.93 84.34'/%3E%3Cpath d='M334.43 68.69L336.94 75.22'/%3E%3Cpath d='M357.23 60.61L359.4 67.27'/%3E%3Cpath d='M380.43 53.74L384.05 67.27'/%3E%3Cpath d='M403.94 48.1L405.4 54.94'/%3E%3Cpath d='M427.73 43.69L428.82 50.6'/%3E%3Cpath d='M451.71 40.53L452.44 47.49'/%3E%3Cpath d='M475.82 38.63L476.19 45.62'/%3E%3Cpath d='M500 38L500 60'/%3E%3Cpath d='M524.18 38.63L523.81 45.62'/%3E%3Cpath d='M548.29 40.53L547.56 47.49'/%3E%3Cpath d='M572.27 43.69L571.18 50.6'/%3E%3Cpath d='M596.06 48.1L594.6 54.94'/%3E%3Cpath d='M619.57 53.74L615.95 67.27'/%3E%3Cpath d='M642.77 60.61L640.6 67.27'/%3E%3Cpath d='M665.57 68.69L663.06 75.22'/%3E%3Cpath d='M687.91 77.94L685.07 84.34'/%3E%3Cpath d='M709.74 88.35L706.57 94.59'/%3E%3Cpath d='M731 99.9L720 118.95'/%3E%3Cpath d='M751.62 112.53L747.81 118.4'/%3E%3Cpath d='M771.56 126.23L767.44 131.9'/%3E%3Cpath d='M790.75 140.96L786.34 146.4'/%3E%3Cpath d='M809.14 156.67L804.45 161.87'/%3E%3Cpath d='M826.68 173.32L816.78 183.22'/%3E%3Cpath d='M843.33 190.86L838.13 195.55'/%3E%3Cpath d='M859.04 209.25L853.6 213.66'/%3E%3Cpath d='M873.77 228.44L868.1 232.56'/%3E%3Cpath d='M887.47 248.38L881.6 252.19'/%3E%3Cpath d='M900.1 269L881.05 280'/%3E%3Cpath d='M911.65 290.26L905.41 293.43'/%3E%3Cpath d='M922.06 312.09L915.66 314.93'/%3E%3Cpath d='M931.31 334.43L924.78 336.94'/%3E%3Cpath d='M939.39 357.23L932.73 359.4'/%3E%3Cpath d='M946.26 380.43L932.73 384.05'/%3E%3Cpath d='M951.9 403.94L945.06 405.4'/%3E%3Cpath d='M956.31 427.73L949.4 428.82'/%3E%3Cpath d='M959.47 451.71L952.51 452.44'/%3E%3Cpath d='M961.37 475.82L954.38 476.19'/%3E%3Cpath d='M500 200L785.32 407.29L676.34 742.71L323.66 742.71L214.68 407.29Z' stroke-opacity='0.044000000000000004'/%3E%3Cpath d='M500 430L500 222'/%3E%3Ccircle cx='500' cy='200' r='22'/%3E%3Ccircle cx='500' cy='200' r='16' stroke-opacity='0.0385'/%3E%3Cpath d='M566.57 478.37L764.39 414.09'/%3E%3Ccircle cx='785.32' cy='407.29' r='22'/%3E%3Ccircle cx='785.32' cy='407.29' r='16' stroke-opacity='0.0385'/%3E%3Cpath d='M541.14 556.63L663.4 724.91'/%3E%3Ccircle cx='676.34' cy='742.71' r='22'/%3E%3Ccircle cx='676.34' cy='742.71' r='16' stroke-opacity='0.0385'/%3E%3Cpath d='M458.86 556.63L336.6 724.91'/%3E%3Ccircle cx='323.66' cy='742.71' r='22'/%3E%3Ccircle cx='323.66' cy='742.71' r='16' stroke-opacity='0.0385'/%3E%3Cpath d='M433.43 478.37L235.61 414.09'/%3E%3Ccircle cx='214.68' cy='407.29' r='22'/%3E%3Ccircle cx='214.68' cy='407.29' r='16' stroke-opacity='0.0385'/%3E%3Cpath transform='translate(500 200)' d='M0 -9V9M-6 -3L0 3L6 -3' stroke-width='1.4'/%3E%3Cpath transform='translate(785.32 407.29)' d='M-6 -8L6 8M6 -8L-6 8M-7 0H7' stroke-width='1.4'/%3E%3Cpath transform='translate(676.34 742.71)' d='M-6 9V-9L6 -3L-6 3' stroke-width='1.4'/%3E%3Cpath transform='translate(323.66 742.71)' d='M0 -9L7 0L0 9L-7 0ZM0 -4V4' stroke-width='1.4'/%3E%3Cpath transform='translate(214.68 407.29)' d='M-7 7L0 -8L7 7M-4 1H4' stroke-width='1.4'/%3E%3Cpath d='M724 500L341.61 658.39' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M658.39 658.39L276 500' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M500 724L341.61 341.61' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M341.61 658.39L500 276' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M276 500L658.39 341.61' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M341.61 341.61L724 500' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M500 276L658.39 658.39' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M658.39 341.61L500 724' stroke-opacity='0.030250000000000003'/%3E%3Cpath d='M875.75 637.16L849.49 677.53L842.95 724.69L814.42 744.02' stroke-opacity='0.044000000000000004' stroke-width='.8'/%3E%3Cpath d='M350.08 876.23L315.79 846.02L257.54 833.1' stroke-opacity='0.044000000000000004' stroke-width='.8'/%3E%3Cpath d='M144.88 324.76L156.69 275.86L196.24 239.75L232.03 219.4' stroke-opacity='0.044000000000000004' stroke-width='.8'/%3E%3Cpath d='M652.7 125.97L701.76 161.58L752.6 179.6' stroke-opacity='0.044000000000000004' stroke-width='.8'/%3E%3Ccircle cx='875.75' cy='637.16' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='849.49' cy='677.53' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='842.95' cy='724.69' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='814.42' cy='744.02' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='350.08' cy='876.23' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='315.79' cy='846.02' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='257.54' cy='833.1' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='144.88' cy='324.76' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='156.69' cy='275.86' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='196.24' cy='239.75' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='232.03' cy='219.4' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='652.7' cy='125.97' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='701.76' cy='161.58' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Ccircle cx='752.6' cy='179.6' r='2.2' fill='%23efdcae' fill-opacity='0.077' stroke='none'/%3E%3Cpath d='M861.85 586.31C820.41 640.85 817.58 569.07 782.54 617.51' stroke-opacity='0.0385'/%3E%3Cpath d='M742.01 782.52C676.43 802.28 716.33 742.55 659.5 761.14' stroke-opacity='0.0385'/%3E%3Cpath d='M529.73 870.81C465.06 848.25 532.45 823.38 475.55 805.02' stroke-opacity='0.0385'/%3E%3Cpath d='M306.09 817.47C267.03 761.2 336.17 780.69 300.93 732.39' stroke-opacity='0.0385'/%3E%3Cpath d='M156.53 642.86C158 574.38 202.48 630.79 202.35 571' stroke-opacity='0.0385'/%3E%3Cpath d='M138.15 413.69C179.59 359.15 182.42 430.93 217.46 382.49' stroke-opacity='0.0385'/%3E%3Cpath d='M257.99 217.48C323.57 197.72 283.67 257.45 340.5 238.86' stroke-opacity='0.0385'/%3E%3Cpath d='M470.27 129.19C534.94 151.75 467.55 176.62 524.45 194.98' stroke-opacity='0.0385'/%3E%3Cpath d='M693.91 182.53C732.97 238.8 663.83 219.31 699.07 267.61' stroke-opacity='0.0385'/%3E%3Cpath d='M843.47 357.14C842 425.62 797.52 369.21 797.65 429' stroke-opacity='0.0385'/%3E%3C/g%3E%3C/svg%3E");
+  --medallion: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 400 400'%3E%3Cg fill='none' stroke='%23efdcae' stroke-opacity='0.08' stroke-width='1.1'%3E%3Ccircle cx='200' cy='200' r='190'/%3E%3Ccircle cx='200' cy='200' r='184'/%3E%3Ccircle cx='200' cy='200' r='140'/%3E%3Ccircle cx='200' cy='200' r='92'/%3E%3Ccircle cx='200' cy='200' r='40'/%3E%3Ccircle cx='200' cy='200' r='162' stroke-dasharray='1.5 7'/%3E%3Cpath d='M200 160L200 72'/%3E%3Ccircle cx='200' cy='60' r='12'/%3E%3Cpath d='M254.08 125.57l3.53 -4.85'/%3E%3Cpath d='M238.04 187.64L321.74 160.45'/%3E%3Ccircle cx='333.15' cy='156.74' r='12'/%3E%3Cpath d='M287.5 228.43l5.71 1.85'/%3E%3Cpath d='M223.51 232.36L275.24 303.55'/%3E%3Ccircle cx='282.29' cy='313.26' r='12'/%3E%3Cpath d='M200 292l0 6'/%3E%3Cpath d='M176.49 232.36L124.76 303.55'/%3E%3Ccircle cx='117.71' cy='313.26' r='12'/%3E%3Cpath d='M112.5 228.43l-5.71 1.85'/%3E%3Cpath d='M161.96 187.64L78.26 160.45'/%3E%3Ccircle cx='66.85' cy='156.74' r='12'/%3E%3Cpath d='M145.92 125.57l-3.53 -4.85'/%3E%3Cpath d='M330.11 330.11L320.21 320.21' stroke-width='2'/%3E%3Cpath d='M69.89 330.11L79.79 320.21' stroke-width='2'/%3E%3Cpath d='M69.89 69.89L79.79 79.79' stroke-width='2'/%3E%3Cpath d='M330.11 69.89L320.21 79.79' stroke-width='2'/%3E%3Cpath d='M200 186l14 14-14 14-14-14z' stroke-opacity='0.096'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------------ the felt: emblem, medallion, vignette */
+/* Round 8: emblem and medallion share one centre, exactly the centre of the table (= the screen), whatever panel,
+   dock or view is open. They sit on their own layer under the vignette (z-index -1 inside the table's stacking
+   context, which contain: paint creates), so the vignette still darkens their outer rings. */
+.tw-table::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0, 0, 0, .38) 100%);
+}
+.tw-table::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    var(--medallion) no-repeat 50% 50% / min(44vh, 480px),
+    var(--emblem) no-repeat 50% 50% / min(130vh, 1400px);
+}
+
+/* ------------------------------------------------------------------ major panels: double rule + corners */
+.tw-opp, .tw-me, .tw-actions, .tw-stack, .tw-dlg, .tw-pin, .tw-preview, .tw-over-box, .tw-viewer-box, .tw-drawer {
+  isolation: isolate;
+  border-color: transparent;
+}
+.tw-me, .tw-actions, .tw-over-box { position: relative; }
+/* outer rule: the aged-metal edge (a masked 1px ring, so translucent panels stay translucent) */
+.tw-opp:not(.tw-defender)::before, .tw-me::before, .tw-actions::before, .tw-stack::before, .tw-dlg::before,
+.tw-pin::before, .tw-preview::before, .tw-over-box::before, .tw-viewer-box::before, .tw-drawer::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;   /* above edge-to-edge children (image bands) */
+  border-radius: inherit; padding: 1px;
+  background: var(--frame-metal);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+/* inner rule (four hairlines that stop short of the corners) + the corner ornaments */
+.tw-opp::after, .tw-me::after, .tw-actions::after, .tw-stack::after, .tw-dlg::after,
+.tw-pin::after, .tw-preview::after, .tw-over-box::after, .tw-viewer-box::after, .tw-drawer::after {
+  content: ""; position: absolute; inset: 3px; z-index: -1; pointer-events: none;
+  background:
+    var(--orn-tl) left top / 22px 22px no-repeat, var(--orn-tr) right top / 22px 22px no-repeat,
+    var(--orn-br) right bottom / 22px 22px no-repeat, var(--orn-bl) left bottom / 22px 22px no-repeat,
+    linear-gradient(var(--frame-rule), var(--frame-rule)) 20px 0 / calc(100% - 40px) 1px no-repeat,
+    linear-gradient(var(--frame-rule), var(--frame-rule)) 20px 100% / calc(100% - 40px) 1px no-repeat,
+    linear-gradient(var(--frame-rule), var(--frame-rule)) 0 20px / 1px calc(100% - 40px) no-repeat,
+    linear-gradient(var(--frame-rule), var(--frame-rule)) 100% 20px / 1px calc(100% - 40px) no-repeat;
+  opacity: .8;
+}
+/* floating panels whose image bands run to the edge: corners sit on top (they never reach the card picture) */
+.tw-pin::after, .tw-preview::after, .tw-dlg::after { z-index: 1; }
+/* opponents: quieter corners, so the battlefield inside stays the focus */
+.tw-opp::after { opacity: .55; }
+.tw-stack.tw-empty::after { opacity: .5; }
+/* surfaces get a faint warm "parchment" lift at the top-left (gradients only) */
+.tw-me, .tw-actions, .tw-stack {
+  background-image: radial-gradient(130% 90% at 0% 0%, rgba(226, 195, 138, .045), transparent 60%);
+}
+.tw-dlg, .tw-pin, .tw-over-box {
+  background: radial-gradient(120% 70% at 0% 0%, rgba(226, 195, 138, .05), transparent 55%), linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1);
+}
+
+/* the decision dock: one more fine line above the main button */
+.tw-actions .tw-btnrow { position: relative; padding-top: 6px; }
+.tw-actions .tw-btnrow::before { content: ""; position: absolute; left: 18%; right: 18%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(226, 195, 138, .28), transparent); }
+
+/* ------------------------------------------------------------------ command boxes (Round 8) */
+/* Every player's commander lives in its own small framed window: opponents' at the top right of their panel,
+   under the stat strip; yours beside your life and zone counters. A label on the top rule names it. */
+.tw-opp-cmd, .tw-me-cmd {
+  position: relative; padding: 15px 6px 6px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #e2c38a 34%, var(--t-line));
+  background: radial-gradient(120% 80% at 50% 0%, rgba(226, 195, 138, .07), transparent 70%), color-mix(in srgb, var(--t-bg0) 72%, transparent);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .3);
+}
+.tw-opp-cmd::before, .tw-me-cmd::before {
+  content: "Commander"; position: absolute; top: 2px; left: 0; right: 0; text-align: center; pointer-events: none;
+  font: 650 9px/1 var(--t-font); letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, #e2c38a 62%, var(--t-dim));
+}
+.tw-opp-cmd.tw-cmd-two::before, .tw-me-cmd.tw-cmd-two::before { content: "Commanders"; }
+.tw-opp-cmd.tw-cmd-zone::before, .tw-me-cmd.tw-cmd-zone::before { content: "Command zone"; }   /* R15 live-practice: an emblem is there too */
+/* not in the command zone: a dimmed reminder (frame.css never filters the picture); its battlefield badges stay on the board */
+.tw-cmd-away > .tw-card .tw-stats { display: none; }
+.tw-cmd-away .tw-cmdwhere { color: color-mix(in srgb, #e2c38a 70%, var(--t-ink)); }
+/* partners / a background: two thumbnails side by side, with slimmer captions */
+.tw-cmd-two { gap: 4px; padding-inline: 4px; }
+.tw-cmd-two .tw-cmdcap { max-width: max(40px, calc(var(--cw) + 4px)); gap: 2px; font-size: 10px; }
+.tw-cmd-two .tw-tax { padding: 1px 4px; font-size: 10px; }
+.tw-cmd-two .tw-cmdcast { padding: 0 4px; }
+.tw-cmd-two .tw-cmdwhere { font-size: 9.5px; }
+.tw-opps[data-n="3"] .tw-opp-cmd, .tw-opps[data-n="4"] .tw-opp-cmd, .tw-opps[data-n="5"] .tw-opp-cmd { padding: 13px 4px 4px; }
+.tw-opps[data-n="3"] .tw-opp-cmd::before, .tw-opps[data-n="4"] .tw-opp-cmd::before, .tw-opps[data-n="5"] .tw-opp-cmd::before { font-size: 8px; letter-spacing: .08em; }
+
+/* ------------------------------------------------------------------ headings: the display serif */
+.tw-dlg h2, .tw-over-box h2, .tw-viewer-box h3, .tw-drawer h3 { font-family: var(--font-heading); font-weight: 600; letter-spacing: .01em; }
+.tw-dlg h2 { font-size: 21px; }
+.tw-stack h4, .tw-pin-body h4, .tw-drawer h4 { color: color-mix(in srgb, #e2c38a 60%, var(--t-dim)); }
+.tw-turn-who { font-family: var(--font-heading); }
+
+/* ------------------------------------------------------------------ small controls: clipped bevel corners */
+.tw-chip, .tw-btn, .tw-yieldbtn, .tw-dlg footer button, .tw-min {
+  border-radius: 3px;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
+.tw-primary-btn {
+  border-radius: 4px;
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+}
+/* keyboard focus must stay visible: the bevel steps aside while focused */
+.tw-chip:focus-visible, .tw-btn:focus-visible, .tw-yieldbtn:focus-visible, .tw-dlg footer button:focus-visible, .tw-min:focus-visible, .tw-primary-btn:focus-visible { clip-path: none; }
+
+/* ------------------------------------------------------------------ text */
+.tw-opp.tw-defender::before { content: "Attacking here"; }
+
+@media (forced-colors: active) {
+  .tw-table::before, .tw-table::after, .tw-opp::after, .tw-me::after, .tw-actions::after, .tw-stack::after, .tw-dlg::after,
+  .tw-pin::after, .tw-preview::after, .tw-over-box::after, .tw-viewer-box::after, .tw-drawer::after { display: none; }
+}
+
+/* ------------------------------------------------------------------ R19 commander (owner #10): the card back */
+/* One original Proliferate card back (assets/card-back.svg: bronze frame, swirling oval, the bloom emblem) wherever a
+   card's face is hidden: face-down permanents (morph, manifest, disguise, cloak; their "Face down" chip and P/T stay
+   on top), hidden cards in any list and the hover preview of a card you may not see. Library counters show a grey line-style
+   card back (R19 finish), hand counters the hand icon, so a hand and a library never look alike. */
+.tw-card.tw-facedown > .tw-face { background: #1a0d05 url("../assets/card-back.svg") center / 100% 100% no-repeat; }
+.tw-card.tw-facedown > .tw-face > img, .tw-card.tw-facedown > .tw-face > .tw-frame { visibility: hidden; }
+.tw-prev-img.tw-noimg .tw-prev-frame:empty, .tw-pin-img .tw-prev-frame:empty { background: url("../assets/card-back.svg") center / 100% 100% no-repeat; }
+/* R19 finish (#5): the library counter's icon is a line-style card back (util.js ICONS.library), grey like the hand,
+   graveyard and exile icons beside it (the coloured picture was the only one of its kind in those rows) */

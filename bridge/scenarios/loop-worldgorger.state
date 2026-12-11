@@ -1,0 +1,15 @@
+# R14 engine: a mandatory endless loop nobody can stop (the AI's Worldgorger Dragon + Animate Dead): the game must end
+# as a draw (rule 104.4b) instead of spinning forever.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1graveyard=Worldgorger Dragon|Id:500
+p1battlefield=Swamp;Swamp;Mountain
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1putonstack=Animate Dead->500

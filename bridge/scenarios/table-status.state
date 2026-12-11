@@ -1,0 +1,19 @@
+# Round 10 table pack: player status markers (PlayerStatus.java).
+# p0 = "You": casts Regal Behemoth (monarch) and Explore the Underdark (initiative), speed 3, the Ring tempted twice, energy/experience/rad/tickets,
+#   and the city's blessing (Arch of Orazca has ascend; 10 permanents).
+# p1 = "Opponent": makes it night (Into the Night).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Regal Behemoth;Explore the Underdark
+p0battlefield=Arch of Orazca;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0speed=3
+p0numringtemptedyou=2
+p0counters=ENERGY=3,EXPERIENCE=2,RAD=1,TICKET=4
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Forest;Forest;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1precast=Into the Night

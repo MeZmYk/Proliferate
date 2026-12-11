@@ -1,0 +1,13 @@
+# R15 table-polish: an aftermath back half in the graveyard (Dusk // Dawn): its priority option names the face it casts.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0graveyard=Dusk // Dawn;Grizzly Bears
+p0battlefield=Plains;Plains;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

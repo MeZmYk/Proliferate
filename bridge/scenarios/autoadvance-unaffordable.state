@@ -1,0 +1,12 @@
+# R14 engine auto-advance: second land: Forest on the battlefield, Forest + Colossal Dreadmaw + Overrun in hand: nothing affordable after the land.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Forest;Colossal Dreadmaw;Overrun
+p0battlefield=Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

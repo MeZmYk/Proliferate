@@ -1,0 +1,13 @@
+# R16 castable: a "can't be cast" effect names its card: the opponent's Gaddock Teeg stops Lava Axe (mana value 5):
+# "Gaddock Teeg stops you casting this right now"; Shock stays castable.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Lava Axe;Shock
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Gaddock Teeg;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

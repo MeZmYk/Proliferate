@@ -1,0 +1,1531 @@
+[
+ {
+  "type": "update",
+  "event": "TurnPhase",
+  "state": {
+   "you": "You",
+   "turn": 3,
+   "phase": "COMBAT_DECLARE_ATTACKERS",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Player 2",
+    "Player 3",
+    "Player 4"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 40,
+     "poison": 0,
+     "handSize": 8,
+     "librarySize": 91,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 28,
+       "name": "Flawless Maneuver",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "FRC",
+       "collectorNumber": "25",
+       "art": 1
+      },
+      {
+       "id": 94,
+       "name": "Twinferno",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "J25",
+       "collectorNumber": "606",
+       "art": 1
+      },
+      {
+       "id": 22,
+       "name": "Earthquake",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "PMDA",
+       "collectorNumber": "4",
+       "art": 1
+      },
+      {
+       "id": 15,
+       "name": "Chandra, Torch of Defiance",
+       "types": [
+        "Planeswalker"
+       ],
+       "subtypes": [
+        "Chandra"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "FRA",
+       "collectorNumber": "244",
+       "art": 1
+      },
+      {
+       "id": 87,
+       "name": "Sundown Pass",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "SOS",
+       "collectorNumber": "264",
+       "art": 1
+      },
+      {
+       "id": 96,
+       "name": "Volcanic Fallout",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "CMR",
+       "collectorNumber": "418",
+       "art": 1
+      },
+      {
+       "id": 61,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1
+      },
+      {
+       "id": 17,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TRC",
+       "collectorNumber": "521",
+       "art": 1
+      }
+     ],
+     "counters": {},
+     "battlefield": [
+      {
+       "id": 1228,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1229,
+       "name": "Temple of the False God",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "315",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1230,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1231,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1232,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MOM",
+       "collectorNumber": "280",
+       "art": 1,
+       "produces": [
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1233,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1234,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1235,
+       "name": "First Mate Ragavan",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Monkey"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "R"
+       ],
+       "token": true,
+       "set": "TDC",
+       "collectorNumber": "18",
+       "art": 1,
+       "power": 2,
+       "toughness": 1,
+       "basePower": 2,
+       "baseToughness": 1,
+       "tapped": false,
+       "summoningSick": false,
+       "shields": 1
+      },
+      {
+       "id": 1236,
+       "name": "Joyful Stormsculptor",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Shaman"
+       ],
+       "colors": [
+        "U",
+        "R"
+       ],
+       "set": "MOM",
+       "collectorNumber": "243",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false,
+       "goadedBy": [
+        "Player 2"
+       ]
+      },
+      {
+       "id": 1237,
+       "name": "Youthful Valkyrie",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "58",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false,
+       "detained": true
+      },
+      {
+       "id": 1238,
+       "name": "Kykar, Wind's Fury",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bird",
+        "Wizard"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W",
+        "U",
+        "R"
+       ],
+       "set": "MOC",
+       "collectorNumber": "334",
+       "art": 1,
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1239,
+       "name": "Talisman of Progress",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TDC",
+       "collectorNumber": "333",
+       "art": 1
+      },
+      {
+       "id": 1240,
+       "name": "Heraldic Banner",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "263",
+       "art": 1
+      },
+      {
+       "id": 9902,
+       "name": "Pacifism",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [
+        "Aura"
+       ],
+       "colors": [
+        "W"
+       ],
+       "manaCost": "{1}{W}",
+       "tapped": false,
+       "set": "M10",
+       "collectorNumber": "23",
+       "attachedTo": 1248,
+       "text": "Enchant creature\nEnchanted creature can't attack or block."
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 100,
+       "name": "Firesong and Sunspeaker",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Minotaur",
+        "Cleric"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W",
+        "R"
+       ],
+       "set": "MUL",
+       "collectorNumber": "39",
+       "art": 1,
+       "commander": true
+      }
+     ],
+     "commanders": [
+      {
+       "id": 100,
+       "name": "Firesong and Sunspeaker",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ],
+     "commanderDamage": []
+    },
+    {
+     "name": "Player 2",
+     "seat": 2,
+     "life": 40,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 92,
+     "manaPool": {},
+     "counters": {},
+     "battlefield": [
+      {
+       "id": 1241,
+       "name": "Frostboil Snarl",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "403",
+       "art": 1,
+       "produces": [
+        "U",
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1242,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "FDN",
+       "collectorNumber": "273",
+       "art": 2,
+       "produces": [
+        "W"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1243,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MOM",
+       "collectorNumber": "280",
+       "art": 1,
+       "produces": [
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1244,
+       "name": "Bonders' Enclave",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "297",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1245,
+       "name": "Seraph Sanctuary",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "313",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1246,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "FDN",
+       "collectorNumber": "273",
+       "art": 2,
+       "produces": [
+        "W"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1247,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1248,
+       "name": "Kasla, the Broken Halo",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel",
+        "Ally"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W",
+        "U",
+        "R"
+       ],
+       "set": "MOC",
+       "collectorNumber": "4",
+       "art": 1,
+       "power": 6,
+       "toughness": 3,
+       "basePower": 5,
+       "baseToughness": 4,
+       "damage": 2,
+       "commander": true,
+       "attachments": [
+        {
+         "id": 382,
+         "name": "Skullclamp",
+         "kind": "Equipment"
+        },
+        {
+         "id": 9902,
+         "name": "Pacifism",
+         "kind": "Aura"
+        }
+       ],
+       "tapped": false,
+       "summoningSick": true
+      },
+      {
+       "id": 1249,
+       "name": "Wojek Investigator",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel",
+        "Detective"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "57",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1250,
+       "name": "Wojek Investigator",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel",
+        "Detective"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "57",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1251,
+       "name": "Angel of the Ruins",
+       "types": [
+        "Artifact",
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "12",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": true,
+       "summoningSick": false
+      },
+      {
+       "id": 1252,
+       "name": "Ichor Elixir",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "46",
+       "art": 1
+      },
+      {
+       "id": 1253,
+       "name": "Grasp of Fate",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "32",
+       "art": 1
+      },
+      {
+       "name": "Spirit Token",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Spirit"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "TC21",
+       "collectorNumber": "7",
+       "power": 1,
+       "toughness": 1,
+       "token": true,
+       "id": 1254,
+       "basePower": 1,
+       "baseToughness": 1
+      },
+      {
+       "name": "Spirit Token",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Spirit"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "TC21",
+       "collectorNumber": "7",
+       "power": 1,
+       "toughness": 1,
+       "token": true,
+       "id": 1255,
+       "basePower": 1,
+       "baseToughness": 1
+      },
+      {
+       "name": "Spirit Token",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Spirit"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "TC21",
+       "collectorNumber": "7",
+       "power": 1,
+       "toughness": 1,
+       "token": true,
+       "id": 1256,
+       "basePower": 1,
+       "baseToughness": 1
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 201,
+       "name": "Giada, Font of Hope",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "4",
+       "art": 1,
+       "commander": true
+      }
+     ],
+     "commanders": [
+      {
+       "id": 201,
+       "name": "Giada, Font of Hope",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ],
+     "commanderDamage": []
+    },
+    {
+     "name": "Player 3",
+     "seat": 3,
+     "life": 39,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 90,
+     "manaPool": {},
+     "counters": {},
+     "battlefield": [
+      {
+       "id": 1257,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1258,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1259,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1260,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MOM",
+       "collectorNumber": "280",
+       "art": 1,
+       "produces": [
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1261,
+       "name": "Seraph Sanctuary",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "313",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1262,
+       "name": "Frostboil Snarl",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "403",
+       "art": 1,
+       "produces": [
+        "U",
+        "R"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1263,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1264,
+       "name": "Keeper of the Accord",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Soldier"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "MOC",
+       "collectorNumber": "191",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": true,
+       "summoningSick": false
+      },
+      {
+       "id": 1265,
+       "name": "Kobolds of Kher Keep",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Kobold"
+       ],
+       "colors": [
+        "R"
+       ],
+       "token": true,
+       "set": "MOC",
+       "collectorNumber": "27",
+       "art": 1,
+       "power": 0,
+       "toughness": 1,
+       "basePower": 0,
+       "baseToughness": 1,
+       "summoningSick": false,
+       "tapped": false
+      },
+      {
+       "id": 1266,
+       "name": "Bishop of Wings",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Cleric"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "19",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1267,
+       "name": "Joyful Stormsculptor",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Shaman"
+       ],
+       "colors": [
+        "U",
+        "R"
+       ],
+       "set": "MOM",
+       "collectorNumber": "243",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1268,
+       "name": "Impact Tremors",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "MOC",
+       "collectorNumber": "285",
+       "art": 1
+      },
+      {
+       "id": 1269,
+       "name": "Skullclamp",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [
+        "Equipment"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "379",
+       "art": 1,
+       "attachedTo": 403
+      }
+     ],
+     "lands": {
+      "U": {
+       "count": 1,
+       "tapped": 1
+      },
+      "R": {
+       "count": 1,
+       "tapped": 1
+      },
+      "C": {
+       "count": 1,
+       "tapped": 1
+      }
+     },
+     "firstLands": {
+      "U": {
+       "id": 278,
+       "name": "Shivan Reef",
+       "set": "TDC",
+       "collectorNumber": "393",
+       "art": 1,
+       "turn": 1
+      },
+      "R": {
+       "id": 278,
+       "name": "Shivan Reef",
+       "set": "TDC",
+       "collectorNumber": "393",
+       "art": 1,
+       "turn": 1
+      },
+      "C": {
+       "id": 278,
+       "name": "Shivan Reef",
+       "set": "TDC",
+       "collectorNumber": "393",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [
+      {
+       "id": 272,
+       "name": "Preordain",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TDC",
+       "collectorNumber": "161",
+       "art": 1
+      }
+     ],
+     "exile": [],
+     "command": [
+      {
+       "id": 302,
+       "name": "Shiko and Narset, Unified",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Spirit",
+        "Dragon"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W",
+        "U",
+        "R"
+       ],
+       "set": "TDC",
+       "collectorNumber": "7",
+       "art": 1,
+       "commander": true
+      }
+     ],
+     "commanders": [
+      {
+       "id": 302,
+       "name": "Shiko and Narset, Unified",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ],
+     "commanderDamage": []
+    },
+    {
+     "name": "Player 4",
+     "seat": 4,
+     "life": 40,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 91,
+     "manaPool": {},
+     "counters": {},
+     "battlefield": [
+      {
+       "id": 1270,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1271,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "FDN",
+       "collectorNumber": "273",
+       "art": 2,
+       "produces": [
+        "W"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1272,
+       "name": "Kher Keep",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "411",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1273,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "produces": [
+        "W",
+        "U",
+        "R"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1274,
+       "name": "Temple of the False God",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "315",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": false
+      },
+      {
+       "id": 1275,
+       "name": "Temple of the False God",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "FDC",
+       "collectorNumber": "315",
+       "art": 1,
+       "produces": [
+        "C"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1276,
+       "name": "Frostboil Snarl",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "MOC",
+       "collectorNumber": "403",
+       "art": 1,
+       "produces": [
+        "U",
+        "R"
+       ],
+       "tapped": true
+      },
+      {
+       "id": 1277,
+       "name": "Tentacle Token",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Tentacle"
+       ],
+       "colors": [
+        "U"
+       ],
+       "token": true,
+       "set": "MOC",
+       "collectorNumber": "15",
+       "art": 1,
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "summoningSick": false,
+       "tapped": true
+      },
+      {
+       "id": 1278,
+       "name": "Brash Taunter",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Goblin"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "DSC",
+       "collectorNumber": "161",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1279,
+       "name": "Ape Token",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Ape"
+       ],
+       "colors": [
+        "G"
+       ],
+       "token": true,
+       "set": "2XM",
+       "collectorNumber": "12",
+       "art": 1,
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "tapped": false,
+       "summoningSick": false
+      },
+      {
+       "id": 1280,
+       "name": "Sephara, Sky's Blade",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "FDC",
+       "collectorNumber": "47",
+       "art": 1,
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "tapped": true,
+       "summoningSick": false
+      },
+      {
+       "id": 1281,
+       "name": "Talisman of Progress",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TDC",
+       "collectorNumber": "333",
+       "art": 1
+      },
+      {
+       "id": 1282,
+       "name": "Talisman of Progress",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TDC",
+       "collectorNumber": "333",
+       "art": 1
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      },
+      "U": {
+       "count": 1,
+       "tapped": 0
+      },
+      "R": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 314,
+       "name": "Command Tower",
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "turn": 2
+      },
+      "U": {
+       "id": 314,
+       "name": "Command Tower",
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "turn": 2
+      },
+      "R": {
+       "id": 314,
+       "name": "Command Tower",
+       "set": "MOC",
+       "collectorNumber": "396",
+       "art": 1,
+       "turn": 2
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 403,
+       "name": "Kasla, the Broken Halo",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel",
+        "Ally"
+       ],
+       "supertypes": [
+        "Legendary"
+       ],
+       "colors": [
+        "W",
+        "U",
+        "R"
+       ],
+       "set": "MOC",
+       "collectorNumber": "4",
+       "art": 1,
+       "commander": true
+      }
+     ],
+     "commanders": [
+      {
+       "id": 403,
+       "name": "Kasla, the Broken Halo",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "log": []
+ }
+]

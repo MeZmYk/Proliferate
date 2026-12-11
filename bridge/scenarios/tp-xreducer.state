@@ -1,0 +1,13 @@
+# R15 table-polish (LO-16): Ruby Medallion makes red spells cost {1} less, so Fireball ({X}{R}) with 4 Mountains can be cast
+# with X = 4 ({4}{R} - {1} = 4 mana). The "affordableMax" estimate for X must say 4, not 3.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fireball
+p0battlefield=Ruby Medallion;Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

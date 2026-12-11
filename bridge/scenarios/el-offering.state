@@ -1,0 +1,14 @@
+# R15 engine-leftovers (G-13): Offering and Emerge pay with Auto. Blast-Furnace Hellkite ({7}{R}{R}, artifact offering)
+# twice (offer the Treasure token, then Mind Stone: {5}{R}{R}) and Elder Deep-Fiend (emerge {5}{U}{U}, sacrificing
+# Grizzly Bears: {3}{U}{U}). Patron of the Orochi with no Snake to offer: a notice says why the cast was taken back.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Blast-Furnace Hellkite;Blast-Furnace Hellkite;Elder Deep-Fiend;Patron of the Orochi
+p0battlefield=T:c_a_treasure_sac;Mind Stone;Grizzly Bears;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Island;Island;Island;Island;Island;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

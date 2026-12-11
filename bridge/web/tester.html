@@ -1,0 +1,361 @@
+<!doctype html>
+<!-- mtg-ar deck tester page. GPL-3.0-or-later. Served by TesterServer at http://localhost:7778/tester
+     Steps: 1 your deck (paste + check + confirm), 2 players (one column per opponent), 3 games, 4 results.
+     Forge's AI plays every seat and decides every rule; this page only collects choices and shows numbers. -->
+<html><head><meta charset="utf-8"><title>mtg-ar deck tester</title>
+<style>
+  [hidden] { display: none !important; }   /* hidden wins over display: flex */
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { background: #2d3142; color: #fff; padding: 12px 24px; display: flex; gap: 24px; align-items: baseline; }
+  header h1 { margin: 0; font-size: 22px; }
+  .steps span { margin-right: 14px; opacity: .55; } .steps span.on { opacity: 1; font-weight: bold; }
+  main { max-width: 1250px; margin: 0 auto; padding: 16px 24px 60px; }
+  section { background: #fff; border-radius: 8px; padding: 14px 18px; margin: 14px 0; box-shadow: 0 1px 3px #0002; }
+  section h2 { margin: 0 0 10px; font-size: 18px; }
+  textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
+  button { font-size: 14px; padding: 5px 12px; border-radius: 5px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.main { background: #3a7d44; color: #fff; border-color: #3a7d44; font-weight: bold; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.sug { border-color: #3a7d44; color: #2a6034; padding: 1px 8px; margin-left: 6px; font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .lines { max-height: 260px; overflow: auto; border: 1px solid #ddd; border-radius: 5px; margin-top: 8px; font-size: 13px; }
+  .lines div { padding: 1px 8px; font-family: ui-monospace, monospace; }
+  .lines .ok { color: #555; } .lines .ok::before { content: "✓ "; color: #3a7d44; }
+  .lines .bad { background: #fde8e8; color: #a00; } .lines .bad::before { content: "✗ "; }
+  .lines .note { color: #999; }
+  .good { color: #2a6034; font-weight: bold; } .warn { color: #8a5a00; } .err { color: #a00; }
+  .cols { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; }
+  .col { flex: 0 0 360px; border: 1px solid #ccd; border-radius: 8px; padding: 10px; background: #fafbff; }
+  .col h3 { margin: 0 0 8px; display: flex; justify-content: space-between; font-size: 16px; }
+  .col label { display: block; margin: 4px 0; }
+  .colors button { width: 34px; padding: 4px 0; } .colors button.on { background: #2d3142; color: #fff; }
+  input[type=number] { width: 6em; }
+  #bar { height: 22px; background: #ddd; border-radius: 5px; overflow: hidden; } #fill { height: 100%; width: 0; background: #3a7d44; }
+  table { border-collapse: collapse; margin: 6px 0 12px; font-size: 14px; }
+  td, th { border: 1px solid #ccc; padding: 3px 9px; text-align: left; } th { background: #eef; }
+  .big { font-size: 22px; margin: 4px 0 8px; }
+  .locked { background: #eef7ef; }
+</style></head>
+<body>
+<header><h1>Deck tester</h1>
+  <div class="steps"><span id="s1">1 Your deck</span><span id="s2">2 Players</span><span id="s3">3 Games</span><span id="s4">4 Results</span></div></header>
+<main>
+<p id="loading">Loading Forge's cards…</p>
+
+<div id="setup" hidden>
+<section id="step1">
+  <h2>1. Your deck</h2>
+  <div class="row">
+    <label>Format <select id="format"><option value="commander">Commander</option><option value="constructed">Constructed</option></select></label>
+    <label>Deck name <input id="deckName" value="My deck" size="24"></label>
+    <span>or start from: <select id="loadFrom"></select> <button id="load">Load</button></span>
+  </div>
+  <div id="myEditor"></div>
+  <div class="row"><button id="confirm" class="main" disabled>Confirm deck</button><span id="confirmNote"></span></div>
+  <div id="lockedView" hidden class="row"><span id="lockedText" class="good"></span><button id="unlock">Change deck</button></div>
+</section>
+
+<section id="step2" hidden>
+  <h2>2. Players</h2>
+  <div class="row"><span id="playerCount"></span><button id="addPlayer">+ Add player</button></div>
+  <div class="cols" id="cols"></div>
+</section>
+
+<section id="step3" hidden>
+  <h2>3. Games</h2>
+  <div class="row"><label>Games to run <input id="games" type="number" min="1" value="20"></label>
+    <button id="run" class="main">Run</button><span id="runNote" class="err"></span></div>
+  <details><summary>Advanced</summary>
+    <div class="row">
+      <label title="Games played at the same time. 2 is fastest on an 8-core PC; 4 made some games crawl">Threads <input id="threads" type="number" min="1" max="16" value="2"></label>
+      <label title="Stop a game as a draw after each player had this many turns">Round cap <input id="maxRounds" type="number" min="0" value="25"></label>
+      <label title="Stop a game as a draw after this many minutes">Minutes per game <input id="maxMinutes" type="number" min="1" value="20"></label>
+      <label>Seed <input id="seed" type="number" value="1"></label>
+    </div>
+    <div class="row">
+      <label title="Stop a game once one player is clearly winning (see README); counted as a 'likely win', shown separately"><input id="earlyEnd" type="checkbox" checked> End clear games early</label>
+      <label title="A player with no creatures, at most 1 card in hand, facing lethal power on the board concedes"><input id="concede" type="checkbox" checked> Hopeless players concede</label>
+      <label title="Forge's own time limit for each AI decision; 0 = Forge default (5 s)">AI seconds per decision <input id="aiThinkSeconds" type="number" min="0" max="30" value="2"></label>
+      <label title="Forge's lookahead AI, as a normal Forge desktop match uses it: plays better (finds more lines), games take longer"><input id="strongAi" type="checkbox"> Strong AI (slower)</label>
+      <label title="Batch mode: Forge's per-game console messages are dropped, and no bridge view/event tracking runs (only the results counters)"><input id="quiet" type="checkbox" checked> Batch mode</label>
+    </div></details>
+</section>
+</div>
+
+<section id="progress" hidden>
+  <h2>Running…</h2>
+  <div id="bar"><div id="fill"></div></div><p id="ptext"></p>
+</section>
+
+<section id="results" hidden>
+  <div class="row"><button id="editDeck">Edit deck</button><button id="playAgain" class="main">Play again</button><span id="reportLink"></span></div>
+  <div id="resultBody"></div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const post = async (url, body) => (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json();
+let data = null, lastRun = null;
+
+// ---------------------------------------------------------------- a deck list editor (paste, check, did-you-mean)
+// Used for your deck (step 1) and for pasted opponent decks (step 2).
+function makeEditor(root, onChange) {
+  root.innerHTML = `<textarea class="list" rows="12" placeholder="Paste your list, one card per line, e.g.\n1 Sol Ring\n1x Arcane Signet (C21) 236\nLlanowar Elves\n(Commander / Deck / Sideboard lines and Moxfield, Archidekt, MTGGoldfish exports all work)"></textarea>
+    <div class="row"><button class="check">Check deck</button><span class="count"></span>
+      <span class="cmdrow" hidden>Commander <select class="cmd"></select> Partner <select class="cmd2"></select></span></div>
+    <div class="msgs"></div><div class="lines" hidden></div>`;
+  const q = sel => root.querySelector(sel);
+  const ed = { result: null, checkedText: null, commanders: [] };
+  ed.text = () => q('.list').value;
+  ed.ok = () => !!ed.result && ed.result.ok && ed.checkedText === ed.text();
+  ed.setText = t => { q('.list').value = t; ed.result = null; ed.commanders = []; render(); };
+  ed.payload = name => ({ name, text: ed.text(), commanders: ed.commanders });
+  ed.lock = on => { q('.list').readOnly = on; root.querySelectorAll('button, select').forEach(b => b.disabled = on); };
+
+  ed.check = async () => {
+    q('.count').textContent = 'checking…';
+    const text = ed.text();
+    ed.result = await post('/api/check', { text, format: $('format').value, commanders: ed.commanders });
+    ed.checkedText = text;
+    render();
+  };
+  function render() {
+    const r = ed.result;
+    const lines = q('.lines'), msgs = q('.msgs');
+    if (!r) { q('.count').textContent = ''; msgs.innerHTML = ''; lines.hidden = true; q('.cmdrow').hidden = true; onChange && onChange(); return; }
+    const bad = r.lines.filter(l => !l.ok).length;
+    q('.count').innerHTML = `${r.cards} cards` + (r.commanders.length ? ` (commander: ${esc(r.commanders.join(' + '))})` : '')
+      + (bad ? ` — <span class="err">${bad} name${bad > 1 ? 's' : ''} not recognized</span>` : r.ok ? ' — <span class="good">all cards recognized</span>' : '');
+    let m = '';
+    for (const p of r.problems) if (!p.startsWith('unknown card')) m += `<div class="err">${esc(p)}</div>`;
+    if (r.legality) m += `<div class="warn">Forge's legality check (the deck still plays): ${esc(r.legality)}</div>`;
+    msgs.innerHTML = m;
+    // every line of the paste, in place: ✓ known, ✗ unknown with did-you-mean buttons
+    const info = {}; r.lines.forEach(l => info[l.line] = l);
+    let h = '';
+    ed.checkedText.split('\n').forEach((t, i) => {
+      if (!t.trim()) return;
+      const l = info[i + 1];
+      if (!l) h += `<div class="note">${esc(t)}</div>`;
+      else if (l.ok) h += `<div class="ok">${esc(t)}</div>`;
+      else h += `<div class="bad" data-line="${i}">${esc(t)} ${l.suggestions.length ? '— did you mean' : '— no similar card found'}`
+        + l.suggestions.map(s => `<button class="sug" data-line="${i}" data-typed="${esc(l.typed)}" data-fix="${esc(s)}">${esc(s)}?</button>`).join('') + '</div>';
+    });
+    lines.innerHTML = h; lines.hidden = false;
+    const firstBad = lines.querySelector('.bad'); if (firstBad) lines.scrollTop = firstBad.offsetTop - lines.offsetTop - 30;
+    // commander choice (Commander format)
+    const isCmd = $('format').value === 'commander';
+    q('.cmdrow').hidden = !isCmd;
+    if (isCmd) {
+      const opts = r.commanderOptions, cur = r.commanders;
+      q('.cmd').innerHTML = `<option value="">— pick —</option>` + opts.map(o => `<option${o === cur[0] ? ' selected' : ''}>${esc(o)}</option>`).join('');
+      q('.cmd2').innerHTML = `<option value="">none</option>` + opts.map(o => `<option${o === cur[1] ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    }
+    onChange && onChange();
+  }
+  q('.check').onclick = ed.check;
+  q('.list').oninput = () => onChange && onChange();
+  // a "did you mean" click fixes that line in the box and checks again
+  q('.lines').onclick = e => {
+    const b = e.target.closest('button.sug'); if (!b) return;
+    const all = ed.text().split('\n'), i = +b.dataset.line;
+    all[i] = all[i].includes(b.dataset.typed) ? all[i].replace(b.dataset.typed, b.dataset.fix) : b.dataset.fix;
+    q('.list').value = all.join('\n');
+    ed.check();
+  };
+  const pick = () => { ed.commanders = [q('.cmd').value, q('.cmd2').value].filter(x => x); ed.check(); };
+  q('.cmd').onchange = pick; q('.cmd2').onchange = pick;
+  return ed;
+}
+
+// ---------------------------------------------------------------- step 1: your deck
+let mine;
+function deckChanged() {
+  $('confirm').disabled = !mine.ok();
+  $('confirmNote').textContent = mine.ok() ? '' : mine.result && mine.checkedText === mine.text() ? 'Fix the problems above first.' : 'Press Check deck first.';
+}
+function confirmDeck() {
+  mine.lock(true);
+  $('confirm').hidden = true; $('confirmNote').textContent = '';
+  $('lockedView').hidden = false; $('step1').classList.add('locked');
+  const r = mine.result;
+  $('lockedText').textContent = `✓ ${$('deckName').value}: ${r.cards} cards` + (r.commanders.length ? `, commander ${r.commanders.join(' + ')}` : '');
+  $('step2').hidden = false; $('step3').hidden = false; steps(2);
+  if (!document.querySelector('.col')) addPlayer();
+}
+function unlockDeck() {
+  mine.lock(false);
+  $('confirm').hidden = false; $('lockedView').hidden = true; $('step1').classList.remove('locked');
+  $('step2').hidden = true; $('step3').hidden = true; steps(1); deckChanged();
+}
+
+// ---------------------------------------------------------------- step 2: one column per opponent
+function addPlayer() {
+  const n = document.querySelectorAll('.col').length;
+  if (n >= 3) return;
+  const col = document.createElement('div');
+  col.className = 'col';
+  col.innerHTML = `<h3><span class="title"></span><button class="remove" title="Remove this player">✕</button></h3>
+    <label><input type="radio" name="m${Date.now()}" value="type" checked> Deck type</label>
+    <label><input type="radio" name="m${Date.now()}" value="precon"> Precon by name</label>
+    <label><input type="radio" name="m${Date.now()}" value="paste"> Paste a list</label>
+    <div class="mode type"><select class="kind"><option value="random">Any random precon</option><option value="colors">Random precon with these colours</option></select>
+      <div class="colors row" hidden>${['W','U','B','R','G'].map(c => `<button data-c="${c}">${c}</button>`).join('')}</div>
+      <div class="hint"></div></div>
+    <div class="mode precon" hidden><input class="preconName" list="preconList" placeholder="type to search…" size="34"><div class="hint"></div></div>
+    <div class="mode paste" hidden><input class="pasteName" placeholder="deck name" value="Opponent deck"><div class="editor"></div></div>`;
+  $('cols').appendChild(col);
+  col.editor = makeEditor(col.querySelector('.editor'));
+  const show = () => {
+    const m = col.querySelector('input[type=radio]:checked').value;
+    col.querySelectorAll('.mode').forEach(d => d.hidden = !d.classList.contains(m));
+    col.querySelector('.colors').hidden = col.querySelector('.kind').value !== 'colors';
+    const colors = [...col.querySelectorAll('.colors .on')].map(b => b.dataset.c).join('');
+    const count = data.precons.filter(p => [...colors].every(c => p.colors.includes(c))).length;
+    col.querySelector('.type .hint').textContent = col.querySelector('.kind').value === 'colors'
+      ? `${count} precons have ${colors || 'any'} colors; a new one is picked every game` : `one of ${data.precons.length} precons, picked again every game`;
+    const name = col.querySelector('.preconName').value;
+    col.querySelector('.precon .hint').innerHTML = !name ? '' : data.precons.some(p => p.name === name) ? '<span class="good">✓ found</span>' : '<span class="err">pick a name from the list</span>';
+  };
+  col.querySelectorAll('input[type=radio]').forEach(r => r.onchange = show);
+  col.querySelector('.kind').onchange = show;
+  col.querySelector('.preconName').oninput = show;
+  col.querySelectorAll('.colors button').forEach(b => b.onclick = () => { b.classList.toggle('on'); show(); });
+  col.querySelector('.remove').onclick = () => { if (document.querySelectorAll('.col').length > 1) { col.remove(); renumber(); } };
+  show(); renumber();
+}
+function renumber() {
+  const cols = document.querySelectorAll('.col');
+  cols.forEach((c, i) => c.querySelector('.title').textContent = `Opponent ${i + 1}`);
+  $('playerCount').textContent = `${cols.length + 1} players: you + ${cols.length} opponent${cols.length > 1 ? 's' : ''}`;
+  $('addPlayer').disabled = cols.length >= 3;
+}
+// what one column means for the run, or an error message
+function seatOf(col, i) {
+  const m = col.querySelector('input[type=radio]:checked').value;
+  if (m === 'type') {
+    if (col.querySelector('.kind').value === 'random') return 'random';
+    const colors = [...col.querySelectorAll('.colors .on')].map(b => b.dataset.c).join('');
+    return 'random:' + colors;
+  }
+  if (m === 'precon') {
+    const name = col.querySelector('.preconName').value;
+    if (!data.precons.some(p => p.name === name)) throw `Opponent ${i + 1}: pick a precon from the list`;
+    return 'precon:' + name;
+  }
+  if (!col.editor.ok()) throw `Opponent ${i + 1}: check the pasted list (all names recognized) first`;
+  return col.editor.payload(col.querySelector('.pasteName').value);
+}
+
+// ---------------------------------------------------------------- step 3 + 4: run, progress, results
+async function run(body) {
+  $('runNote').textContent = '';
+  if (!body) {
+    try {
+      body = { deck: mine.payload($('deckName').value), format: $('format').value,
+        opponents: [...document.querySelectorAll('.col')].map(seatOf),
+        games: +$('games').value, threads: +$('threads').value, maxRounds: +$('maxRounds').value,
+        maxMinutes: +$('maxMinutes').value, seed: +$('seed').value,
+        earlyEnd: $('earlyEnd').checked, concede: $('concede').checked, aiThinkSeconds: +$('aiThinkSeconds').value, strongAi: $('strongAi').checked, quiet: $('quiet').checked };
+    } catch (e) { $('runNote').textContent = e; return; }
+  }
+  const r = await post('/api/run', body);
+  if (r.error) { $('runNote').textContent = r.error; return; }
+  lastRun = body;
+  $('setup').hidden = true; $('results').hidden = true; $('progress').hidden = false; steps(3);
+  poll();
+}
+async function poll() {
+  const s = await (await fetch('/api/status')).json();
+  $('fill').style.width = (s.total ? Math.round(100 * s.done / s.total) : 0) + '%';
+  const left = s.done ? Math.round(s.seconds / s.done * (s.total - s.done)) : null;
+  $('ptext').textContent = `${s.done} / ${s.total} games, ${s.seconds} s` + (left !== null && s.done < s.total ? `, about ${Math.ceil(left / 60)} min left` : '')
+    + (s.status === 'failed' ? ' — FAILED: ' + s.error : '');
+  if (s.status === 'done') { $('progress').hidden = true; showResults(s); return; }
+  if (s.status === 'failed') { $('setup').hidden = false; return; }
+  setTimeout(poll, 1000);
+}
+
+function table(head, rows) {
+  return '<table><tr>' + head.map(h => `<th>${esc(h)}</th>`).join('') + '</tr>' +
+    rows.map(r => '<tr>' + r.map(c => `<td>${esc(c ?? '-')}</td>`).join('') + '</tr>').join('') + '</table>';
+}
+function showResults(s) {
+  const m = s.summary, x = m.yourMana;
+  const you = m.decks.find(d => d.deck === m.yourDeck) || m.decks[0];
+  const d = o => Object.entries(o).map(([k, v]) => k + ': ' + v).join(', ') || '-';
+  let h = `<h2 id="summary" class="big">${esc(m.yourDeck)}: won ${m.yourWins} of ${m.games} games (${m.yourWinRate ?? '-'}%)</h2>
+    <p>An average deck in this ${m.players}-player game would win ${m.fairShare}%.
+    ${m.yourWinRange && m.yourWinRange.length ? `The true win rate is likely between ${m.yourWinRange[0]}% and ${m.yourWinRange[1]}% (95% range; more games narrow it).` : ''}
+    ${m.seconds} s, ${m.gamesPerMinute} games/minute.${m.speedUps && m.speedUps.strongAi ? ' Strong AI on.' : ''}
+    ${m.errors ? `<b class="err">${m.errors} games failed (see games.csv).</b>` : ''} A round = one turn for each player.</p>
+    <p id="early">${m.gamesEndedEarly} games ended early (a "likely win" for whoever was clearly ahead; ${m.yourLikelyWins} of your ${m.yourWins} wins are likely wins). ${m.concessions} times a player conceded with no outs.</p>`;
+  h += '<h3>How your games ended</h3>' + table(['Won', 'of which likely (early end)', 'Lost', 'Draw / time limit', 'Win round avg / median', 'Loss round avg / median', 'How you lost (or drew)'],
+    [[you.wins, you.likelyWins, you.losses, you.draws, `${you.avgWinTurn ?? '-'} / ${you.medianWinTurn ?? '-'}`, `${you.avgLossTurn ?? '-'} / ${you.medianLossTurn ?? '-'}`, d(you.lossesBy)]]);
+  h += '<h3>You vs each opponent deck</h3>' + table(['Opponent deck', 'Games together', 'You won', 'They won', 'Someone else / draw', 'Your win %'],
+    m.headToHead.map(o => [o.opponent, o.games, o.yourWins, o.theirWins, o.otherOrDraw, o.yourWinRate]));
+  h += `<h3 id="mana">Card counter: your lands and mana (${x.games} games)</h3><p>At the end of each of your own turns. Mana sources = lands + rocks/dorks, each counted once.</p>`;
+  h += table(['Your turn', 'Games', 'Avg lands', '% with N+ lands', 'Avg mana sources', '% played a land', `% all colours (${x.deckColors})`,
+      '% commander out', '% out and untapped', '% commander protected', 'Avg draw punishers out'],
+    x.byTurn.map(t => [t.turn, t.games, t.avgLands, t.pctAtLeastNLands, t.avgManaSources, t.pctLandPlayed, t.pctAllColors,
+      t.pctCommanderOut, t.pctCommanderReady, t.pctCommanderProtected, t.avgPunishers]));
+  h += '<ul>' + [
+    `Missed land drops, your turns 1-5: ${x.missedLandDrops} of ${x.earlyTurns} turns (${x.pctEarlyTurnsMissed ?? '-'}%, ${x.missedLandDropsPerGame ?? '-'} per game); ${x.missedWithNoLandInHand} with no land in hand`,
+    `Stuck on 3 or fewer lands at your turn 5: ${x.pctStuckOn3OrFewerLandsTurn5 ?? '-'}% of ${x.gamesReachingTurn5} games`,
+    `Flooded at your turn 8 (7+ lands, at most 1 nonland card in hand): ${x.pctFloodedTurn8 ?? '-'}% of ${x.gamesReachingTurn8} games`,
+    `All your colors available: turn 3 ${x.pctAllColorsTurn3 ?? '-'}%, turn 5 ${x.pctAllColorsTurn5 ?? '-'}%`,
+    `Opening hand (kept), lands -> games: ${d(x.openingHandLands)}`,
+    `Mulligans: ${x.pctMulliganed ?? '-'}% of games; mulligans -> games: ${d(x.mulligans)}`,
+    x.gamesCommanderCast ? `Commander first cast on your turn ${x.avgCommanderTurn} avg / ${x.medianCommanderTurn} median (${x.gamesCommanderCast} of ${x.games} games)` : '',
+    `Cards drawn per game after the opening hand (draws + tutors): ${x.avgCardsDrawn ?? '-'}`].filter(t => t).map(t => `<li>${esc(t)}</li>`).join('') + '</ul>';
+  const e = x.engine;
+  if (e) {
+    h += `<h3 id="engine">Your commander and draw engine (${e.games} games)</h3><ul>` + [
+      `Commander's activated ability used in ${e.pctGamesCommanderActivated ?? '-'}% of games, ${e.avgCommanderActivations ?? '-'} times per game; first use on your turn ${e.avgFirstActivationTurn ?? '-'} (avg)`,
+      `Commander cast ${e.avgCommanderCasts ?? '-'} times per game; left the battlefield ${e.avgCommanderLeftBattlefield ?? '-'} times per game`,
+      `Life opponents lost to your spells and abilities: ${e.avgDrain ?? '-'} per game (median ${e.medianDrain ?? '-'})`].map(t => `<li>${esc(t)}</li>`).join('') + '</ul>';
+    h += table(['Card (drain source)', 'Life drained per game', '% of games'], e.drainBy.map(o => [o.card, o.perGame, o.pctGames]));
+    h += table(['Card (abilities used)', 'Uses per game', '% of games'], e.abilityUses.slice(0, 20).map(o => [o.card, o.perGame, o.pctGames]));
+  }
+  h += '<h3>Your cards (top 25)</h3><p>Win % columns: cards get cast more in long games and in games you are already winning, so a gap shows how games went, not how good the card is.</p>' + table(['Card', 'Games cast', 'Games seen (hand or drawn)', 'Win % when cast', 'Win % when not cast'],
+    m.yourCards.slice(0, 25).map(c => [c.card, c.gamesCast, c.gamesSeen, c.winRateWhenCast, c.winRateWhenNotCast]));
+  h += '<h3>All decks in these games</h3>' + table(['Deck', 'Games', 'Wins', 'Losses', 'Draws', 'Win %', 'How it lost (or drew)'],
+    m.decks.map(d2 => [d2.deck, d2.games, d2.wins, d2.losses, d2.draws, d2.winRate, d(d2.lossesBy)]));
+  $('resultBody').innerHTML = h;
+  $('reportLink').innerHTML = `Saved: <a href="${s.report}" target="_blank">report.html</a> (folder ${esc(s.folder)})`;
+  $('results').hidden = false; steps(4);
+}
+
+function steps(n) { for (let i = 1; i <= 4; i++) $('s' + i).classList.toggle('on', i === n); }
+
+// ---------------------------------------------------------------- start
+async function start() {
+  const r = await (await fetch('/api/decks')).json();
+  if (!r.ready) { setTimeout(start, 1000); return; }
+  data = r;
+  $('loadFrom').innerHTML = '<option value="">—</option><optgroup label="My decks folder">' + r.mine.map(f => `<option>${esc(f)}</option>`).join('')
+    + '</optgroup><optgroup label="Forge precons">' + r.precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}</option>`).join('') + '</optgroup>';
+  document.body.insertAdjacentHTML('beforeend', '<datalist id="preconList">' + r.precons.map(p => `<option value="${esc(p.name)}">${p.colors || 'C'}</option>`).join('') + '</datalist>');
+  mine = makeEditor($('myEditor'), deckChanged);
+  $('loading').hidden = true; $('setup').hidden = false; steps(1); deckChanged();
+  const st = await (await fetch('/api/status')).json();
+  if (st.status === 'running') { $('setup').hidden = true; $('progress').hidden = false; poll(); }
+}
+$('load').onclick = async () => {
+  const f = $('loadFrom').value; if (!f) return;
+  const r = await (await fetch('/api/deckfile?name=' + encodeURIComponent(f))).json();
+  if (r.error) { alert(r.error); return; }
+  $('deckName').value = r.name; mine.setText(r.text); mine.check();
+};
+$('format').onchange = () => { if (mine.result) mine.check(); document.querySelectorAll('.col').forEach(c => c.editor.result && c.editor.check()); };
+$('confirm').onclick = confirmDeck;
+$('unlock').onclick = unlockDeck;
+$('addPlayer').onclick = addPlayer;
+$('run').onclick = () => run();
+$('editDeck').onclick = () => { $('results').hidden = true; $('setup').hidden = false; unlockDeck(); $('step1').scrollIntoView(); };
+$('playAgain').onclick = () => run(lastRun);
+start();
+</script>
+</body></html>

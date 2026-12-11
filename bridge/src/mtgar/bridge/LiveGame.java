@@ -1,0 +1,639 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.CompletableFuture;
+
+import com.google.gson.JsonObject;
+
+import forge.GuiDesktop;
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.game.Game;
+import forge.game.GameOutcome;
+import forge.game.GameRules;
+import forge.game.GameState;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.gui.GuiBase;
+import forge.model.FModel;
+import forge.player.GamePlayerUtil;
+import forge.player.LobbyPlayerHuman;
+import forge.util.MyRandom;
+import forge.util.ThreadUtil;
+
+/**
+ * A live game: each seat is either Forge's AI or a bridge player whose every decision is sent
+ * to a client over a Channel (stdin/stdout, WebSocket, or in-memory for tests).
+ *
+ * Command line (all flags optional):
+ *   LiveGame --seat1 stdio|ws|ai --seat2 ai|ws|stdio --deck1 mono-green.dck --deck2 mono-red.dck
+ *            --decks <deckDir> --seed 42 --state <scenario.state> --name1 You --name2 Opponent
+ *            --host 0.0.0.0 --port 7777 --format constructed|commander --players 2|3|4 --max-turns 0
+ *            (--players 4: seats 1-4, each --seatN stdio|ws|ai, --nameN, --deckN; --deck sets every seat's deck)
+ * Decks are looked up in --decks first, then as a path from engine/forge/forge-gui (Forge's own
+ * precons: "res/quest/commanderprecons/Mutant Menace [PIP] [2024].dck").
+ * Run with working directory = engine/forge/forge-gui (Forge finds res/ there).
+ */
+public class LiveGame {
+
+    /** One seat at the table. channel == null means Forge's AI plays it. */
+    public record Seat(String name, String deckFile, Channel channel, Deck deck) {
+        public Seat(String name, String deckFile, Channel channel) { this(name, deckFile, channel, null); }
+        /** A Forge AI seat with an already loaded deck (the deck tester). */
+        public static Seat ai(String name, Deck deck) { return new Seat(name, deck.getName(), null, deck); }
+    }
+
+    private static volatile boolean forgeLoaded = false;   // volatile: read by other threads without the lock
+
+    /** True once Forge's card database is loaded (card lookups need it). */
+    static boolean forgeReady() { return forgeLoaded; }
+
+    /** R15 engine-leftovers: numbers the games' own engine threads ("Game-live-N", see play). */
+    private static final java.util.concurrent.atomic.AtomicInteger GAME_THREADS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Load Forge's card database once per Java process. */
+    public static synchronized void initForge() {
+        if (forgeLoaded) return;
+        System.setProperty("java.awt.headless", "true");
+        GuiBase.setInterface(new GuiDesktop());
+        FModel.initialize(null, null);
+        forgeLoaded = true;
+    }
+
+    /**
+     * Play one game to the end and return the result. Bridge seats get a final "gameOver" message.
+     * scenario = optional Forge GameState lines (puzzle format) applied after mulligans.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario) throws Exception {
+        return play(deckDir, seats, seed, scenario, GameType.Constructed);
+    }
+
+    /**
+     * Same, with a format: GameType.Constructed (20 life) or GameType.Commander. For Commander, Forge's
+     * own Commander rules do everything (40 life, command zone, commander tax, 21 commander damage,
+     * color identity), exactly like Forge's own simulator (forge.view.SimulateMatch) sets it up.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format) throws Exception {
+        return play(deckDir, seats, seed, scenario, format, 0);
+    }
+
+    /**
+     * Same, any number of seats (2-player duel or a free-for-all pod: Forge's own multiplayer handles turn
+     * order, who you may attack, and knocking players out). maxTurns > 0 ends the game as a draw once
+     * that many turns have been played (a cap for tests and demos); 0 = play to the end.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                  int maxTurns) throws Exception {
+        return play(deckDir, seats, seed, scenario, format, maxTurns, 0);
+    }
+
+    /**
+     * Same, with a time limit (maxSeconds > 0): a game still running after that long is stopped as a draw
+     * ("timedOut": true), so one stuck AI game can't stall a batch of test games.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                  int maxTurns, int maxSeconds) throws Exception {
+        return play(deckDir, seats, seed, scenario, format, maxTurns, maxSeconds, Shortcuts.Options.OFF);
+    }
+
+    /** Same, with the deck tester's speed-ups (early end, concede, AI time per decision; see Shortcuts). */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                  int maxTurns, int maxSeconds, Shortcuts.Options options) throws Exception {
+        return play(deckDir, seats, seed, scenario, format, maxTurns, maxSeconds, options, AiStyles.Setup.NONE);
+    }
+
+    /**
+     * R10 value pack: same, with game-start options (AiStyles.Setup): an AI personality per seat (Forge's res/ai
+     * profiles), the starting life of every player, and whether the AI may mulligan.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                  int maxTurns, int maxSeconds, Shortcuts.Options options, AiStyles.Setup setup) throws Exception {
+        return play(deckDir, seats, seed, scenario, format, maxTurns, maxSeconds, options, setup, null);
+    }
+
+    /**
+     * R10 formats: same, with a format/variant (Formats.Spec: Brawl, Oathbreaker, Planechase, Archenemy, Team battle).
+     * spec == null or a plain Commander/Constructed spec = exactly the setup above.
+     */
+    public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                  int maxTurns, int maxSeconds, Shortcuts.Options options, AiStyles.Setup setup,
+                                  Formats.Spec spec) throws Exception {
+        if (spec != null && !spec.isNew()) spec = null;   // R10 formats: the old path for plain Commander/Constructed
+        if (spec != null) format = spec.baseType();
+        if (setup == null) setup = AiStyles.Setup.NONE;
+        initForge();
+        MyRandom.setRandom(new Random(seed));
+
+        Map<String, Decider> deciders = new HashMap<>();
+        GamePause pause = new GamePause();   // R19 pause: Pause / Play; the first person's seat (the host) may pause
+        List<RegisteredPlayer> players = new ArrayList<>();
+        int index = 0;
+        for (Seat seat : seats) {
+            Deck deck = seat.deck();
+            if (deck == null) {
+                File f = deckFile(deckDir, seat.deckFile());
+                if (f.getName().toLowerCase().endsWith(".dck")) deck = DeckSerializer.fromFile(f);
+                else {   // a text list (Moxfield/Arena/MTGO export, e.g. my-decks/*.txt)
+                    DeckImport.Result r = DeckImport.read(f, Formats.commanderDeck(format));   // R10 formats: Brawl/Oathbreaker decks have a commander too
+                    if (!r.ok()) throw new IllegalArgumentException("Could not load deck " + seat.deckFile() + ": " + r.problems());
+                    deck = r.deck();
+                }
+            }
+            if (deck == null) throw new IllegalArgumentException("Could not load deck " + seat.deckFile());
+            RegisteredPlayer rp = spec != null ? Formats.registered(spec, deck, index, seats.size())   // R10 formats
+                    : format == GameType.Commander ? RegisteredPlayer.forCommander(deck) : new RegisteredPlayer(deck);
+            if (setup.startingLife() > 0) rp.setStartingLife(setup.startingLife());   // R10: Play setup's starting life
+            if (seat.channel() == null && SandboxSupport.isDummyDeck(deck)) {   // R10 goldfish: the practice dummy (999 life, never acts)
+                SandboxSupport.setupDummy(rp, seat.name(), index);
+            } else if (seat.channel() == null) {
+                rp.setPlayer(spec != null && spec.planechase()   // R10 formats: an AI that can roll the planar die (Formats.planarAi)
+                        ? Formats.planarAi(seat.name(), index, setup.style(seat.name()), !setup.aiMulligans())
+                        : setup.isDefault() ? GamePlayerUtil.createAiPlayer(seat.name(), index)
+                        : AiStyles.lobbyPlayer(seat.name(), index, setup.style(seat.name()), !setup.aiMulligans()));   // R10: AI personality
+            } else if (WatchMode.of(seat.channel()) != null) {
+                // R18 watch: Forge's AI plays this seat (made exactly like any AI seat); its Decider only streams the game
+                Decider decider = new Decider(seat.channel());
+                deciders.put(seat.name(), decider);
+                WatchMode.of(seat.channel()).bind(decider, seat.channel());
+                forge.LobbyPlayer ai = spec != null && spec.planechase()
+                        ? Formats.planarAi(seat.name(), index, setup.style(seat.name()), !setup.aiMulligans())
+                        : setup.isDefault() ? GamePlayerUtil.createAiPlayer(seat.name(), index)
+                        : AiStyles.lobbyPlayer(seat.name(), index, setup.style(seat.name()), !setup.aiMulligans());
+                rp.setPlayer(WatchMode.lobbyPlayer(ai, decider));
+            } else {
+                Decider decider = new Decider(seat.channel());
+                deciders.put(seat.name(), decider);
+                // R15 table-polish (LO-14): settings sent while waiting apply at once ("endTurn" needs the game thread: not here)
+                pause.add(decider, seat.channel());   // R19 pause
+                seat.channel().onSettings(s -> {
+                    pause.apply(decider, s);   // R19 pause: {"pause":true|false} (host only)
+                    JsonObject c = s.deepCopy(); c.remove("endTurn"); c.remove("pause"); decider.stops.apply(c, null);
+                });
+                rp.setPlayer(new BridgeLobbyPlayer(seat.name(), decider));
+            }
+            players.add(rp);
+            index++;
+        }
+
+        GameRules rules = new GameRules(format);
+        rules.setAppliedVariants(spec != null ? spec.variants() : EnumSet.of(format));   // R10 formats: + Planechase/Archenemy/2HG
+        Match match = new Match(rules, players, "mtg-ar live game");
+        Game game = match.createGame();
+        if (spec != null) Formats.watch(game);   // R10 formats: planar die / planeswalk / scheme log lines (before the seats)
+        SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
+        for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
+        pause.bind(game);   // R19 pause
+        GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
+        game.subscribeToEvents(watchdog);
+        Watcher watcher = new Watcher(game, maxTurns);
+        game.subscribeToEvents(watcher);
+        // Lands/mana per turn, opening hands, draws: only the deck tester reads these (result "stats"), and its games are
+        // all-AI. Round 6 (c): games with a bridge seat (the app, tests, network play) no longer run it on every event;
+        // their "stats" is {} (callers already drop it). -Dmtgar.manaStats=true turns it on for every game.
+        ManaWatcher mana = new ManaWatcher(game);
+        boolean wantStats = deciders.isEmpty() || Boolean.getBoolean("mtgar.manaStats");
+        if (wantStats) game.subscribeToEvents(mana);
+        Shortcuts shortcuts = new Shortcuts(game, options);
+        if (options.earlyEnd() || options.concede()) game.subscribeToEvents(shortcuts);
+        if (options.aiThinkSeconds() > 0) game.AI_TIMEOUT = options.aiThinkSeconds();   // Forge's own setting (default 5 s)
+        if (options.strongAi()) {   // what a normal Forge desktop match turns on (HostedMatch.startGame); match.createGame() does not
+            game.AI_FLAT_MONTE_CARLO = true;
+            game.AI_FLAT_MONTE_CARLO_MAX = true;
+        }
+
+        GameState state = null;
+        if (scenario != null) {
+            state = new GameState();
+            state.parse(scenario.stream().filter(l -> !l.trim().startsWith("#")).toList());
+        }
+        final GameState fixedStart = state;
+
+        long startedMs = System.currentTimeMillis();
+        // Run on a Forge "Game" thread, as the real app does (Forge expects that).
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        // R15 engine-leftovers: our own "Game-..." thread (ThreadUtil.isGameThread() goes by the name) with a 32 MB stack
+        // instead of Forge's pool thread (the JVM default, 1 MB on Windows): Forge resolves nested effects and repeated
+        // target prompts recursively, and an overflow ends the whole game. The stack is reserved, not committed: memory is
+        // only used as deep as the game really goes. -Dmtgar.gameStackMb changes it (0 = Forge's pool thread, as before).
+        Runnable gameBody = () -> {
+            try {
+                match.startGame(game, fixedStart == null ? null : () -> fixedStart.applyToGame(game));
+                done.complete(null);
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        };
+        long stackMb = Long.getLong("mtgar.gameStackMb", 32);
+        if (stackMb <= 0) ThreadUtil.invokeInGameThread(gameBody);
+        else {
+            Thread gt = new Thread(null, gameBody, "Game-live-" + GAME_THREADS.incrementAndGet(), stackMb << 20);
+            gt.setDaemon(true);   // like Forge's pool threads: never keeps the app alive
+            gt.start();
+        }
+        boolean timedOut = false;
+        try {
+        if (maxSeconds > 0) {
+            try {
+                done.get(maxSeconds, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                timedOut = true;
+                game.setGameOver(forge.game.GameEndReason.Draw);   // Forge stops at its next check
+                try {
+                    done.get(60, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException stuck) {
+                    // R18 lab: an AI stuck in a long think or a loop never reaches that check. It used to throw here, and
+                    // the deck tester counted the game as "failed" (the owner's "1 game failed"); it is a game stopped by
+                    // the time limit, so it ends as a timed-out draw like the others and its thread is left behind, as
+                    // the watchdog does with a stalled game (it ends at Forge's next check).
+                    System.err.println("[game] still running 60 s after the time limit: abandoned as a timed-out draw");
+                }
+            }
+        } else {
+            // R14 engine: wait for the game, but stop waiting if the watchdog ended a game whose thread no longer moves
+            watchdog.start();
+            while (true) {
+                try {
+                    done.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    break;
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (watchdog.abandoned()) { timedOut = true; break; }
+                }
+            }
+        }
+        } catch (java.util.concurrent.ExecutionException e) {
+            // R14 engine: an internal Forge error ended the game: say so to every bridge seat (never a silent stop)
+            watchdog.stop();
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            System.err.println("[game] the game engine failed: " + cause);
+            cause.printStackTrace();
+            for (Decider d : deciders.values()) {
+                try {
+                    if (cause instanceof StackOverflowError)   // R15 engine-leftovers: say what happened in words
+                        d.note("error", "The game engine went too deep (an endless chain of nested choices or effects: a stack"
+                                + " overflow) and this game had to stop. Sorry: please start a new game.");
+                    else
+                    d.note("error", "The game engine hit an internal error and this game had to stop (" + cause.getClass().getSimpleName()
+                            + (cause.getMessage() == null ? "" : ": " + cause.getMessage()) + "). Sorry: please start a new game.");
+                } catch (RuntimeException ignored) {
+                    // the seat is gone
+                }
+            }
+            throw e;
+        }
+        watchdog.stop();
+        pause.finish();   // R19 pause: a game that ended while paused is not paused any more (every seat is told)
+        if (watchdog.endedBecause != null) System.err.println("[watchdog] game ended: " + watchdog.endedBecause);
+        if (!timedOut) UndoSupport.release(game);   // R14 engine (perf): free the finished game's undo snapshots now
+
+        JsonObject result = new JsonObject();
+        result.addProperty("type", "gameOver");
+        GameOutcome outcome = game.getOutcome();
+        // Stopped by the turn cap: nobody won (Forge would count every player still in as a "winner").
+        boolean draw = outcome == null || outcome.isDraw() || watcher.capReached || timedOut
+                || watchdog.endedBecause != null   // R14 engine: stopped by the watchdog (endless loop / AI stall) = a draw
+                || deciders.values().stream().anyMatch(d -> d.watch != null && d.watch.leaving);   // R18 watch: the viewer left
+        boolean early = shortcuts.likelyWinner != null;   // stopped early by the deck tester's rule: not a real win
+        result.addProperty("winner", draw || early ? null : outcome.getWinningLobbyPlayer().getName());
+        if (early) {
+            draw = false;
+            result.addProperty("likelyWinner", shortcuts.likelyWinner);
+            result.addProperty("endedEarly", true);
+        }
+        result.addProperty("draw", draw);
+        if (!shortcuts.conceded.isEmpty()) {
+            com.google.gson.JsonArray c = new com.google.gson.JsonArray();
+            shortcuts.conceded.forEach(c::add);
+            result.add("conceded", c);   // players who conceded by the "no outs" rule
+        }
+        com.google.gson.JsonArray survivors = new com.google.gson.JsonArray();
+        for (Player p : game.getRegisteredPlayers()) if (!p.hasLost()) survivors.add(p.getName());
+        result.add("survivors", survivors);
+        result.addProperty("turns", game.getPhaseHandler().getTurn());
+        result.addProperty("turnCapReached", watcher.capReached);
+        result.add("eliminated", watcher.eliminated);   // [{"player","reason","how","turn"}] in order
+        if (timedOut) result.addProperty("timedOut", true);
+        if (watchdog.endedBecause != null) result.addProperty("stoppedBy", watchdog.endedBecause);   // R14 engine
+        result.add("cast", watcher.cast);               // {"player":["Sol Ring",...]} spells each player cast
+        result.add("stats", mana.stats);                // {"player":{openingHand, turns[], drawn[], commanderCast}}
+        // QA R2-5: counters kept on the server, so a client that reloaded or rejoined still shows the right numbers.
+        // {"You":{"turns":22,"decisions":130,"autoPassed":444},"Alice":{"turns":21}} (decisions/autoPassed: bridge seats)
+        result.addProperty("durationMs", System.currentTimeMillis() - startedMs);
+        JsonObject playerStats = new JsonObject();
+        for (Player p : game.getRegisteredPlayers()) {
+            JsonObject ps = new JsonObject();
+            ps.addProperty("turns", watcher.turnsTaken.getOrDefault(p.getName(), 0));
+            Decider d = deciders.get(p.getName());
+            if (d != null) {
+                ps.addProperty("decisions", d.decisionsAsked);
+                ps.addProperty("autoPassed", d.autoPassCount);
+            }
+            playerStats.add(p.getName(), ps);
+        }
+        result.add("playerStats", playerStats);
+        Formats.decorateResult(result, game, spec);   // R10 formats: "format", "winners" (teams win together), "startingLife"
+        SandboxSupport.finish(game, result);   // R10 goldfish: "practice" summary, "practiceReset" (practice games only)
+        SandboxSupport.forget(game);   // R14 engine (leak): weak-keyed maps whose values hold the game never cleared by themselves
+        Formats.forget(game);
+        for (Map.Entry<String, Decider> e : deciders.entrySet()) {
+            JsonObject msg = result.deepCopy();
+            msg.remove("stats");   // only the deck tester uses these
+            Player p = e.getValue().player();
+            if (p != null) msg.add("state", ViewJson.view(game, p));
+            e.getValue().send(msg);
+        }
+        return result;
+    }
+
+    /** Where Forge keeps the official Commander precon decklists (relative to engine/forge/forge-gui). */
+    public static final String PRECONS = "res/quest/commanderprecons";
+
+    /**
+     * Find a deck: first in our deck folder (engine/decks), then as a file path from Forge's folder,
+     * then by precon name: "Mutant Menace" finds "res/quest/commanderprecons/Mutant Menace [PIP] [2024].dck".
+     */
+    static File deckFile(String deckDir, String name) {
+        File ours = new File(deckDir, name);
+        if (ours.exists()) return ours;
+        if (new File(name).exists()) return new File(name);
+        return precon(name);
+    }
+
+    /** Watches the game: records who gets knocked out (and why, and when), and applies the turn cap. */
+    public static class Watcher {
+        private final Game game;
+        private final int maxTurns;
+        final com.google.gson.JsonArray eliminated = new com.google.gson.JsonArray();
+        private final java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean capReached = false;
+        final Map<String, Integer> turnsTaken = new java.util.concurrent.ConcurrentHashMap<>();   // turns each player began
+        final JsonObject cast = new JsonObject();   // player -> names of spells they cast (for per-card stats)
+        // the last damage each player took: {turn, combat} - to tell combat deaths from other life loss
+        private final Map<String, int[]> lastDamage = new HashMap<>();
+
+        Watcher(Game game, int maxTurns) {
+            this.game = game;
+            this.maxTurns = maxTurns;
+        }
+
+        private String how(Player p) {
+            return howLost(p, lastDamage.get(p.getName()), game.getPhaseHandler().getTurn());
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onGameEvent(forge.game.event.GameEvent event) {
+            for (Player p : game.getRegisteredPlayers()) {
+                if (p.hasLost() && seen.add(p.getName())) {
+                    JsonObject e = new JsonObject();
+                    e.addProperty("player", p.getName());
+                    e.addProperty("reason", ViewJson.lossReason(p));
+                    e.addProperty("how", how(p));
+                    e.addProperty("turn", game.getPhaseHandler().getTurn());
+                    eliminated.add(e);
+                }
+            }
+            if (event instanceof forge.game.event.GameEventTurnBegan tb && tb.turnOwner() != null) {
+                turnsTaken.merge(tb.turnOwner().getName(), 1, Integer::sum);
+            }
+            if (event instanceof forge.game.event.GameEventPlayerDamaged d && d.amount() > 0) {
+                lastDamage.put(d.target().getName(), new int[] {game.getPhaseHandler().getTurn(), d.combat() ? 1 : 0});
+            }
+            if (event instanceof forge.game.event.GameEventSpellAbilityCast c && c.sa().isSpell()
+                    && c.si() != null && c.si().getActivatingPlayer() != null && c.sa().getHostCard() != null) {
+                String who = c.si().getActivatingPlayer().getName();
+                if (!cast.has(who)) cast.add(who, new com.google.gson.JsonArray());
+                cast.getAsJsonArray(who).add(c.sa().getHostCard().getName());
+            }
+            if (maxTurns > 0 && event instanceof forge.game.event.GameEventTurnBegan t && t.turnNumber() > maxTurns
+                    && !game.isGameOver()) {
+                capReached = true;
+                game.setGameOver(forge.game.GameEndReason.Draw);   // same way Forge's simulator stops a long game
+            }
+        }
+    }
+
+    /**
+     * How a player lost, in plain words: "combat damage", "noncombat damage or life loss", "commander damage",
+     * "poison", "decked", "alternate win", "conceded", or Forge's reason. Forge only says "life reached zero";
+     * we call it combat when the last damage they took was combat damage in that same turn.
+     */
+    static String howLost(Player p, int[] lastDamage, int turn) {
+        String r = ViewJson.lossReason(p);
+        if (r == null) return null;
+        return switch (r) {
+            case "LifeReachedZero" -> lastDamage != null && lastDamage[0] == turn && lastDamage[1] == 1
+                    ? "combat damage" : "noncombat damage or life loss";
+            case "CommanderDamage" -> "commander damage";
+            case "Poisoned" -> "poison";
+            case "Milled" -> "decked";
+            case "OpponentWon", "SpellEffect" -> "alternate win / card effect";
+            case "Conceded" -> "conceded";
+            default -> r;
+        };
+    }
+
+    /** All precon names Forge ships, sorted (file names without ".dck"). */
+    public static List<String> preconNames() {
+        List<String> names = new ArrayList<>();
+        File[] files = new File(PRECONS).listFiles((dir, f) -> f.endsWith(".dck"));
+        if (files != null) for (File f : files) names.add(f.getName().substring(0, f.getName().length() - 4));
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    /** The precon whose name matches: exact, then "name [SET]...", then any name containing it (must be just one). */
+    public static File precon(String name) {
+        String want = name.toLowerCase().replace(".dck", "");
+        List<String> all = preconNames();
+        List<String> found = new ArrayList<>();
+        for (String n : all) if (n.equalsIgnoreCase(want)) found.add(n);
+        if (found.isEmpty()) for (String n : all) if (n.toLowerCase().startsWith(want + " [")) found.add(n);
+        if (found.isEmpty()) for (String n : all) if (n.toLowerCase().contains(want)) found.add(n);
+        if (found.size() != 1) {
+            throw new IllegalArgumentException(found.isEmpty() ? "No deck or precon called \"" + name + "\" (see --list-decks)"
+                    : "\"" + name + "\" matches several precons, be more specific: " + found);
+        }
+        return new File(PRECONS, found.get(0) + ".dck");
+    }
+
+    /** The lobby (pre-game) side of a bridge player: creates the in-game player with our controller. */
+    static class BridgeLobbyPlayer extends LobbyPlayerHuman {
+        private final Decider decider;
+
+        BridgeLobbyPlayer(String name, Decider decider) {
+            super(name);
+            this.decider = decider;
+        }
+
+        @Override
+        public Player createIngamePlayer(Game game, int id) {
+            Player player = new Player(getName(), game, id);
+            BridgeController controller = new BridgeController(game, player, this, decider);
+            controller.setGui(HeadlessGui.create(controller, decider));
+            player.setFirstController(controller);
+            decider.attach(game, player, controller::concede);
+            return player;
+        }
+
+        /** R15 boards-c: a player this seat controls for a turn (Mindslaver...) is asked through this seat as bridge decisions. */
+        @Override
+        public forge.game.player.PlayerController createMindSlaveController(Player master, Player slave) {
+            if (master.getController() instanceof BridgeController bc) return new BridgeController(slave, this, bc);
+            return super.createMindSlaveController(master, slave);
+        }
+    }
+
+    // ------------------------------------------------------------------ command line
+
+    /**
+     * Between games: tell the host how to start the next one and wait for {"type":"newGame"}. It may carry
+     * new decks, one per seat in seat order: {"type":"newGame","decks":["Mutant Menace","The Fantastic Four"]}.
+     * Returns the seats for the next game, or null if the host is gone for good (stdin closed).
+     */
+    static List<Seat> waitForNewGame(Channel host, List<Seat> seats, String deckDir) {
+        JsonObject hint = new JsonObject();
+        hint.addProperty("type", "waiting");
+        hint.addProperty("text", "Send {\"type\":\"newGame\"} to play again (optional \"decks\":[one per seat])");
+        host.send(hint);
+        while (true) {
+            JsonObject m = host.receive();
+            if (m == null) {
+                if (host instanceof StdioChannel) return null;   // stdin closed: nobody can ask anymore
+                continue;   // a remote host that left can rejoin with its token later; the server keeps running
+            }
+            if (m.has("type") && "lookup".equals(m.get("type").getAsString())) {   // stdio clients can look up cards here too
+                host.send(CardLookup.answer(m));
+                continue;
+            }
+            if (!m.has("type") || !"newGame".equals(m.get("type").getAsString())) continue;
+            List<Seat> next = new ArrayList<>();
+            try {
+                for (int i = 0; i < seats.size(); i++) {
+                    Seat s = seats.get(i);
+                    String deck = m.has("decks") && i < m.getAsJsonArray("decks").size()
+                            ? m.getAsJsonArray("decks").get(i).getAsString() : s.deckFile();
+                    deckFile(deckDir, deck);   // check it now (unknown/ambiguous names -> error, keep waiting)
+                    next.add(new Seat(s.name(), deck, s.channel()));
+                }
+            } catch (RuntimeException e) {
+                JsonObject err = new JsonObject();
+                err.addProperty("type", "error");
+                err.addProperty("error", e.getMessage());
+                host.send(err);
+                continue;
+            }
+            return next;
+        }
+    }
+
+    /** window.bat: open the desktop test window in the default browser (if this computer has a desktop). */
+    static void openWindow(String port) {
+        openUrl("http://localhost:" + port + "/window");
+    }
+
+    /** Open a page in the default browser (if this computer has a desktop). */
+    static void openUrl(String url) {
+        try {
+            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
+                java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
+                return;
+            }
+        } catch (Exception | Error e) {
+            // no browser/desktop available: fall through to the message below
+        }
+        System.err.println("Open " + url + " in your browser.");
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (List.of(args).contains("--list-decks")) {   // print the precon names you can use with --deckN
+            for (String n : preconNames()) System.out.println(n);
+            System.out.println(preconNames().size() + " Commander precons (use e.g. --deck1 \"Mutant Menace\")");
+            System.exit(0);
+        }
+        Map<String, String> opt = new HashMap<>();
+        for (int i = 0; i + 1 < args.length; i += 2) {
+            if (!args[i].startsWith("--")) throw new IllegalArgumentException("Expected --flag value, got " + args[i]);
+            opt.put(args[i].substring(2), args[i + 1]);
+        }
+        String deckDir = opt.getOrDefault("decks", "../../decks");
+        long seed = Long.parseLong(opt.getOrDefault("seed", "42"));
+        List<String> scenario = opt.containsKey("state") ? Files.readAllLines(Path.of(opt.get("state"))) : null;
+
+        int players = Integer.parseInt(opt.getOrDefault("players", "2"));   // 2 = duel, 3-4 = free-for-all pod
+        StdioChannel stdio = null;
+        WebSocketServer server = null;
+        List<Seat> seats = new ArrayList<>();
+        for (int s = 1; s <= players; s++) {
+            String kind = opt.getOrDefault("seat" + s, s == 1 ? "stdio" : "ai");
+            String defaultName = players == 2 ? (s == 1 ? "You" : "Opponent") : (s == 1 ? "You" : "Player " + s);
+            String name = opt.getOrDefault("name" + s, defaultName);
+            String deck = opt.getOrDefault("deck" + s, opt.getOrDefault("deck", s == 1 ? "mono-green.dck" : "mono-red.dck"));
+            Channel ch = null;
+            if (kind.equals("stdio")) {
+                if (stdio != null) throw new IllegalArgumentException("only one seat can use stdio");
+                stdio = new StdioChannel();
+                ch = stdio;
+            } else if (kind.equals("ws")) {
+                if (server == null) {
+                    server = new WebSocketServer(opt.getOrDefault("host", "0.0.0.0"),
+                            Integer.parseInt(opt.getOrDefault("port", "7777")));
+                    // A remote seat that drops may rejoin within this many seconds; after that it concedes.
+                    server.setGraceSeconds(Long.parseLong(opt.getOrDefault("grace-seconds", "300")));
+                    // The desktop test window page (bridge/web/window.html); paths are relative to Forge's folder.
+                    java.nio.file.Path page = Path.of(opt.getOrDefault("page", "../../../bridge/web/window.html"));
+                    if (Files.exists(page)) server.setPage(page);
+                    // Card images Forge or NeoForge already downloaded (served at /pic for the /play client)
+                    String pics = opt.getOrDefault("pics", System.getenv("LOCALAPPDATA") + "/Forge/Cache/pics/cards;"
+                            + System.getProperty("user.home") + "/Desktop/NeoForge/datos/cache/pics/cards");
+                    for (String dir : pics.split(";")) {
+                        if (!dir.isBlank()) server.addPicDir(Path.of(dir).toAbsolutePath().normalize());
+                    }
+                }
+                ch = server.seat(s, name);   // each remote seat gets its own connection and its own view
+            } else if (!kind.equals("ai")) {
+                throw new IllegalArgumentException("--seat" + s + " must be stdio, ws or ai");
+            }
+            seats.add(new Seat(name, deck, ch));
+        }
+        // Load Forge's cards in the background right away, while players are still connecting.
+        Thread loader = new Thread(LiveGame::initForge, "load-forge");
+        loader.start();
+        if (server != null) {
+            server.start();
+            if (Boolean.parseBoolean(opt.getOrDefault("open-window", "false"))) openWindow(opt.getOrDefault("port", "7777"));
+            System.err.println("Waiting for players to connect...");
+            server.awaitAllSeats();
+        }
+        initForge();   // waits for the loader (Forge classes like GameType need Forge's language files)
+        GameType format = opt.getOrDefault("format", "constructed").equalsIgnoreCase("commander")
+                ? GameType.Commander : GameType.Constructed;
+        int maxTurns = Integer.parseInt(opt.getOrDefault("max-turns", "0"));
+        // Rematch: a server with remote seats keeps running after a game; the first bridge seat (the "host")
+        // starts the next one with {"type":"newGame"} (cards are already loaded, so it starts in about a second).
+        boolean rematch = Boolean.parseBoolean(opt.getOrDefault("rematch", server != null ? "true" : "false"));
+        Channel host = null;
+        for (Seat seat : seats) if (seat.channel() != null && host == null) host = seat.channel();
+        for (int game = 1; ; game++) {
+            JsonObject result = play(deckDir, seats, seed + game - 1, scenario, format, maxTurns);
+            JsonObject shown = result.deepCopy();
+            shown.remove("stats");   // the deck tester's long per-turn numbers
+            System.err.println("Game " + game + " over: " + shown);
+            if (!rematch || host == null) break;
+            seats = waitForNewGame(host, seats, deckDir);
+            if (seats == null) break;
+            System.err.println("Starting game " + (game + 1));
+        }
+        if (server != null) server.stop();
+        System.exit(0);
+    }
+}

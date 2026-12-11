@@ -1,0 +1,11 @@
+# R15 boards-b: a 200-card mill: Altar of Dementia sacrifices a 200-power Grizzly Bears; the opponent mills all 200 and
+# loses at their next draw.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0battlefield=Altar of Dementia;Grizzly Bears|Counters:P1P1=198;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1battlefield=Island

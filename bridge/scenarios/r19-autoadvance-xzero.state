@@ -1,0 +1,13 @@
+# R19 rules (#9): one Mountain, no land to play, Banefire (X R) and Colossal Dreadmaw in hand. Banefire is only castable
+# for X = 0: it is not offered as affordable (reason "Not enough mana for X of 1 or more") and the turn moves on.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Banefire;Colossal Dreadmaw
+p0battlefield=Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

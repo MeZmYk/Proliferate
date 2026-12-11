@@ -1,0 +1,929 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "choose",
+  "prompt": "Choose a card name",
+  "min": 1,
+  "max": 1,
+  "nameACard": true,
+  "searchable": 34914,
+  "hint": "Choose a card shown here, or type any card name",
+  "source": {
+   "id": 204,
+   "name": "Pithing Needle",
+   "types": [
+    "Artifact"
+   ],
+   "subtypes": [],
+   "colors": [],
+   "manaCost": "{1}",
+   "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+   "chosen": {
+    "name": "Grim Lavamancer"
+   }
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Cavern of Souls"
+   },
+   {
+    "id": 1,
+    "label": "Consider"
+   },
+   {
+    "id": 2,
+    "label": "Forest"
+   },
+   {
+    "id": 3,
+    "label": "Grim Lavamancer"
+   },
+   {
+    "id": 4,
+    "label": "Hill Giant"
+   },
+   {
+    "id": 5,
+    "label": "Pithing Needle"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 160,
+       "name": "Grim Lavamancer",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "manaCost": "{R}",
+       "text": "{R}, {T}, Exile two cards from your graveyard: Grim Lavamancer deals 2 damage to any target."
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 204,
+       "name": "Pithing Needle",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "manaCost": "{1}",
+       "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+      },
+      {
+       "id": 205,
+       "name": "Cavern of Souls",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "text": "As Cavern of Souls enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+       "chosen": {
+        "type": "Elf"
+       }
+      },
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "decision",
+  "seq": 2,
+  "kind": "choose",
+  "prompt": "Choose a card name",
+  "min": 1,
+  "max": 1,
+  "nameACard": true,
+  "searchable": 34914,
+  "hint": "Choose a card shown here, or type any card name",
+  "source": {
+   "id": 204,
+   "name": "Pithing Needle",
+   "types": [
+    "Artifact"
+   ],
+   "subtypes": [],
+   "colors": [],
+   "manaCost": "{1}",
+   "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+   "chosen": {
+    "name": "Grim Lavamancer"
+   }
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Grim Lavamancer"
+   },
+   {
+    "id": 1,
+    "label": "Grim Backwoods"
+   },
+   {
+    "id": 2,
+    "label": "Grim Captain's Call"
+   },
+   {
+    "id": 3,
+    "label": "Grim Contest"
+   },
+   {
+    "id": 4,
+    "label": "Grim Discovery"
+   },
+   {
+    "id": 5,
+    "label": "Grim Feast"
+   },
+   {
+    "id": 6,
+    "label": "Grim Flayer"
+   },
+   {
+    "id": 7,
+    "label": "Grim Guardian"
+   },
+   {
+    "id": 8,
+    "label": "Grim Harvest"
+   },
+   {
+    "id": 9,
+    "label": "Grim Hireling"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 160,
+       "name": "Grim Lavamancer",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "manaCost": "{R}",
+       "text": "{R}, {T}, Exile two cards from your graveyard: Grim Lavamancer deals 2 damage to any target."
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 204,
+       "name": "Pithing Needle",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "manaCost": "{1}",
+       "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+      },
+      {
+       "id": 205,
+       "name": "Cavern of Souls",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "text": "As Cavern of Souls enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+       "chosen": {
+        "type": "Elf"
+       }
+      },
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "lastError": "No card is named exactly \"grim\". Closest names:"
+ },
+ {
+  "type": "decision",
+  "seq": 3,
+  "kind": "choose",
+  "prompt": "Choose a card name",
+  "min": 1,
+  "max": 1,
+  "nameACard": true,
+  "searchable": 34914,
+  "hint": "Choose a card shown here, or type any card name",
+  "source": {
+   "id": 204,
+   "name": "Pithing Needle",
+   "types": [
+    "Artifact"
+   ],
+   "subtypes": [],
+   "colors": [],
+   "manaCost": "{1}",
+   "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+   "chosen": {
+    "name": "Grim Lavamancer"
+   }
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Grim Lavamancer"
+   },
+   {
+    "id": 1,
+    "label": "Grim Tutor"
+   },
+   {
+    "id": 2,
+    "label": "Grim Card 00"
+   },
+   {
+    "id": 3,
+    "label": "Grim Card 01"
+   },
+   {
+    "id": 4,
+    "label": "Grim Card 02"
+   },
+   {
+    "id": 5,
+    "label": "Grim Card 03"
+   },
+   {
+    "id": 6,
+    "label": "Grim Card 04"
+   },
+   {
+    "id": 7,
+    "label": "Grim Card 05"
+   },
+   {
+    "id": 8,
+    "label": "Grim Card 06"
+   },
+   {
+    "id": 9,
+    "label": "Grim Card 07"
+   },
+   {
+    "id": 10,
+    "label": "Grim Card 08"
+   },
+   {
+    "id": 11,
+    "label": "Grim Card 09"
+   },
+   {
+    "id": 12,
+    "label": "Grim Card 10"
+   },
+   {
+    "id": 13,
+    "label": "Grim Card 11"
+   },
+   {
+    "id": 14,
+    "label": "Grim Card 12"
+   },
+   {
+    "id": 15,
+    "label": "Grim Card 13"
+   },
+   {
+    "id": 16,
+    "label": "Grim Card 14"
+   },
+   {
+    "id": 17,
+    "label": "Grim Card 15"
+   },
+   {
+    "id": 18,
+    "label": "Grim Card 16"
+   },
+   {
+    "id": 19,
+    "label": "Grim Card 17"
+   },
+   {
+    "id": 20,
+    "label": "Grim Card 18"
+   },
+   {
+    "id": 21,
+    "label": "Grim Card 19"
+   },
+   {
+    "id": 22,
+    "label": "Grim Card 20"
+   },
+   {
+    "id": 23,
+    "label": "Grim Card 21"
+   },
+   {
+    "id": 24,
+    "label": "Grim Card 22"
+   },
+   {
+    "id": 25,
+    "label": "Grim Card 23"
+   },
+   {
+    "id": 26,
+    "label": "Grim Card 24"
+   },
+   {
+    "id": 27,
+    "label": "Grim Card 25"
+   },
+   {
+    "id": 28,
+    "label": "Grim Card 26"
+   },
+   {
+    "id": 29,
+    "label": "Grim Card 27"
+   },
+   {
+    "id": 30,
+    "label": "Grim Card 28"
+   },
+   {
+    "id": 31,
+    "label": "Grim Card 29"
+   },
+   {
+    "id": 32,
+    "label": "Grim Card 30"
+   },
+   {
+    "id": 33,
+    "label": "Grim Card 31"
+   },
+   {
+    "id": 34,
+    "label": "Grim Card 32"
+   },
+   {
+    "id": 35,
+    "label": "Grim Card 33"
+   },
+   {
+    "id": 36,
+    "label": "Grim Card 34"
+   },
+   {
+    "id": 37,
+    "label": "Grim Card 35"
+   },
+   {
+    "id": 38,
+    "label": "Grim Card 36"
+   },
+   {
+    "id": 39,
+    "label": "Grim Card 37"
+   },
+   {
+    "id": 40,
+    "label": "Grim Card 38"
+   },
+   {
+    "id": 41,
+    "label": "Grim Card 39"
+   },
+   {
+    "id": 42,
+    "label": "Grim Card 40"
+   },
+   {
+    "id": 43,
+    "label": "Grim Card 41"
+   },
+   {
+    "id": 44,
+    "label": "Grim Card 42"
+   },
+   {
+    "id": 45,
+    "label": "Grim Card 43"
+   },
+   {
+    "id": 46,
+    "label": "Grim Card 44"
+   },
+   {
+    "id": 47,
+    "label": "Grim Card 45"
+   },
+   {
+    "id": 48,
+    "label": "Grim Card 46"
+   },
+   {
+    "id": 49,
+    "label": "Grim Card 47"
+   },
+   {
+    "id": 50,
+    "label": "Grim Card 48"
+   },
+   {
+    "id": 51,
+    "label": "Grim Card 49"
+   },
+   {
+    "id": 52,
+    "label": "Grim Card 50"
+   },
+   {
+    "id": 53,
+    "label": "Grim Card 51"
+   },
+   {
+    "id": 54,
+    "label": "Grim Card 52"
+   },
+   {
+    "id": 55,
+    "label": "Grim Card 53"
+   },
+   {
+    "id": 56,
+    "label": "Grim Card 54"
+   },
+   {
+    "id": 57,
+    "label": "Grim Card 55"
+   },
+   {
+    "id": 58,
+    "label": "Grim Card 56"
+   },
+   {
+    "id": 59,
+    "label": "Grim Card 57"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 160,
+       "name": "Grim Lavamancer",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "manaCost": "{R}",
+       "text": "{R}, {T}, Exile two cards from your graveyard: Grim Lavamancer deals 2 damage to any target."
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 204,
+       "name": "Pithing Needle",
+       "types": [
+        "Artifact"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "manaCost": "{1}",
+       "text": "As Pithing Needle enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+      },
+      {
+       "id": 205,
+       "name": "Cavern of Souls",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "text": "As Cavern of Souls enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+       "chosen": {
+        "type": "Elf"
+       }
+      },
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "lastError": "No card is named exactly \"gri\". Closest names (first 60):"
+ }
+]

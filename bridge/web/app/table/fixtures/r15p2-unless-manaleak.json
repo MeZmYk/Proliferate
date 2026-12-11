@@ -1,0 +1,192 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "payMana",
+  "prompt": "Pay {3} for Opponent's Mana Leak? If you don't pay, its effect happens.\nCounter target spell unless its controller pays {3}.",
+  "min": 1,
+  "max": 1,
+  "unless": true,
+  "optional": true,
+  "payFor": "Opponent",
+  "unlessCard": "Mana Leak",
+  "unlessText": "Counter target spell unless its controller pays {3}.",
+  "canPay": false,
+  "reason": "Not enough mana",
+  "source": {
+   "id": 303,
+   "name": "Mana Leak",
+   "types": [
+    "Instant"
+   ],
+   "subtypes": [],
+   "colors": [
+    "U"
+   ],
+   "manaCost": "{1}{U}",
+   "text": "Counter target spell unless its controller pays {3}."
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Auto",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "Don't pay",
+    "button": "cancel",
+    "recommended": true
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": true,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 901,
+     "source": {
+      "id": 303,
+      "name": "Mana Leak",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "U"
+      ],
+      "manaCost": "{1}{U}",
+      "text": "Counter target spell unless its controller pays {3}."
+     },
+     "controller": "Opponent",
+     "text": "Counter target spell unless its controller pays {3}.",
+     "spell": true
+    },
+    {
+     "id": 902,
+     "source": {
+      "id": 302,
+      "name": "Lightning Bolt",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "R"
+      ],
+      "manaCost": "{R}",
+      "text": "Lightning Bolt deals 3 damage to any target."
+     },
+     "controller": "You",
+     "text": "Lightning Bolt deals 3 damage to any target.",
+     "spell": true
+    }
+   ]
+  }
+ }
+]

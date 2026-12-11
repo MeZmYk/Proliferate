@@ -1,0 +1,643 @@
+{
+ "type": "update",
+ "event": "DamageDealt",
+ "source": 201,
+ "sourceName": "Giada, Font of Hope",
+ "target": "Player 3",
+ "amount": 3,
+ "combat": true,
+ "state": {
+  "you": "You",
+  "turn": 12,
+  "phase": "COMBAT_DAMAGE",
+  "activePlayer": "Player 2",
+  "priorityPlayer": "Player 2",
+  "turnOrder": [
+   "Player 2",
+   "Player 3",
+   "Player 4"
+  ],
+  "players": [
+   {
+    "name": "You",
+    "seat": 1,
+    "eliminated": true,
+    "lostBecause": "Conceded",
+    "life": 40,
+    "poison": 0,
+    "handSize": 0,
+    "librarySize": 0,
+    "manaPool": {},
+    "hand": [],
+    "counters": {},
+    "battlefield": [],
+    "lands": {},
+    "firstLands": {
+     "W": {
+      "id": 87,
+      "name": "Sundown Pass",
+      "set": "SOS",
+      "collectorNumber": "264",
+      "art": 1,
+      "turn": 3
+     },
+     "R": {
+      "id": 87,
+      "name": "Sundown Pass",
+      "set": "SOS",
+      "collectorNumber": "264",
+      "art": 1,
+      "turn": 3
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [],
+    "commanders": [
+     {
+      "id": 100,
+      "name": "Firesong and Sunspeaker",
+      "zone": "None",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   },
+   {
+    "name": "Player 2",
+    "seat": 2,
+    "life": 40,
+    "poison": 0,
+    "handSize": 6,
+    "librarySize": 89,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 113,
+      "name": "Bonders' Enclave",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "FDC",
+      "collectorNumber": "297",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "C"
+      ]
+     },
+     {
+      "id": 168,
+      "name": "Plains",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [
+       "Plains"
+      ],
+      "supertypes": [
+       "Basic"
+      ],
+      "colors": [],
+      "set": "FDN",
+      "collectorNumber": "273",
+      "art": 2,
+      "tapped": true,
+      "produces": [
+       "W"
+      ]
+     },
+     {
+      "id": 201,
+      "name": "Giada, Font of Hope",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Angel"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W"
+      ],
+      "set": "FDC",
+      "collectorNumber": "4",
+      "art": 1,
+      "power": 3,
+      "toughness": 2,
+      "basePower": 2,
+      "baseToughness": 2,
+      "commander": true,
+      "tapped": false
+     },
+     {
+      "id": 166,
+      "name": "Plains",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [
+       "Plains"
+      ],
+      "supertypes": [
+       "Basic"
+      ],
+      "colors": [],
+      "set": "FDN",
+      "collectorNumber": "273",
+      "art": 2,
+      "tapped": true,
+      "produces": [
+       "W"
+      ]
+     },
+     {
+      "id": 131,
+      "name": "Heraldic Banner",
+      "types": [
+       "Artifact"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "FDC",
+      "collectorNumber": "263",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "W"
+      ],
+      "manaArtifact": true
+     }
+    ],
+    "lands": {
+     "C": {
+      "count": 1,
+      "tapped": 1
+     },
+     "W": {
+      "count": 2,
+      "tapped": 2
+     }
+    },
+    "firstLands": {
+     "C": {
+      "id": 113,
+      "name": "Bonders' Enclave",
+      "set": "FDC",
+      "collectorNumber": "297",
+      "art": 1,
+      "turn": 4
+     },
+     "W": {
+      "id": 168,
+      "name": "Plains",
+      "set": "FDN",
+      "collectorNumber": "273",
+      "art": 2,
+      "turn": 8
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [],
+    "commanders": [
+     {
+      "id": 201,
+      "name": "Giada, Font of Hope",
+      "zone": "Battlefield",
+      "timesCast": 1,
+      "tax": 2
+     }
+    ],
+    "commanderDamage": []
+   },
+   {
+    "name": "Player 3",
+    "seat": 3,
+    "life": 38,
+    "poison": 0,
+    "handSize": 6,
+    "librarySize": 88,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 278,
+      "name": "Shivan Reef",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "U",
+       "R",
+       "C"
+      ]
+     },
+     {
+      "id": 219,
+      "name": "Clifftop Retreat",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "TDC",
+      "collectorNumber": "351",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "W",
+       "R"
+      ]
+     },
+     {
+      "id": 256,
+      "name": "Mountain",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [
+       "Mountain"
+      ],
+      "supertypes": [
+       "Basic"
+      ],
+      "colors": [],
+      "set": "TDM",
+      "collectorNumber": "283",
+      "art": 2,
+      "tapped": true,
+      "produces": [
+       "R"
+      ]
+     },
+     {
+      "id": 212,
+      "name": "Baral and Kari Zev",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Human"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "U",
+       "R"
+      ],
+      "set": "TDC",
+      "collectorNumber": "282",
+      "art": 1,
+      "power": 2,
+      "toughness": 4,
+      "basePower": 2,
+      "baseToughness": 4,
+      "summoningSick": true,
+      "tapped": false
+     }
+    ],
+    "lands": {
+     "U": {
+      "count": 1,
+      "tapped": 1
+     },
+     "R": {
+      "count": 3,
+      "tapped": 3
+     },
+     "C": {
+      "count": 1,
+      "tapped": 1
+     },
+     "W": {
+      "count": 1,
+      "tapped": 1
+     }
+    },
+    "firstLands": {
+     "U": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "R": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "C": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "W": {
+      "id": 219,
+      "name": "Clifftop Retreat",
+      "set": "TDC",
+      "collectorNumber": "351",
+      "art": 1,
+      "turn": 5
+     }
+    },
+    "graveyard": [
+     {
+      "id": 272,
+      "name": "Preordain",
+      "types": [
+       "Sorcery"
+      ],
+      "subtypes": [],
+      "colors": [
+       "U"
+      ],
+      "set": "TDC",
+      "collectorNumber": "161",
+      "art": 1
+     }
+    ],
+    "exile": [],
+    "command": [
+     {
+      "id": 302,
+      "name": "Shiko and Narset, Unified",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Human",
+       "Spirit",
+       "Dragon"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W",
+       "U",
+       "R"
+      ],
+      "set": "TDC",
+      "collectorNumber": "7",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 302,
+      "name": "Shiko and Narset, Unified",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": [
+     {
+      "commander": "Giada, Font of Hope",
+      "id": 201,
+      "owner": "Player 2",
+      "damage": 3
+     }
+    ]
+   },
+   {
+    "name": "Player 4",
+    "seat": 4,
+    "life": 40,
+    "poison": 0,
+    "handSize": 7,
+    "librarySize": 89,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 314,
+      "name": "Command Tower",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "W",
+       "U",
+       "R"
+      ]
+     },
+     {
+      "id": 349,
+      "name": "Kher Keep",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [],
+      "set": "MOC",
+      "collectorNumber": "411",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "C"
+      ]
+     },
+     {
+      "id": 357,
+      "name": "Mountain",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [
+       "Mountain"
+      ],
+      "supertypes": [
+       "Basic"
+      ],
+      "colors": [],
+      "set": "MOM",
+      "collectorNumber": "280",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "R"
+      ]
+     },
+     {
+      "id": 466,
+      "name": "Kobolds of Kher Keep",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Kobold"
+      ],
+      "colors": [
+       "R"
+      ],
+      "token": true,
+      "set": "MOC",
+      "collectorNumber": "27",
+      "art": 1,
+      "power": 0,
+      "toughness": 1,
+      "basePower": 0,
+      "baseToughness": 1,
+      "summoningSick": true,
+      "tapped": false
+     }
+    ],
+    "lands": {
+     "W": {
+      "count": 1,
+      "tapped": 1
+     },
+     "U": {
+      "count": 1,
+      "tapped": 1
+     },
+     "R": {
+      "count": 2,
+      "tapped": 2
+     },
+     "C": {
+      "count": 1,
+      "tapped": 1
+     }
+    },
+    "firstLands": {
+     "W": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "U": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "R": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "C": {
+      "id": 349,
+      "name": "Kher Keep",
+      "set": "MOC",
+      "collectorNumber": "411",
+      "art": 1,
+      "turn": 6
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [
+     {
+      "id": 403,
+      "name": "Kasla, the Broken Halo",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Angel",
+       "Ally"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W",
+       "U",
+       "R"
+      ],
+      "set": "MOC",
+      "collectorNumber": "4",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 403,
+      "name": "Kasla, the Broken Halo",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   }
+  ],
+  "stack": [],
+  "combat": [
+   {
+    "id": 201,
+    "name": "Giada, Font of Hope",
+    "types": [
+     "Creature"
+    ],
+    "subtypes": [
+     "Angel"
+    ],
+    "supertypes": [
+     "Legendary"
+    ],
+    "colors": [
+     "W"
+    ],
+    "set": "FDC",
+    "collectorNumber": "4",
+    "art": 1,
+    "power": 3,
+    "toughness": 2,
+    "basePower": 2,
+    "baseToughness": 2,
+    "commander": true,
+    "tapped": false,
+    "attacking": "Player 3",
+    "blockedBy": []
+   }
+  ]
+ },
+ "log": [
+  "Damage: Giada, Font of Hope (201) deals 3 combat damage to Player 3."
+ ]
+}

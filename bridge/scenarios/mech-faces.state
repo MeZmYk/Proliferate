@@ -1,0 +1,14 @@
+# R15 boards-c: face-down and merged cards, and what each seat sees. Turn 1: Exalted Angel cast face down (morph), Bubble
+# Smuggler face down (disguise), Saw It Coming foretold, Gemrazer mutated onto Grizzly Bears, Reality Shift on the
+# Opponent's Hill Giant (its controller manifests). Turn 3: turn both face up.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Exalted Angel;Bubble Smuggler;Saw It Coming;Gemrazer;Reality Shift
+p0battlefield=Grizzly Bears;Plains;Plains;Plains;Plains;Island;Island;Island;Island;Island;Island;Forest;Forest;Forest;Forest
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant;Plains
+p1library=Serra Angel;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

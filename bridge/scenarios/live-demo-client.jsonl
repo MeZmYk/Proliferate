@@ -1,0 +1,8 @@
+# Client script for scenarios/demo.state (one intent per line; see ScriptPolicy.java).
+{"kind":"priority","pick":"Play Forest"}
+{"kind":"priority","pick":"Cast Llanowar Elves"}
+{"kind":"payMana","pick":"Forest"}
+{"kind":"priority","pick":"Pass until end of turn"}
+{"kind":"attack","pick":["Llanowar Elves"]}
+{"kind":"priority","if":{"phase":"MAIN2"},"pick":"Pass"}
+{"concede":true}

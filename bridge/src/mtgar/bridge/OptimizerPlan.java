@@ -1,0 +1,1021 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import forge.card.CardRules;
+import forge.deck.Deck;
+import forge.deck.DeckSection;
+import forge.item.PaperCard;
+import forge.model.FModel;
+
+/**
+ * R12 optimizer: ONE PLAN for a goal (style + bracket + budget), the BRACKET LADDER, and the projected deck.
+ *
+ *   plan(deck, data, style, bracket, budget) ->
+ *     {"ok","style","goal":{"style","bracket","budget"},"before":{rings,bracket},"after":{rings,bracket},
+ *      "adds":[card],"cuts":[card],"swaps":[{"out","in"}],"cost":{"total","unknown","budget","within"},
+ *      "ladder":[{"bracket","name","current","direction","items":[card],"cost","note"}],"text":"upgraded list",
+ *      "data":{"source","commanderKnown","sampleDecks"},"prices":{"loaded","oldest"}}
+ *   card = {"name","action":"add"|"cut","does","role","ring","ringLabel","gain","synergy":{"with","lift","label"},
+ *           "price","why","gameChanger"}
+ *
+ * How cards are picked (all estimates, labelled in the app):
+ *   - Cuts: bracket rules first (Game Changers above the target's allowance, mass land denial below Bracket 4, a piece
+ *     of each two-card combo below Bracket 3 / early combos at Bracket 3, extra turns beyond two below Bracket 4), then
+ *     the style-relative cuts from Optimizer, then (only to make room) the weakest off-plan cards of rings that are above
+ *     their target. Commanders and lands are never cut.
+ *   - Adds: one per missing point of each ring below the style's target (draw, ramp, interaction, wipes, protection),
+ *     then on-plan cards to fill the room the cuts made, then (moving up) Game Changers / fast mana / tutors / combos.
+ *     R13 fit score (0-1, "Our estimate", docs/DECK-DATA-SOURCES.md 8.5), with conf = 0 below 3 sample decks for the
+ *     commander, rising to 1 at 10:
+ *       fit = 0.40 x conf x corpus + (1 - 0.40 x conf) x (0.25 style + 0.15 text + 0.10 combo + 0.10 popularity) / 0.60
+ *       corpus     = 0.6 x damped inclusion + 0.4 x min(1, 2.5 x lift)   (OptimizerPool: same-colour-identity baseline)
+ *       style      = 1 on plan for the chosen style (OptimizerStyles), 0.6 when a Scryfall Tagger role tag fits it
+ *       text       = 1 when the card shares a mechanic named in the commander's text, or the deck's creature type
+ *       combo      = 1 when the card is the one missing piece of a combo (Commander Spellbook's cached "one card away",
+ *                    or the app's curated two-card list)
+ *       popularity = Scryfall's edhrec_rank as 1 - ln(rank)/ln(max rank) (shown as "popularity"), else from "usual"
+ *     minus 0.03 per effective mana above 3. Never a Game Changer past the target's allowance, never mass land denial below Bracket 4, never
+ *     a card that completes a known two-card combo below Bracket 4 unless the goal is to add one; never over the budget
+ *     when the price is known.
+ *   - At most 10 swaps, so the plan stays readable. The deck keeps its size (adds = cuts).
+ */
+final class OptimizerPlan {
+    private OptimizerPlan() {}
+
+    static final int MAX_SWAPS = 10;
+    // R15 lab-advice: Lion's Eye Diamond left out: it discards your hand, a combo piece rather than fast mana (it was offered to Firesong)
+    static final List<String> FAST_MANA = List.of("Mana Vault", "Chrome Mox", "Mox Diamond", "Mox Opal", "Mox Amber", "Lotus Petal",
+            "Grim Monolith", "Ancient Tomb", "Simian Spirit Guide", "Elvish Spirit Guide", "Dark Ritual",
+            "Cabal Ritual", "Rite of Flame", "Mox Tantalite", "Springleaf Drum", "Jeweled Lotus", "Mana Crypt");
+    static final Map<String, String> RING_LABEL = Map.of("draw", "Card draw", "ramp", "Ramp", "interaction", "Removal / interaction",
+            "wipes", "Board wipes", "protection", "Protection", "synergy", "Synergy", "curve", "Curve", "lands", "Lands");
+
+    /** Which ring a card fills by its main role / tags (null = none of the counted ones). */
+    static String ringOf(RealCurve.Info i) {
+        String r = i.role();
+        if (r.equals(RealCurve.WIPE)) return "wipes";
+        if (r.equals(RealCurve.DRAW) || r.equals(RealCurve.TUTOR)) return "draw";
+        if (r.equals(RealCurve.RAMP)) return "ramp";
+        if (i.interaction()) return "interaction";   // R15 lab-advice: a reactive card that removes or counters
+        if (i.tags().contains("protection")) return "protection";
+        return null;
+    }
+
+    private static boolean fills(RealCurve.Info i, String ring) {
+        return switch (ring) {
+            case "draw" -> i.role().equals(RealCurve.DRAW) || i.role().equals(RealCurve.TUTOR);
+            case "ramp" -> i.role().equals(RealCurve.RAMP);
+            case "interaction" -> i.interaction();
+            case "wipes" -> i.role().equals(RealCurve.WIPE) || i.tags().contains("wipe");
+            case "protection" -> i.tags().contains("protection");
+            default -> false;
+        };
+    }
+
+    /** The goal's working state. */
+    private static final class Ctx {
+        Deck deck;
+        BracketAnalyzer.Data data;
+        JsonObject base;
+        OptimizerStyles.Style style;
+        OptimizerStyles.Ctx sctx;
+        List<String> commanders = new ArrayList<>();
+        int mask;
+        Map<String, RealCurve.Info> deckInfo = new LinkedHashMap<>();
+        Map<String, CardRules> deckRules = new LinkedHashMap<>();
+        Set<String> onPlan = new HashSet<>();
+        Set<String> engine = new HashSet<>();   // R15 lab-advice: cards sharing a mechanic in the commander's text: never cut to make room
+        Map<String, Integer> ringCount = new HashMap<>();
+        Map<String, Integer> start = new HashMap<>();   // R15 lab-polish: ring counts of the deck as it is (the "why" lines)
+        Optimizer.CostCtx costs;                        // R15 lab-polish: miracle set-up, creature / artifact counts
+        Map<String, double[]> bands = new HashMap<>();
+        int bracketNow, target;
+        Set<String> gcInDeck = new LinkedHashSet<>();
+        Double budget;
+        double spent;
+        int unknownPrices;
+        Set<String> picked = new LinkedHashSet<>(), cut = new LinkedHashSet<>();
+        JsonArray adds = new JsonArray(), cuts = new JsonArray();
+        int gcAfter;
+        Map<String, Double> scores = new HashMap<>();
+        Map<String, Boolean> plans = new HashMap<>();
+        Set<String> comboRel = new HashSet<>();   // R13: lower-case names one card away from a combo with this deck
+    }
+
+    static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget) {
+        Ctx c = setup(deck, data, styleId, bracket, budget);
+        JsonObject out = new JsonObject();
+        out.addProperty("ok", true);
+        out.addProperty("estimated", true);
+        out.add("style", c.base.get("style"));
+        JsonObject goal = new JsonObject();
+        goal.addProperty("style", c.style.id());
+        goal.addProperty("bracket", c.target);
+        if (budget == null) goal.add("budget", com.google.gson.JsonNull.INSTANCE); else goal.addProperty("budget", budget);
+        out.add("goal", goal);
+        JsonObject ds = new JsonObject();
+        ds.addProperty("source", OptimizerPool.source());
+        ds.addProperty("identityDecks", OptimizerPool.identityDecks(c.mask));
+        ds.addProperty("tags", ScryfallBulk.hasTags());
+        ds.addProperty("popularity", ScryfallBulk.hasCards());
+        ds.addProperty("commanderKnown", OptimizerPool.known(c.commanders));
+        ds.addProperty("sampleDecks", OptimizerPool.sampleDecks(c.commanders));
+        if (OptimizerPool.loadError() != null) ds.addProperty("error", OptimizerPool.loadError());
+        out.add("data", ds);
+
+        // R14 lab: no commander = no colour identity, so no suggestions (it used to suggest cards of every colour)
+        List<OptimizerPool.Cand> pool = c.commanders.isEmpty() ? List.of() : OptimizerPool.candidates(c.commanders, c.mask, c.deckInfo.keySet(), data);
+        bracketCuts(c, pool);
+        styleCuts(c);
+        bracketAdds(c, pool, c.target);
+        ringAdds(c, pool);
+        balance(c, pool);
+
+        out.add("adds", c.adds);
+        out.add("cuts", c.cuts);
+        out.add("swaps", swaps(c));
+        JsonObject cost = new JsonObject();
+        cost.addProperty("total", round2(c.spent));
+        cost.addProperty("unknown", c.unknownPrices);
+        if (budget != null) { cost.addProperty("budget", budget); cost.addProperty("within", c.spent <= budget + 0.001); }
+        out.add("cost", cost);
+
+        JsonObject before = new JsonObject();
+        before.add("rings", c.base.get("rings"));
+        before.add("bracket", brief(c.base.getAsJsonObject("bracket")));
+        out.add("before", before);
+        Deck after = apply(deck, c.cut, c.picked);
+        JsonObject a = Optimizer.optimize(after, data, c.style.id());
+        JsonObject aft = new JsonObject();
+        aft.add("rings", a.get("rings"));
+        aft.add("bracket", brief(a.getAsJsonObject("bracket")));
+        out.add("after", aft);
+        out.addProperty("text", text(after));
+        out.add("ladder", c.commanders.isEmpty() ? new JsonArray() : ladder(c, pool));
+        // R14 lab: say so plainly when the plan cannot reach the goal (no commander; a down goal that needs more than
+        // these swaps, or a Game Changer land, which the plan never cuts)
+        int afterBracket = aft.getAsJsonObject("bracket").get("bracket").getAsInt();
+        if (c.commanders.isEmpty()) out.addProperty("note", "No commander found: choose one (a \"Commander\" section or the picker under the list) to get suggestions in its colours.");
+        else if (afterBracket > c.target) {
+            List<String> gcLands = new ArrayList<>();
+            for (String n : c.gcInDeck) if (c.deckInfo.containsKey(n) && c.deckInfo.get(n).land()) gcLands.add(n);
+            out.addProperty("note", "Still Bracket " + afterBracket + " after these swaps: reaching Bracket " + c.target + " takes more changes"
+                    + (gcLands.isEmpty() ? "" : " (" + String.join(", ", gcLands) + (gcLands.size() == 1 ? " is a Game Changer land" : " are Game Changer lands") + ": swap for basic lands yourself)")
+                    + ". Save this version, then plan again from it.");
+        }
+        JsonObject pr = new JsonObject();
+        List<String> names = new ArrayList<>(c.deckInfo.keySet());
+        names.addAll(c.picked);
+        int known = 0;
+        for (String n : names) if (OptimizerPrices.cached(n) != null) known++;
+        pr.addProperty("loaded", known > 0);
+        pr.addProperty("known", known);
+        pr.addProperty("oldest", OptimizerPrices.oldest(names));
+        Double deckTotal = 0.0;
+        for (Map.Entry<String, RealCurve.Info> e : c.deckInfo.entrySet()) { Double p = OptimizerPrices.cached(e.getKey()); if (p != null && !p.isNaN()) deckTotal += p; }
+        pr.addProperty("deckTotal", round2(deckTotal));
+        out.add("prices", pr);
+        return out;
+    }
+
+    /** Names worth pricing for this goal: the deck and the best candidates of every kind (the "Load prices" button). */
+    static List<String> priceNames(Deck deck, BracketAnalyzer.Data data, String styleId) {
+        Ctx c = setup(deck, data, styleId, null, null);
+        List<String> out = new ArrayList<>(c.deckInfo.keySet());
+        out.addAll(c.commanders);
+        List<OptimizerPool.Cand> pool = new ArrayList<>(OptimizerPool.candidates(c.commanders, c.mask, c.deckInfo.keySet(), data));
+        Map<String, List<OptimizerPool.Cand>> byRing = new HashMap<>();
+        for (OptimizerPool.Cand x : pool) {
+            String r = ringOf(x.info());
+            byRing.computeIfAbsent(r == null ? (c.style != null && OptimizerStyles.onPlan(c.style, c.sctx, x.info(), x.card().getRules(), x.hay()) ? "plan" : "other") : r, k -> new ArrayList<>()).add(x);
+        }
+        for (Map.Entry<String, List<OptimizerPool.Cand>> e : byRing.entrySet()) {
+            if (e.getKey().equals("other")) continue;
+            e.getValue().sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+            int k = e.getKey().equals("plan") ? 40 : 25;
+            for (int i = 0; i < Math.min(k, e.getValue().size()); i++) out.add(e.getValue().get(i).name());
+        }
+        Set<String> pieces = OptimizerStyles.comboPieces(data);
+        for (OptimizerPool.Cand x : pool) if (x.gameChanger() || FAST_MANA.contains(x.name()) || pieces.contains(BracketAnalyzer.norm(x.name()))) out.add(x.name());
+        List<OptimizerPool.Cand> tutors = new ArrayList<>();
+        for (OptimizerPool.Cand x : pool) if (BracketAnalyzer.isTutor(Optimizer.oracle(x.card().getRules()))) tutors.add(x);
+        tutors.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        for (int i = 0; i < Math.min(12, tutors.size()); i++) out.add(tutors.get(i).name());
+        return new ArrayList<>(new LinkedHashSet<>(out));
+    }
+
+    private static Ctx setup(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget) {
+        Ctx c = new Ctx();
+        c.deck = deck;
+        c.data = data;
+        c.base = Optimizer.optimize(deck, data, styleId);
+        OptimizerStyles.Style st = OptimizerStyles.byId(c.base.getAsJsonObject("style").get("id").getAsString());
+        c.style = st;
+        List<RealCurve.Line> lines = RealCurve.linesOf(deck);
+        List<Optimizer.Theme> themes = new ArrayList<>();
+        StringBuilder cmdText = new StringBuilder();
+        for (RealCurve.Line l : lines) {
+            if (l.commander()) {
+                c.commanders.add(l.rules().getName());
+                c.mask |= l.rules().getColorIdentity().getColor();
+                cmdText.append(Optimizer.oracle(l.rules())).append('\n');
+                continue;
+            }
+            RealCurve.Info i = RealCurve.of(l.rules());
+            if (i == null) continue;
+            c.deckInfo.put(i.name(), i);
+            c.deckRules.put(i.name(), l.rules());
+        }
+        if (c.commanders.isEmpty()) c.mask = 31;
+        for (Optimizer.Theme t : Optimizer.THEMES) if (t.cmd().matcher(cmdText).find()) themes.add(t);
+        c.sctx = new OptimizerStyles.Ctx(OptimizerStyles.tribe(lines), OptimizerStyles.comboPieces(data), themes);
+        for (JsonElement e : c.base.getAsJsonArray("onPlan")) c.onPlan.add(e.getAsString());
+        // R15 lab-advice: the commander's engine (cards sharing a mechanic in its text) is never a "makes room" cut
+        if (c.base.has("engine")) for (JsonElement e : c.base.getAsJsonArray("engine")) c.engine.add(e.getAsString());
+        for (JsonElement e : c.base.getAsJsonArray("rings")) {
+            JsonObject r = e.getAsJsonObject();
+            c.ringCount.put(r.get("id").getAsString(), r.get("count").getAsInt());
+        }
+        c.start.putAll(c.ringCount);
+        c.costs = Optimizer.costCtx(lines);
+        boolean good = st.id().equals(OptimizerStyles.GOOD);
+        JsonObject base = CurveStats.baseline();
+        JsonObject sto = base == null || !base.has("static") ? null : base.getAsJsonObject("static");
+        c.bands.put("draw", good ? q(sto, "draw", 4, 5, 7) : st.draw());
+        c.bands.put("ramp", good ? q(sto, "ramp", 7, 8, 10) : st.ramp());
+        c.bands.put("interaction", good ? q(sto, "interaction", 7, 8, 10) : st.interaction());
+        c.bands.put("wipes", good ? Optimizer.floorP25(q(sto, "wipes", 1, 2, 3)) : st.wipes());   // R14 lab: precon quartiles, as Optimizer
+        c.bands.put("protection", good ? Optimizer.floorP25(q(sto, "protection", 2, 4, 6)) : st.protection());
+        JsonObject b = c.base.getAsJsonObject("bracket");
+        c.bracketNow = b.get("bracket").getAsInt();
+        c.target = bracket == null ? Math.max(2, c.bracketNow) : Math.max(2, Math.min(5, bracket));
+        for (JsonElement e : b.getAsJsonArray("gameChangers")) c.gcInDeck.add(e.getAsString());
+        c.gcAfter = c.gcInDeck.size();
+        c.budget = budget;
+        comboRelevance(c);
+        return c;
+    }
+
+    /** R13: cards that are the one missing piece of a combo with this deck (Spellbook cache + the curated list). */
+    private static void comboRelevance(Ctx c) {
+        try { c.comboRel.addAll(OptimizerOnline.almostCards(c.deck)); } catch (RuntimeException ignored) { /* no cache */ }
+        if (c.data == null) return;
+        for (BracketAnalyzer.Combo combo : c.data.combos) {
+            String miss = null;
+            int missing = 0;
+            for (String p : combo.cards()) if (!inDeckAfter(c, p)) { missing++; miss = p; }
+            if (missing == 1) c.comboRel.add(BracketAnalyzer.norm(miss));
+        }
+    }
+
+    /** A fresh goal state for another bracket, reusing the analysis already done (no second Optimizer run). */
+    private static Ctx fork(Ctx c, int target) {
+        Ctx d = new Ctx();
+        d.deck = c.deck; d.data = c.data; d.base = c.base; d.style = c.style; d.sctx = c.sctx;
+        d.commanders = c.commanders; d.mask = c.mask; d.deckInfo = c.deckInfo; d.deckRules = c.deckRules; d.onPlan = c.onPlan; d.engine = c.engine;
+        d.bands = c.bands; d.bracketNow = c.bracketNow; d.target = target; d.gcInDeck = c.gcInDeck; d.gcAfter = c.gcInDeck.size();
+        d.scores = c.scores; d.plans = c.plans; d.comboRel = c.comboRel; d.start = c.start; d.costs = c.costs;
+        for (JsonElement e : c.base.getAsJsonArray("rings")) {
+            JsonObject r = e.getAsJsonObject();
+            d.ringCount.put(r.get("id").getAsString(), r.get("count").getAsInt());
+        }
+        return d;
+    }
+
+    private static double[] q(JsonObject st, String key, double a, double b, double cc) {
+        if (st != null && st.has(key) && st.get(key).isJsonObject()) {
+            JsonObject o = st.getAsJsonObject(key);
+            return new double[] { o.get("p25").getAsDouble(), o.get("median").getAsDouble(), o.get("p75").getAsDouble() };
+        }
+        return new double[] { a, b, cc };
+    }
+
+    static int gcAllowed(int bracket) { return bracket <= 2 ? 0 : bracket == 3 ? 3 : Integer.MAX_VALUE; }
+
+    // ------------------------------------------------------------------ scoring
+
+    /** Style id -> Scryfall Tagger role tags (ScryfallBulk.ROLE_TAGS) that fit it. */
+    static final Map<String, Set<String>> STYLE_TAGS = Map.ofEntries(
+            Map.entry("spellslinger", Set.of("spells")), Map.entry("burn", Set.of("burn")), Map.entry("lifegain", Set.of("lifegain")),
+            Map.entry("tokens", Set.of("tokens", "anthem")), Map.entry("voltron", Set.of("protection", "evasion")),
+            Map.entry("aristocrats", Set.of("sacrifice", "tokens", "recursion")), Map.entry("counters", Set.of("counters")),
+            Map.entry("reanimator", Set.of("recursion", "mill")), Map.entry("landfall", Set.of("landfall")),
+            Map.entry("artifacts", Set.of("artifacts")), Map.entry("enchantress", Set.of("enchantments")),
+            Map.entry("combo", Set.of("tutor")), Map.entry("control", Set.of("removal", "counter", "wipe", "draw")),
+            Map.entry("grouphug", Set.of("draw")), Map.entry("stax", Set.of("discard")), Map.entry("tribal", Set.of("typal")),
+            Map.entry("tempo", Set.of("evasion", "removal")));   // R15 lab-polish
+
+    /** The parts of the fit score (see the class comment); also used for the "why" line. */
+    record Fit(double conf, double corpus, boolean plan, boolean tag, boolean text, boolean combo, double pop, int rank) {}
+
+    static Fit fit(Ctx c, OptimizerPool.Cand x) {
+        boolean plan = onPlan(c, x);
+        double conf = x.with() < 0 || x.n() < 3 ? 0 : Math.min(1, (x.n() - 2) / 8.0);
+        double corpus = x.with() < 0 ? 0 : 0.6 * x.inc() + 0.4 * Math.max(0, Math.min(1, 2.5 * x.lift()));
+        Set<String> want = c.style == null ? Set.of() : STYLE_TAGS.getOrDefault(c.style.id(), Set.of());
+        boolean tag = false;
+        if (!plan && !want.isEmpty()) for (String t : ScryfallBulk.tags(x.name())) if (want.contains(t)) { tag = true; break; }
+        boolean text = false;
+        for (Optimizer.Theme t : c.sctx.themes()) if (t.card().matcher(x.hay()).find()) { text = true; break; }
+        if (!text && c.sctx.tribe() != null && x.card().getRules().getType().toString().contains(c.sctx.tribe())) text = true;
+        boolean combo = c.comboRel.contains(BracketAnalyzer.norm(x.name()));
+        double pop = ScryfallBulk.popularity(x.name());
+        ScryfallBulk.Info bi = ScryfallBulk.card(x.name());
+        if (pop < 0) pop = Math.min(1, 2.5 * x.usual());
+        return new Fit(conf, corpus, plan, tag, text, combo, pop, bi == null ? 0 : bi.rank());
+    }
+
+    static double score(Ctx c, OptimizerPool.Cand x) {
+        Double hit = c.scores.get(x.name());
+        if (hit != null) return hit;
+        Fit f = fit(c, x);
+        double rest = (0.25 * (f.plan() ? 1 : f.tag() ? 0.6 : 0) + 0.15 * (f.text() ? 1 : 0) + 0.10 * (f.combo() ? 1 : 0) + 0.10 * f.pop()) / 0.60;
+        double s = 0.40 * f.conf() * f.corpus() + (1 - 0.40 * f.conf()) * rest;
+        s -= 0.03 * Math.max(0, x.info().effective() - 3);
+        c.scores.put(x.name(), s);
+        return s;
+    }
+
+    private static boolean onPlan(Ctx c, OptimizerPool.Cand x) {
+        return c.plans.computeIfAbsent(x.name(), k -> c.style != null && OptimizerStyles.onPlan(c.style, c.sctx, x.info(), x.card().getRules(), x.hay()));
+    }
+
+    /** Would this card complete a known two-card combo with the deck (after the plan's cuts and adds so far)? */
+    private static BracketAnalyzer.Combo completes(Ctx c, String name) {
+        String n = BracketAnalyzer.norm(name);
+        for (BracketAnalyzer.Combo combo : c.data.combos) {
+            boolean has = false, rest = true;
+            for (String p : combo.cards()) {
+                String pn = BracketAnalyzer.norm(p);
+                if (pn.equals(n)) { has = true; continue; }
+                if (!inDeckAfter(c, p)) { rest = false; break; }
+            }
+            if (has && rest) return combo;
+        }
+        return null;
+    }
+
+    private static boolean inDeckAfter(Ctx c, String name) {
+        String n = BracketAnalyzer.norm(name);
+        for (String d : c.deckInfo.keySet()) if (BracketAnalyzer.norm(d).equals(n) && !c.cut.contains(d)) return true;
+        for (String d : c.commanders) if (BracketAnalyzer.norm(d).equals(n)) return true;
+        for (String d : c.picked) if (BracketAnalyzer.norm(d).equals(n)) return true;
+        return false;
+    }
+
+    /** Can this candidate join the deck under the goal's bracket and budget? */
+    private static boolean allowed(Ctx c, OptimizerPool.Cand x, boolean comboOk) {
+        if (c.picked.contains(x.name()) || c.deckInfo.containsKey(x.name())) return false;
+        if (x.gameChanger() && c.gcAfter + 1 > gcAllowed(c.target)) return false;
+        if (c.target < 4 && c.data.massLandDenial.containsKey(BracketAnalyzer.norm(x.name()))) return false;
+        if (c.target < 4 && BracketAnalyzer.isExtraTurn(Optimizer.oracle(x.card().getRules()))) return false;
+        if (!comboOk && c.target < 4 && completes(c, x.name()) != null) return false;
+        if (c.budget != null) {
+            Double p = OptimizerPrices.cached(x.name());
+            if (p != null && !p.isNaN() && c.spent + p > c.budget + 0.001) return false;
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ cuts
+
+    private static void bracketCuts(Ctx c, List<OptimizerPool.Cand> pool) {
+        JsonObject b = c.base.getAsJsonObject("bracket");
+        int allowed = gcAllowed(c.target);
+        if (c.gcInDeck.size() > allowed) {
+            List<String> gcs = new ArrayList<>(c.gcInDeck);
+            gcs.removeIf(n -> !c.deckInfo.containsKey(n));   // a commander that is a Game Changer cannot be cut here
+            // R15 lab-advice: nor a Game Changer LAND (cutCard never cuts lands), but it used to use up the count: a cEDH list
+            // with Gaea's Cradle + Ancient Tomb, goal Bracket 3, kept 5 Game Changers and stayed Bracket 4
+            gcs.removeIf(n -> c.deckInfo.get(n).land());
+            gcs.sort(Comparator.comparingDouble((String n) -> (c.onPlan.contains(n) || c.engine.contains(n) ? 1 : 0) + Math.max(0, OptimizerPool.with(c.commanders, n))));
+            int k = c.gcInDeck.size() - allowed;
+            for (String n : gcs) {
+                if (k-- <= 0) break;
+                cutCard(c, n, "a Game Changer: Bracket " + c.target + " allows " + (allowed == 0 ? "none" : "up to " + allowed));
+                c.gcAfter--;
+            }
+        }
+        if (c.target < 4) {
+            for (JsonElement e : b.getAsJsonArray("massLandDenial")) if (c.deckInfo.containsKey(e.getAsString())) cutCard(c, e.getAsString(), "mass land denial: only Brackets 4 and 5");
+            List<String> extra = new ArrayList<>();
+            for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.deckInfo.containsKey(e.getAsString())) extra.add(e.getAsString());
+            for (int i = 2; i < extra.size(); i++) cutCard(c, extra.get(i), "a third extra-turn card can chain: Brackets 2 and 3 don't chain extra turns");
+        }
+        for (JsonElement e : b.getAsJsonArray("combos")) {
+            JsonObject combo = e.getAsJsonObject();
+            boolean early = combo.get("early").getAsBoolean();
+            // R15 lab-advice: + a cEDH (Bracket 5) list stepping down to 4: BracketAnalyzer says 5 only with an early combo (plus
+            // many Game Changers and tutors), so breaking the early combos is what moves it down (it stayed 5 at goal 4)
+            boolean down5 = c.target == 4 && c.bracketNow >= 5 && early;
+            if (!down5 && (c.target >= 4 || c.target == 3 && !early)) continue;
+            String pick = null;
+            for (JsonElement p : combo.getAsJsonArray("cards")) {
+                String n = p.getAsString();
+                if (!c.deckInfo.containsKey(n) || c.cut.contains(n)) continue;
+                if (pick == null || !c.onPlan.contains(n) && c.onPlan.contains(pick)) pick = n;
+            }
+            if (pick != null) cutCard(c, pick, "breaks the two-card combo " + String.join(" + ", toList(combo.getAsJsonArray("cards"))) + (down5 ? " (an early combo with this many Game Changers and tutors reads as cEDH)" : c.target == 3 ? " (early combos are Bracket 4+)" : " (two-card combos are Bracket 3+)"));
+        }
+    }
+
+    private static void styleCuts(Ctx c) {
+        int k = 0;
+        for (JsonElement e : c.base.getAsJsonArray("cuts")) {
+            if (k >= 4 || c.cuts.size() >= MAX_SWAPS) break;
+            JsonObject o = e.getAsJsonObject();
+            String n = o.get("name").getAsString();
+            if (!c.deckInfo.containsKey(n) || c.cut.contains(n)) continue;
+            cutCard(c, n, o.get("reason").getAsString());
+            k++;
+        }
+    }
+
+    private static void cutCard(Ctx c, String name, String why) {
+        if (c.cut.contains(name) || !c.deckInfo.containsKey(name)) return;
+        RealCurve.Info i = c.deckInfo.get(name);
+        if (i.land()) return;
+        c.cut.add(name);
+        String ring = ringOf(i);
+        if (ring != null) c.ringCount.merge(ring, -1, Integer::sum);
+        JsonObject o = card(c, c.deckRules.get(name), i, "cut", why, ring, ring == null ? null : -gain(c, ring, -1));
+        c.cuts.add(o);
+    }
+
+    /** The weakest card to make room: off plan, in no ring that would drop below its target, least played with the commander. */
+    private static String weakest(Ctx c) {
+        String best = null;
+        double bestV = 9;
+        for (Map.Entry<String, RealCurve.Info> e : c.deckInfo.entrySet()) {
+            String n = e.getKey();
+            RealCurve.Info i = e.getValue();
+            if (i.land() || c.cut.contains(n) || c.onPlan.contains(n) || c.engine.contains(n) || i.role().equals(RealCurve.WINCON) || c.gcInDeck.contains(n) || staple(n)) continue;
+            String ring = ringOf(i);
+            if (ring != null && c.bands.get(ring) != null && c.ringCount.getOrDefault(ring, 0) - 1 < c.bands.get(ring)[1]) continue;
+            double w = OptimizerPool.with(c.commanders, n);
+            if (w > 0.3) continue;   // a card most decks with this commander run is not "the weakest"
+            double v = (w >= 0 ? w : OptimizerPool.usual(n)) + 0.02 * (4 - i.effective());
+            if (v < bestV) { bestV = v; best = n; }
+        }
+        return best;
+    }
+
+    /** R15 lab-advice: a format staple (in 70%+ of all sample decks that could run it: Sol Ring 85%, Arcane Signet 72%) is never cut to make room (the fallback cut Sol Ring in cEDH steps). */
+    static boolean staple(String name) { return OptimizerPool.usual(name) >= 0.7; }
+
+    /** A card to cut and the plain reason shown with it. */
+    record Room(String name, String why) {}
+
+    /**
+     * R15 lab-advice: when weakest() finds nothing (every off-plan card props up a ring at its target, or is popular with
+     * the commander), "you choose the cut" was shown for 1,250 ladder steps in R14. A transparent fallback, in order:
+     *   1. the least-played OFF-PLAN card even if its ring dips below the target or most sample decks run it (it is
+     *      still off plan; for precon commanders the precon dominates the sample decks, so every card reads "popular");
+     *   2. (ladder only, onPlanOk) the least-played on-plan card that is not central: in under 15% of the commander's sample
+     *      decks, costs 4 or more, not a finisher, Game Changer, land or the commander. The deck's engine (cards most decks
+     *      with this commander run) is never offered.
+     * Returns null only when nothing qualifies (the player chooses).
+     */
+    private static Room room(Ctx c, boolean onPlanOk) {
+        String w = weakest(c);
+        String known = OptimizerPool.known(c.commanders) ? ", and rarely played with your commander in the sample decks" : "";
+        if (w != null) return new Room(w, "makes room: off plan" + known);
+        String best = null;
+        double bestV = 9;
+        // (precon commanders: the precon itself dominates their sample decks, so its cards all read "popular" (> 30%);
+        // among off-plan cards the least-played one is still the fairest cut)
+        for (Map.Entry<String, RealCurve.Info> e : c.deckInfo.entrySet()) {
+            String n = e.getKey();
+            RealCurve.Info i = e.getValue();
+            if (i.land() || c.cut.contains(n) || c.onPlan.contains(n) || c.engine.contains(n) || i.role().equals(RealCurve.WINCON) || c.gcInDeck.contains(n) || staple(n)) continue;
+            double pw = OptimizerPool.with(c.commanders, n);
+            double v = (pw >= 0 ? pw : OptimizerPool.usual(n)) + 0.02 * (4 - i.effective());
+            if (v < bestV) { bestV = v; best = n; }
+        }
+        if (best != null) {
+            String ring = ringOf(c.deckInfo.get(best));
+            // R15 lab-polish: "it takes your board wipes one below the target" (it read "your board wipes dips")
+            return new Room(best, "makes room: the least-played off-plan card" + (ring == null ? "" : " (it takes your " + RING_LABEL.getOrDefault(ring, ring).toLowerCase(Locale.ROOT) + " one below the target)"));
+        }
+        if (!onPlanOk) return null;
+        bestV = 9;
+        for (Map.Entry<String, RealCurve.Info> e : c.deckInfo.entrySet()) {
+            String n = e.getKey();
+            RealCurve.Info i = e.getValue();
+            if (i.land() || c.cut.contains(n) || !c.onPlan.contains(n) || c.engine.contains(n) || i.role().equals(RealCurve.WINCON) || c.gcInDeck.contains(n) || staple(n) || Optimizer.costFor(i, c.costs) < 4) continue;   // R15 lab-polish: at its usual cost
+            double pw = OptimizerPool.with(c.commanders, n);
+            if (pw < 0 || pw >= 0.15) continue;   // unknown commander: no evidence a card is not central, so the player chooses
+            double v = pw - 0.02 * Optimizer.costFor(i, c.costs);
+            if (v < bestV) { bestV = v; best = n; }
+        }
+        if (best == null) return null;
+        // not "makes room..." on purpose: the page folds those into one "the weakest off-plan cards" footnote, and this one is on plan
+        return new Room(best, "the least-played card of your plan (in " + OptimizerPool.pct(Math.max(0, OptimizerPool.with(c.commanders, best)))
+                + " of the sample decks with your commander, costs " + Optimizer.costFor(c.deckInfo.get(best), c.costs) + "): every off-plan card is needed");
+    }
+
+    // ------------------------------------------------------------------ adds
+
+    private static void bracketAdds(Ctx c, List<OptimizerPool.Cand> pool, int target) {
+        if (target <= c.bracketNow) return;
+        for (JsonObject o : stepUp(c, pool, target, true)) {
+            // R14 lab: stepUp has already committed every pick; one past the swap limit must be taken back, or the
+            // upgraded list grew past 100 cards (194 of 223 decks at a cEDH goal: "should have no more than 99 cards")
+            if (c.adds.size() >= MAX_SWAPS) { unpick(c, o); continue; }
+            c.adds.add(o);
+        }
+    }
+
+    /**
+     * What moving up to `target` takes: Game Changers up to the bracket's need, then (4+) fast mana and a tutor, then
+     * (4+) a two-card combo that the deck is one card away from. commit = add them to the plan's state.
+     */
+    private static List<JsonObject> stepUp(Ctx c, List<OptimizerPool.Cand> pool, int target, boolean commit) {
+        List<JsonObject> out = new ArrayList<>();
+        Set<String> taken = new HashSet<>(c.picked);
+        int gc = commit ? c.gcAfter : c.gcInDeck.size();
+        int wantGc = target == 3 ? Math.max(1, Math.min(3, gc + 2)) : target == 4 ? 4 : 6;
+        List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
+        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        int saveTarget = c.target;
+        c.target = target;
+        // R15 lab-advice: pass 0 takes only Game Changers with evidence for THIS deck (played with the commander, its text,
+        // or a combo); pass 1 (only if pass 0 found none) falls back to the best score, so a goal can still be reached.
+        // Crop Rotation (no lands theme) and Thassa's Oracle (no combo) were offered on popularity alone.
+        int gcAdded = 0;
+        for (int pass = 0; pass < 2 && gc < wantGc && (pass == 0 || gcAdded == 0); pass++) {
+            for (OptimizerPool.Cand x : sorted) {
+                if (gc >= wantGc) break;
+                if (!x.gameChanger() || taken.contains(x.name()) || !allowedLoose(c, x, commit)) continue;
+                if (x.info().land() && !FAST_MANA.contains(x.name())) continue;   // R14 lab: no Field of the Dead / Glacial Chasm in place of a spell
+                if (pass == 0 && !evidence(c, x, 0.05)) continue;
+                out.add(addCard(c, x, "a Game Changer that fits this deck (" + (target == 3 ? "Bracket 3 allows up to three" : "Bracket " + target + " has no limit") + ")", commit));
+                taken.add(x.name());
+                gc++;
+                gcAdded++;
+            }
+        }
+        if (target >= 4) {
+            int fast = 0, tutors = 0;
+            for (String n : c.deckInfo.keySet()) { if (FAST_MANA.contains(n)) fast++; if (BracketAnalyzer.isTutor(Optimizer.oracle(c.deckRules.get(n)))) tutors++; }
+            int wantFast = target == 4 ? 1 : 3, wantTutors = target == 4 ? 2 : 5;
+            for (OptimizerPool.Cand x : sorted) {
+                if (fast >= wantFast) break;
+                if (!FAST_MANA.contains(x.name()) || taken.contains(x.name()) || !allowedLoose(c, x, commit)) continue;
+                out.add(addCard(c, x, "fast mana: faster starts are what Bracket " + target + " decks do", commit));
+                taken.add(x.name());
+                fast++;
+            }
+            for (OptimizerPool.Cand x : sorted) {
+                if (tutors >= wantTutors) break;
+                if (taken.contains(x.name()) || x.gameChanger() && gc >= wantGc || !BracketAnalyzer.isTutor(Optimizer.oracle(x.card().getRules())) || !allowedLoose(c, x, commit)) continue;
+                if (!tutorHasTargets(c, Optimizer.oracle(x.card().getRules()))) continue;   // R15 lab-advice: no Steelshaper's Gift in a deck without Equipment
+                if (!realTutor(c, x)) continue;   // R15 lab-polish: no Maralen of the Mornsong / Manipulate Fate / Search for Glory
+                out.add(addCard(c, x, "a tutor: finds your best card or combo piece", commit));
+                taken.add(x.name());
+                tutors++;
+            }
+            boolean hasCombo = c.base.getAsJsonObject("bracket").getAsJsonArray("combos").size() > 0;
+            if (!hasCombo) {
+                Map<String, OptimizerPool.Cand> byName = new HashMap<>();
+                for (OptimizerPool.Cand x : pool) byName.put(BracketAnalyzer.norm(x.name()), x);
+                for (BracketAnalyzer.Combo combo : c.data.combos) {
+                    List<OptimizerPool.Cand> missing = new ArrayList<>();
+                    boolean ok = true;
+                    for (String p : combo.cards()) {
+                        if (inDeckAfter(c, p)) continue;
+                        OptimizerPool.Cand x = byName.get(BracketAnalyzer.norm(p));
+                        if (x == null) { ok = false; break; }
+                        missing.add(x);
+                    }
+                    if (!ok || missing.size() != 1 || taken.contains(missing.get(0).name())) continue;
+                    OptimizerPool.Cand x = missing.get(0);
+                    out.add(addCard(c, x, "completes the two-card combo " + String.join(" + ", combo.cards()) + " (" + combo.what() + ")", commit));
+                    taken.add(x.name());
+                    break;
+                }
+            }
+        }
+        c.target = saveTarget;
+        return out;
+    }
+
+    /**
+     * R15 lab-advice: evidence that a card belongs in THIS deck, beyond general popularity. Data first:
+     *   - the missing piece of a combo: yes;
+     *   - the commander has 5+ sample decks and the card is known to the corpus: at least `share` of those decks run it;
+     *   - otherwise (a commander or a card the corpus does not know, e.g. a newer printing): it shares a specific mechanic
+     *     with the commander's text or the deck's creature type (not the generic "draws a card" theme, which matched almost
+     *     anything: Solitary Confinement as "protection" for Aminatou), or, for an unknown commander, it is on plan.
+     */
+    private static boolean evidence(Ctx c, OptimizerPool.Cand x, double share) {
+        Fit f = fit(c, x);
+        if (f.combo()) return true;
+        boolean commanderKnown = x.with() >= 0 && x.n() >= 5, cardKnown = x.usual() >= 0.002;
+        if (commanderKnown && cardKnown) return x.with() >= share;
+        boolean text = false;
+        for (Optimizer.Theme t : c.sctx.themes()) if (!t.id().equals("draw") && t.card().matcher(x.hay()).find()) { text = true; break; }
+        if (!text && c.sctx.tribe() != null && x.card().getRules().getType().getCreatureTypes().contains(c.sctx.tribe())) text = true;
+        return text || !commanderKnown && f.plan();
+    }
+
+    /**
+     * R15 lab-polish: a tutor suggestion must be a card whose MAIN point is tutoring (RealCurve main role: Maralen of the
+     * Mornsong's symmetric search and Manipulate Fate's "exile three" are not) and one that decks like this one actually
+     * play: 2%+ of the commander's sample decks, or 2%+ of the same-colour-identity decks (Search for Glory was offered to
+     * an Esper deck that no sample deck plays it in). A card the corpus does not know at all (a newer printing) needs a
+     * Scryfall popularity rank in the top 2,000 when that data is loaded.
+     */
+    static boolean realTutor(Ctx c, OptimizerPool.Cand x) {
+        if (!x.info().role().equals(RealCurve.TUTOR)) return false;
+        // a search that puts the card into the graveyard (Entomb, Buried Alive) only tutors for a deck that plays from there
+        if (TO_GRAVEYARD.matcher(Optimizer.oracle(x.card().getRules())).find()) {
+            int rec = 0;
+            for (RealCurve.Info i : c.deckInfo.values()) if (i.tags().contains("recursion")) rec++;
+            String st = c.style == null ? "" : c.style.id();
+            if (!st.equals("reanimator") && !st.equals("aristocrats") && rec < 6) return false;
+        }
+        if (x.with() >= 0.02 || x.base() >= 0.02) return true;
+        if (x.usual() >= 0.002) return false;   // known to the corpus, but rarely played by decks like this
+        ScryfallBulk.Info bi = ScryfallBulk.card(x.name());
+        return bi != null && bi.rank() > 0 && bi.rank() <= 2000;
+    }
+
+    private static final java.util.regex.Pattern TO_GRAVEYARD = java.util.regex.Pattern.compile("(?i)search your library for [^.]*(?:put|and put) (?:it|them|that card|those cards) into your graveyard");
+
+    private static final java.util.regex.Pattern TUTOR_FOR = java.util.regex.Pattern.compile(
+            "(?i)search(?:es)? your library for (?:a|an|one|two|three|up to \\w+|any number of|x)\\b([^.]*?)\\bcards?\\b");
+
+    /**
+     * R15 lab-advice: a narrow tutor ("an Equipment card", "an Aura or Equipment card", "an artifact card") is only worth
+     * suggesting when the deck has at least 6 cards it can find; "a card" (any) always qualifies.
+     */
+    static boolean tutorHasTargets(Ctx c, String oracle) {
+        java.util.regex.Matcher m = TUTOR_FOR.matcher(oracle == null ? "" : oracle);
+        if (!m.find()) return true;
+        String what = m.group(1).toLowerCase(Locale.ROOT);
+        List<String> kinds = new ArrayList<>();
+        for (String k : List.of("equipment", "aura", "artifact", "creature", "enchantment", "instant", "sorcery", "planeswalker", "legendary"))
+            if (what.contains(k)) kinds.add(k);
+        if (kinds.isEmpty()) return true;
+        int n = 0;
+        for (Map.Entry<String, CardRules> e : c.deckRules.entrySet()) {
+            String type = e.getValue().getType().toString().toLowerCase(Locale.ROOT);
+            for (String k : kinds) if (type.contains(k)) { n++; break; }
+        }
+        return n >= 6;
+    }
+
+    private static boolean allowedLoose(Ctx c, OptimizerPool.Cand x, boolean commit) {
+        if (!commit) {
+            if (c.deckInfo.containsKey(x.name())) return false;
+            if (c.budget != null) {
+                Double p = OptimizerPrices.cached(x.name());
+                if (p != null && !p.isNaN() && p > c.budget + 0.001) return false;
+            }
+            return true;
+        }
+        return allowed(c, x, true);
+    }
+
+    private static void ringAdds(Ctx c, List<OptimizerPool.Cand> pool) {
+        List<String> rings = new ArrayList<>(List.of("draw", "ramp", "interaction", "wipes", "protection"));
+        // biggest gap (relative to the target) first
+        rings.sort(Comparator.comparingDouble((String r) -> c.ringCount.getOrDefault(r, 0) / Math.max(1, c.bands.get(r)[1])));
+        List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
+        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        boolean progress = true;
+        while (progress && c.adds.size() < MAX_SWAPS) {
+            progress = false;
+            for (String r : rings) {
+                if (c.adds.size() >= MAX_SWAPS) break;
+                double[] band = c.bands.get(r);
+                if (c.ringCount.getOrDefault(r, 0) >= band[1]) continue;
+                OptimizerPool.Cand best = null;
+                for (OptimizerPool.Cand x : sorted) {
+                    // R15 lab-advice: + evidence (2% of the commander's sample decks, its text or a combo): no Dawn's Truce /
+                    // Courageous Resolve "protection" that no deck with this commander plays, just to fill a ring
+                    if (!fills(x.info(), r) || x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02) || !fitsCost(x.info(), r)) continue;
+                    if (!onPlan(c, x) && best == null) { best = x; continue; }   // remember the best, but prefer an on-plan one of the next few
+                    if (onPlan(c, x)) { if (best == null || score(c, x) > score(c, best) - 0.08) best = x; break; }
+                }
+                if (best == null) continue;
+                // R15 lab-polish: the deck as it is (it counted up with each add: "you have 4 card draw cards", then 5, 6, 7)
+                c.adds.add(addCard(c, best, "you have " + countWords(r, c.start.getOrDefault(r, 0))
+                        + "; the " + c.base.getAsJsonObject("style").get("label").getAsString() + " target is about " + fmt(band[1]), true, r));
+                progress = true;
+            }
+        }
+    }
+
+    /** R15 lab-advice: "1 protection card", "3 board wipes" (it read "you have 1 protection cards", "2 board wipes cards"). */
+    static String countWords(String ring, int n) {
+        return n + " " + ringNoun(ring) + (n == 1 ? "" : "s");
+    }
+
+    /** R15 lab-polish: one card of a ring, in words ("draw source": "card draw card" read clumsily). */
+    static String ringNoun(String ring) {
+        return switch (ring) {
+            case "draw" -> "draw source";
+            case "ramp" -> "ramp piece";
+            case "interaction" -> "removal / interaction card";
+            case "wipes" -> "board wipe";
+            case "protection" -> "protection card";
+            default -> RING_LABEL.getOrDefault(ring, ring).toLowerCase(Locale.ROOT) + " card";
+        };
+    }
+
+    /**
+     * R15 lab-polish: the most an add may cost (effective) for the ring it fills; a card that does the job only at a
+     * price no deck pays for that job is not suggested for it (Sapling Nursery, a 7-drop, was added as "protection").
+     */
+    static final Map<String, Integer> RING_MAX_COST = Map.of("ramp", 4, "draw", 5, "interaction", 5, "wipes", 7, "protection", 4);
+
+    static boolean fitsCost(RealCurve.Info i, String ring) {
+        Integer max = ring == null ? null : RING_MAX_COST.get(ring);
+        return max == null || i.effective() <= max;
+    }
+
+    /** Adds = cuts: fill the room the cuts made with on-plan cards, or cut the weakest cards to make room. */
+    private static void balance(Ctx c, List<OptimizerPool.Cand> pool) {
+        List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
+        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        while (c.adds.size() < c.cuts.size()) {
+            OptimizerPool.Cand best = null;
+            // a cut card's ring first (a like-for-like swap), else the best on-plan card
+            String ring = null;
+            int i = c.adds.size();
+            if (i < c.cuts.size()) {
+                JsonObject cutO = c.cuts.get(i).getAsJsonObject();
+                ring = cutO.has("ring") && !cutO.get("ring").isJsonNull() ? cutO.get("ring").getAsString() : null;
+            }
+            for (OptimizerPool.Cand x : sorted) {
+                if (x.info().land() || !allowed(c, x, false)) continue;
+                if (ring != null ? fills(x.info(), ring) && fitsCost(x.info(), ring) && onPlan(c, x) : onPlan(c, x)) { best = x; break; }
+            }
+            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && (ring == null || fills(x.info(), ring) && fitsCost(x.info(), ring))) { best = x; break; }
+            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false)) { best = x; break; }
+            if (best == null) break;
+            c.adds.add(addCard(c, best, ring != null ? "replaces " + Optimizer.a(ringNoun(ring)) + " " + ringNoun(ring) + " you cut, and fits your plan"   // R15 lab-polish: it read "a card draw card"
+                    : "fits the " + c.base.getAsJsonObject("style").get("label").getAsString() + " plan", true, ring));
+        }
+        while (c.cuts.size() < c.adds.size()) {
+            String w = weakest(c);
+            if (w == null) {   // nothing safe to cut: drop the last add
+                JsonObject last = c.adds.remove(c.adds.size() - 1).getAsJsonObject();
+                unpick(c, last);
+                continue;
+            }
+            cutCard(c, w, "makes room: off plan" + (OptimizerPool.known(c.commanders) ? ", and rarely played with your commander in the sample decks" : ""));
+        }
+    }
+
+    private static void unpick(Ctx c, JsonObject o) {
+        String n = o.get("name").getAsString();
+        c.picked.remove(n);
+        if (o.has("price") && !o.get("price").isJsonNull()) c.spent -= o.get("price").getAsDouble(); else c.unknownPrices--;
+        if (o.has("ring") && !o.get("ring").isJsonNull()) c.ringCount.merge(o.get("ring").getAsString(), -1, Integer::sum);
+        if (o.get("gameChanger").getAsBoolean()) c.gcAfter--;
+    }
+
+    private static JsonObject addCard(Ctx c, OptimizerPool.Cand x, String why, boolean commit) { return addCard(c, x, why, commit, null); }
+
+    /** forRing: the ring this card was picked for (a reactive protection spell counts as protection here), else its main ring. */
+    private static JsonObject addCard(Ctx c, OptimizerPool.Cand x, String why, boolean commit, String forRing) {
+        String ring = forRing != null && fills(x.info(), forRing) ? forRing : ringOf(x.info());
+        int g = ring == null ? 0 : gain(c, ring, +1);
+        JsonObject o = card(c, x.card().getRules(), x.info(), "add", why, ring, ring == null ? null : g);
+        JsonObject syn = new JsonObject();
+        Fit f = fit(c, x);
+        List<String> reasons = new ArrayList<>();
+        if (x.with() >= 0 && x.n() >= 5) {
+            syn.addProperty("with", Math.round(100 * x.with()));
+            syn.addProperty("lift", Math.round(100 * x.lift()));
+            syn.addProperty("base", Math.round(100 * x.base()));
+            syn.addProperty("n", x.n());
+            // R15 lab-advice: a share near zero is not a reason to add the card; say "rarely" plainly instead of "in 0% of ..."
+            if (x.with() < 0.05 && x.lift() <= 0.02) reasons.add("rarely played with your commander in the sample decks (" + OptimizerPool.pct(x.with()) + " of " + x.n() + ")");
+            else reasons.add("in " + OptimizerPool.pct(x.with()) + " of " + x.n() + " sample decks with your commander vs. " + OptimizerPool.pct(x.base())
+                    + " of same-colour decks (" + (Math.round(100 * x.lift()) > 0 ? "+" : "") + Math.round(100 * x.lift()) + ")");   // R15 lab-polish: "+0" and "0" both appeared
+        }
+        if (f.plan()) reasons.add("on plan for your style");
+        else if (f.tag()) reasons.add("tagged for your style (Scryfall Tagger)");
+        if (f.text()) reasons.add("matches your commander's text");
+        if (f.combo()) reasons.add("completes a known combo with your deck");
+        if (f.rank() > 0) reasons.add("popular in Commander (rank " + f.rank() + ", via Scryfall)");
+        if (x.with() < 0) reasons.add("your commander is not in the sample decks");
+        else if (x.n() < 5) reasons.add("only " + x.n() + " sample deck" + (x.n() == 1 ? "" : "s") + " with your commander");
+        if (reasons.isEmpty()) reasons.add("a common pick in these colours");
+        syn.addProperty("label", "Our estimate: " + String.join(" · ", reasons));
+        syn.addProperty("fit", Math.round(100 * Math.max(0, score(c, x))));
+        syn.addProperty("onPlan", f.plan());
+        o.add("synergy", syn);
+        if (commit) {
+            c.picked.add(x.name());
+            if (ring != null) c.ringCount.merge(ring, 1, Integer::sum);
+            if (x.gameChanger()) c.gcAfter++;
+            Double p = OptimizerPrices.cached(x.name());
+            if (p != null && !p.isNaN()) c.spent += p; else c.unknownPrices++;
+        }
+        return o;
+    }
+
+    /** Ring points gained (+1) or lost (-1) by one card of that ring, under the goal's band. */
+    private static int gain(Ctx c, String ring, int delta) {
+        double[] band = c.bands.get(ring);
+        if (band == null) return 0;
+        int n = c.ringCount.getOrDefault(ring, 0);
+        return delta > 0 ? Optimizer.anchored(n + 1, band) - Optimizer.anchored(n, band) : Optimizer.anchored(n + 1, band) - Optimizer.anchored(n, band);
+    }
+
+    private static JsonObject card(Ctx c, CardRules r, RealCurve.Info i, String action, String why, String ring, Integer gain) {
+        JsonObject o = new JsonObject();
+        o.addProperty("name", r.getName());
+        o.addProperty("action", action);
+        o.addProperty("does", OptimizerPool.does(r));
+        o.addProperty("role", i.role());
+        o.addProperty("roleLabel", roleLabel(i));   // R15 lab-polish: the role in words (Lightning Greaves read "Proactive" next to "-10 protection")
+        o.addProperty("effective", i.effective());
+        if (ring != null) {
+            o.addProperty("ring", ring);
+            o.addProperty("ringLabel", RING_LABEL.get(ring));
+            if (gain != null) o.addProperty("gain", gain);
+        } else {
+            o.add("ring", com.google.gson.JsonNull.INSTANCE);
+        }
+        Double p = OptimizerPrices.cached(r.getName());
+        if (p != null && !p.isNaN()) o.addProperty("price", round2(p)); else o.add("price", com.google.gson.JsonNull.INSTANCE);
+        o.add("buy", OptimizerPrices.buy(r.getName()));   // R13: Scryfall's purchase links, as-is (the page's buyLink adds nothing yet)
+        o.addProperty("why", why);
+        o.addProperty("gameChanger", c.data.gameChangers.containsKey(BracketAnalyzer.norm(r.getName())));
+        o.addProperty("onPlan", OptimizerStyles.onPlan(c.style, c.sctx, i, r, OptimizerStyles.hay(r)));
+        return o;
+    }
+
+    /** R15 lab-polish: a card's role in words, as the Real curve tab names it, with Protection / Defence for permanents that do that. */
+    static String roleLabel(RealCurve.Info i) {
+        return switch (i.role()) {
+            case RealCurve.WINCON -> "Finisher";
+            case RealCurve.WIPE -> "Board wipe";
+            case RealCurve.RAMP -> "Ramp";
+            case RealCurve.DRAW -> "Card draw";
+            case RealCurve.TUTOR -> "Tutor";
+            case RealCurve.LAND -> "Land";
+            case RealCurve.REACTIVE -> i.tags().contains("counter") ? "Counterspell" : i.tags().contains("removal") ? "Removal" : i.tags().contains("protection") ? "Protection" : "Reactive";
+            default -> i.tags().contains("protection") ? "Protection" : i.tags().contains("defence") ? "Defence (taxes attackers)" : i.tags().contains("recursion") ? "Recursion" : "Proactive";
+        };
+    }
+
+    private static JsonArray swaps(Ctx c) {
+        JsonArray out = new JsonArray();
+        Set<Integer> used = new HashSet<>();
+        for (JsonElement ce : c.cuts) {
+            JsonObject cut = ce.getAsJsonObject();
+            String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
+            int pick = -1;
+            for (int k = 0; k < c.adds.size(); k++) {
+                if (used.contains(k)) continue;
+                JsonElement ar = c.adds.get(k).getAsJsonObject().get("ring");
+                String r2 = ar == null || ar.isJsonNull() ? null : ar.getAsString();
+                if (java.util.Objects.equals(ring, r2)) { pick = k; break; }
+            }
+            if (pick < 0) for (int k = 0; k < c.adds.size(); k++) if (!used.contains(k)) { pick = k; break; }
+            if (pick < 0) break;
+            used.add(pick);
+            JsonObject s = new JsonObject();
+            s.addProperty("out", cut.get("name").getAsString());
+            s.addProperty("in", c.adds.get(pick).getAsJsonObject().get("name").getAsString());
+            out.add(s);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ the ladder
+
+    private static JsonArray ladder(Ctx c, List<OptimizerPool.Cand> pool) {
+        JsonArray out = new JsonArray();
+        for (int t = 2; t <= 5; t++) {
+            JsonObject step = new JsonObject();
+            step.addProperty("bracket", t);
+            step.addProperty("name", c.data.bracketName(t));
+            step.addProperty("current", t == c.bracketNow);
+            JsonArray items = new JsonArray();
+            double cost = 0;
+            int unknown = 0;
+            if (t < c.bracketNow) {
+                step.addProperty("direction", "down");
+                Ctx d = fork(c, t);
+                bracketCuts(d, pool);
+                List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
+                sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(d, x)));
+                List<JsonElement> cutList = new ArrayList<>();
+                d.cuts.forEach(cutList::add);
+                for (JsonElement ce : cutList) {
+                    JsonObject cut = ce.getAsJsonObject();
+                    items.add(cut);
+                    String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
+                    for (OptimizerPool.Cand x : sorted) {
+                        if (x.info().land() || !allowed(d, x, false) || ring != null && (!fills(x.info(), ring) || !fitsCost(x.info(), ring))) continue;
+                        JsonObject a = addCard(d, x, "a replacement that keeps Bracket " + t + (ring != null ? " and your " + RING_LABEL.get(ring).toLowerCase(Locale.ROOT) : ""), true);
+                        items.add(a);
+                        if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
+                        break;
+                    }
+                }
+                if (items.size() == 0) step.addProperty("note", "Nothing to remove: the list already fits Bracket " + t + " by these checks; Bracket " + t + " is also about how the deck plays.");
+            } else if (t > c.bracketNow) {
+                step.addProperty("direction", "up");
+                Ctx u = fork(c, t);
+                // R14 lab: every add comes with a matching cut (the weakest off-plan card), so the deck keeps its size;
+                // an add with nothing safe to cut is dropped
+                int yourCut = 0;
+                for (JsonObject a : stepUp(u, pool, t, true)) {
+                    Room w = room(u, true);   // R15 lab-advice: a transparent fallback before "you choose the cut"
+                    items.add(a);
+                    if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
+                    if (w == null) { a.addProperty("cutYourself", true); yourCut++; continue; }   // nothing qualifies: the player picks
+                    cutCard(u, w.name(), w.why());
+                    items.add(u.cuts.get(u.cuts.size() - 1));
+                }
+                if (yourCut > 0) step.addProperty("cutYourself", yourCut);
+                step.addProperty("note", (t == 3 ? "Bracket 3: up to three Game Changers, no two-card combos before turn six."
+                        : t == 4 ? "Bracket 4: four or more Game Changers, fast mana, tutors and combos are all allowed."
+                        : "cEDH is built for a competitive table: many Game Changers, fast mana, tutors and an early combo.")
+                        + (yourCut > 0 ? " Every other card fits your plan, so choose " + yourCut + " card" + (yourCut == 1 ? "" : "s") + " to cut yourself to stay at 100." : ""));
+            } else {
+                step.addProperty("direction", "here");
+                step.addProperty("note", "Where your deck is now (estimated).");
+            }
+            step.add("items", items);
+            step.addProperty("cost", round2(cost));
+            step.addProperty("unknown", unknown);
+            out.add(step);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ the upgraded deck
+
+    static Deck apply(Deck deck, Set<String> out, Set<String> in) {
+        Deck d = new Deck(deck, deck.getName() + " (upgraded)");
+        forge.deck.CardPool main = d.getMain();
+        for (String n : out) {
+            PaperCard hit = null;
+            for (Map.Entry<PaperCard, Integer> e : main) if (e.getKey().getName().equals(n)) { hit = e.getKey(); break; }
+            if (hit != null) main.remove(hit, 1);
+        }
+        for (String n : in) {
+            PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(n);
+            if (pc != null) main.add(pc, 1);
+        }
+        return d;
+    }
+
+    /** The list as text, in the my-decks .txt layout ("// Commander", "// Mainboard"). */
+    static String text(Deck d) {
+        StringBuilder sb = new StringBuilder("// Commander\n");
+        if (d.has(DeckSection.Commander)) for (Map.Entry<PaperCard, Integer> e : d.get(DeckSection.Commander)) sb.append(e.getValue()).append(' ').append(e.getKey().getName()).append('\n');
+        sb.append("\n// Mainboard\n");
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<PaperCard, Integer> e : d.getMain()) lines.add(e.getValue() + " " + e.getKey().getName());
+        lines.sort(Comparator.comparing(s -> s.replaceFirst("^\\d+ ", "")));
+        for (String l : lines) sb.append(l).append('\n');
+        return sb.toString();
+    }
+
+    private static JsonObject brief(JsonObject b) {
+        JsonObject o = new JsonObject();
+        o.add("bracket", b.get("bracket"));
+        o.add("name", b.get("name"));
+        o.add("label", b.get("label"));
+        o.addProperty("gameChangers", b.getAsJsonArray("gameChangers").size());
+        o.addProperty("combos", b.getAsJsonArray("combos").size());
+        o.addProperty("tutors", b.getAsJsonArray("tutors").size());
+        return o;
+    }
+
+    private static List<String> toList(JsonArray a) {
+        List<String> l = new ArrayList<>();
+        for (JsonElement e : a) l.add(e.getAsString());
+        return l;
+    }
+
+    static double round2(double d) { return Math.round(d * 100) / 100.0; }
+
+    private static String fmt(double d) { return d == Math.rint(d) ? String.valueOf((long) d) : String.format(Locale.ROOT, "%.1f", d); }
+}

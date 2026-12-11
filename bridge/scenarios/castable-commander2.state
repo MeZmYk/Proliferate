@@ -1,0 +1,16 @@
+# R16 castable: as castable-commander.state with a second Treasure: Krenko, Mob Boss from the command zone is affordable
+# only through the Treasures and Arcane Signet (any colour), so it is offered as affordable (it glows).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Lightning Bolt
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Mountain;Arcane Signet;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_powerstone;T:c_a_powerstone;T:c_a_powerstone
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

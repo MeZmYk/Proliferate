@@ -1,0 +1,13 @@
+# R15 engine-leftovers (sweep hard-fail review): Pyroblast destroys a blue permanent (Merfolk Looter).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Pyroblast
+p0battlefield=Mountain
+p1hand=Plains
+p1battlefield=Merfolk Looter;Hill Giant;Island
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1library=Plains;Plains;Plains;Plains;Plains;Plains

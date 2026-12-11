@@ -1,0 +1,26 @@
+/* Commander entrance (R19 commander, fix #4): see commander-fx.js. GPL-3.0-or-later.
+   Above the board, the panels and the decision area; below the game-over card (95). Never takes a click. */
+.tw-cfx { position: absolute; inset: 0; z-index: 92; pointer-events: none; overflow: hidden; contain: strict; }
+.tw-cfx * { pointer-events: none; }
+.tw-cfx-dim { position: absolute; inset: 0; opacity: 0; will-change: opacity;
+  background: radial-gradient(60% 62% at 50% 47%, rgba(5, 8, 15, .62), rgba(5, 8, 15, .34) 62%, rgba(5, 8, 15, .12)); }
+.tw-cfx canvas { position: absolute; display: block; }
+.tw-cfx-card { position: absolute; opacity: 0; will-change: transform, opacity; transform-origin: 50% 50%; }
+.tw-cfx-face { position: absolute; inset: 0; border-radius: 4.6% / 3.3%; overflow: hidden; background: #10151c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 22px 60px rgba(0, 0, 0, .6), 0 0 46px 6px var(--cfx-glow), 0 0 110px 20px var(--cfx-glow2); }
+.tw-cfx-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.tw-cfx-face.tw-cfx-has-img img { opacity: 1; }
+.tw-cfx-face.tw-cfx-has-img .tw-cfx-fallback { display: none; }
+/* no picture (offline, unknown printing): a plain frame with the name, in the table's navy and gold */
+.tw-cfx-fallback { position: absolute; inset: 5%; display: flex; flex-direction: column; justify-content: space-between; padding: 6% 7%;
+  border: 2px solid rgba(232, 181, 77, .75); border-radius: 3.5% / 2.5%; color: #f3e7c8; text-align: center;
+  background: radial-gradient(80% 60% at 50% 42%, color-mix(in srgb, var(--cfx-glow) 70%, #1a2230), #0d121a); }
+.tw-cfx-fallback b { font: 700 clamp(16px, 2.6vh, 28px)/1.15 Georgia, 'Times New Roman', serif; letter-spacing: .01em; }
+.tw-cfx-fallback span { font: 600 clamp(11px, 1.5vh, 15px)/1.2 system-ui, sans-serif; opacity: .8; }
+.tw-cfx-sheen { position: absolute; top: -10%; bottom: -10%; left: 30%; width: 38%; opacity: 0; mix-blend-mode: screen;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(235, 245, 255, .55), rgba(255, 255, 255, 0)); }
+.tw-cfx-cap { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: 0;
+  text-align: center; color: #f1dfb2; text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 18px rgba(0, 0, 0, .8); will-change: opacity; }
+.tw-cfx-cap small { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #e8b54d; }
+.tw-cfx-cap b { font: 650 15px/1.2 system-ui, sans-serif; letter-spacing: .04em; }
+.tw-cfx-calm .tw-cfx-card { transition: none; }

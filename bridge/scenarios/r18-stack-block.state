@@ -1,0 +1,13 @@
+# R18 attack (owner report A, blockers): Corvina's (p1) Craw Wurm (6/4) attacks You (p0); You have five identical Slug
+# tokens (one stack on the table). Blocking with 3 of the 5 (by option id, as the stack counter does) blocks with exactly 3.
+turn=2
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=40
+p0hand=
+p0battlefield=T:b_1_1_slug|Id:802;T:b_1_1_slug|Id:803;T:b_1_1_slug|Id:804;T:b_1_1_slug|Id:805;T:b_1_1_slug|Id:806;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Craw Wurm|Id:901|Attacking;Island;Island
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
