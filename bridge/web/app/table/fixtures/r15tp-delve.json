@@ -1,0 +1,426 @@
+[
+ {
+  "type": "decision",
+  "kind": "choose",
+  "prompt": "Delve: exile up to 7 cards from your graveyard. Each one pays {1} of the cost; none is fine.",
+  "min": 0,
+  "max": 7,
+  "options": [
+   {
+    "card": {
+     "id": 132,
+     "name": "Opt",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "set": "TDC",
+     "collectorNumber": "158",
+     "art": 1,
+     "text": "Scry 1. Draw a card.",
+     "manaCost": "{U}",
+     "cmc": 1
+    },
+    "id": 0,
+    "label": "Opt"
+   },
+   {
+    "card": {
+     "id": 133,
+     "name": "Ponder",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "set": "TRC",
+     "collectorNumber": "440",
+     "art": 1,
+     "text": "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+     "manaCost": "{U}",
+     "cmc": 1
+    },
+    "id": 1,
+    "label": "Ponder"
+   },
+   {
+    "card": {
+     "id": 134,
+     "name": "Brainstorm",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "set": "TRC",
+     "collectorNumber": "434",
+     "art": 1,
+     "text": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+     "manaCost": "{U}",
+     "cmc": 1
+    },
+    "id": 2,
+    "label": "Brainstorm"
+   },
+   {
+    "card": {
+     "id": 135,
+     "name": "Shock",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "MSC",
+     "collectorNumber": "809",
+     "art": 1,
+     "text": "Shock deals 2 damage to any target.",
+     "manaCost": "{R}",
+     "cmc": 1
+    },
+    "id": 3,
+    "label": "Shock"
+   },
+   {
+    "card": {
+     "id": 136,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "294",
+     "art": 1,
+     "text": "({T}: Add {U}.)",
+     "cmc": 0
+    },
+    "id": 4,
+    "label": "Island"
+   },
+   {
+    "card": {
+     "id": 137,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "301",
+     "art": 1,
+     "text": "({T}: Add {G}.)",
+     "cmc": 0
+    },
+    "id": 5,
+    "label": "Forest"
+   },
+   {
+    "card": {
+     "id": 138,
+     "name": "Mountain",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Mountain"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "298",
+     "art": 1,
+     "text": "({T}: Add {R}.)",
+     "cmc": 0
+    },
+    "id": 6,
+    "label": "Mountain"
+   }
+  ],
+  "source": {
+   "id": 121,
+   "name": "Treasure Cruise",
+   "types": [
+    "Sorcery"
+   ],
+   "subtypes": [],
+   "colors": [
+    "U"
+   ],
+   "set": "SOC",
+   "collectorNumber": "205",
+   "art": 1,
+   "text": "Delve (As an additional cost to cast this spell, you may exile any number of cards from your graveyard. Each card exiled this way reduces the cost to cast this spell by {1}.)\n\nDraw three cards.",
+   "manaCost": "{7}{U}",
+   "cmc": 8,
+   "keywords": [
+    "Delve"
+   ]
+  },
+  "seq": 1,
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 139,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      }
+     ],
+     "lands": {
+      "U": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "U": {
+       "id": 139,
+       "name": "Island",
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [
+      {
+       "id": 132,
+       "name": "Opt",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TDC",
+       "collectorNumber": "158",
+       "art": 1,
+       "text": "Scry 1. Draw a card.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 133,
+       "name": "Ponder",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TRC",
+       "collectorNumber": "440",
+       "art": 1,
+       "text": "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 134,
+       "name": "Brainstorm",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TRC",
+       "collectorNumber": "434",
+       "art": 1,
+       "text": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 135,
+       "name": "Shock",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "MSC",
+       "collectorNumber": "809",
+       "art": 1,
+       "text": "Shock deals 2 damage to any target.",
+       "manaCost": "{R}",
+       "cmc": 1
+      },
+      {
+       "id": 136,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0
+      },
+      {
+       "id": 137,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0
+      },
+      {
+       "id": 138,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0
+      }
+     ],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 150,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "30A",
+       "collectorNumber": "153",
+       "art": 1,
+       "text": "",
+       "manaCost": "{3}{R}",
+       "cmc": 4,
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "log": []
+ }
+]

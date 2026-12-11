@@ -1,0 +1,14 @@
+# R18 undo (owner: Everflowing Chalice asked "Choose Amount for Multikicker: {2}" with no Cancel and no hint of what he
+# could afford). p0 = "You": 5 lands and a Treasure (6 mana): up to 3 kicks. Fireball and Lightning Bolt to back out of
+# at the X and the target questions.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Everflowing Chalice;Fireball;Lightning Bolt
+p0battlefield=Mountain;Mountain;Island;Island;Forest;T:c_a_treasure_sac
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain;Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

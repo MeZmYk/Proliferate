@@ -1,0 +1,13 @@
+# R11 play-from-other-zones: Jeska's Will with a commander (both modes). Seat 1 = You, seat 2 = Opponent (3 cards in hand).
+# Top three of your library: Shock, Mountain, Lightning Bolt -> all exiled, "you may play them this turn".
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Jeska's Will
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Grizzly Bears|IsCommander
+p0library=Shock;Mountain;Lightning Bolt;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=Plains;Plains;Plains
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

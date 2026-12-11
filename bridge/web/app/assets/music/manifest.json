@@ -1,0 +1,27 @@
+{
+ "note": "Original music composed and synthesised by tools/audio/render_music.py.",
+ "tracks": {
+  "tension": {
+   "file": "tension.ogg",
+   "title": "Last Stand",
+   "kind": "match",
+   "loopEnd": 55.3846,
+   "lufs": -16.0
+  },
+  "battle": {
+   "file": "battle.ogg",
+   "title": "Clash of Banners",
+   "kind": "match",
+   "loopEnd": 150.0,
+   "lufs": -16.0
+  },
+  "menu": {
+   "file": "menu.ogg",
+   "title": "Gathering Light",
+   "kind": "menus",
+   "loopEnd": 120.0,
+   "lufs": -16.0
+  }
+ },
+ "rev": "20261210090448"
+}

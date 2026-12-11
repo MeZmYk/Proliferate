@@ -1,0 +1,309 @@
+// Proliferate: deck tiles (Round 8) shared by Home, the Deck Library and the Play deck picker. GPL-3.0-or-later.
+// The tile's picture is the commander's FULL card (never an art crop): partner commanders are fanned, a deck without
+// a commander shows its most-played card, and a deck we know nothing about yet gets a framed placeholder. Name and
+// colour pips sit under the card. Deck files also get Rename / Delete: small icon buttons that appear on hover at the
+// top of the tile, a "..." menu (also right-click, Shift+F10 or the context-menu key) for the keyboard, and the keys
+// F2 (rename) and Delete on a focused tile.
+import { h, esc, pips, identityGradient, deckTitle, icon, glyph } from './ui.js';
+import { deckMeta, renameDeckFlow, deleteDeckFlow } from './decksave.js';
+import { cardImage } from './images.js';
+import { get } from './api.js';
+
+// pictures load when a tile comes near the screen (Library and Play can list a hundred decks)
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); paint(e.target); }
+}, { rootMargin: '300px' }) : null;
+
+function paint(art) {
+  if (art.dataset.painted) return;
+  art.dataset.painted = '1';
+  const names = JSON.parse(art.dataset.cards || '[]');
+  if (!names.length) return;
+  const imgs = names.slice(0, 2).map(name => {
+    const img = cardImage({ name }, { noPreview: true });
+    img.style.setProperty('--w', '100%');
+    return img;
+  });
+  art.append(...imgs);
+  // the placeholder steps back once the (first) picture is really there
+  const first = imgs[0];
+  const done = () => art.classList.add('loaded');
+  const watch = new MutationObserver(() => { if (first.classList.contains('has-img')) { done(); watch.disconnect(); } });
+  watch.observe(first, { attributes: true, attributeFilter: ['class'] });
+}
+
+// R15 shell-polish: a recent precon tile had no commander (the recent entry only knows the precon's name), so it showed
+// a plain letter. Read the precon's commander once (GET /api/deckfile?name=precon:...) and paint its card.
+const preconCmd = new Map();
+function preconCommanders(name) {
+  if (!preconCmd.has(name)) {
+    preconCmd.set(name, get('/api/deckfile?name=' + encodeURIComponent('precon:' + name))
+      .then(f => commandersOf(f && f.text)).catch(() => { preconCmd.delete(name); return []; }));
+  }
+  return preconCmd.get(name);
+}
+function commandersOf(text) {
+  const out = [];
+  let inCmd = false;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^\[?commanders?\]?:?$/i.test(line)) { inCmd = true; continue; }
+    if (!inCmd) continue;
+    const m = /^(\d+)\s*x?\s+(.+?)(?:\s*[|[(].*)?$/i.exec(line);
+    if (m) out.push(m[2].trim());
+    else if (line && out.length) break;   // the next section ("Deck")
+  }
+  return out.slice(0, 2);
+}
+
+/** The deck's picture cards: commanders (up to 2), else the most-played card; [] = placeholder. */
+export function tileCards(d) {
+  const cmd = (d.commanders && d.commanders.length ? d.commanders : d.commander ? [d.commander] : []).filter(Boolean);
+  if (cmd.length) return { names: cmd.slice(0, 2), extra: Math.max(0, cmd.length - 2), kind: 'commander' };
+  if (d.top) return { names: [d.top], extra: 0, kind: 'top' };
+  return { names: [], extra: 0, kind: 'none' };
+}
+
+/** Everything we know about a deck: a recent-deck entry or a file name, merged with the saved metadata. */
+export function deckInfo(d) {
+  const o = typeof d === 'string' ? { file: d } : { ...d };
+  if (o.file) {   // a file is always called by its file name, and fresh metadata wins over an old recent entry
+    o.name = deckTitle(o.file);
+    const m = deckMeta(o.file) || {};
+    for (const k of ['commander', 'commanders', 'colors', 'cards', 'top']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
+  }
+  return o;
+}
+
+/**
+ * One deck tile. d: a file name or {file?, name, commander?, commanders?, colors?, cards?, top?, precon?}.
+ * opts: onOpen(d) (main click), label (aria-label of the main button), option (Play: role=option + selection),
+ * selected, manage (default: true for files) = Rename/Delete.
+ */
+export function deckTile(input, opts = {}) {
+  const d = deckInfo(input);
+  const name = d.name || 'Deck';
+  const pic = tileCards(d);
+  const manage = opts.manage ?? !!d.file;
+  const sub = pic.kind === 'commander' ? pic.names.join(' + ') + (pic.extra ? ` +${pic.extra}` : '')
+    : d.cards ? `${d.cards} card${d.cards === 1 ? '' : 's'}` : d.precon ? 'Precon' : d.file ? 'Deck file' : 'Pasted list';
+  // R17 screens: the commander's name under its own card (data-cmd) is hidden once the card picture shows (app.css);
+  // it was cut off ("Firesong and Su…") and the card and the tile's tooltip already name it
+  const el = h(`<div class="dtile${opts.selected ? ' sel' : ''}" style="${identityGradient(d.colors)}">
+      <button type="button" class="dtile-main" ${opts.option ? `role="option" aria-selected="${!!opts.selected}"` : ''}>
+        <span class="dtile-art ${pic.names.length > 1 ? 'pair' : ''}" data-cards="${esc(JSON.stringify(pic.names))}">
+          <span class="dtile-ph"><span class="dtile-initial">${esc((name.trim()[0] || '?').toUpperCase())}</span>${d.colors != null ? pips(d.colors) : ''}
+            ${pic.names.length ? `<span class="dtile-phname">${esc(pic.names[0])}</span>` : ''}</span>
+          ${pic.names.length === 1 && pic.kind === 'commander' && pic.extra ? `<span class="dtile-chip">+${pic.extra}</span>` : ''}
+          ${pic.kind === 'top' ? '<span class="dtile-chip" title="The card this deck plays most">Most played</span>' : ''}
+          <span class="dtile-badges" data-badges></span>
+        </span>
+        <span class="dtile-name">${esc(name)}</span>
+        <span class="dtile-sub">${d.colors != null ? pips(d.colors) : ''}<span class="t"${pic.kind === 'commander' ? ' data-cmd' : ''}>${esc(sub)}</span></span>
+      </button>
+      ${manage ? `<div class="dtile-acts">
+        <button type="button" class="dtile-act" data-act="rename" tabindex="-1" title="Rename" aria-label="Rename ${esc(name)}">${glyph('pencil', 'sm')}</button>
+        <button type="button" class="dtile-act danger" data-act="delete" tabindex="-1" title="Delete (moves it to the trash)" aria-label="Delete ${esc(name)}">${icon('trash', 'sm')}</button>
+        <button type="button" class="dtile-act" data-act="menu" title="More" aria-label="Actions for ${esc(name)}" aria-haspopup="menu" aria-expanded="false">${glyph('more', 'sm')}</button>
+      </div>` : ''}
+    </div>`);
+  if (d.file) el.dataset.file = d.file;
+  const key = d.file ? 'file:' + d.file : d.precon ? 'precon:' + d.precon : null;   // R10: bracket + win-loss badges
+  if (key) { el.dataset.key = key; paintBadges(el); ensureExtras(); }
+  el.dataset.sig = JSON.stringify([d.file, name, pic.names, d.colors, d.cards, !!opts.selected]);
+  const main = el.querySelector('.dtile-main');
+  main.title = pic.kind === 'commander' ? `${name} · ${pic.names.join(' + ')}` : name;
+  main.setAttribute('aria-label', opts.label ? opts.label(d) : `Open ${name} in the Deck Lab`);
+  let opening = false;   // a double click opens once
+  main.onclick = async () => {
+    if (opening || !opts.onOpen) return;
+    opening = true;
+    try { await opts.onOpen(d, el); } finally { setTimeout(() => { opening = false; }, 400); }
+  };
+  const art = el.querySelector('.dtile-art');
+  if (pic.names.length) { if (io) io.observe(art); else paint(art); }
+  else if (d.precon) {   // R15 shell-polish: see preconCommanders()
+    preconCommanders(d.precon).then(names => {
+      if (!names.length || art.dataset.painted) return;
+      art.dataset.cards = JSON.stringify(names);
+      art.classList.toggle('pair', names.length > 1);
+      const t = el.querySelector('.dtile-sub .t');
+      if (t) { t.textContent = names.join(' + '); t.dataset.cmd = ''; }   // R17 screens: hidden once the card shows (app.css)
+      main.title = `${name} · ${names.join(' + ')}`;
+      if (io) io.observe(art); else paint(art);
+    });
+  }
+  if (manage) wireActions(el, main, d);
+  return el;
+}
+
+function wireActions(el, main, d) {
+  const menuBtn = el.querySelector('[data-act="menu"]');
+  el.querySelector('[data-act="rename"]').onclick = e => { e.stopPropagation(); renameDeckFlow(d.file); };
+  el.querySelector('[data-act="delete"]').onclick = e => { e.stopPropagation(); del(el, d); };
+  menuBtn.onclick = e => { e.stopPropagation(); openMenu(el, menuBtn, d); };
+  el.addEventListener('contextmenu', e => { e.preventDefault(); openMenu(el, menuBtn, d); });
+  main.addEventListener('keydown', e => {
+    if (e.key === 'F2') { e.preventDefault(); renameDeckFlow(d.file); }
+    else if (e.key === 'Delete') { e.preventDefault(); del(el, d); }
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); openMenu(el, menuBtn, d); }
+  });
+}
+
+/** Delete, then put the keyboard focus on the tile that took the deleted one's place (not lost on the page). */
+async function del(el, d) {
+  const grid = el.parentElement;
+  const at = grid ? [...grid.children].indexOf(el) : -1;
+  if (!await deleteDeckFlow(d.file) || !grid) return;
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const tiles = [...grid.children].filter(c => c.classList.contains('dtile'));
+    const t = tiles[Math.min(at, tiles.length - 1)];
+    (t && (t.querySelector('.dtile-main') || t))?.focus();
+  }, 600);
+}
+
+let openNow = null;
+function closeMenu(focusBack = false) {
+  if (!openNow) return;
+  const { menu, btn, off } = openNow;
+  openNow = null;
+  off();
+  menu.remove();
+  btn.setAttribute('aria-expanded', 'false');
+  btn.closest('.dtile')?.classList.remove('menu-open');
+  if (focusBack && btn.isConnected) btn.focus();
+}
+
+function openMenu(el, btn, d) {
+  if (openNow && openNow.btn === btn) { closeMenu(true); return; }
+  closeMenu();
+  const name = d.name || deckTitle(d.file);
+  const menu = h(`<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
+      <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
+      <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>
+      <button type="button" role="menuitem" data-m="delete" class="danger">${icon('trash', 'sm')} Delete… <kbd>Del</kbd></button>
+    </div>`);
+  el.appendChild(menu);
+  {   // R19 screens: on a narrow first tile the menu (right-aligned to "...") ran past the page's left edge, under the sidebar
+    const box = (el.closest('main') || document.body).getBoundingClientRect();
+    if (menu.getBoundingClientRect().left < box.left + 6) { menu.style.right = 'auto'; menu.style.left = '0'; }
+  }
+  el.classList.add('menu-open');
+  btn.setAttribute('aria-expanded', 'true');
+  const items = [...menu.querySelectorAll('[role="menuitem"]')];
+  const run = m => {
+    closeMenu(m === 'open' ? false : true);
+    if (m === 'open') import('../views/home.js').then(x => x.openInLab(d));
+    else if (m === 'rename') renameDeckFlow(d.file);
+    else del(el, d);
+  };
+  items.forEach(b => b.onclick = e => { e.stopPropagation(); run(b.dataset.m); });
+  menu.addEventListener('keydown', e => {
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+  });
+  const outside = e => { if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeMenu(); };
+  const onHash = () => closeMenu();
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  window.addEventListener('hashchange', onHash);
+  openNow = { menu, btn, off: () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('hashchange', onHash); } };
+  items[0].focus();
+}
+
+/**
+ * Redraw a grid without flashing: tiles whose deck looks the same (file, name, pictures, colours) are kept as they
+ * are, pictures and all; only changed or new decks get a new tile. items: the decks; make(item) builds a tile.
+ */
+export function keepTiles(grid, items, make, extra = []) {
+  const old = new Map();
+  for (const c of grid.children) if (c.dataset && c.dataset.sig) old.set(c.dataset.sig, c);
+  const next = items.map(it => {
+    const fresh = make(it);
+    const same = old.get(fresh.dataset.sig);
+    if (same) { old.delete(fresh.dataset.sig); return same; }
+    return fresh;
+  });
+  grid.replaceChildren(...next, ...extra);
+}
+
+/** The "new deck" tile, the same size as a deck tile. */
+export function newDeckTile(label, sub, onClick, href) {
+  const el = h(`<${href ? `a href="${href}"` : 'button type="button"'} class="dtile new">
+      <span class="dtile-art">${icon('plus', 'lg')}<b>${esc(label)}</b>${sub ? `<span class="small">${esc(sub)}</span>` : ''}</span>
+    </${href ? 'a' : 'button'}>`);
+  if (onClick) el.addEventListener('click', e => { if (!href) e.preventDefault(); onClick(e); });
+  return el;
+}
+
+// ------------------------------------------------------------------ R10 value pack: bracket and win-loss badges
+// One shared answer per page for every tile: GET /api/bracket/decks (my decks' estimated brackets), /api/bracket/precons
+// and /api/records/summary. Tiles show "B3" (the bracket, estimated) and "7–3" (wins–losses) at the bottom left of the
+// picture; every tile on the page is repainted when the answers arrive (keepTiles keeps old tiles, so this updates them).
+const extras = { brackets: null, precons: null, records: null };
+let extrasAt = 0, extrasLoading = null, retries = 0;
+
+/** Bracket of a tile key ("file:x.txt" / "precon:Name"), or null. */
+export function tileBracket(key) {
+  if (!key) return null;
+  if (key.startsWith('file:')) return (extras.brackets || {})[key.slice(5)] || null;
+  if (key.startsWith('precon:')) return (extras.precons || {})[key.slice(7)] || null;
+  return null;
+}
+/** Win-loss tally of a tile key: {wins, losses, draws, games}, or null. */
+export const tileRecord = key => (key && extras.records ? extras.records[key] : null) || null;
+
+/** Load (or reload) the shared badge data; force = now (after a game, rename, delete). */
+export function ensureExtras(force = false) {
+  if (extrasLoading) return extrasLoading;
+  if (!force && Date.now() - extrasAt < 5000) return Promise.resolve(extras);
+  extrasAt = Date.now();
+  extrasLoading = Promise.allSettled([get('/api/bracket/decks'), get('/api/records/summary'), get('/api/bracket/precons')]).then(([b, r, p]) => {
+    let waiting = false;
+    if (b.status === 'fulfilled' && b.value && b.value.ok) { if (b.value.ready) extras.brackets = b.value.decks || {}; else waiting = true; }
+    if (r.status === 'fulfilled' && r.value && r.value.ok) extras.records = r.value.decks || {};
+    if (p.status === 'fulfilled' && p.value && p.value.ok) { if (p.value.ready) extras.precons = p.value.precons || {}; else waiting = true; }
+    for (const el of document.querySelectorAll('.dtile[data-key]')) paintBadges(el);
+    // the card database (or the one-time precon analysis) is still loading: look again in a few seconds
+    if (waiting && retries++ < 20) setTimeout(() => { extrasAt = 0; ensureExtras(); }, 4000);
+    return extras;
+  }).finally(() => { extrasLoading = null; });
+  return extrasLoading;
+}
+
+function paintBadges(el) {
+  const box = el.querySelector('[data-badges]');
+  if (!box) return;
+  const key = el.dataset.key;
+  const b = tileBracket(key), r = tileRecord(key);
+  let html = '';
+  if (b && b.applies !== false && b.bracket) {
+    html += `<span class="dbadge br b${b.bracket}" title="Bracket ${b.bracket} · ${esc(b.name || '')} (estimated)${b.gc ? ` · ${b.gc} Game Changer${b.gc === 1 ? '' : 's'}` : ''}">B${b.bracket}</span>`;
+  }
+  if (r && r.games) {
+    const tip = `${r.wins} win${r.wins === 1 ? '' : 's'}, ${r.losses} loss${r.losses === 1 ? '' : 'es'}${r.draws ? `, ${r.draws} draw${r.draws === 1 ? '' : 's'}` : ''}`;
+    html += `<span class="dbadge wl" title="${tip}">${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''}</span>`;
+  }
+  if (box.innerHTML !== html) box.innerHTML = html;
+  const main = el.querySelector('.dtile-main');
+  if (main && !main.dataset.baseLabel) main.dataset.baseLabel = main.getAttribute('aria-label') || '';
+  if (main) {
+    const extra = [b && b.applies !== false && b.bracket ? `bracket ${b.bracket} (estimated)` : '', r && r.games ? `record ${r.wins} win${r.wins === 1 ? '' : 's'} ${r.losses} loss${r.losses === 1 ? '' : 'es'}` : ''].filter(Boolean).join(', ');
+    main.setAttribute('aria-label', main.dataset.baseLabel + (extra ? `, ${extra}` : ''));
+  }
+}
+
+window.addEventListener('decks-changed', () => setTimeout(() => ensureExtras(true), 300));
+window.addEventListener('records-changed', () => ensureExtras(true));
+// a game just closed (common/game.js takes "in-game" off <html>): its result may be on these tiles now
+let wasInGame = document.documentElement.classList.contains('in-game');
+new MutationObserver(() => {
+  const now = document.documentElement.classList.contains('in-game');
+  // R15 live-owner: the server files a conceded / left game in records.json only when that game has really ended (the AIs
+  // play on, or the stop takes a moment), often after this first look: the tile kept the old "1–1". Look again later too.
+  if (wasInGame && !now) for (const ms of [500, 4000, 12000, 30000]) setTimeout(() => ensureExtras(true), ms);
+  wasInGame = now;
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+window.addEventListener('hashchange', () => { if (document.querySelector('.dtile[data-key]')) ensureExtras(); });

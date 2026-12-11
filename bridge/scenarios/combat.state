@@ -1,0 +1,14 @@
+# Combat-tricks table (used by the live tests, both seats are bridge players).
+# p0 = "You" (green): two 2/2 bears ready to fight, Giant Growth in hand, 2 Forests.
+# p1 = "Opponent" (red): Hill Giant (3/3), Shock in hand, 3 Mountains.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Giant Growth
+p0battlefield=Grizzly Bears;Runeclaw Bear;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Shock
+p1battlefield=Hill Giant;Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,13 @@
+# Round 10 table pack: Undo (UndoSupport.java). p0 = "You": Forest, Forest, Forest, Mountain; Grizzly Bears (1G) and Giant
+# Fog (G, an instant: with the Bears on the stack you still have something to do, so holding priority stops there).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Grizzly Bears;Fog
+p0battlefield=Forest;Forest;Forest;Mountain
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

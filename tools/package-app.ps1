@@ -1,0 +1,109 @@
+# Builds the downloadable desktop app: dist\Proliferate\Proliferate.exe (+ bundled Java, Forge, card database, web pages).
+# (The app was called Stackwise before 0.2.0; ProliferateMain copies an old Documents\Stackwise folder on first start.)
+# Usage:  powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 [-Zip] [-OwnerDecks] [-OutDir <folder>]
+#   -Zip         also make dist\Proliferate-<version>-windows.zip (the file you share)
+#   -OwnerDecks  include everything in my-decks\ as starter decks (default: only the public example deck)
+#   -OutDir      R14 release: build into another folder instead of dist\ (test builds; make-release.ps1 reads dist\)
+#   -Version     normally left out: version.txt (project root) is the single source of truth for the version
+# Also copies version.txt and release.properties (where app updates come from) into bridge.jar. For a release, run
+# tools\release\make-release.ps1 afterwards (signs the zip, writes latest.json).
+param([switch]$Zip, [switch]$OwnerDecks, [string]$Version = "", [string]$OutDir = "")
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $Version) { $Version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim() }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "version.txt must hold a version like 0.3.0 (found '$Version')" }
+$appVersion = $Version -replace '-.*$', ''   # jpackage accepts numbers only
+$jdk = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
+if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\jpackage.exe")) { $jdk = $env:JAVA_HOME }   # CI (actions/setup-java)
+if (-not (Test-Path "$jdk\bin\jpackage.exe")) { $jdk = Split-Path -Parent (Split-Path -Parent (Get-Command java).Source) }
+$dist = if ($OutDir) { [IO.Path]::GetFullPath($OutDir) } else { Join-Path $root "dist" }; $stage = Join-Path $dist "staging"; $out = Join-Path $dist "Proliferate"
+
+Write-Host "== 1/6 build the bridge (into dist\staging\classes, so a dev server running from bridge\build is not disturbed)"
+Remove-Item -Recurse -Force $stage, $out -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$stage\lib", "$stage\classes" | Out-Null
+$forgeJar = Get-ChildItem "$root\engine\forge\forge-gui-desktop\target\*-jar-with-dependencies.jar" | Select-Object -First 1
+# R14 release: say what is missing on a clean checkout instead of failing later with an odd error
+if (-not $forgeJar) { throw "Forge is not built (no engine\forge\forge-gui-desktop\target\*-jar-with-dependencies.jar). Run setup.bat first." }
+if (-not (Test-Path "$root\engine\forge\forge-run\res\cardsfolder\cardsfolder.zip")) { throw "No packed card database in engine\forge\forge-run. Run: java bridge/Launcher.java test (it packs the cards)." }
+$sources = Get-ChildItem "$root\bridge\src" -Recurse -Filter "*.java" | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
+Set-Content "$stage\sources.txt" $sources -Encoding ascii
+& "$jdk\bin\javac.exe" -d "$stage\classes" -cp $forgeJar.FullName -encoding UTF-8 -nowarn "@$stage\sources.txt"
+if ($LASTEXITCODE) { throw "build failed" }
+
+Write-Host "== 2/6 stage jars (with version.txt and release.properties inside bridge.jar: see Release.java)"
+Copy-Item (Join-Path $root "version.txt") "$stage\classes\mtgar\bridge\version.txt"
+Copy-Item (Join-Path $root "release.properties") "$stage\classes\mtgar\bridge\release.properties"
+& "$jdk\bin\jar.exe" --create --file "$stage\lib\bridge.jar" -C "$stage\classes" .
+Copy-Item $forgeJar.FullName "$stage\lib\forge.jar"
+
+Write-Host "== 3/6 Java runtime (jlink, keeps bin\java.exe for the server process)"
+& "$jdk\bin\jlink.exe" --add-modules "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.httpserver,jdk.net,jdk.localedata,jdk.management" `
+    --strip-debug --no-header-files --no-man-pages --generate-cds-archive --output "$stage\runtime"   # R14 release: CDS archive = faster JVM start
+if ($LASTEXITCODE) { throw "jlink failed" }
+
+Write-Host "== 4/6 jpackage app image"
+& "$jdk\bin\jpackage.exe" --type app-image --name Proliferate --app-version $appVersion --vendor "Proliferate (fan project)" `
+    --input "$stage\lib" --main-jar bridge.jar --main-class mtgar.bridge.ProliferateMain --runtime-image "$stage\runtime" `
+    --java-options "-Xmx512m" --icon (Join-Path $root "tools/assets/brand/proliferate-bloom.ico") --dest $dist
+if ($LASTEXITCODE) { throw "jpackage failed" }
+
+Write-Host "== 5/6 app content (web pages, Forge resources, starter decks, licenses)"
+$home2 = Join-Path $out "home"
+New-Item -ItemType Directory -Force "$home2\forge-run", "$home2\decks-seed" | Out-Null
+# R14 release: the table's captured test messages (app\table\fixtures, ~6.5 MB) are for developers only
+# R15 release: also the fixture player (table\standalone.html, useless without the fixtures) and the brand preview page
+robocopy "$root\bridge\web" "$home2\web" /E /XD "$root\bridge\web\app\table\fixtures" /XF standalone.html preview.html /NFL /NDL /NJH /NJS /NP | Out-Null
+# R15 final-shell: leave out THIS PC's card-update state (it told every new user "checked Dec 10 ... 12 cards you
+# installed by hand stay as they are"): res\cardsync-check.json = the last "Check now" result and its GitHub date cache
+# (the first check on the user's PC writes it again; until then Settings says "Not checked yet"), and
+# res\cardsfolder\_cardsync + res\tokenscripts\_cardsync = loose files of a card update waiting for a restart.
+# res\cardsync.json (the manifest: which Forge commit the shipped cards are at) MUST ship, or the first check would take
+# every card the last update installed for one installed by hand. Proliferate's own card fixes (engine\patches\...\
+# cardsfolder: the "installed by hand" scripts) are inside cardsfolder.zip and ship as before. backups\,
+# cardsync-pending\, cardsync-auto.json, cardsync.lock, PACKED_FROM.txt and results\ are in forge-run\, not res\, so
+# they are never copied.
+$machineState = @("cardsync-check.json")
+$machineStateDirs = @("_cardsync")
+# R14 perf: leave out Forge's card-name translations (res\languages\cardnames-*.txt, 55 MB unpacked): Forge reads one
+# only when its UI language is not English, which Proliferate never sets (a missing file is ignored, CardTranslation)
+robocopy "$root\engine\forge\forge-run\res" "$home2\forge-run\res" /E /NFL /NDL /NJH /NJS /NP /XF "cardnames-*.txt" @machineState `
+    /XD "$root\engine\forge\forge-run\res\music" "$root\engine\forge\forge-run\res\skins" @machineStateDirs | Out-Null
+# R14 release: also Forge's desktop music (16 MB) and Swing skins (18 MB), unused by the web UI (checked: start + a full
+# 4-player AI game, no errors). res\quest must stay: Forge's precons (random opponents) live there.
+if ($OwnerDecks) { Copy-Item "$root\my-decks\*" "$home2\decks-seed\" -Force }
+# R14 release: public builds seed only the published example deck (the old "first 3 *.txt" picked the owner's own decks)
+else { Copy-Item "$root\my-decks\example-mutant-menace.txt" "$home2\decks-seed\" }
+Copy-Item "$root\bridge\LICENSE" "$out\LICENSE-GPL3.txt"
+Copy-Item "$root\tools\release\THIRD-PARTY-NOTICES.txt" "$out\THIRD-PARTY-NOTICES.txt"
+$repoLine = Get-Content (Join-Path $root "release.properties") | Where-Object { $_ -match '^\s*repo\s*=' } | Select-Object -First 1
+$repo = ($repoLine -replace '^\s*repo\s*=\s*', '').Trim()
+$forgeCommit = (Get-Content (Join-Path $root "engine\FORGE_COMMIT") -Raw).Trim()
+# R15 release: the Fan Content Policy notice in its required wording (it said only "not affiliated" before)
+@"
+Proliferate $Version - free, unofficial fan-made card game table (rules engine: Forge, GPL-3.0).
+Double-click Proliferate.exe. The first start reads the card database (up to a minute).
+Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.
+Your decks: Documents\Proliferate\decks   Test reports: Documents\Proliferate\results   Logs: home\logs
+(or %LOCALAPPDATA%\Proliferate\logs if this folder is read-only). If it does not start, a message shows the log.
+Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).
+The previous version is kept in previous-version\ after an update.
+Upgrading from Stackwise: your old Documents\Stackwise folder is copied (not moved) to Documents\Proliferate.
+Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
+Card images are loaded from Scryfall at runtime and are not included.
+Licence: GNU GPL v3 (LICENSE-GPL3.txt). Bundled components and their licences: THIRD-PARTY-NOTICES.txt.
+Source code of this version (Proliferate and its changes to Forge in engine/patches): https://github.com/$repo
+(tag v$Version). Forge: https://github.com/Card-Forge/forge at commit $forgeCommit.
+Privacy: no account, no tracking. Network use: card images/prices (Scryfall), update checks (GitHub), optional deck
+insights (Commander Spellbook, only when switched on), online rooms (only when you host or join one).
+"@ | Set-Content "$out\README.txt" -Encoding utf8
+
+Write-Host "== 6/6 done"
+$size = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
+Write-Host "$out ($size MB). Run $out\Proliferate.exe"
+if ($Zip) {
+    $zipPath = Join-Path $dist "Proliferate-$Version-windows.zip"
+    Remove-Item $zipPath -ErrorAction SilentlyContinue
+    Compress-Archive -Path $out -DestinationPath $zipPath -CompressionLevel Optimal
+    Write-Host "zip: $zipPath"
+}

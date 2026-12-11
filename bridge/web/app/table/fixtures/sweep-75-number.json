@@ -1,0 +1,2845 @@
+{
+  "type": "decision",
+  "kind": "number",
+  "prompt": "How many?",
+  "min": 8,
+  "max": 80,
+  "options": [],
+  "source": {
+    "id": 181,
+    "name": "Lathiel, the Bounteous Dawn",
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Unicorn"
+    ],
+    "supertypes": [
+      "Legendary"
+    ],
+    "colors": [
+      "W",
+      "G"
+    ],
+    "set": "MUL",
+    "collectorNumber": "50",
+    "art": 1,
+    "text": "Lifelink\n\nAt the beginning of each end step, if you gained life this turn, distribute up to that many +1/+1 counters among any number of other target creatures.",
+    "manaCost": "{2}{G}{W}",
+    "cmc": 4,
+    "keywords": [
+      "Lifelink"
+    ],
+    "power": 3,
+    "toughness": 3,
+    "basePower": 2,
+    "baseToughness": 2,
+    "summoningSick": true,
+    "tapped": false
+  },
+  "seq": 22,
+  "state": {
+    "you": "You",
+    "turn": 1,
+    "phase": "END_OF_TURN",
+    "activePlayer": "You",
+    "priorityPlayer": "You",
+    "turnOrder": [
+      "You",
+      "Alice",
+      "Bob"
+    ],
+    "players": [
+      {
+        "name": "You",
+        "seat": 1,
+        "life": 96,
+        "poison": 0,
+        "handSize": 4,
+        "librarySize": 40,
+        "manaPool": {},
+        "hand": [
+          {
+            "id": 182,
+            "name": "Lightning Bolt",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "63",
+            "art": 1,
+            "text": "Lightning Bolt deals 3 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 183,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0
+          },
+          {
+            "id": 184,
+            "name": "Grizzly Bears",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Bear"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "77",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 185,
+            "name": "Divination",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-51",
+            "art": 1,
+            "text": "Draw two cards.",
+            "manaCost": "{2}{U}",
+            "cmc": 3
+          }
+        ],
+        "counters": {},
+        "status": {},
+        "battlefield": [
+          {
+            "id": 275,
+            "name": "Soldier Token",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Soldier"
+            ],
+            "colors": [
+              "W"
+            ],
+            "token": true,
+            "tokenSet": "10E",
+            "tokenNumber": "1",
+            "imageKey": "t:w_1_1_soldier|10E|1|1",
+            "tokenText": "",
+            "tokenPT": "1/1",
+            "text": "",
+            "cmc": 0,
+            "power": 2,
+            "toughness": 2,
+            "basePower": 1,
+            "baseToughness": 1,
+            "tapped": false
+          },
+          {
+            "id": 276,
+            "name": "Treasure Token",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [
+              "Treasure"
+            ],
+            "colors": [],
+            "token": true,
+            "tokenSet": "2X2",
+            "tokenNumber": "22",
+            "imageKey": "t:c_a_treasure_sac|2X2|22|1",
+            "tokenText": "{T}, Sacrifice this token: Add one mana of any color.",
+            "text": "{T}, Sacrifice this token: Add one mana of any color.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W",
+              "U",
+              "B",
+              "R",
+              "G"
+            ],
+            "manaArtifact": true
+          },
+          {
+            "id": 238,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": true,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 239,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": true,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 240,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": true,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 241,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 242,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 243,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 244,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 245,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 246,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 247,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 248,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 249,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 250,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 251,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 252,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 253,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 254,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 255,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 256,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 257,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 258,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": true,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 259,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 260,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 261,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 262,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 263,
+            "name": "Wastes",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "SLZ",
+            "collectorNumber": "364",
+            "art": 1,
+            "text": "{T}: Add {C}.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "C"
+            ]
+          },
+          {
+            "id": 264,
+            "name": "Breeding Pool",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest",
+              "Island"
+            ],
+            "colors": [],
+            "set": "TRK",
+            "collectorNumber": "279",
+            "art": 1,
+            "text": "As Breeding Pool enters, you may pay 2 life. If you don't, it enters tapped.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U",
+              "G"
+            ]
+          },
+          {
+            "id": 265,
+            "name": "Watery Grave",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island",
+              "Swamp"
+            ],
+            "colors": [],
+            "set": "TRK",
+            "collectorNumber": "306",
+            "art": 1,
+            "text": "As Watery Grave enters, you may pay 2 life. If you don't, it enters tapped.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U",
+              "B"
+            ]
+          },
+          {
+            "id": 266,
+            "name": "Command Tower",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "521",
+            "art": 1,
+            "text": "{T}: Add one mana of any color in your commander's color identity.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W",
+              "U",
+              "B",
+              "R",
+              "G"
+            ]
+          },
+          {
+            "id": 267,
+            "name": "Sol Ring",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "499",
+            "art": 1,
+            "text": "{T}: Add {C}{C}.",
+            "manaCost": "{1}",
+            "cmc": 1,
+            "tapped": false,
+            "produces": [
+              "C"
+            ],
+            "manaArtifact": true
+          },
+          {
+            "id": 268,
+            "name": "Arcane Signet",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "485",
+            "art": 1,
+            "text": "{T}: Add one mana of any color in your commander's color identity.",
+            "manaCost": "{2}",
+            "cmc": 2,
+            "tapped": false,
+            "produces": [
+              "W",
+              "U",
+              "B",
+              "R",
+              "G"
+            ],
+            "manaArtifact": true
+          },
+          {
+            "id": 269,
+            "name": "Bonesplitter",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [
+              "Equipment"
+            ],
+            "colors": [],
+            "set": "HA4",
+            "collectorNumber": "21",
+            "art": 1,
+            "text": "Equipped creature gets +2/+0.\n\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+            "manaCost": "{1}",
+            "cmc": 1,
+            "keywords": [
+              "Equip {1}"
+            ],
+            "tapped": false
+          },
+          {
+            "id": 270,
+            "name": "Glorious Anthem",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [],
+            "colors": [
+              "W"
+            ],
+            "set": "M21",
+            "collectorNumber": "21",
+            "art": 1,
+            "text": "Creatures you control get +1/+1.",
+            "manaCost": "{1}{W}{W}",
+            "cmc": 3,
+            "tapped": false
+          },
+          {
+            "id": 271,
+            "name": "Grizzly Bears",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Bear"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "77",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}",
+            "cmc": 2,
+            "power": 3,
+            "toughness": 3,
+            "basePower": 2,
+            "baseToughness": 2,
+            "tapped": false
+          },
+          {
+            "id": 272,
+            "name": "Serra Angel",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Angel"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "10",
+            "art": 1,
+            "text": "Flying, vigilance",
+            "manaCost": "{3}{W}{W}",
+            "cmc": 5,
+            "keywords": [
+              "Flying",
+              "Vigilance"
+            ],
+            "power": 6,
+            "toughness": 6,
+            "basePower": 4,
+            "baseToughness": 4,
+            "counters": {
+              "+1/+1": 1
+            },
+            "tapped": false
+          },
+          {
+            "id": 273,
+            "name": "Llanowar Elves",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elf",
+              "Druid"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "81",
+            "art": 1,
+            "text": "{T}: Add {G}.",
+            "manaCost": "{G}",
+            "cmc": 1,
+            "power": 2,
+            "toughness": 2,
+            "basePower": 1,
+            "baseToughness": 1,
+            "tapped": false
+          },
+          {
+            "id": 274,
+            "name": "Prodigal Sorcerer",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Human",
+              "Wizard",
+              "Sorcerer"
+            ],
+            "colors": [
+              "U"
+            ],
+            "set": "30A",
+            "collectorNumber": "73",
+            "art": 1,
+            "text": "{T}: Prodigal Sorcerer deals 1 damage to any target.",
+            "manaCost": "{2}{U}",
+            "cmc": 3,
+            "power": 2,
+            "toughness": 2,
+            "basePower": 1,
+            "baseToughness": 1,
+            "tapped": false
+          },
+          {
+            "id": 277,
+            "name": "Chandra Nalaar",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Chandra"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M11-127",
+            "art": 1,
+            "text": "+1: Chandra Nalaar deals 1 damage to target player or planeswalker.\n\n-X: Chandra Nalaar deals X damage to target creature.\n\n-8: Chandra Nalaar deals 10 damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+            "manaCost": "{3}{R}{R}",
+            "cmc": 5,
+            "loyalty": 6,
+            "counters": {
+              "Loyalty": 6
+            },
+            "tapped": false
+          },
+          {
+            "id": 181,
+            "name": "Lathiel, the Bounteous Dawn",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Unicorn"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "W",
+              "G"
+            ],
+            "set": "MUL",
+            "collectorNumber": "50",
+            "art": 1,
+            "text": "Lifelink\n\nAt the beginning of each end step, if you gained life this turn, distribute up to that many +1/+1 counters among any number of other target creatures.",
+            "manaCost": "{2}{G}{W}",
+            "cmc": 4,
+            "keywords": [
+              "Lifelink"
+            ],
+            "power": 3,
+            "toughness": 3,
+            "basePower": 2,
+            "baseToughness": 2,
+            "summoningSick": true,
+            "tapped": false
+          }
+        ],
+        "lands": {
+          "W": {
+            "count": 6,
+            "tapped": 3
+          },
+          "U": {
+            "count": 8,
+            "tapped": 0
+          },
+          "B": {
+            "count": 7,
+            "tapped": 0
+          },
+          "R": {
+            "count": 6,
+            "tapped": 0
+          },
+          "G": {
+            "count": 7,
+            "tapped": 1
+          },
+          "C": {
+            "count": 1,
+            "tapped": 0
+          }
+        },
+        "firstLands": {
+          "W": {
+            "id": 238,
+            "name": "Plains",
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "turn": 1
+          },
+          "U": {
+            "id": 243,
+            "name": "Island",
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "turn": 1
+          },
+          "B": {
+            "id": 248,
+            "name": "Swamp",
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "turn": 1
+          },
+          "R": {
+            "id": 253,
+            "name": "Mountain",
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "turn": 1
+          },
+          "G": {
+            "id": 258,
+            "name": "Forest",
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "turn": 1
+          },
+          "C": {
+            "id": 263,
+            "name": "Wastes",
+            "set": "SLZ",
+            "collectorNumber": "364",
+            "art": 1,
+            "turn": 1
+          }
+        },
+        "graveyard": [
+          {
+            "id": 226,
+            "name": "Mind Stone",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "497",
+            "art": 1,
+            "text": "{T}: Add {C}.\n\n{1}, {T}, Sacrifice Mind Stone: Draw a card.",
+            "manaCost": "{2}",
+            "cmc": 2
+          },
+          {
+            "id": 227,
+            "name": "Pacifism",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [
+              "Aura"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "MSC",
+            "collectorNumber": "575",
+            "art": 1,
+            "text": "Enchant creature\n\nEnchanted creature can't attack or block.",
+            "manaCost": "{1}{W}",
+            "cmc": 2,
+            "keywords": [
+              "Enchant creature"
+            ]
+          },
+          {
+            "id": 228,
+            "name": "Lightning Bolt",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "63",
+            "art": 1,
+            "text": "Lightning Bolt deals 3 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 229,
+            "name": "Divination",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-51",
+            "art": 1,
+            "text": "Draw two cards.",
+            "manaCost": "{2}{U}",
+            "cmc": 3
+          },
+          {
+            "id": 230,
+            "name": "Grizzly Bears",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Bear"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "77",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 231,
+            "name": "Chandra Nalaar",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Chandra"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M11-127",
+            "art": 1,
+            "text": "+1: Chandra Nalaar deals 1 damage to target player or planeswalker.\n\n-X: Chandra Nalaar deals X damage to target creature.\n\n-8: Chandra Nalaar deals 10 damage to target player or planeswalker and each creature that player or that planeswalker's controller controls.",
+            "manaCost": "{3}{R}{R}",
+            "cmc": 5
+          },
+          {
+            "id": 232,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0
+          },
+          {
+            "id": 233,
+            "name": "Ornithopter",
+            "types": [
+              "Artifact",
+              "Creature"
+            ],
+            "subtypes": [
+              "Thopter"
+            ],
+            "colors": [],
+            "set": "SLZ",
+            "collectorNumber": "109",
+            "art": 1,
+            "text": "Flying",
+            "manaCost": "{0}",
+            "cmc": 0,
+            "keywords": [
+              "Flying"
+            ]
+          },
+          {
+            "id": 234,
+            "name": "Shock",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "MSC",
+            "collectorNumber": "809",
+            "art": 1,
+            "text": "Shock deals 2 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 235,
+            "name": "Lava Spike",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [
+              "Arcane"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "TSR",
+            "collectorNumber": "347",
+            "art": 1,
+            "text": "Lava Spike deals 3 damage to target player or planeswalker.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 236,
+            "name": "Hill Giant",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Giant"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "30A",
+            "collectorNumber": "153",
+            "art": 1,
+            "text": "",
+            "manaCost": "{3}{R}",
+            "cmc": 4
+          },
+          {
+            "id": 237,
+            "name": "Rampant Growth",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "G"
+            ],
+            "set": "TRC",
+            "collectorNumber": "468",
+            "art": 1,
+            "text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          }
+        ],
+        "exile": [
+          {
+            "id": 278,
+            "name": "Shock",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "MSC",
+            "collectorNumber": "809",
+            "art": 1,
+            "text": "Shock deals 2 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 279,
+            "name": "Hill Giant",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Giant"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "30A",
+            "collectorNumber": "153",
+            "art": 1,
+            "text": "",
+            "manaCost": "{3}{R}",
+            "cmc": 4
+          },
+          {
+            "id": 280,
+            "name": "Rampant Growth",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "G"
+            ],
+            "set": "TRC",
+            "collectorNumber": "468",
+            "art": 1,
+            "text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 281,
+            "name": "Pacifism",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [
+              "Aura"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "MSC",
+            "collectorNumber": "575",
+            "art": 1,
+            "text": "Enchant creature\n\nEnchanted creature can't attack or block.",
+            "manaCost": "{1}{W}",
+            "cmc": 2,
+            "keywords": [
+              "Enchant creature"
+            ]
+          }
+        ],
+        "command": [
+          {
+            "id": 282,
+            "name": "Kenrith, the Returned King",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Human",
+              "Noble"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "MB2",
+            "collectorNumber": "13",
+            "art": 1,
+            "text": "{R}: All creatures gain trample and haste until end of turn.\n\n{1}{G}: Put a +1/+1 counter on target creature.\n\n{2}{W}: Target player gains 5 life.\n\n{3}{U}: Target player draws a card.\n\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control.",
+            "manaCost": "{4}{W}",
+            "cmc": 5,
+            "commander": true,
+            "colorIdentity": [
+              "W",
+              "U",
+              "B",
+              "R",
+              "G"
+            ]
+          }
+        ],
+        "commanders": [
+          {
+            "id": 282,
+            "name": "Kenrith, the Returned King",
+            "zone": "Command",
+            "zoneLabel": "Command zone",
+            "timesCast": 0,
+            "tax": 0
+          }
+        ],
+        "commanderDamage": []
+      },
+      {
+        "name": "Alice",
+        "seat": 2,
+        "life": 98,
+        "poison": 0,
+        "handSize": 6,
+        "librarySize": 18,
+        "manaPool": {},
+        "counters": {},
+        "status": {},
+        "battlefield": [
+          {
+            "id": 330,
+            "name": "Goblin Token",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Goblin"
+            ],
+            "colors": [
+              "R"
+            ],
+            "token": true,
+            "tokenSet": "10E",
+            "tokenNumber": "4",
+            "imageKey": "t:r_1_1_goblin|10E|4|1",
+            "tokenText": "",
+            "tokenPT": "1/1",
+            "text": "Haste",
+            "cmc": 0,
+            "keywords": [
+              "Haste"
+            ],
+            "power": 1,
+            "toughness": 1,
+            "basePower": 1,
+            "baseToughness": 1,
+            "tapped": false
+          },
+          {
+            "id": 317,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 318,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 319,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 320,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 321,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 322,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 323,
+            "name": "Steam Vents",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island",
+              "Mountain"
+            ],
+            "colors": [],
+            "set": "TRK",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "As Steam Vents enters, you may pay 2 life. If you don't, it enters tapped.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U",
+              "R"
+            ]
+          },
+          {
+            "id": 324,
+            "name": "Mind Stone",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "497",
+            "art": 1,
+            "text": "{T}: Add {C}.\n\n{1}, {T}, Sacrifice Mind Stone: Draw a card.",
+            "manaCost": "{2}",
+            "cmc": 2,
+            "tapped": false,
+            "produces": [
+              "C"
+            ],
+            "manaArtifact": true
+          },
+          {
+            "id": 325,
+            "name": "Bonesplitter",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [
+              "Equipment"
+            ],
+            "colors": [],
+            "set": "HA4",
+            "collectorNumber": "21",
+            "art": 1,
+            "text": "Equipped creature gets +2/+0.\n\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+            "manaCost": "{1}",
+            "cmc": 1,
+            "keywords": [
+              "Equip {1}"
+            ],
+            "tapped": false
+          },
+          {
+            "id": 326,
+            "name": "Fervor",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "TLE",
+            "collectorNumber": "29",
+            "art": 1,
+            "text": "Creatures you control have haste.",
+            "manaCost": "{2}{R}",
+            "cmc": 3,
+            "tapped": false
+          },
+          {
+            "id": 327,
+            "name": "Hill Giant",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Giant"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "30A",
+            "collectorNumber": "153",
+            "art": 1,
+            "text": "Haste",
+            "manaCost": "{3}{R}",
+            "cmc": 4,
+            "keywords": [
+              "Haste"
+            ],
+            "power": 3,
+            "toughness": 3,
+            "basePower": 3,
+            "baseToughness": 3,
+            "tapped": false
+          },
+          {
+            "id": 328,
+            "name": "Llanowar Elves",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elf",
+              "Druid"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "81",
+            "art": 1,
+            "text": "Haste\n\n{T}: Add {G}.",
+            "manaCost": "{G}",
+            "cmc": 1,
+            "keywords": [
+              "Haste"
+            ],
+            "power": 3,
+            "toughness": 3,
+            "basePower": 1,
+            "baseToughness": 1,
+            "counters": {
+              "+1/+1": 2
+            },
+            "tapped": false
+          },
+          {
+            "id": 329,
+            "name": "Serra Angel",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Angel"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "10",
+            "art": 1,
+            "text": "Flying, vigilance, haste",
+            "manaCost": "{3}{W}{W}",
+            "cmc": 5,
+            "keywords": [
+              "Flying",
+              "Vigilance",
+              "Haste"
+            ],
+            "power": 4,
+            "toughness": 4,
+            "basePower": 4,
+            "baseToughness": 4,
+            "tapped": false
+          },
+          {
+            "id": 331,
+            "name": "Ajani Goldmane",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Ajani"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "SLD",
+            "collectorNumber": "745",
+            "art": 1,
+            "text": "+1: You gain 2 life.\n\n-1: Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn.\n\n-6: Create a white Avatar creature token. It has \"This token's power and toughness are each equal to your life total.\"",
+            "manaCost": "{2}{W}{W}",
+            "cmc": 4,
+            "loyalty": 4,
+            "counters": {
+              "Loyalty": 4
+            },
+            "tapped": false
+          },
+          {
+            "id": 332,
+            "name": "Craw Wurm",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Wurm"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "30A",
+            "collectorNumber": "186",
+            "art": 1,
+            "text": "Haste",
+            "manaCost": "{4}{G}{G}",
+            "cmc": 6,
+            "keywords": [
+              "Haste"
+            ],
+            "power": 6,
+            "toughness": 4,
+            "basePower": 6,
+            "baseToughness": 4,
+            "tapped": true
+          }
+        ],
+        "lands": {
+          "R": {
+            "count": 3,
+            "tapped": 0
+          },
+          "U": {
+            "count": 2,
+            "tapped": 0
+          },
+          "G": {
+            "count": 1,
+            "tapped": 0
+          },
+          "W": {
+            "count": 1,
+            "tapped": 0
+          },
+          "B": {
+            "count": 1,
+            "tapped": 0
+          }
+        },
+        "firstLands": {
+          "R": {
+            "id": 317,
+            "name": "Mountain",
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "turn": 1
+          },
+          "U": {
+            "id": 319,
+            "name": "Island",
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "turn": 1
+          },
+          "G": {
+            "id": 320,
+            "name": "Forest",
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "turn": 1
+          },
+          "W": {
+            "id": 321,
+            "name": "Plains",
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "turn": 1
+          },
+          "B": {
+            "id": 322,
+            "name": "Swamp",
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "turn": 1
+          }
+        },
+        "graveyard": [
+          {
+            "id": 309,
+            "name": "Sol Ring",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "499",
+            "art": 1,
+            "text": "{T}: Add {C}{C}.",
+            "manaCost": "{1}",
+            "cmc": 1
+          },
+          {
+            "id": 310,
+            "name": "Pacifism",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [
+              "Aura"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "MSC",
+            "collectorNumber": "575",
+            "art": 1,
+            "text": "Enchant creature\n\nEnchanted creature can't attack or block.",
+            "manaCost": "{1}{W}",
+            "cmc": 2,
+            "keywords": [
+              "Enchant creature"
+            ]
+          },
+          {
+            "id": 311,
+            "name": "Shock",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "MSC",
+            "collectorNumber": "809",
+            "art": 1,
+            "text": "Shock deals 2 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 312,
+            "name": "Divination",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-51",
+            "art": 1,
+            "text": "Draw two cards.",
+            "manaCost": "{2}{U}",
+            "cmc": 3
+          },
+          {
+            "id": 313,
+            "name": "Hill Giant",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Giant"
+            ],
+            "colors": [
+              "R"
+            ],
+            "set": "30A",
+            "collectorNumber": "153",
+            "art": 1,
+            "text": "",
+            "manaCost": "{3}{R}",
+            "cmc": 4
+          },
+          {
+            "id": 314,
+            "name": "Ajani Goldmane",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Ajani"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "SLD",
+            "collectorNumber": "745",
+            "art": 1,
+            "text": "+1: You gain 2 life.\n\n-1: Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn.\n\n-6: Create a white Avatar creature token. It has \"This token's power and toughness are each equal to your life total.\"",
+            "manaCost": "{2}{W}{W}",
+            "cmc": 4
+          },
+          {
+            "id": 315,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0
+          },
+          {
+            "id": 316,
+            "name": "Ornithopter",
+            "types": [
+              "Artifact",
+              "Creature"
+            ],
+            "subtypes": [
+              "Thopter"
+            ],
+            "colors": [],
+            "set": "SLZ",
+            "collectorNumber": "109",
+            "art": 1,
+            "text": "Flying",
+            "manaCost": "{0}",
+            "cmc": 0,
+            "keywords": [
+              "Flying"
+            ]
+          },
+          {
+            "id": 385,
+            "name": "Divination",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-51",
+            "art": 1,
+            "text": "Draw two cards.",
+            "manaCost": "{2}{U}",
+            "cmc": 3
+          }
+        ],
+        "exile": [
+          {
+            "id": 333,
+            "name": "Lightning Bolt",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "63",
+            "art": 1,
+            "text": "Lightning Bolt deals 3 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 334,
+            "name": "Grizzly Bears",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Bear"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "77",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 335,
+            "name": "Giant Growth",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "G"
+            ],
+            "set": "MSH",
+            "collectorNumber": "167",
+            "art": 1,
+            "text": "Target creature gets +3/+3 until end of turn.",
+            "manaCost": "{G}",
+            "cmc": 1
+          }
+        ],
+        "command": [],
+        "commanderDamage": []
+      },
+      {
+        "name": "Bob",
+        "seat": 3,
+        "life": 98,
+        "poison": 0,
+        "handSize": 4,
+        "librarySize": 20,
+        "manaPool": {},
+        "counters": {},
+        "status": {},
+        "battlefield": [
+          {
+            "id": 379,
+            "name": "Saproling Token",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Saproling"
+            ],
+            "colors": [
+              "G"
+            ],
+            "token": true,
+            "tokenSet": "10E",
+            "tokenNumber": "5",
+            "imageKey": "t:g_1_1_saproling|10E|5|1",
+            "tokenText": "",
+            "tokenPT": "1/1",
+            "text": "",
+            "cmc": 0,
+            "power": 1,
+            "toughness": 1,
+            "basePower": 1,
+            "baseToughness": 1,
+            "tapped": false
+          },
+          {
+            "id": 367,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 368,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "G"
+            ]
+          },
+          {
+            "id": 369,
+            "name": "Island",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Island"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "text": "({T}: Add {U}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "U"
+            ]
+          },
+          {
+            "id": 370,
+            "name": "Swamp",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "text": "({T}: Add {B}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B"
+            ]
+          },
+          {
+            "id": 371,
+            "name": "Plains",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Plains"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "text": "({T}: Add {W}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "W"
+            ]
+          },
+          {
+            "id": 372,
+            "name": "Mountain",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Mountain"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "text": "({T}: Add {R}.)",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "R"
+            ]
+          },
+          {
+            "id": 373,
+            "name": "Overgrown Tomb",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Swamp",
+              "Forest"
+            ],
+            "colors": [],
+            "set": "TRK",
+            "collectorNumber": "289",
+            "art": 1,
+            "text": "As Overgrown Tomb enters, you may pay 2 life. If you don't, it enters tapped.",
+            "cmc": 0,
+            "tapped": false,
+            "produces": [
+              "B",
+              "G"
+            ]
+          },
+          {
+            "id": 374,
+            "name": "Sol Ring",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "499",
+            "art": 1,
+            "text": "{T}: Add {C}{C}.",
+            "manaCost": "{1}",
+            "cmc": 1,
+            "tapped": false,
+            "produces": [
+              "C"
+            ],
+            "manaArtifact": true
+          },
+          {
+            "id": 375,
+            "name": "Ornithopter",
+            "types": [
+              "Artifact",
+              "Creature"
+            ],
+            "subtypes": [
+              "Thopter"
+            ],
+            "colors": [],
+            "set": "SLZ",
+            "collectorNumber": "109",
+            "art": 1,
+            "text": "Flying",
+            "manaCost": "{0}",
+            "cmc": 0,
+            "keywords": [
+              "Flying"
+            ],
+            "power": 0,
+            "toughness": 2,
+            "basePower": 0,
+            "baseToughness": 2,
+            "tapped": false
+          },
+          {
+            "id": 376,
+            "name": "Bad Moon",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [],
+            "colors": [
+              "B"
+            ],
+            "set": "FDC",
+            "collectorNumber": "87",
+            "art": 1,
+            "text": "Black creatures get +1/+1.",
+            "manaCost": "{1}{B}",
+            "cmc": 2,
+            "tapped": false
+          },
+          {
+            "id": 377,
+            "name": "Grizzly Bears",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Bear"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "77",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}",
+            "cmc": 2,
+            "power": 2,
+            "toughness": 2,
+            "basePower": 2,
+            "baseToughness": 2,
+            "tapped": false
+          },
+          {
+            "id": 378,
+            "name": "Craw Wurm",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Wurm"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "30A",
+            "collectorNumber": "186",
+            "art": 1,
+            "text": "",
+            "manaCost": "{4}{G}{G}",
+            "cmc": 6,
+            "power": 6,
+            "toughness": 4,
+            "basePower": 6,
+            "baseToughness": 4,
+            "tapped": false
+          },
+          {
+            "id": 380,
+            "name": "Jace Beleren",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Jace"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "U"
+            ],
+            "set": "PSPL",
+            "collectorNumber": "13",
+            "art": 1,
+            "text": "+2: Each player draws a card.\n\n-1: Target player draws a card.\n\n-10: Target player mills twenty cards.",
+            "manaCost": "{1}{U}{U}",
+            "cmc": 3,
+            "loyalty": 3,
+            "counters": {
+              "Loyalty": 3
+            },
+            "tapped": false
+          },
+          {
+            "id": 381,
+            "name": "Prodigal Sorcerer",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Human",
+              "Wizard",
+              "Sorcerer"
+            ],
+            "colors": [
+              "U"
+            ],
+            "set": "30A",
+            "collectorNumber": "73",
+            "art": 1,
+            "text": "{T}: Prodigal Sorcerer deals 1 damage to any target.",
+            "manaCost": "{2}{U}",
+            "cmc": 3,
+            "power": 2,
+            "toughness": 2,
+            "basePower": 1,
+            "baseToughness": 1,
+            "counters": {
+              "+1/+1": 1
+            },
+            "tapped": false
+          }
+        ],
+        "lands": {
+          "G": {
+            "count": 3,
+            "tapped": 0
+          },
+          "U": {
+            "count": 1,
+            "tapped": 0
+          },
+          "B": {
+            "count": 2,
+            "tapped": 0
+          },
+          "W": {
+            "count": 1,
+            "tapped": 0
+          },
+          "R": {
+            "count": 1,
+            "tapped": 0
+          }
+        },
+        "firstLands": {
+          "G": {
+            "id": 367,
+            "name": "Forest",
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "turn": 1
+          },
+          "U": {
+            "id": 369,
+            "name": "Island",
+            "set": "MDD",
+            "collectorNumber": "294",
+            "art": 1,
+            "turn": 1
+          },
+          "B": {
+            "id": 370,
+            "name": "Swamp",
+            "set": "MDD",
+            "collectorNumber": "296",
+            "art": 1,
+            "turn": 1
+          },
+          "W": {
+            "id": 371,
+            "name": "Plains",
+            "set": "MDD",
+            "collectorNumber": "292",
+            "art": 1,
+            "turn": 1
+          },
+          "R": {
+            "id": 372,
+            "name": "Mountain",
+            "set": "MDD",
+            "collectorNumber": "298",
+            "art": 1,
+            "turn": 1
+          }
+        },
+        "graveyard": [
+          {
+            "id": 360,
+            "name": "Mind Stone",
+            "types": [
+              "Artifact"
+            ],
+            "subtypes": [],
+            "colors": [],
+            "set": "TRC",
+            "collectorNumber": "497",
+            "art": 1,
+            "text": "{T}: Add {C}.\n\n{1}, {T}, Sacrifice Mind Stone: Draw a card.",
+            "manaCost": "{2}",
+            "cmc": 2
+          },
+          {
+            "id": 361,
+            "name": "Pacifism",
+            "types": [
+              "Enchantment"
+            ],
+            "subtypes": [
+              "Aura"
+            ],
+            "colors": [
+              "W"
+            ],
+            "set": "MSC",
+            "collectorNumber": "575",
+            "art": 1,
+            "text": "Enchant creature\n\nEnchanted creature can't attack or block.",
+            "manaCost": "{1}{W}",
+            "cmc": 2,
+            "keywords": [
+              "Enchant creature"
+            ]
+          },
+          {
+            "id": 362,
+            "name": "Counterspell",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PF26",
+            "collectorNumber": "5",
+            "art": 1,
+            "text": "Counter target spell.",
+            "manaCost": "{U}{U}",
+            "cmc": 2
+          },
+          {
+            "id": 363,
+            "name": "Rampant Growth",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "G"
+            ],
+            "set": "TRC",
+            "collectorNumber": "468",
+            "art": 1,
+            "text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+            "manaCost": "{1}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 364,
+            "name": "Craw Wurm",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Wurm"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "30A",
+            "collectorNumber": "186",
+            "art": 1,
+            "text": "",
+            "manaCost": "{4}{G}{G}",
+            "cmc": 6
+          },
+          {
+            "id": 365,
+            "name": "Jace Beleren",
+            "types": [
+              "Planeswalker"
+            ],
+            "subtypes": [
+              "Jace"
+            ],
+            "supertypes": [
+              "Legendary"
+            ],
+            "colors": [
+              "U"
+            ],
+            "set": "PSPL",
+            "collectorNumber": "13",
+            "art": 1,
+            "text": "+2: Each player draws a card.\n\n-1: Target player draws a card.\n\n-10: Target player mills twenty cards.",
+            "manaCost": "{1}{U}{U}",
+            "cmc": 3
+          },
+          {
+            "id": 366,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MDD",
+            "collectorNumber": "301",
+            "art": 1,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0
+          }
+        ],
+        "exile": [
+          {
+            "id": 382,
+            "name": "Shock",
+            "types": [
+              "Instant"
+            ],
+            "subtypes": [],
+            "colors": [
+              "R"
+            ],
+            "set": "MSC",
+            "collectorNumber": "809",
+            "art": 1,
+            "text": "Shock deals 2 damage to any target.",
+            "manaCost": "{R}",
+            "cmc": 1
+          },
+          {
+            "id": 383,
+            "name": "Llanowar Elves",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elf",
+              "Druid"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "SLZ",
+            "collectorNumber": "81",
+            "art": 1,
+            "text": "{T}: Add {G}.",
+            "manaCost": "{G}",
+            "cmc": 1
+          },
+          {
+            "id": 384,
+            "name": "Divination",
+            "types": [
+              "Sorcery"
+            ],
+            "subtypes": [],
+            "colors": [
+              "U"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-51",
+            "art": 1,
+            "text": "Draw two cards.",
+            "manaCost": "{2}{U}",
+            "cmc": 3
+          }
+        ],
+        "command": [],
+        "commanderDamage": []
+      }
+    ],
+    "stack": []
+  }
+}

@@ -1,0 +1,67 @@
+{
+ "static": {
+  "proactiveBy2": {
+   "p25": 2.0,
+   "median": 5.0,
+   "p75": 6.0,
+   "mean": 4.77
+  },
+  "proactiveBy2Printed": {
+   "p25": 3.0,
+   "median": 5.5,
+   "p75": 8.0,
+   "mean": 5.95
+  },
+  "ramp": {
+   "p25": 8.0,
+   "median": 10.0,
+   "p75": 12.0,
+   "mean": 9.99
+  },
+  "draw": {
+   "p25": 6.0,
+   "median": 8.0,
+   "p75": 11.0,
+   "mean": 8.32
+  },
+  "interaction": {
+   "p25": 8.0,
+   "median": 10.0,
+   "p75": 12.0,
+   "mean": 10.36
+  },
+  "avgPrinted": {
+   "p25": 3.42,
+   "median": 3.67,
+   "p75": 3.86,
+   "mean": 3.65
+  },
+  "avgEffective": {
+   "p25": 3.54,
+   "median": 3.79,
+   "p75": 4.05,
+   "mean": 3.79
+  },
+  "cheapSpells": {
+   "p25": 14.0,
+   "median": 17.0,
+   "p75": 21.0,
+   "mean": 17.55
+  },
+  "wipes": {
+   "p25": 3.0,
+   "median": 3.0,
+   "p75": 4.0,
+   "mean": 3.62
+  },
+  "protection": {
+   "p25": 1.0,
+   "median": 1.0,
+   "p75": 2.0,
+   "mean": 1.58
+  },
+  "decks": 184
+ },
+ "method": "RealCurve static analysis (POST /api/curve {\"precon\"}) of every bundled Commander precon in engine/forge/forge-gui/res/quest/commanderprecons (184 decks, 0 skipped); quartiles p25/median/p75 (inclusive). wipes and protection = the Board wipes / Protection ring counts of the optimizer (role or tag) of the same decks. Generated with tools/real-curve-baseline.py; no measured-game baseline yet (\"games\" absent).",
+ "generated": "2026-12-10"
+}

@@ -1,0 +1,11 @@
+# Forge GameState (puzzle format). p0 = seat 1 = our scripted "Bridge" player, p1 = Forge AI.
+# Applied right after mulligans, so every run starts from exactly this table.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Forest;Llanowar Elves;Forest;Grizzly Bears
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

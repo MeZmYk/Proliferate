@@ -1,0 +1,59 @@
+/* Proliferate: "Play with friends" screen (views/online.js) and the plain-browser join page (join.html). GPL-3.0-or-later. */
+/* R17 finish: the two panels side by side end on one line (equal heights), so the gap above "Online rooms" is the same */
+.ol-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.ol-grid > .panel + .panel { margin-top: 0; }
+/* R17 finish: one column below 1100 px (was 980): at ~1000 px the two columns wrapped "Your table" / "At the table" and pushed
+   each seat's remove button to a second line */
+@media (max-width: 1100px) { .ol-grid { grid-template-columns: 1fr; } }
+
+.ol-seats { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.ol-seat { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.18); }
+.ol-seat .btn.ghost { margin-left: auto; }
+.ol-me { opacity: 0.85; }
+.ol-num { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 8px; font-size: 13px; font-weight: 700; background: var(--panel-hi); color: var(--accent); }
+.ol-who { font-weight: 650; color: var(--ink); }
+
+.ol-check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.ol-check input { margin-top: 3px; accent-color: var(--accent); }
+.ol-check input:disabled + span { opacity: 0.6; }
+.ol-bad { color: var(--bad); }
+.ol-off { color: inherit; }   /* R17 finish: "no relay set up" is a normal state, not an error (was red) */
+/* R17 finish: internet outcomes that need the host to act (router said no / no answer / shared address): calm, not red */
+.ol-net-note { display: flex; gap: 10px; align-items: flex-start; color: var(--ink-dim); line-height: 1.5; }
+.ol-net-note > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.ol-net-note > .spinner { flex: none; width: 14px; height: 14px; margin-top: 2px; }   /* "Asking your router": text lines up with the notes */
+
+.ol-code-wrap { text-align: center; padding: 14px 0 18px; }
+.ol-code-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-dim); }
+.ol-code { font: 700 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.16em; color: var(--accent); user-select: all; }
+.ol-code.sm { font-size: 18px; letter-spacing: 0.12em; vertical-align: 1px; }
+.ol-where { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.ol-where-h { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-bottom: 8px; }
+.ol-copy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ol-copy code { font-size: 16px; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line); user-select: all; }
+.ol-where p { margin: 8px 0 0; }
+
+.ol-list { display: flex; flex-direction: column; gap: 8px; }
+.ol-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.16); }
+.ol-row.ol-open { border-style: dashed; opacity: 0.75; }
+.ol-row.ol-you { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ol-main { flex: 1; min-width: 0; }
+.ol-main .dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip.ol-good { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.chip.ol-wait { color: var(--ink-dim); }
+.chip.ol-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+
+.ol-chat-h { margin-bottom: 6px; }
+.ol-chat-log { max-height: 160px; min-height: 48px; overflow-y: auto; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.ol-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ol-chat-form input { flex: 1; min-width: 160px; }
+
+.ol-settings { margin-top: 18px; }
+.ol-settings summary { cursor: pointer; list-style: revert; }
+.ol-set-body { margin-top: 12px; max-width: 560px; }
+.ol-help ol { padding-left: 18px; line-height: 1.6; margin: 0; }
+
+/* join.html (a friend's plain browser) */
+.ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+.ol-join-page textarea { width: 100%; min-height: 160px; font: 13px/1.4 ui-monospace, Consolas, monospace; }

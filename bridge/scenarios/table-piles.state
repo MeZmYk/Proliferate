@@ -1,0 +1,13 @@
+# Round 10 table pack: choose a pile (Piles.java). p0 = "You" casts Fact or Fiction (3U, four Islands): the opponent
+# (Forge AI) separates the top five cards into two piles and You choose one.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fact or Fiction
+p0battlefield=Island;Island;Island;Island
+p0library=Opt;Island;Counterspell;Brainstorm;Ponder;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

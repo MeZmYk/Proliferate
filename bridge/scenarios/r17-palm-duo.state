@@ -1,0 +1,14 @@
+# R17 choices: Deflecting Palm with Fiendish Duo (Opponent controls it: damage to You is doubled). Opponent's Hill Giant (3/3) is attacking You; You have Deflecting Palm and R W open, plus
+# lands so "choose a source" has unlikely sources too. You choose the order of the two replacement effects (616.1):
+# Palm deals 3 to Opponent if the prevention is applied first (17), 6 if the doubling is (14). You stay at 20.
+turn=2
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=20
+p0hand=Deflecting Palm
+p0battlefield=Mountain;Plains;Plains|Tapped;Forest|Tapped;Sol Ring
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant|Attacking;Fiendish Duo;Mountain|Tapped;Mountain|Tapped;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

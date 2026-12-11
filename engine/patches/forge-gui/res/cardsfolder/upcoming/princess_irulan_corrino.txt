@@ -1,0 +1,12 @@
+Name:Princess Irulan Corrino
+ManaCost:1 W U B
+Types:Legendary Creature Human Noble Advisor
+PT:3/3
+T:Mode$ Drawn | ValidPlayer$ You | ValidCard$ Card | Number$ 2 | TriggerZones$ Battlefield | Execute$ TrigGainLife | TriggerDescription$ Whenever you draw your second card each turn, you gain 2 life.
+SVar:TrigGainLife:DB$ GainLife | Defined$ You | LifeAmount$ 2
+T:Mode$ Drawn | ValidPlayer$ Opponent | ValidCard$ Card | Number$ 2 | TriggerZones$ Battlefield | Execute$ TrigLoseLife | TriggerDescription$ Whenever an opponent draws their second card each turn, they lose 2 life.
+SVar:TrigLoseLife:DB$ LoseLife | Defined$ TriggeredCardController | LifeAmount$ 2
+A:AB$ Draw | Cost$ T | Defined$ You | NumCards$ 2 | SubAbility$ DBDrawOpp | SpellDescription$ You and target opponent each draw two cards.
+SVar:DBDrawOpp:DB$ Draw | ValidTgts$ Opponent | TgtPrompt$ Select target opponent | Defined$ Targeted | NumCards$ 2 | IsCurse$ True
+DeckHas:Ability$LifeGain
+Oracle:Whenever you draw your second card each turn, you gain 2 life.\nWhenever an opponent draws their second card each turn, they lose 2 life.\n{T}: You and target opponent each draw two cards.

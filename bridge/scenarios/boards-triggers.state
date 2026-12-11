@@ -1,0 +1,12 @@
+# R15 boards-b: 36 simultaneous death triggers of yours (Wrath of God on 12 Doomed Traveler, 12 Solemn Simulacrum,
+# 12 Kitchen Finks): one ordering question, then 12 "may draw" questions and 12 persist returns (12 more ETB triggers).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Wrath of God
+p0battlefield=Plains;Plains;Plains;Plains;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Doomed Traveler;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Solemn Simulacrum;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks;Kitchen Finks
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1battlefield=Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

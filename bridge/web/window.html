@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<!-- mtg-ar desktop test window. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+     One plain HTML file, no libraries. The bridge serves it at http://localhost:7777/window.
+     It speaks the same WebSocket protocol as the future Quest app (docs/PROTOCOL.md):
+       1. connect to ws://<same host>/ and send {"type":"join","seat":1}
+       2. every message with a "state" redraws the table
+       3. a "decision" shows its options as buttons; clicking sends {"seq":..,"choose":[ids]}
+     Open http://localhost:7777/window?seat=2 to play seat 2. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mtg-ar test window</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 0; background: #1e2126; color: #e8e8e8; font-size: 14px; }
+  header { padding: 6px 12px; background: #2c313a; display: flex; gap: 18px; align-items: center; }
+  #status { margin-left: auto; color: #9ad; }
+  main { display: flex; gap: 10px; padding: 10px; }
+  #table { flex: 3; display: flex; flex-direction: column; gap: 10px; }
+  #side { flex: 2; display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
+  .panel { background: #2a2e35; border-radius: 6px; padding: 8px 10px; }
+  .panel h3 { margin: 0 0 6px 0; font-size: 15px; }
+  .me { outline: 2px solid #4a8; }
+  .active h3::after { content: "  (active)"; color: #fc6; font-weight: normal; }
+  .out { opacity: 0.45; }
+  .stats span { margin-right: 14px; }
+  .life { font-size: 18px; font-weight: bold; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .card { background: #3b414b; border: 1px solid #555; border-radius: 5px; padding: 4px 6px; min-width: 90px; }
+  .card.tapped { transform: rotate(6deg); opacity: 0.6; }
+  .card .pt { font-weight: bold; }
+  .up { color: #5d5; } .down { color: #f66; }
+  .small { font-size: 12px; color: #bbb; }
+  .chip { display: inline-block; border-radius: 10px; padding: 1px 8px; margin: 2px; background: #444; font-size: 12px; }
+  .W { background: #e8e2c8; color: #222; } .U { background: #2f6db5; } .B { background: #555; } .R { background: #b33; } .G { background: #2e7d32; } .C { background: #888; }
+  #decision button { margin: 3px; padding: 5px 9px; border-radius: 5px; border: 1px solid #777; background: #3d4f6b; color: #fff; cursor: pointer; }
+  #decision button:hover { background: #4f6a93; }
+  #decision button.picked { background: #c80; }
+  #decision .error { color: #f77; }
+  #log { max-height: 220px; overflow-y: auto; font-size: 12px; color: #ccc; white-space: pre-wrap; }
+  input[type=number] { width: 60px; }
+</style>
+</head>
+<body>
+<header>
+  <b>mtg-ar test window</b>
+  <span id="turn">not connected</span>
+  <span id="status">connecting...</span>
+</header>
+<main>
+  <div id="table"></div>
+  <div id="side">
+    <div class="panel" id="decision"><h3>Decision</h3><div id="dbody">Waiting for the game...</div></div>
+    <div class="panel"><h3>Your hand</h3><div class="row" id="hand"></div></div>
+    <div class="panel"><h3>Stack (top first)</h3><div id="stack"></div></div>
+    <div class="panel"><h3>Log</h3><div id="log"></div></div>
+  </div>
+</main>
+<script>
+// ---------- connection ----------
+const params = new URLSearchParams(location.search);
+const seat = Number(params.get("seat") || 1);
+const tokenKey = "mtgar-token-seat" + seat;   // remembered so a page reload rejoins the same seat
+let socket = null;
+let state = null;      // the newest state from the bridge
+let decision = null;   // the open decision (or null)
+let gameOver = false;
+let canRematch = false;   // true after the server says it waits for {"type":"newGame"}
+
+function connect() {
+  socket = new WebSocket("ws://" + location.host + "/");
+  socket.onopen = () => {
+    const token = sessionStorage.getItem(tokenKey);
+    socket.send(JSON.stringify(token ? { type: "join", token: token } : { type: "join", seat: seat }));
+    setStatus("connected, joining seat " + seat);
+  };
+  socket.onmessage = (e) => onMessage(JSON.parse(e.data));
+  socket.onclose = () => {
+    setStatus("disconnected - retrying in 2 s");
+    setTimeout(connect, 2000);   // the bridge waits for us (grace time), so just come back
+  };
+}
+
+function send(obj) {
+  socket.send(JSON.stringify(obj));
+}
+
+function setStatus(text) { document.getElementById("status").textContent = text; }
+
+// ---------- messages from the bridge ----------
+function onMessage(m) {
+  if (m.log) addLog(m.log);
+  if (m.state) state = m.state;
+  if (m.type === "welcome") {
+    sessionStorage.setItem(tokenKey, m.token);
+    setStatus((m.rejoined ? "rejoined" : "joined") + " as seat " + m.seat + " (" + m.name + ")");
+  } else if (m.type === "decision") {
+    if (gameOver) { gameOver = false; document.getElementById("log").textContent = ""; setStatus("new game"); }
+    decision = m;
+  } else if (m.type === "error") {
+    if (m.error === "unknown token") { sessionStorage.removeItem(tokenKey); }   // old game: join fresh next time
+    addLog(["ERROR: " + m.error]);
+  } else if (m.type === "update") {
+    if (m.event === "PlayerEliminated") addLog(["*** " + m.player + " is out (" + m.reason + ")"]);
+  } else if (m.type === "gameOver") {
+    gameOver = true;
+    decision = null;
+    setStatus("GAME OVER - " + (m.draw ? "draw" : "winner: " + m.winner));
+  } else if (m.type === "waiting") {
+    canRematch = true;   // the server stays up: the host may start the next game
+  } else if (m.type === "concede" || m.type === "autoDecided") {
+    addLog([m.type + ": " + (m.text || m.decision + " " + m.detail)]);
+  }
+  draw();
+}
+
+function addLog(lines) {
+  const box = document.getElementById("log");
+  for (const line of lines) box.textContent += line + "\n";
+  box.scrollTop = box.scrollHeight;
+}
+
+// ---------- drawing the table ----------
+function draw() {
+  if (state) {
+    document.getElementById("turn").textContent =
+      "Turn " + state.turn + " - " + state.phase + " - active: " + state.activePlayer + " - priority: " + state.priorityPlayer;
+    drawPlayers();
+    drawHand();
+    drawStack();
+  }
+  drawDecision();
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function drawPlayers() {
+  const table = document.getElementById("table");
+  table.innerHTML = "";
+  // opponents on top, you at the bottom (like sitting at a table)
+  const players = state.players.filter(p => p.name !== state.you).concat(state.players.filter(p => p.name === state.you));
+  for (const p of players) {
+    const box = el("div", "panel");
+    if (p.name === state.you) box.classList.add("me");
+    if (p.name === state.activePlayer) box.classList.add("active");
+    if (p.eliminated) box.classList.add("out");
+    box.appendChild(el("h3", "", p.name + (p.eliminated ? "  - OUT (" + p.lostBecause + ")" : "")));
+
+    const stats = el("div", "stats");
+    stats.appendChild(el("span", "life", "Life " + p.life));
+    stats.appendChild(el("span", "", "Poison " + p.poison));
+    stats.appendChild(el("span", "", "Hand " + p.handSize));
+    stats.appendChild(el("span", "", "Library " + p.librarySize));
+    stats.appendChild(el("span", "", "Graveyard " + p.graveyard.length));
+    for (const [k, v] of Object.entries(p.counters || {})) stats.appendChild(el("span", "", k + " " + v));
+    box.appendChild(stats);
+
+    // commander damage this player has taken from each commander (21 = out)
+    if (p.commanderDamage && p.commanderDamage.length) {
+      const cd = el("div", "small", "Commander damage taken: " +
+        p.commanderDamage.map(d => d.commander + " (" + d.owner + ") " + d.damage).join(", "));
+      box.appendChild(cd);
+    }
+
+    // mana by color: lands per color (tapped count), mana artifacts, floating mana
+    const mana = el("div", "");
+    for (const [color, n] of Object.entries(p.lands || {})) {
+      mana.appendChild(el("span", "chip " + color, color + " lands " + n.count + (n.tapped ? " (" + n.tapped + " tapped)" : "")));
+    }
+    for (const c of p.battlefield.filter(c => c.manaArtifact)) {
+      mana.appendChild(el("span", "chip " + (c.produces[0] || "C"), "artifact: " + c.name + (c.tapped ? " (tapped)" : "")));
+    }
+    for (const [color, n] of Object.entries(p.manaPool || {})) {
+      mana.appendChild(el("span", "chip " + color, "floating " + color + " x" + n));
+    }
+    box.appendChild(mana);
+
+    // battlefield: everything except lands (shown as counters above) and things attached to a creature
+    const row = el("div", "row");
+    for (const c of p.battlefield) {
+      if ((c.types || []).includes("Land") || c.attachedTo !== undefined) continue;
+      row.appendChild(cardBox(c));
+    }
+    box.appendChild(row);
+    if (p.command && p.command.length) {
+      box.appendChild(el("div", "small", "Command zone: " + p.command.map(c => c.name).join(", ")));
+    }
+    table.appendChild(box);
+  }
+}
+
+// One card on the battlefield: name, power/toughness (green = boosted, red = lowered), tapped, counters, attachments.
+function cardBox(c) {
+  const box = el("div", "card" + (c.tapped ? " tapped" : ""));
+  box.title = "#" + c.id + " " + (c.types || []).join(" ") + " - " + (c.subtypes || []).join(" ");
+  box.appendChild(el("div", "", c.name + (c.commander ? " (commander)" : "") + (c.token ? " (token)" : "")));
+  if (c.power !== undefined) {
+    const pt = el("div", "pt");
+    pt.appendChild(el("span", c.power > c.basePower ? "up" : c.power < c.basePower ? "down" : "", String(c.power)));
+    pt.appendChild(document.createTextNode("/"));
+    pt.appendChild(el("span", c.toughness > c.baseToughness ? "up" : c.toughness < c.baseToughness ? "down" : "", String(c.toughness)));
+    if (c.damage) pt.appendChild(el("span", "small", "  damage " + c.damage));
+    box.appendChild(pt);
+  }
+  if (c.loyalty !== undefined) box.appendChild(el("div", "pt", "Loyalty " + c.loyalty));
+  if (c.counters) box.appendChild(el("div", "small", Object.entries(c.counters).map(([k, v]) => k + " x" + v).join(", ")));
+  if (c.tapped) box.appendChild(el("div", "small", "tapped"));
+  if (c.summoningSick) box.appendChild(el("div", "small", "summoning sick"));
+  for (const a of c.attachments || []) box.appendChild(el("div", "small", "+ " + a.name + " (" + a.kind + ")"));
+  return box;
+}
+
+function drawHand() {
+  const hand = document.getElementById("hand");
+  hand.innerHTML = "";
+  const me = state.players.find(p => p.name === state.you);
+  for (const c of (me && me.hand) || []) hand.appendChild(el("div", "card", c.name));
+}
+
+function drawStack() {
+  const stack = document.getElementById("stack");
+  stack.innerHTML = "";
+  if (!state.stack.length) stack.textContent = "(empty)";
+  for (const s of state.stack) stack.appendChild(el("div", "small", s.controller + ": " + s.text));
+}
+
+// ---------- the open decision ----------
+let picked = [];   // option ids clicked so far (multi-select), in click order
+
+function drawDecision() {
+  const body = document.getElementById("dbody");
+  body.innerHTML = "";
+  if (!decision) {
+    body.textContent = gameOver ? "Game over." : "Waiting for the other players...";
+    if (gameOver && canRematch) {
+      body.appendChild(el("div", "", ""));
+      body.appendChild(button("New game", () => { canRematch = false; send({ type: "newGame" }); setStatus("starting a new game..."); draw(); }));
+    }
+    return;
+  }
+  const d = decision;
+  body.appendChild(el("div", "", "[" + d.kind + "] " + d.prompt));
+  if (d.lastError) body.appendChild(el("div", "error", d.lastError));
+  const opts = d.options;
+
+  if (d.total !== undefined) {
+    drawAmounts(body, d);                                   // assignDamage / divide: split a total
+  } else if (d.kind === "number" && !opts.some((o) => !o.button)) {
+    numberInput(body, d.min, d.max, (n) => reply({ number: n }));   // open-ended number, e.g. X
+    for (const o of opts) body.appendChild(button(o.label, () => reply({ choose: [o.id] })));   // e.g. Cancel
+  } else if (d.kind === "text") {
+    const input = el("input");
+    input.value = d.initial || "";
+    body.appendChild(input);
+    body.appendChild(button("OK", () => reply({ text: input.value })));
+  } else if (d.min === 1 && d.max === 1 && !d.ordered) {
+    for (const o of opts) body.appendChild(button(o.label, () => reply({ choose: [o.id] })));   // one click = answer
+  } else {
+    // choose several (attack, block, discard, order...): click to pick (numbers show the order), then Submit
+    for (const o of opts) {
+      const at = picked.indexOf(o.id);
+      const b = button((at >= 0 ? (at + 1) + ". " : "") + o.label, () => {
+        if (at >= 0) picked.splice(at, 1); else picked.push(o.id);
+        draw();
+      });
+      if (at >= 0) b.classList.add("picked");
+      body.appendChild(b);
+    }
+    body.appendChild(el("div", "small", "Pick " + d.min + " to " + d.max + (d.ordered ? " (in order)" : "") + ". Picked: " + picked.length));
+    const ok = button("Submit", () => reply({ choose: picked.slice() }));
+    ok.id = "submit";
+    ok.disabled = picked.length < d.min || picked.length > d.max;
+    body.appendChild(ok);
+  }
+  body.appendChild(el("div", "", ""));
+  body.appendChild(button("Concede", () => { if (confirm("Concede this game?")) reply({ concede: true }); }));
+}
+
+// Split "total" among the options (damage assignment, divided damage); buttons like "Auto" are also offered.
+function drawAmounts(body, d) {
+  body.appendChild(el("div", "small", "Split " + d.total + " (the numbers must add up to " + d.total + ")"));
+  const inputs = {};
+  for (const o of d.options) {
+    if (o.button) { body.appendChild(button(o.label, () => reply({ choose: [o.id] }))); continue; }
+    const line = el("div", "");
+    line.appendChild(el("span", "", o.label + (o.lethal !== undefined ? " (lethal " + o.lethal + ")" : "") + ": "));
+    const input = el("input");
+    input.type = "number"; input.min = o.min || 0; input.value = 0;
+    inputs[o.id] = input;
+    line.appendChild(input);
+    body.appendChild(line);
+  }
+  prefill(d, inputs);
+  body.appendChild(button("Submit split", () => {
+    const amounts = {};
+    for (const [id, input] of Object.entries(inputs)) amounts[id] = Number(input.value);
+    reply({ amounts: amounts });
+  }));
+}
+
+// A starting split you can change: each gets its minimum (or what kills it), the rest goes to the last one.
+function prefill(d, inputs) {
+  const ids = Object.keys(inputs);
+  let left = d.total;
+  for (const id of ids) {
+    const o = d.options[id];
+    const n = Math.min(left, o.lethal !== undefined ? o.lethal : (o.min || 0));
+    inputs[id].value = n;
+    left -= n;
+  }
+  if (ids.length && left > 0) inputs[ids[ids.length - 1]].value = Number(inputs[ids[ids.length - 1]].value) + left;
+}
+
+function numberInput(body, min, max, done) {
+  const input = el("input");
+  input.type = "number"; input.min = min; input.max = max; input.value = min;
+  body.appendChild(input);
+  body.appendChild(button("OK", () => done(Number(input.value))));
+}
+
+function button(label, onClick) {
+  const b = el("button", "", label);
+  b.onclick = onClick;
+  return b;
+}
+
+// Send the answer for the open decision (the bridge checks it and asks again if it's not allowed).
+function reply(answer) {
+  answer.seq = decision.seq;
+  send(answer);
+  decision = null;
+  picked = [];
+  draw();
+}
+
+connect();
+</script>
+</body>
+</html>

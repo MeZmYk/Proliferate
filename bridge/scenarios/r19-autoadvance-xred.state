@@ -1,0 +1,13 @@
+# R19 rules (#9): a Mountain on the battlefield, a Mountain to play: Banefire (X R) at X = 1 is a genuine play, so main
+# phase 1 still stops after the land drop.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Mountain;Banefire;Colossal Dreadmaw
+p0battlefield=Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

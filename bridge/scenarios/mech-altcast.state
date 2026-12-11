@@ -1,0 +1,17 @@
+# R15 boards-c: casts the sweep could not reach or that chain. Aftermath back half from the graveyard (Ribbons of Cut //
+# Ribbons), an MDFC land back (Shatterskull Smashing // Shatterskull, the Hammer Pass), flashback with X (Devil's Play),
+# escape (Cling to Dust), delve (Treasure Cruise), convoke (Stoke the Flames), cascade into cascade (Bloodbraid Elf ->
+# Ardent Plea -> ...), rebound (Ephemerate), suspend (Rift Bolt), foretell (Saw It Coming), entwine (Grab the Reins),
+# spree (Final Showdown), kicker (Burst Lightning), buyback (Whispers of the Muse).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shatterskull Smashing;Treasure Cruise;Stoke the Flames;Bloodbraid Elf;Ephemerate;Rift Bolt;Saw It Coming;Burst Lightning;Whispers of the Muse;Final Showdown;Grab the Reins
+p0graveyard=Cut // Ribbons;Devil's Play;Cling to Dust;Opt;Ponder;Brainstorm;Preordain;Shock;Island;Forest;Mountain
+p0battlefield=Grizzly Bears;Llanowar Elves;Elvish Mystic;Wall of Omens;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Swamp;Swamp;Swamp;Swamp;Island;Island;Island;Island;Island;Forest;Forest;Forest;Plains;Plains;Plains
+p0library=Island;Island;Island;Ardent Plea;Kird Ape;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=
+p1battlefield=Hill Giant;Serra Angel;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

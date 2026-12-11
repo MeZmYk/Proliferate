@@ -1,0 +1,13 @@
+# R15 live-owner: Velomachus Lorehold attacks, looks at the top seven and casts Lorehold Command from the library
+# without paying. While Forge asks for the modes the card is still in the library: the caster must see it (not "(hidden)").
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Velomachus Lorehold;Plains;Plains;Mountain;Mountain
+p0library=Lorehold Command;Lightning Bolt;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

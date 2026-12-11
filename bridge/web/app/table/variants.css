@@ -1,0 +1,66 @@
+/* R10 formats: Planechase planes + planar die, Archenemy schemes, Team battle teams (table/variants.js). GPL-3.0-or-later. */
+.tw-variants {
+  position: absolute; left: calc((100% - clamp(170px, 17vw, 270px)) / 2); top: 4px; translate: -50% 0; z-index: 15;
+  display: flex; align-items: flex-start; gap: 10px; padding: 6px 30px 6px 10px; max-width: calc(100% - clamp(170px, 17vw, 270px) - 16px);
+  background: var(--t-panel); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: var(--t-shadow, 0 6px 18px rgba(0,0,0,.35));
+  color: var(--t-ink); font-size: 12px; pointer-events: auto;
+}
+.tw-variants[hidden] { display: none; }
+.tw-has-vbar .tw-myfield { margin-top: var(--tw-vbar-h, 0px); }
+/* R15 table-visual: short windows: the strip sits at the left edge of the centre and your battlefield starts beside it */
+.tw-variants.tw-vside { left: 4px; translate: none; max-width: 42%; }
+.tw-has-vside .tw-myfield { margin-left: var(--tw-vbar-w, 0px); }
+.tw-vtoggle { position: absolute; right: 4px; top: 4px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--t-line);
+  background: transparent; color: var(--t-dim); cursor: pointer; font-size: 11px; line-height: 1; padding: 0; }
+.tw-vtoggle:hover { color: var(--t-ink); border-color: var(--t-accent); }
+.tw-vsec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tw-vsec + .tw-vsec { border-left: 1px solid var(--t-line); padding-left: 10px; }
+.tw-vhead { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tw-vhead .tw-ic { width: 14px; height: 14px; color: var(--t-accent); fill: none; stroke: currentColor; stroke-width: 1.8; }
+.tw-vhead small { color: var(--t-dim); }
+.tw-vrow { display: flex; gap: 6px; align-items: flex-start; }
+.tw-vnone { color: var(--t-dim); font-style: italic; padding: 4px 0; max-width: 180px; }
+.tw-vcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tw-vcard .tw-card { width: 62px; cursor: zoom-in; }
+/* the plane: a wide card (planes are printed sideways) */
+.tw-vcard.tw-vplane { --pw: 150px; }
+.tw-vcollapsed .tw-vcard.tw-vplane { --pw: 96px; }
+.tw-vcard.tw-vplane .tw-card { width: var(--pw); aspect-ratio: 7 / 5; height: auto; }
+/* card images of planes come upright (portrait, the card turned on its side): turn them back to landscape */
+.tw-vcard.tw-vplane .tw-card .tw-face { overflow: hidden; left: 0; top: 0; width: 100%; height: 100%; translate: none; rotate: none; }
+.tw-vcard.tw-vplane .tw-card .tw-face > img { position: absolute; left: 50%; top: 50%; width: calc(var(--pw) * 5 / 7); height: var(--pw);
+  max-width: none; translate: -50% -50%; rotate: 90deg; object-fit: cover; }
+.tw-vcollapsed .tw-vcard .tw-card { width: 44px; }
+.tw-vlabel { color: var(--t-dim); font-size: 10px; }
+.tw-vscheme.tw-vfresh .tw-card { outline: 2px solid var(--t-accent); outline-offset: 2px; animation: tw-vpulse 1.6s ease-in-out 3; }
+.tw-vongoing .tw-vlabel { color: var(--t-accent); }
+@keyframes tw-vpulse { 50% { outline-color: transparent; } }
+.tw-vdie { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--t-accent);
+  background: color-mix(in srgb, var(--t-accent) 18%, transparent); color: var(--t-ink); cursor: pointer; font: inherit; font-weight: 600; }
+.tw-vdie .tw-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.tw-vdie em { font-style: normal; color: var(--t-accent); font-weight: 700; }
+.tw-vdie:disabled { opacity: .45; cursor: default; border-color: var(--t-line); background: transparent; }
+.tw-vdie:not(:disabled):hover { background: color-mix(in srgb, var(--t-accent) 32%, transparent); }
+.tw-vlast { color: var(--t-dim); }
+.tw-vroll-Chaos b, b.tw-vroll-Chaos { color: #e97ad9; }
+.tw-vroll-Planeswalk b, b.tw-vroll-Planeswalk { color: #7fc4ff; }
+/* teams */
+.tw-vteam { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
+.tw-vteam b { font-size: 15px; margin-left: auto; }
+.tw-vteam-mine { background: rgba(76, 195, 138, .16); border: 1px solid rgba(76, 195, 138, .55); }
+.tw-vteam-them { background: rgba(239, 91, 91, .12); border: 1px solid rgba(239, 91, 91, .45); }
+.tw-vteam-out { opacity: .5; text-decoration: line-through; }
+.tw-vbadge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 99px; font-size: 10px; font-weight: 700; letter-spacing: .03em;
+  background: rgba(76, 195, 138, .22); color: #8fe7b9; border: 1px solid rgba(76, 195, 138, .6); vertical-align: middle;
+  align-self: flex-start; width: max-content; flex: none; line-height: 1.5; }
+.tw-otab-id .tw-vbadge { position: absolute; margin: 0; translate: 0 -100%; font-size: 9px; padding: 0 5px; }
+.tw-otab-id { position: relative; }
+.tw-otab.tw-vally, .tw-opp.tw-vally { box-shadow: inset 0 0 0 2px rgba(76, 195, 138, .55); }
+.tw-has-teams .tw-otab.tw-vrival, .tw-has-teams .tw-opp.tw-vrival { box-shadow: inset 0 0 0 1px rgba(239, 91, 91, .35); }
+.tw-vteam-me .tw-me-chip { box-shadow: inset 0 0 0 2px rgba(76, 195, 138, .55); }
+/* shared life: shown once per team, the teammate's number fades and says "shared" */
+.tw-vshared .tw-otab-life, .tw-vshared .tw-life-n { opacity: .35; }
+.tw-vshared .tw-life::after { content: 'shared'; display: block; font-size: 9px; color: var(--t-dim); text-align: center; }
+/* Oathbreaker: the role of each command-zone card */
+.tw-cmdrole { display: block; font-size: 10px; font-weight: 700; color: var(--t-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tw-me-cmd .tw-cmdrole { font-size: 9px; }

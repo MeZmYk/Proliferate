@@ -1,0 +1,17 @@
+# R16 castable: the commander in the command zone counts "any colour" and restricted sources right: Krenko, Mob Boss
+# ({2}{R}{R}) with Mountain + Arcane Signet + one Treasure (3 usable mana) and three Powerstone tokens (their mana can't
+# cast a nonartifact spell) is NOT affordable (needs 1 more); Lightning Bolt is.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Lightning Bolt
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Mountain;Arcane Signet;T:c_a_treasure_sac;T:c_a_powerstone;T:c_a_powerstone;T:c_a_powerstone
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

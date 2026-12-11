@@ -1,0 +1,13 @@
+# R11 play-from-other-zones: Gonti, Lord of Luxury exiles one of the Opponent's top four (all Lightning Bolt) face down;
+# You may cast it (mana of any type), from the Opponent's exile.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Gonti, Lord of Luxury
+p0battlefield=Swamp;Swamp;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Lightning Bolt;Lightning Bolt;Lightning Bolt;Lightning Bolt;Plains;Plains;Plains;Plains

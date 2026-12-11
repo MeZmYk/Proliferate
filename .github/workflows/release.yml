@@ -1,0 +1,142 @@
+# Builds, tests, signs and publishes a Proliferate release when a tag like v0.3.0 is pushed.
+#
+# UNTESTED: written before the repository's first CI run. Expect to fix small things on the first run
+# (Actions tab -> the failed run -> read the red step). docs/GITHUB-SETUP.md explains the setup.
+#
+# Needs:
+#   * version.txt = the tag without the "v" (tag v0.3.0 <-> version.txt 0.3.0), else the run stops.
+#   * release.properties with repo=<this repository> and the publicKey line from tools/release/keygen.ps1.
+#   * Repository secret PROLIFERATE_SIGNING_KEY = the contents of proliferate-release-private.key
+#     (Settings -> Secrets and variables -> Actions -> New repository secret).
+# Cost: one run is roughly 25-45 minutes on windows-latest (the first one longer: it builds Forge; later runs reuse
+# the cache while engine/FORGE_COMMIT stays the same). In a PRIVATE repository Windows minutes count double against
+# the free 2,000 minutes a month, so this only runs on tags (plus a manual "Run workflow" button).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:          # manual run (Actions -> Release -> Run workflow): builds and publishes version.txt's version
+
+permissions:
+  contents: write             # create the release and upload its files
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+
+      - name: Java 17 (Temurin, same major version as tools/package-app.ps1 uses; includes jlink + jpackage)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read version and pinned Forge commit
+        shell: pwsh
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.PROLIFERATE_SIGNING_KEY != '' }}
+        run: |
+          $v = (Get-Content version.txt -Raw).Trim()
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "The tag ${{ github.ref_name }} does not match version.txt ($v). Put $v in version.txt or tag v$v."
+          }
+          $forge = (Get-Content engine/FORGE_COMMIT -Raw).Trim()
+          if ($forge -notmatch '^[0-9a-f]{40}$') { throw "engine/FORGE_COMMIT must hold one full commit id" }
+          $pub = (Get-Content release.properties | Where-Object { $_ -match '^\s*publicKey\s*=' }) -replace '^\s*publicKey\s*=\s*', ''
+          if (-not $pub.Trim()) { throw "release.properties has no publicKey: apps could not verify this release. Run tools/release/keygen.ps1 and paste the line." }
+          if ($env:HAS_SIGNING_KEY -ne "true") { throw "The repository secret PROLIFERATE_SIGNING_KEY is missing (docs/GITHUB-SETUP.md)." }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          "FORGE_COMMIT=$forge" >> $env:GITHUB_ENV
+          git config --global core.longpaths true
+
+      - name: Cache Forge (source + build) for this commit
+        id: forge-cache
+        uses: actions/cache@v4
+        with:
+          path: engine/forge
+          key: forge-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**') }}-v2
+
+      - name: Cache Maven downloads
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-${{ env.FORGE_COMMIT }}
+          restore-keys: m2-
+
+      - name: Get Forge at the pinned commit
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git init -q engine/forge
+          git -C engine/forge remote add origin https://github.com/Card-Forge/forge.git
+          git -C engine/forge fetch --depth 1 origin $env:FORGE_COMMIT
+          if ($LASTEXITCODE) { throw "could not fetch Forge $env:FORGE_COMMIT" }
+          git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
+
+      - name: Apply Proliferate's engine patches (engine/patches, see its README)
+        shell: pwsh
+        run: |
+          Copy-Item -Path engine/patches/* -Destination engine/forge -Recurse -Force -Exclude README.md
+          Write-Host "Applied engine/patches over Forge $env:FORGE_COMMIT"
+
+      - name: Build Forge (Maven; first run 10-20 min)
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        working-directory: engine/forge
+        shell: pwsh
+        run: |
+          mvn -B -q -pl forge-gui-desktop -am -DskipTests package
+          if ($LASTEXITCODE) { throw "the Forge build failed" }
+
+      - name: Build the bridge, pack the cards, run the Java tests
+        shell: pwsh
+        run: |
+          java bridge/Launcher.java test | Tee-Object -FilePath live-tests.txt
+          if ($LASTEXITCODE) {
+            # networkVsAi and friends can clash over ports on a busy machine: run the failed ones once more, alone
+            $failed = Select-String -Path live-tests.txt -Pattern '^FAIL (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            Write-Host "Retrying: $failed"
+            java bridge/Launcher.java test @failed
+            if ($LASTEXITCODE) { throw "Java tests failed" }
+          }
+          $jar = (Get-ChildItem engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | Select-Object -First 1).FullName
+          java -cp "bridge/build;$jar" mtgar.bridge.UpdateTests
+          if ($LASTEXITCODE) { throw "update tests failed" }
+
+      - name: Package the app (tools/package-app.ps1 -Zip)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-app.ps1 -Zip
+          if ($LASTEXITCODE) { throw "packaging failed" }
+          if (-not (Test-Path "dist/Proliferate-$env:VERSION-windows.zip")) { throw "no zip was made" }
+
+      - name: Sign (latest.json with SHA-256 + Ed25519 signature)
+        shell: pwsh
+        env:
+          PROLIFERATE_SIGNING_KEY: ${{ secrets.PROLIFERATE_SIGNING_KEY }}
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/make-release.ps1 -Version $env:VERSION
+          if ($LASTEXITCODE) { throw "signing failed" }
+
+      - name: Publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "dist/Proliferate-$env:VERSION-windows.zip" dist/latest.json --clobber
+          } else {
+            gh release create $tag "dist/Proliferate-$env:VERSION-windows.zip" dist/latest.json `
+              --title "Proliferate $env:VERSION" --notes-file "dist/release-notes-$env:VERSION.md" --target "${{ github.sha }}"
+          }
+          if ($LASTEXITCODE) { throw "could not publish the release" }

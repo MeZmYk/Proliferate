@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table (standalone)</title>
+<script>window.__errs = []; addEventListener('error', e => __errs.push(e.message)); addEventListener('unhandledrejection', e => __errs.push(String(e.reason)));</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0d12; }
+  #host { position: fixed; inset: 0; }
+  #fixtures { position: fixed; left: 8px; bottom: 8px; z-index: 999; font: 12px system-ui; color: #ccc; background: rgba(0,0,0,.7); padding: 6px 8px; border-radius: 8px; display: none; }
+  #fixtures a { color: #e8b54d; margin-right: 6px; }
+</style>
+</head>
+<body>
+<!-- Stand-alone test page for the game table.
+     ?ws=ws://127.0.0.1:7779/     play a live game on a bridge server
+     ?fixture=priority            replay a captured message (fixtures/<name>.json: one message or an array)
+     ?fixture=index               list the fixtures
+     ?fixture=qa-modes&steps=reply   play up to each decision, then wait for the table's answer
+     ?step=1500                   delay between fixture messages (ms), e.g. qa-rematch
+     ?sim=mull[&free=1]           London mulligan simulator (Keep / Mulligan, then one bottom dialog)
+     QA round 1 fixtures: qa-select-big (#2), qa-attach (#5 #17 #33 #34), qa-block-trample (#20), qa-out (#7),
+     qa-replaced (#1), qa-bighand (#22), qa-modes (#15), qa-rematch (#3 #8), qa-log (#23)
+     QA round 2 fixtures: qa2-elim / qa2-elim1 (R2-1 slim eliminated seats), qa2-single (R2-9 upright tapped tiles,
+     R2-13 select + confirm), qa2-first (R2-13 instant list), qa2-group (#30 "Mountain x5" stepper), qa2-x / qa2-xopts
+     (#16 affordableMax, Max), qa2-target1 (R2-23 one Cancel, R2-24 auto-pick), qa2-ended&step=300 (R2-12),
+     qa2-notice (server notice toast + pulse), qa2-modes2 (#15 / R2-22 source tile, "Choose two (1/2)"),
+     qa2-confirm-src (R2-22), qa2-away&steps=reply then press E (#27 "While you were away"), sim=mull (#6)
+     Round 3 fixtures: qa3-reveal&step=2500 (reveal message panel x2 + feed/log, then the "Looking at cards in
+     X's hand" confirm with "OK, and pass until end of turn"), qa3-stack-target (Counterspell: stack items as
+     targets, stackId/stackItem, targetStack arrows), qa3-source&steps=reply ("source" header tile on confirm /
+     choose / select / order / number / text), qa3-gameover (playerStats + durationMs), qa3-close4001&step=400
+     (socket closed with code 4001 and no "ended" message), qa3-zonelabel (commanders' zoneLabel chips)
+     QA round 3 fixes (all with &steps=reply): qa3b-away (press E: reveal confirm auto-acknowledged + order, then
+     "While you were away" lists the destroyed / gone / bounced permanents, life with damage sources, hand size,
+     Fumigate), qa3b-triggers (3 orders answered for you with a toast, the 4th is asked), qa3b-target (pick a
+     player twice: the 2nd prompt offers "Always target …", the 3rd is picked for you), qa3b-cancel (X / mode with
+     a Cancel option: Esc cancels; without one: "Can't cancel" note, Esc explains), qa3b-scry1 (two buttons, B / T),
+     qa3b-hand (hover hand cards: "Not enough mana", "You already played a land", sorcery speed; first click on an
+     unaffordable card warns), qa3b-stuck (our block step but no decision: window.__resends fills, ~every 10 s),
+     qa3b-out&step=300 (the out text keeps turn 5) -->
+<div id="host"></div>
+<div id="fixtures"></div>
+<script type="module">
+import { mountTable } from './table.js';
+
+const q = new URLSearchParams(location.search);
+const host = document.getElementById('host');
+const onExit = () => { table.unmount(); host.innerHTML = '<p style="color:#aaa;font:16px system-ui;padding:40px">Left the table. Reload to come back.</p>'; };
+
+/** A pretend socket that plays fixture messages and logs replies (no server needed). */
+class FixtureSocket {
+  constructor(messages) {
+    this.url = 'fixture:' + q.get('fixture');
+    this.readyState = 1;
+    this.sent = [];
+    this.messages = messages;
+    setTimeout(() => this.start(), 0);
+  }
+  start() {
+    const first = this.messages.find(m => m.state);
+    this.emit({ type: 'welcome', seat: 1, name: first?.state?.you || 'You', token: 'fixture' });
+    if (q.get('steps') === 'reply') { this.queue = [...this.messages]; this.next(); return; }
+    let delay = 0;
+    for (const m of this.messages) { setTimeout(() => this.emit(m), delay); delay += Number(q.get('step') || 0); }
+  }
+  /** steps=reply: play messages up to the next decision, then wait for the table's answer. */
+  next() {
+    while (this.queue.length) { const m = this.queue.shift(); this.emit(m); if (m.type === 'decision') break; }
+  }
+  emit(m) {
+    // {"type":"__close","code":4001,"reason":"ended"} in a fixture = the server closes the socket (R3)
+    if (m.type === '__close') { this.readyState = 3; this.onclose && this.onclose({ code: m.code, reason: m.reason || '' }); return; }
+    this.onmessage && this.onmessage({ data: JSON.stringify(m) });
+  }
+  send(text) {
+    const m = JSON.parse(text);
+    this.sent.push(m);
+    if (m.type === 'join') return;
+    if (m.type === 'lookup') return this.emit({ type: 'card', found: false, ref: m.ref, query: m.name });
+    // QA3 N1: the table's watchdog asks for the open decision again; not an answer, so the fixture does not advance
+    if (m.type === 'resend') { (window.__resends ||= []).push(Date.now()); console.log('[fixture resend]'); return; }
+    if (m.type === 'settings') { (window.__settings ||= []).push(m); return; }   // R15 table-polish (LO-14): not an answer
+    console.log('[fixture reply]', m);
+    (window.__replies ||= []).push(m);
+    window.__lastReply = m;
+    if (this.queue) setTimeout(() => this.next(), 30);
+  }
+  close() {}
+}
+
+/** ?sim=mull: a small London-mulligan simulator that answers like Forge does (one click per question). */
+class MullSim extends FixtureSocket {
+  constructor(base) {
+    super([]);
+    this.base = base; this.hand = base.state.players[0].hand.slice(); this.lib = 92; this.mulls = 0; this.seq = 1;
+    this.free = q.get('free') === '1';
+  }
+  start() { this.emit({ type: 'welcome', seat: 1, name: 'You', token: 'fixture' }); this.askKeep(); }
+  stateNow() { const s = JSON.parse(JSON.stringify(this.base.state)); const me = s.players[0]; me.hand = this.hand.slice(); me.handSize = me.hand.length; return s; }
+  askKeep() { this.mode = 'keep'; this.emit({ type: 'decision', kind: 'mulligan', seq: this.seq++, prompt: 'You are going 3rd.\n\nDo you want to keep your hand?', min: 1, max: 1, options: [{ id: 0, label: 'Keep', button: 'ok' }, { id: 1, label: 'Mulligan', button: 'cancel' }], state: this.stateNow() }); }
+  askBottom() {
+    this.mode = 'bottom';
+    const left = this.toReturn - this.sel.size;
+    const opts = [];
+    if (left === 0) opts.push({ label: 'OK', button: 'ok' }); else opts.push({ label: 'Auto', button: 'cancel' });
+    for (const c of this.hand) opts.push({ label: c.name, card: c });
+    opts.forEach((o, i) => o.id = i);
+    this.cur = opts;
+    this.emit({ type: 'decision', kind: 'mulliganBottom', seq: this.seq++, prompt: `Return ${left} card(s) to the bottom of your library`, min: 1, max: 1, options: opts, state: this.stateNow() });
+  }
+  send(text) {
+    const m = JSON.parse(text);
+    this.sent.push(m);
+    if (m.type === 'join' || m.type === 'lookup') return m.type === 'lookup' && this.emit({ type: 'card', found: false, ref: m.ref, query: m.name });
+    if (m.type === 'settings') return;   // R15 table-polish (LO-14): not an answer
+    window.__lastReply = m; (window.__replies ||= []).push(m);
+    const id = (m.choose || [])[0];
+    setTimeout(() => {
+      if (this.mode === 'keep') {
+        if (id === 0) { this.emit({ type: 'update', event: 'TurnBegan', state: Object.assign(this.stateNow(), { turn: 1, activePlayer: 'You' }), log: ['Mulligan: You kept ' + this.hand.length + ' cards'] }); return; }
+        this.mulls++;
+        this.hand = this.base.state.players[0].hand.map((c, i) => Object.assign({}, c, { id: 300 + this.mulls * 10 + i }));   // a "new" 7
+        this.toReturn = this.mulls - (this.free ? 1 : 0); this.sel = new Set();
+        this.askBottom();
+      } else {
+        const o = this.cur[id];
+        if (o.button === 'ok') { this.hand = this.hand.filter(c => !this.sel.has(c.id)); return this.askKeep(); }
+        if (o.button === 'cancel') { this.hand = this.hand.slice(this.toReturn); return this.askKeep(); }
+        if (this.sel.has(o.card.id)) this.sel.delete(o.card.id); else if (this.sel.size < this.toReturn) this.sel.add(o.card.id);
+        this.askBottom();
+      }
+    }, 20);
+  }
+}
+
+let table;
+const fx = q.get('fixture');
+if (q.get('sim') === 'mull') {
+  const base = await fetch('fixtures/mulligan.json').then(r => r.json());
+  const sock = new MullSim(base);
+  window.__sock = sock;
+  table = mountTable(host, { ws: sock, onExit });
+} else if (fx === 'index') {
+  const box = document.getElementById('fixtures');
+  box.style.display = 'block';
+  const list = await fetch('fixtures/index.json').then(r => r.json()).catch(() => []);
+  box.innerHTML = 'Fixtures: ' + list.map(n => `<a href="?fixture=${n}">${n}</a>`).join('');
+} else if (fx) {
+  const data = await fetch(`fixtures/${fx}.json`).then(r => r.json());
+  const sock = new FixtureSocket(Array.isArray(data) ? data : [data]);
+  window.__sock = sock;
+  table = mountTable(host, { ws: sock, onExit });
+} else {
+  // ?record=1 keeps every received message in window.__rec (to save new fixtures)
+  if (q.get('record')) {
+    window.__rec = [];
+    const Orig = window.WebSocket;
+    window.WebSocket = class extends Orig {
+      constructor(...a) { super(...a); this.addEventListener('message', e => { try { const m = JSON.parse(e.data); if (m.type !== 'card') window.__rec.push(m); } catch {} }); }
+    };
+  }
+  table = mountTable(host, { ws: q.get('ws') || `ws://${location.hostname || '127.0.0.1'}:7779/`, onExit });
+}
+window.__table = table;
+</script>
+</body>
+</html>

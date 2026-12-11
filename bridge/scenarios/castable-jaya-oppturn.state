@@ -1,0 +1,14 @@
+# R16 castable (owner report): the opponent's turn, with Krenko out: Jaya's Immolating Inferno is a sorcery, so it can't be
+# cast now; the hand card says "sorcery speed". Lightning Bolt (an instant) is castable.
+turn=2
+activeplayer=p1
+activephase=UPKEEP
+removesummoningsickness=true
+p0life=20
+p0hand=Jaya's Immolating Inferno;Lightning Bolt
+p0battlefield=Krenko, Mob Boss;Mountain;Mountain;Mountain;Mountain;Sacred Foundry;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

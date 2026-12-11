@@ -1,0 +1,17 @@
+# R19 combat (owner fix #1/#2): Brannoc (p1, AI) attacks with a 16-Slug-token stack and 5 creatures; you (p0) have no
+# blockers and a planeswalker; Corvina (p2) has a wall. Watch the attack: one motion per stack, arrows nested and steady.
+turn=3
+activeplayer=p1
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=Chandra, Torch of Defiance|Counters:LOYALTY=5|Id:930;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=T:b_1_1_slug|Id:900;T:b_1_1_slug|Id:901;T:b_1_1_slug|Id:902;T:b_1_1_slug|Id:903;T:b_1_1_slug|Id:904;T:b_1_1_slug|Id:905;T:b_1_1_slug|Id:906;T:b_1_1_slug|Id:907;T:b_1_1_slug|Id:908;T:b_1_1_slug|Id:909;T:b_1_1_slug|Id:910;T:b_1_1_slug|Id:911;T:b_1_1_slug|Id:912;T:b_1_1_slug|Id:913;T:b_1_1_slug|Id:914;T:b_1_1_slug|Id:915;Grizzly Bears|Id:920;Hill Giant|Id:921;Craw Wurm|Id:922;Gray Ogre|Id:923;Centaur Courser|Id:924;Swamp;Swamp
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p2life=40
+p2hand=
+p2battlefield=Wall of Stone;Mountain;Mountain
+p2library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

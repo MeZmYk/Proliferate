@@ -1,0 +1,3276 @@
+// The game table. GPL-3.0-or-later.
+// mountTable(container, {ws, onExit}) builds the whole table inside `container`, plays one seat over the
+// bridge WebSocket protocol (docs/PROTOCOL.md) and returns {unmount()}. Forge decides every rule; the
+// table shows the game and picks among the options Forge offers. Messages apply instantly; animations
+// catch up on their own queue and never hold a reply back.
+
+import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, cleanStackText, cleanForge, fmtNum } from './util.js';   // R14 table: fmtNum
+import { setGameServer } from './images.js';
+import { createAnimator } from './anim.js';
+import { createArrows } from './arrows.js';
+import { createCards } from './cards.js';
+import { createInspector } from './inspect.js';
+import { createDialogs } from './dialogs.js';
+import { createDecider, capFirst } from './decide.js';
+import { createSfx } from './sfx.js';   // R6 audio: sounds + commander entrance (hooks marked "R6 audio")
+import { marksHtml, setMarks, dayNightHtml, MARKED_COUNTERS } from './marks.js';   // R10: player status markers
+import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
+import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
+import { supportNote, bindSupportNote } from './supportnote.js';   // R10: occasional support line after a win
+import { createVariants } from './variants.js';   // R10 formats: planes, planar die, schemes, teams (variants.js)
+import { createTips } from './tips.js';   // R15 newcomer: the "?" help drawer and the first-game beginner tips
+import { createWatch } from './watch.js';   // R18 watch: "Watch the AI" (only when the state carries "watch")
+import { createPace } from './pace.js';   // R19 pause: Pause / Play + Slow / Normal / Fast in the top bar
+import { createCommanderFx } from './commander-fx.js';   // R19 commander: the commander entrance (the only special card display)
+
+// Round 6: every battlefield has two bands. The front band (nearest the table centre) holds creatures and, in
+// their own area beside them, planeswalkers and battles. The back band holds other artifacts / enchantments and
+// the mana sources (lands, mana rocks). Opponents' fields are drawn mirrored (column-reverse), so for every
+// player the creatures are the row nearest the centre line.
+const FIELD_ROWS = `<div class="tw-band tw-band-front"><div class="tw-row tw-r-cre" data-row="cre"></div><div class="tw-row tw-r-pw" data-row="pw" aria-label="Planeswalkers and battles"></div></div>`
+  + `<div class="tw-band tw-band-back"><div class="tw-row tw-r-oth" data-row="oth" aria-label="Artifacts and enchantments"></div><div class="tw-row tw-r-land" data-row="land" aria-label="Lands and mana sources"></div></div>`;
+/** Opponents view (Round 6): 'focus' | 'split' | 'all'; no saved value = Focus for 3+ live opponents, Split for 2. */
+const VIEW_KEY = 'tw.oppView';
+const PIN_SVG = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6"/></svg>';
+
+const TEMPLATE = `
+<div class="tw-stage">
+  <header class="tw-top">
+    <div class="tw-turn"><span class="tw-av tw-turn-av"></span><div class="tw-turn-txt"><b class="tw-turn-who">Connecting…</b><small class="tw-turn-num"></small></div><span class="tw-marks tw-daynight" hidden></span></div>
+    <ol class="tw-rail" aria-label="Turn steps. Markers show where the game will stop for you."></ol>
+    <div class="tw-ticker" hidden role="status" aria-live="polite" title="What the opponent just did (point at the top bar to see the turn steps)"></div>
+    <div class="tw-topbtns">
+      <button class="tw-ibtn tw-b-log" title="Log: what happened, turn by turn (L) · what happened to you (W)" aria-label="Game log">${icon('log')}<span>Log</span><b class="tw-feed-n" hidden title="New events that matter to you"></b></button>
+      <button class="tw-ibtn tw-b-metrics" title="Click counter (M)">#</button>
+      <button class="tw-ibtn tw-b-settings" title="Stops and settings (S)">${icon('gear')}</button>
+      <button class="tw-ibtn tw-b-concede" title="Concede this game">${icon('flag')}<span>Concede</span></button>
+      <button class="tw-ibtn tw-b-exit" title="Leave the table" aria-label="Leave the table">${icon('exit')}</button>
+    </div>
+  </header>
+  <section class="tw-opps"></section>
+  <section class="tw-mid">
+    <div class="tw-field tw-myfield">${FIELD_ROWS}</div>
+    <aside class="tw-stack" aria-label="Stack"><h4 title="Spells and abilities waiting to happen. The top one resolves first, once every player has passed. Press ? for how a turn works.">Stack <span class="tw-stack-n"></span></h4><div class="tw-stack-list"></div></aside>
+    <div class="tw-banner" hidden></div>
+    <div class="tw-dock" aria-label="Notices"><aside class="tw-away" hidden role="status"></aside><div class="tw-reveal" hidden role="status" aria-live="polite"></div></div>
+    <div class="tw-holdbar" hidden>${icon('hold')} Holding priority: you keep priority after your next play <kbd>H</kbd> to cancel</div>
+  </section>
+  <footer class="tw-bottom">
+    <div class="tw-me"></div>
+    <div class="tw-hand" aria-label="Your hand"></div>
+    <div class="tw-playzone" hidden role="group" aria-label="Playable now: cards you may play from other zones"><div class="tw-pz-head">Playable now</div><div class="tw-pz-cards"></div></div>
+    <div class="tw-actions">
+      <button class="tw-btn tw-undo" disabled title="Undo (Z)">${icon('undo')}<span class="tw-undo-l">Undo</span></button>
+      <div class="tw-prompt"></div>
+      <div class="tw-optrow"></div>
+      <div class="tw-chips"></div>
+      <div class="tw-dyn"></div>
+      <div class="tw-btnrow">
+        <button class="tw-btn tw-hold" aria-pressed="false" title="Keep priority after your next play, to respond to your own spell (H)">${icon('hold')} Hold</button>
+        <button class="tw-btn tw-endturn" title="Pass until your next turn; still stops if you are attacked or targeted (E)">End turn</button>
+        <button class="tw-btn tw-resolveall" hidden title="Pass until the stack is empty; still stops if an opponent's spell targets you (R)">Resolve all</button>
+        <button class="tw-primary-btn" title="Space">Pass</button>
+      </div>
+    </div>
+  </footer>
+</div>
+<svg class="tw-arrows" aria-hidden="true"></svg>
+<div class="tw-fx" aria-hidden="true"></div>
+<div class="tw-preview" hidden></div>
+<div class="tw-menu" hidden></div>
+<aside class="tw-pin" hidden></aside>
+<div class="tw-viewer" hidden></div>
+<div class="tw-modal" hidden></div>
+<aside class="tw-drawer tw-log" hidden aria-label="Game log"><header><h3>Log</h3><div class="tw-logtabs" role="tablist"><button data-mode="turns" role="tab" title="Everything, grouped by turn, newest turn on top (L)">By turn</button><button data-mode="me" role="tab" title="Only what matters to you: your losses, your life, spells cast by opponents (W)">About you</button></div><label class="tw-check tw-logphases" title="Also show steps, mana and card draws"><input type="checkbox"> Details</label><button class="tw-x" title="Close the log (L or Esc)" aria-label="Close the log">${icon('close')}</button></header><div class="tw-loglines"></div></aside>
+<aside class="tw-drawer tw-settings" hidden></aside>
+<div class="tw-metrics" hidden></div>
+<div class="tw-toasts" aria-live="polite"></div>
+<div class="tw-over" hidden></div>
+<div class="tw-outbar" hidden role="status"></div>
+<div class="tw-ask" hidden></div>
+<div class="tw-replaced" hidden role="alertdialog" aria-label="This game is open in another window"><div class="tw-replaced-box">${icon('eye')}<h2>This game is open in another window</h2><p class="tw-dim">Only one window can hold your seat. The game keeps going there.</p><button class="tw-primary-btn tw-ready tw-playhere">Play here instead</button></div></div>
+<div class="tw-sr" aria-live="polite"></div>`;
+
+/** R2-6: fields that really take typing (text, numbers, search). Checkboxes, radios, buttons, selects do not. */
+function isTextInput(t) {
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === 'TEXTAREA') return true;
+  if (t.tagName !== 'INPUT') return false;
+  return /^(text|number|search|email|password|url|tel|)$/i.test(t.type || '');
+}
+
+export function mountTable(container, { ws, onExit, remote } = {}) {
+  // R10 online: a friend's table (ws://host:7780/r/CODE or wss://relay/g/CODE) plays a game that runs on the host, so
+  // this computer's own /api/game/status knows nothing about it, and only the host starts a rematch
+  const isRemote = remote ?? /\/(r|g)\/[A-Za-z0-9]+\/?$/.test(String(ws || ''));
+  const abort = new AbortController();
+  const signal = abort.signal;
+  // the table brings its own stylesheet (once per document); hidden until it has loaded, so no unstyled flash
+  const cssHref = new URL('./table.css', import.meta.url).href;
+  let ownLink = null;
+  if (![...document.styleSheets].some(s => s.href === cssHref) && !document.querySelector('link[data-tw]')) {
+    ownLink = document.createElement('link');
+    ownLink.rel = 'stylesheet'; ownLink.href = cssHref; ownLink.dataset.tw = '';
+    document.head.append(ownLink);
+    { const fl = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./frame.css', import.meta.url).href }); fl.setAttribute('data-tw-frame', ''); document.querySelector('link[data-tw-frame]')?.remove(); ownLink.after(fl); }   // Round 6: card-game framing, right after table.css
+  }
+  const root = el('div', 'tw-table');
+  root.tabIndex = -1;
+  if (ownLink) {
+    root.style.visibility = 'hidden';
+    // R15 table-visual: what was measured before the sheet loaded (unstyled) is measured again: the "Playable now" tray's
+    // width (it was the whole window: the hand was pushed off the screen until the next update) and the variants strip
+    const show = () => { root.style.visibility = ''; requestAnimationFrame(() => { if (ctx.state) ctx.renderPlayZone?.(ctx.decision); variants.refit(); fitRows(); arrows.follow(60); }); };
+    ownLink.addEventListener('load', show, { once: true });
+    ownLink.addEventListener('error', show, { once: true });
+  }
+  root.innerHTML = TEMPLATE;
+  container.append(root);
+  const $ = s => root.querySelector(s);
+
+  const wsUrl = typeof ws === 'string' ? ws : (ws?.url || 'fake');
+  setGameServer(typeof ws === 'string' ? ws : location.href.replace(/^http/, 'ws'));
+  const tokenKey = 'play.token.' + wsUrl;
+  const recap = createRecap('tw.recap.' + wsUrl);   // R10: life over the game + damage by source (game-over panel)
+
+  // ------------------------------------------------------------------ shared context
+  const ctx = {
+    root, state: null, prevState: null, decision: null, me: null, lastSource: null, dragging: false,
+    settings: loadSettings(),
+    metrics: { clicks: 0, actions: 0, asked: 0, autoAnswered: 0, autoPassed: 0, started: Date.now() },
+    // R15 table-polish (LO-14): a changed table setting also goes to the server at once ({"type":"settings"}), so it applies
+    // to the turn in progress; before, it travelled only with the next answer
+    saveSettings: () => { saveSettings(ctx.settings); if (ctx.me) send({ type: 'settings', smartStops: Object.assign({}, ctx.settings.stops) }); },
+    send, toast, lookup,
+    player: name => ctx.state?.players.find(p => p.name === name),
+  };
+  const anim = createAnimator(root, $('.tw-fx'), signal);
+  const arrows = createArrows(root, $('.tw-arrows'), signal);
+  ctx.anim = anim; ctx.arrows = arrows;
+  const cards = createCards(ctx); ctx.cards = cards;
+  const inspect = createInspector(ctx); ctx.inspect = inspect;
+  const dialogs = createDialogs(ctx); ctx.dialogs = dialogs;
+  const decide = createDecider(ctx); ctx.decide = decide;
+  ctx.choose = decide.choose; ctx.reply = decide.reply;
+  ctx.pickOption = decide.pickOption;
+  ctx.bindInspect = e => inspect.bind(e);
+  const sfx = createSfx(ctx, signal);   // R6 audio
+  const cmdFx = createCommanderFx(ctx, { root, signal });   // R19 commander
+  const sandbox = createSandbox(ctx, { signal, recap }); ctx.sandbox = sandbox;   // R10 goldfish
+  const variants = createVariants(ctx, root);   // R10 formats
+  createTips(ctx, { signal });   // R15 newcomer
+  const watch = createWatch(ctx, { root, signal, send, exit: () => exit(), addLog: (lines, turn) => addLog(lines, ctx.state, turn) });   // R18 watch
+  // R19 pause: one group in the top bar (replaces the animation-speed button and Watch the AI's own Pause / speed row)
+  const pace = createPace(ctx, { root, signal, send, anim, watch, isRemote, toast, onChange: () => { if (!$('.tw-settings').hidden) renderSettings(); } });
+  watch.onChange = () => pace.draw();
+
+  // piles: representative id -> member ids (hidden behind it); member -> representative
+  let pileMembers = new Map(), pileRep = new Map();
+  const pzWraps = new Map();   // R11 "Playable now" tray: card id -> its wrapper (see renderPlayZone)
+  let pzTurn = null;
+  const expanded = new Set();          // pile keys opened by the player (or by a decision)
+  const stackEls = new Map();
+  let stackTopId = null;               // R12: the stack list scrolls back up when this changes
+  ctx.pileMembers = id => pileMembers.get(id) || [];
+  ctx.visibleEl = id => {
+    const e = cards.cardEls.get(pileRep.get(id) ?? id);
+    return e && e.isConnected ? e : null;
+  };
+  ctx.stackEl = sid => stackEls.get(sid)?.querySelector('.tw-card') || null;
+  // Round 6: an opponent whose board is not shown (Focus / Split view) is reached through their tab
+  const oppPanel = name => root.querySelector(`.tw-opp[data-name="${CSS.escape(name)}"]`);
+  const oppTab = name => root.querySelector(`.tw-otab[data-name="${CSS.escape(name)}"]`);
+  ctx.playerAnchor = name => {
+    if (name === ctx.me) return $('.tw-me [data-anchor]');
+    const p = oppPanel(name);
+    return p && !p.hidden ? p.querySelector('[data-anchor]') : (oppTab(name)?.querySelector('[data-anchor]') || p?.querySelector('[data-anchor]') || null);
+  };
+  ctx.playerPanel = name => {
+    if (name === ctx.me) return $('.tw-me .tw-me-chip');
+    const p = oppPanel(name);
+    return p && !p.hidden ? p : (oppTab(name) || p);
+  };
+  ctx.findCard = id => {
+    for (const p of ctx.state?.players || []) for (const z of ['battlefield', 'hand', 'graveyard', 'exile', 'command']) {
+      const c = (p[z] || []).find(x => x.id === id); if (c) return c;
+    }
+    const s = (ctx.state?.stack || []).find(x => x.source?.id === id);
+    return s ? s.source : null;
+  };
+  // R15 table-polish (perf, r14b-extreme): id -> controller is built once per state object (it was a scan of every zone
+  // per call, called per card while drawing: quadratic on a 438-permanent board). Same first match as before.
+  let ctrlState = null, ctrlMap = null;
+  ctx.controllerOf = id => {
+    const st = ctx.state;
+    if (st !== ctrlState || !ctrlMap) {
+      ctrlState = st; ctrlMap = new Map();
+      for (const p of st?.players || []) for (const z of ['battlefield', 'hand', 'command']) for (const x of p[z] || []) if (!ctrlMap.has(x.id)) ctrlMap.set(x.id, p.name);
+    }
+    if (ctrlMap.has(id)) return ctrlMap.get(id);
+    const s = (st?.stack || []).find(x => x.source?.id === id);
+    return s ? s.controller : null;
+  };
+  let castingEl = null;
+  ctx.showCasting = card => {
+    if (!castingEl || castingEl._cid !== card.id) {
+      castingEl?.remove();
+      castingEl = el('div', 'tw-sitem tw-top-item tw-casting tw-mine');   // R19 table: tw-mine, like your items once they are on the stack
+      castingEl._cid = card.id;
+      castingEl.append(cards.copy(card), el('div', 'tw-sitem-txt', `<b>You</b> <span class="tw-chip">Casting</span><p>${esc(card.name)}</p>`));
+    }
+    const list = $('.tw-stack-list');
+    if (castingEl.parentNode !== list || list.firstChild !== castingEl) list.prepend(castingEl);
+    $('.tw-stack').classList.remove('tw-empty');
+    return castingEl.querySelector('.tw-card');
+  };
+  ctx.hideCasting = () => { if (castingEl) { castingEl.remove(); castingEl = null; if (ctx.state && !ctx.state.stack?.length) $('.tw-stack').classList.add('tw-empty'); } };
+  ctx.findCommander = id => { for (const p of ctx.state?.players || []) { const c = (p.commanders || []).find(x => x.id === id); if (c) return c; } return null; };
+  // piles holding a valid target open while the player chooses, and close again afterwards
+  const autoExpanded = new Set();
+  ctx.expandFor = id => {
+    const rep = pileRep.get(id); if (rep == null) return;
+    const e = cards.cardEls.get(rep);
+    if (e?._pileKey && !expanded.has(e._pileKey)) { expanded.add(e._pileKey); autoExpanded.add(e._pileKey); queueMicrotask(() => { render(); decide.render(); }); }
+  };
+  ctx.collapseAuto = () => {
+    if (!autoExpanded.size) return;
+    for (const k of autoExpanded) expanded.delete(k);
+    autoExpanded.clear();
+    queueMicrotask(() => { render(); decide.render(); });
+  };
+  ctx.setYield = (name, on) => {
+    const list = ctx.settings.stops.yieldTo;
+    const i = list.indexOf(name);
+    if (on && i < 0) list.push(name); else if (!on && i >= 0) list.splice(i, 1);
+    ctx.saveSettings();
+    toast(on ? `${name} will resolve without stopping you (unless it targets you)` : `${name} will stop you again`);
+    if (ctx.state) renderStack();
+    // the stop that is open right now is about this card: let it resolve at once (QA #19)
+    const top = ctx.state?.stack?.[0];
+    if (on && ctx.decision?.kind === 'priority' && top && top.controller !== ctx.me && top.source?.name === name) decide.passNow();
+  };
+
+  // ------------------------------------------------------------------ card interaction
+  ctx.bindCard = e => {
+    inspect.bind(e);
+    let down = null;
+    // Drag (QA #11, R2-20). Block mode: a blocker onto an attacker (arrow). Priority: a hand card onto the
+    // board plays it (lands, spells, abilities); targets then follow as arrows. The press is followed on the
+    // window and the pointer is captured once the drag starts, so a quick drag that leaves the card on its
+    // first move still works. A plain click keeps working; if the click event itself gets lost because the
+    // board re-rendered between press and release, the release activates the card instead (R2-14).
+    e.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || arrows.aiming) return;
+      if (ev.target.closest?.('.tw-card') !== e) return;   // R9: a press on an attachment fanned out of this card is the attachment's
+      const press = down = { x: ev.clientX, y: ev.clientY, dragging: false, mode: null, id: ev.pointerId, clicked: false };
+      const move = mv => {
+        if (down !== press || mv.pointerId !== press.id) return;
+        if (press.dragging) { if (press.mode === 'play') dragPlayMove(e, press, mv); return; }
+        if (Math.hypot(mv.clientX - press.x, mv.clientY - press.y) <= 8) return;
+        const mode = decide.dragStart(Number(e.dataset.cid));
+        if (!mode) { stop(); return; }
+        press.dragging = true; press.mode = mode; ctx.dragging = true; inspect.hide();
+        try { e.setPointerCapture(press.id); } catch { /* pointer already gone */ }
+        if (mode === 'play') { e.classList.add('tw-dragplay'); root.classList.add('tw-dropping'); dragPlayMove(e, press, mv); }
+      };
+      const up = upEv => {
+        stop();
+        if (!press.dragging) {
+          // R2-14: the click may never come if the card was moved in the DOM in between; activate on release then
+          if (upEv.type === 'pointerup' && Math.hypot(upEv.clientX - press.x, upEv.clientY - press.y) <= 8) {
+            setTimeout(() => { if (!press.clicked && down === press && !arrows.aiming) { down = null; activate(e, upEv); } }, 60);
+          }
+          return;
+        }
+        ctx.dragging = false;
+        try { e.releasePointerCapture(press.id); } catch { /* fine */ }
+        if (press.mode === 'play') {
+          e.classList.remove('tw-dragplay'); root.classList.remove('tw-dropping', 'tw-dropok');
+          e.style.translate = '';
+          if (upEv.type === 'pointerup' && overBoard(upEv)) decide.dropPlay(Number(e.dataset.cid), upEv);
+          return;
+        }
+        const under = document.elementFromPoint(upEv.clientX, upEv.clientY);
+        const t = under && arrows.aimState?.targetOf(under);
+        if (t) arrows.confirmSnap() || arrows.aimState?.onPick(t);
+        else if (arrows.aiming) arrows.aimState.onCancel();
+      };
+      const stop = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+      addEventListener('pointermove', move, { capture: true, signal });
+      addEventListener('pointerup', up, { capture: true, signal });
+      addEventListener('pointercancel', up, { capture: true, signal });
+    });
+    e.addEventListener('click', ev => {
+      if (down?.dragging) { down = null; return; }
+      if (down) down.clicked = true;
+      down = null;
+      if (arrows.aiming) return;                  // the arrow layer handles clicks while aiming
+      if (ev.target.closest('.tw-countb')) { ev.stopPropagation(); togglePile(e); return; }
+      ev.stopPropagation();
+      activate(e, ev);
+    });
+  };
+  function activate(e, ev) {
+    inspect.hide();
+    decide.onCardClick(Number(e.dataset.cid), ev);
+  }
+  /** The board (anywhere above your hand and action panel) accepts a dragged hand card. */
+  function overBoard(ev) {
+    const b = $('.tw-bottom').getBoundingClientRect(), t = $('.tw-top').getBoundingClientRect();
+    return ev.clientY < b.top - 4 && ev.clientY > t.bottom;
+  }
+  function dragPlayMove(e, press, mv) {
+    e.style.translate = `${(mv.clientX - press.x).toFixed(0)}px ${(mv.clientY - press.y).toFixed(0)}px`;
+    root.classList.toggle('tw-dropok', overBoard(mv));
+  }
+  function togglePile(e) {
+    const k = e._pileKey; if (!k) return;
+    expanded.has(k) ? expanded.delete(k) : expanded.add(k);
+    autoExpanded.delete(k);
+    render(); decide.render();
+  }
+
+  // ------------------------------------------------------------------ connection
+  // One live socket per table. A dropped connection retries with backoff (1 s, 2 s, 4 s … 15 s); the
+  // backoff only resets once a connection has stayed up for a while, so two clients can never kick each
+  // other in a fast loop. When the server says another window took the seat ("replaced", QA #1) the table
+  // stops reconnecting and offers "Play here instead".
+  let incoming = null;                   // the decision whose state is being applied right now
+  let sock = null, retry = 0, joinedWithToken = false, gameOver = false, waitingNewGame = false;
+  let reconnectTimer = 0, replaced = false, outage = false, welcomedAt = 0, ended = false;
+  const lookups = new Map(); let lookupRef = 1;
+
+  function connect() {
+    if (signal.aborted || replaced) return;
+    clearTimeout(reconnectTimer); reconnectTimer = 0;
+    if (typeof ws === 'string') {
+      if (sock) { const old = sock; old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch { /* gone */ } }
+      try { sock = new WebSocket(ws); } catch { sock = null; scheduleReconnect(); return; }
+    } else sock = ws;
+    const my = sock;
+    const token = localStorage.getItem(tokenKey);
+    const join = () => { joinedWithToken = !!token; send(token ? { type: 'join', token } : { type: 'join' }); };
+    my.onopen = join;
+    if (my.readyState === 1) join();
+    my.onmessage = e => { if (sock !== my) return; let m; try { m = JSON.parse(e.data); } catch { return; } onMessage(m); };
+    my.onclose = ev => {
+      if (signal.aborted || sock !== my) return;
+      if (replaced || ev?.code === 4000) { showReplaced(); return; }
+      // R3: close code 4001 = the server ended the game (app stop / new game / quit), even if the
+      // {"type":"ended"} message itself got lost: same screen, never reconnect
+      if (ev?.code === 4001) {
+        if (!ended) showEnded({ reason: ev.reason && ev.reason !== 'ended' ? ev.reason : 'The game was ended from the app.' });
+        return;
+      }
+      // R2-12: the game is over (or the server said it ended it): no point reconnecting
+      if (ended) return;
+      if (gameOver) { serverGone('The game server closed this game.'); return; }
+      if (welcomedAt && Date.now() - welcomedAt > 20000) retry = 0;   // it was a healthy connection: start the backoff over
+      welcomedAt = 0;
+      scheduleReconnect();
+    };
+  }
+  let failedTries = 0, everWelcomed = false, firstTries = 0;
+  function scheduleReconnect() {
+    if (reconnectTimer || replaced || ended || signal.aborted) return;
+    // QA3 N2: before the first welcome the game server is usually just starting (the app starts the game a moment
+    // after /api/game/start answers): retry every 350 ms for ~20 s, quietly, instead of a 1-2-4-8 s backoff
+    if (!everWelcomed && firstTries < 60) {
+      firstTries++;
+      $('.tw-turn-who').textContent = 'Connecting…';
+      if (firstTries === 12) checkStopped();
+      reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, 350);
+      return;
+    }
+    const delay = Math.min(15000, 1000 * 2 ** retry);
+    retry = Math.min(retry + 1, 6);
+    if (!outage) toast('Connection lost, reconnecting…', 'bad');
+    outage = true;
+    failedTries++;
+    $('.tw-turn-who').textContent = 'Reconnecting…';
+    // R2-12: after a couple of failed tries ask the app server whether the game still exists
+    if (failedTries >= 2) checkStopped();
+    reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, delay);
+  }
+  async function checkStopped() {
+    if (isRemote || !location.protocol.startsWith('http')) return;   // R10 online: the host's socket says "ended" itself
+    try {
+      const r = await fetch('/api/game/status', { cache: 'no-store' });
+      if (!r.ok) return;
+      const st = await r.json();
+      if (signal.aborted || ended || gameOver) return;
+      if (st && st.running === false) showEnded({ text: st.lastResult?.winner ? `${st.lastResult.winner === ctx.me ? 'You' : st.lastResult.winner} won on turn ${st.lastResult.turns}.` : 'The game was stopped.' });
+    } catch { /* the app server is down too: keep trying */ }
+  }
+  /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
+  let waitTimer = 0;
+  signal.addEventListener('abort', () => clearInterval(waitTimer));   // R15 live-friends: no timer after the table closes
+  function showWaiting(m) {
+    let w = root.querySelector('.tw-waiting');
+    clearInterval(waitTimer); waitTimer = 0;
+    if (!m || !m.name || gameOver) { if (w) w.hidden = true; return; }
+    if (!w) { w = el('div', 'tw-waiting'); w.setAttribute('role', 'status'); root.appendChild(w); }
+    w.hidden = false;
+    if (m.disconnected && typeof m.graceLeft === 'number') {
+      let left = m.graceLeft;
+      const paint = () => { w.textContent = `Waiting for ${m.name} to reconnect (${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')})…`; };
+      paint();
+      waitTimer = setInterval(() => { left = Math.max(0, left - 1); paint(); if (!left) { clearInterval(waitTimer); waitTimer = 0; } }, 1000);
+    } else {
+      // R15 live-friends (M4): count up after 30 s, so a friend who stopped answering is visible; after 2 minutes the
+      // host's table says the host can remove them (Play with friends: their seat concedes)
+      const t0 = Date.now();
+      const paint = () => {
+        const s = Math.floor((Date.now() - t0) / 1000);
+        w.textContent = s < 30 ? `Waiting for ${m.name}…` : `Waiting for ${m.name}… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+          + (s >= 120 && !isRemote ? ' · You can remove an idle player in Play with friends.' : '');
+      };
+      paint();
+      waitTimer = setInterval(paint, 1000);
+    }
+  }
+
+  /** After game over the socket closed: the result stays, but Rematch cannot work any more. */
+  function serverGone(text) {
+    ended = true;
+    clearTimeout(reconnectTimer); reconnectTimer = 0;
+    const again = $('.tw-over .tw-over-again');
+    if (again) { again.disabled = true; again.textContent = 'Game closed'; again.title = text; }
+    const note = $('.tw-over .tw-over-note');
+    if (note) note.textContent = text + ' Start a new game from Home.';
+  }
+  /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
+  function showEnded(m = {}) {
+    if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
+    ended = true;
+    clearTimeout(reconnectTimer); reconnectTimer = 0;
+    ctx.decision = null; dialogs.close(); arrows.stopAim(); inspect.hide(); decide.render();
+    root.classList.add('tw-gameover'); root.classList.remove('tw-myturn');
+    $('.tw-turn-who').textContent = 'Game ended';
+    $('.tw-b-concede').disabled = true;
+    const over = $('.tw-over');
+    over.classList.remove('tw-peek');
+    const why = m.text || m.reason || 'The game was stopped.';
+    over.innerHTML = `<div class="tw-over-box tw-ended">
+      <div class="tw-over-icon">${icon('flag')}</div>
+      <h2>This game has ended</h2>
+      <p class="tw-dim">${esc(why)}</p>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} Look at the board</button><button class="tw-btn tw-over-exit">${icon('exit')} Home</button><button class="tw-primary-btn tw-ready tw-over-new">New game</button></div>
+    </div>`;
+    over.hidden = false;
+    over.querySelector('.tw-over-exit').onclick = () => exit();
+    over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
+    over.querySelector('.tw-over-board').onclick = () => {
+      const peek = over.classList.toggle('tw-peek');
+      over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show the message` : `${icon('eye')} Look at the board`;
+    };
+    setTimeout(() => over.querySelector('.tw-over-new')?.focus(), 30);
+  }
+  function showReplaced(text) {
+    replaced = true;
+    clearTimeout(reconnectTimer); reconnectTimer = 0;
+    const box = $('.tw-replaced');
+    if (text) box.querySelector('p').textContent = text + ' Only one window can hold your seat; the game keeps going there.';
+    box.hidden = false;
+    dialogs.close(); inspect.hide(); arrows.stopAim();
+    setTimeout(() => box.querySelector('.tw-playhere')?.focus(), 30);
+  }
+  $('.tw-playhere').onclick = () => {
+    replaced = false; retry = 0; outage = false;
+    $('.tw-replaced').hidden = true;
+    toast('Taking the seat back…');
+    if (typeof ws === 'string') connect();
+    else { const token = localStorage.getItem(tokenKey); send(token ? { type: 'join', token } : { type: 'join' }); }
+  };
+  function send(obj) {
+    // QA4 A1: every answer (a reply carries the decision's seq) restarts the lost-decision watchdog's clock
+    if (obj && obj.seq != null && obj.type == null) { lastAnswerAt = Date.now(); waitsSince = 0; if (stalledShown) stalledShown = false; }
+    if (sock && sock.readyState === 1) sock.send(JSON.stringify(obj));
+  }
+  function lookup(name) {
+    return new Promise(res => {
+      const ref = lookupRef++;
+      lookups.set(ref, res);
+      send({ type: 'lookup', name, ref });
+      setTimeout(() => { if (lookups.delete(ref)) res(null); }, 6000);
+    });
+  }
+
+  // ---------------------------------------------------------------- decision watchdog (QA3 N1)
+  // A decision must never get lost. If the state says the game waits for us (we hold priority, or we are the
+  // defender in the declare-blockers step) and no question is on screen, or nothing at all arrived for 15 s while
+  // our seat could be asked, the table sends {"type":"resend"} (the server re-sends the open decision, if any),
+  // at most every 10 s. Also when the window becomes visible again and after a reconnect. With nothing back for
+  // 45 s it reconnects (a rejoin makes the server re-send the open decision too).
+  // QA4 A1: the clock runs from the later of the last server message and the client's last answer, so the
+  // banner never flashes right after you answer a question you thought about for a while. A resend needs the
+  // "the game should be asking me" state to hold for 10 s after your last answer (and 10 s of silence); the
+  // "Still waiting" banner needs 20 s of silence AND 20 s since your last answer.
+  let lastMsgAt = Date.now(), lastResendAt = 0, resendSilentUntil = 0, stalledShown = false;
+  let lastAnswerAt = 0, waitsSince = 0;
+  const quietFor = () => Date.now() - Math.max(lastMsgAt, lastAnswerAt);
+  ctx.stalledFor = () => (ctx.decision || !ctx.state || gameOver || ended || ctx.paused || Date.now() - lastAnswerAt < 20000) ? 0 : quietFor();   // R19 pause: a paused game is quiet on purpose
+  ctx.lastAnswerAt = () => lastAnswerAt;
+  function seatMayBeAsked() {
+    const s = ctx.state;
+    if (!s || gameOver || ended || replaced || ctx.isOut() || ctx.watching) return false;   // R18 watch: never asked
+    if (!sock || sock.readyState !== 1 || !ctx.me) return false;
+    return true;
+  }
+  function stateWaitsForMe() {
+    const s = ctx.state; if (!s) return false;
+    if (s.priorityPlayer === ctx.me) return true;
+    if (s.phase === 'COMBAT_DECLARE_BLOCKERS' && (s.combat || []).some(c => c.attacking === ctx.me && !(c.blockedBy || []).length)) return true;
+    return false;
+  }
+  function resync(force) {
+    if (!seatMayBeAsked() && !force) return false;
+    const now = Date.now();
+    if (!force && now - lastResendAt < 10000) return false;
+    lastResendAt = now;
+    resendSilentUntil = now + 3000;            // a server without "resend" answers with an error: keep it quiet
+    send({ type: 'resend' });
+    if (force && typeof ws === 'string' && now - lastMsgAt > 8000) {   // the button: also reconnect if the line is dead
+      toast('Reconnecting to the game…');
+      connect();
+    } else if (force) toast('Asked the server for the open question again');
+    return true;
+  }
+  ctx.resync = resync;
+  ctx.stateWaitsForMe = stateWaitsForMe;
+  const watchdog = setInterval(() => {
+    // R19 pause: a paused game is quiet on purpose: no resend, no "Still waiting", no reconnect counts that time
+    if (ctx.paused) lastMsgAt = Date.now();
+    if (!seatMayBeAsked() || ctx.decision || dialogs.current || ctx.paused) { waitsSince = 0; if (stalledShown) { stalledShown = false; decide.render(); } return; }
+    const now = Date.now(), quiet = quietFor(), sinceAnswer = now - lastAnswerAt;
+    // "should be asked" must hold continuously; its clock never starts before your last answer
+    if (stateWaitsForMe()) { if (!waitsSince) waitsSince = now; } else waitsSince = 0;
+    const waitedFor = waitsSince ? now - Math.max(waitsSince, lastAnswerAt) : 0;
+    if (sinceAnswer >= 10000 && quiet >= 10000 && (waitedFor >= 10000 || quiet > 15000)) resync(false);
+    if (quiet > 20000 && sinceAnswer > 20000 && !stalledShown) { stalledShown = true; decide.render(); }
+    if (quiet > 45000 && typeof ws === 'string' && now - lastResendAt > 9000) { lastMsgAt = now - 20000; connect(); }
+  }, 2000);
+  signal.addEventListener('abort', () => clearInterval(watchdog));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || ctx.decision) return;
+    if (Date.now() - lastResendAt > 2000 && Date.now() - lastAnswerAt > 10000) quietResend();
+  }, { signal });
+  /** A resend outside the 10 s limit (window visible again, after a reconnect). */
+  function quietResend() {
+    if (ctx.decision || !seatMayBeAsked()) return;
+    lastResendAt = Date.now(); resendSilentUntil = Date.now() + 3000;
+    send({ type: 'resend' });
+  }
+
+  function onMessage(m) {
+    if (m.type !== 'card' && m.type !== 'update' && upQ.length) flushUpdates(true);   // R15 table-visual: order kept
+    if (m.type !== 'card') {
+      lastMsgAt = Date.now();
+      if (stalledShown && m.type !== 'error') { stalledShown = false; queueMicrotask(() => decide.render()); }
+    }
+    switch (m.type) {
+      case 'welcome':
+        welcomedAt = Date.now(); failedTries = 0; everWelcomed = true; firstTries = 0;
+        localStorage.setItem(tokenKey, m.token);
+        ctx.me = m.name;
+        if (!ctx.state) $('.tw-turn-who').textContent = 'Shuffling…';
+        pace.onWelcome(m);   // R19 pause: paused right now? (before the state, which may be older)
+        if (m.state) { restoreLog(m.state); applyState(m.state); }
+        // R2-25: plain start-of-game copy
+        toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
+        if ((m.rejoined || outage) && !ctx.decision) setTimeout(quietResend, 1200);
+        outage = false;
+        if (ctx.state) renderTop(ctx.state);
+        break;
+      case 'replaced':
+        showReplaced(m.text);
+        break;
+      case 'update':
+        if (gameOver && m.event !== 'GameOutcome' && m.event !== 'PlayerEliminated') newGameReset();
+        if (m.state && !ctx.state) restoreLog(m.state);
+        queueUpdate(m);   // R15 table-visual: drawn (and logged, logOf) at the next frame, with the updates that came with it
+        break;
+      case 'decision':
+        if (gameOver) newGameReset();
+        if (m.state && !ctx.state) restoreLog(m.state);
+        if (m.log) addLog(m.log, m.state);
+        // QA3 N1: the question on screen, sent again (resend / rejoin): keep it as it is (a half-made choice stays)
+        if (ctx.decision && ctx.decision.seq === m.seq && ctx.decision.kind === m.kind && !m.lastError) {
+          if (m.state) { incoming = m; applyState(m.state); incoming = null; }
+          break;
+        }
+        incoming = m;                     // so the layout knows a payment is going on while the state lands
+        if (m.state) applyState(m.state);
+        incoming = null;
+        if (typeof m.autoPassed === 'number') ctx.metrics.autoPassed = m.autoPassed;
+        ctx.decision = m;
+        if (!decide.autoAnswer(m)) {
+          ctx.metrics.asked++; awayReport(); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision();
+          sfx.decision(m);   // R6 audio: soft cue when the table stops for you
+          if (ctx.decision === m) decide.replayQueued();      // R2-14: a click or Space from the gap before it
+        }
+        renderMetrics();
+        break;
+      case 'error':
+        if (joinedWithToken && !ctx.me) {           // stale token (a new server): join as a new player
+          localStorage.removeItem(tokenKey); joinedWithToken = false; send({ type: 'join' });
+          break;
+        }
+        if (Date.now() < resendSilentUntil && /resend|unknown|reply needs|no open|not expected/i.test(String(m.error || m.text || ''))) break;
+        toast(capFirst(m.error || m.text || 'Error'), 'bad');   // R6 QA: server socket errors start lower-case
+        if (!ctx.me) { $('.tw-turn-who').textContent = 'Could not join'; $('.tw-prompt').innerHTML = `<span class="tw-why">Not seated</span><span class="tw-ptext">${esc(capFirst(m.error || m.text || ''))}</span>`; }
+        break;
+      case 'autoDecided': toast(`Forge answered for you: ${m.decision}`); break;
+      // R2-10: never the raw server string ("client conceded")
+      case 'concede': { const was = conceded; conceded = true; if (!was) toast('You conceded'); decide.render(); updateOut(); break; }
+      case 'gameOver': if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
+      case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
+      case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
+      case 'waitingFor': showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
+      case 'chat': if (m.text) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}` }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
+      case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
+      // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
+      case 'info': if (m.text) { addLog([{ text: m.text }], ctx.state); toast(m.text, '', 5000); pushFeed(m.text); } break;
+      case 'reveal': showReveal(m); break;               // R3: cards shown to you that need no answer
+      case 'waiting': waitingNewGame = true; break;
+      // the answer to {"type":"resend"} when nothing is open for this seat: the game is simply busy elsewhere
+      case 'noDecision': break;
+      // R6 QA: optional server message: why the table passed priority for you (deduplicated per turn, step and reason)
+      case 'autoPassed':
+        // R17 mana: a quiet line like "Auto-passed: …" (the log showed it as a tag: "Nothing to play   turn passed")
+        if (m.idle && m.reason) { addLog([{ text: m.reason, quiet: true }], ctx.state, m.turn); toast(m.reason, '', 2200); break; }   // R14 engine: "Nothing to play: turn passed"
+        if (m.reason) addLog([{ text: `Auto-passed: ${m.reason}`, quiet: true }], ctx.state, m.turn); break;   // R15 final-table: its own turn
+      case 'card': { const r = lookups.get(m.ref); if (r) { lookups.delete(m.ref); r(m); } break; }
+      case 'watch': watch.onMessage(m); break;   // R18 watch: what the watched AI decided
+      case 'pause': pace.onMessage(m); break;    // R19 pause: the host paused / played (every seat)
+    }
+  }
+
+  /** A new game at the same table (Rematch): forget every per-game thing (QA #3, #8). */
+  function newGameReset() {
+    gameOver = false; waitingNewGame = false; ctx.gameIsOver = false;
+    pace.gameOver(false);   // R19 pause: a rematch starts playing
+    const over = $('.tw-over');
+    over.hidden = true; over.classList.remove('tw-peek'); over.innerHTML = '';
+    root.classList.remove('tw-gameover', 'tw-out-me', 'tw-myturn');
+    ctx.decision = null; incoming = null;
+    decide.reset(); dialogs.close(); arrows.stopAim(); inspect.hide(); inspect.closePin(); inspect.closeZone();
+    ctx.hideCasting();
+    for (const e of cards.cardEls.values()) e.remove();
+    cards.cardEls.clear(); stackEls.clear(); expanded.clear(); autoExpanded.clear();
+    pileMembers = new Map(); pileRep = new Map();
+    root.querySelectorAll('.tw-opp').forEach(x => x.remove());
+    $('.tw-me').innerHTML = '';                       // rebuilt (command zone included) by renderMe
+    root.querySelectorAll('.tw-myfield .tw-row').forEach(r => r.replaceChildren());
+    $('.tw-hand').replaceChildren(); $('.tw-stack-list').replaceChildren(); $('.tw-pz-cards').replaceChildren(); pzTurn = null;   // R11 tray
+    $('.tw-banner').hidden = true;
+    try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }   // R6 QA: a rematch showed the last game's "turn 38"
+    ctx.state = null; ctx.prevState = null; ctx.lastSource = null; ctx.lastSourceCard = null; ctx.mulligans = 0; oppShare = 0;
+    conceded = false; outShown = false; outTurn = 0; endTurnRun = null; ended = false;
+    ctx.bottomed = null; ctx.mullAfterBottom = null;
+    feed.length = 0; feedUnread = 0; awayBase = null; hits.length = 0; diedIds.clear(); renderFeed(); $('.tw-away').hidden = true;
+    $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
+    revealQueue.length = 0; nextReveal();
+    capUnglow(); clearTimeout(capFadeT); clearTimeout(capSafeT); $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); capStack.clear(); capLeft = [];   // R9
+    Object.assign(ctx.metrics, { clicks: 0, actions: 0, asked: 0, autoAnswered: 0, autoPassed: 0, started: Date.now() });
+    clearLog();
+    recap.reset();   // R10
+    sandbox.reset();   // R10 goldfish
+    $('.tw-turn-who').textContent = 'Game starting…'; $('.tw-turn-num').textContent = '';
+  }
+
+  // R15 table-visual (perf trial, perf.md P1/P2): the server sends a burst of 2-4 updates at once, each carrying the SAME
+  // state (Decider.flushPendingLocked), and each used to re-render the whole table. Updates that arrive within one
+  // animation frame with an identical state are now drawn once; every update's own event still captions, logs,
+  // animates and counts exactly as before (the 2nd and later see "no change since the last state", as they did), and
+  // the burst shares one sound. Different states are still drawn one by one, in order. An update without a state (a
+  // server that attaches the state to the last message of a burst only) joins the next state, waiting at most 250 ms;
+  // then its event is shown against the board as it is. Anything that is not an update (a decision, game over, ...)
+  // first draws what is queued, so the order never changes. A hidden window draws at once (no frames come then).
+  // Measured (R15 review, docs/QA-R14/review-table-visual.md): bigboard, bursts of 4: 132 -> 43-47 ms per burst at full
+  // speed, 582 -> 66-258 ms at 4x CPU throttle; the 438-card board is unchanged (its 3.6 MB messages parse between frames).
+  let upQ = [], upRaf = 0, upTimer = 0;
+  function queueUpdate(m) {
+    upQ.push(m);
+    if (document.visibilityState === 'hidden') { flushUpdates(true); return; }
+    if (!upRaf) upRaf = requestAnimationFrame(() => { upRaf = 0; flushUpdates(false); });
+    if (!upTimer) upTimer = setTimeout(() => { upTimer = 0; flushUpdates(true); }, 250);
+  }
+  function flushUpdates(force) {
+    if (!upQ.length || signal.aborted) return;
+    if (!force && !upQ.some(u => u.state)) return;   // its state is on a later message of the burst (the timer caps the wait)
+    if (upRaf) { cancelAnimationFrame(upRaf); upRaf = 0; }
+    if (upTimer) { clearTimeout(upTimer); upTimer = 0; }
+    const q = upQ; upQ = [];
+    const groups = [];
+    let cur = { evs: [], state: null };
+    for (const u of q) {
+      if (cur.state && (!u.state || !sameJson(cur.state, u.state))) { groups.push(cur); cur = { evs: [], state: null }; }
+      cur.evs.push(u);
+      if (u.state) cur.state = u.state;
+    }
+    groups.push(cur);
+    for (const g of groups) {
+      if (g.state) { logOf(g.evs[0]); applyState(g.state, g.evs[g.evs.length - 1], g.evs.slice(0, -1)); }   // later logs: applyState
+      else for (const u of g.evs) { logOf(u); if (ctx.state && !gameOver) { feedEvent(u); animateEvent(u); caption(u); } }
+    }
+  }
+  /** An update's own log lines, in the order they always came: before what its state shows ("Lost: …"). */
+  function logOf(u) { if (u.log) addLog(u.event === 'SpellAbilityCast' && u.state ? withTargets(u.log, u) : u.log, u.state, u.turn); }   // R15 final-table: u.turn
+  /** Deep equality of two parsed JSON values (stops at the first difference). */
+  function sameJson(a, b) {
+    if (a === b) return true;
+    if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!sameJson(a[i], b[i])) return false;
+      return true;
+    }
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    for (const k of ka) if (!sameJson(a[k], b[k])) return false;
+    return true;
+  }
+
+  /**
+   * R19 finish (#3): a permanent spell that has resolved is not shown on the stack any more. The server sends the
+   * "SpellResolved" state (and an opponent's short resolve beat) before Forge takes the item off the stack, while its card
+   * is already on the battlefield: the stack item showed the permanent's P/T and summoning-sick chip for ~1.5 s (it is
+   * the same card element). Done means gone, as for everything else (owner #13).
+   */
+  function dropResolved(s) {
+    if (!s?.stack?.length) return;
+    const onBf = new Set();
+    for (const p of s.players || []) for (const c of p.battlefield || []) { onBf.add(c.id); for (const a of c.attachments || []) if (a?.id != null) onBf.add(a.id); }
+    if (s.stack.some(it => it.spell && it.source?.id != null && onBf.has(it.source.id))) s.stack = s.stack.filter(it => !(it.spell && it.source?.id != null && onBf.has(it.source.id)));
+  }
+
+  // ------------------------------------------------------------------ state -> screen
+  function applyState(s, update, earlier = []) {
+    if (!s) return;
+    if (gameOver && update?.event !== 'GameOutcome' && update?.event !== 'PlayerEliminated') { /* keep the final board */ }
+    dropResolved(s);   // R19 finish (#3)
+    ctx.prevState = ctx.state; ctx.state = s; ctx.me = s.you || ctx.me;
+    watch.onState(s);   // R18 watch
+    pace.onState(s);    // R19 pause
+    rememberCards(s);
+    // R10: life chart samples. R15 final-table (acceptance F3): a batch's state can already be the next turn's; its life
+    // totals are filed under the turn of the batch's last life change (updates carry "turn")
+    if (!gameOver) recap.record(s, update ? [...earlier, update].reduce((t, u) => /Damage|Li(fe|ves)/.test(u.event || '') && u.turn ? u.turn : t, undefined) : undefined);
+    const evs = update ? [...earlier, update] : [];                      // R15 table-visual: a coalesced burst's updates
+    for (const u of evs) {
+      if (u.event === 'DamageDealt' && !gameOver) recap.damage(u, s);    // R10: biggest hits
+      if (u.event === 'Undo') {                                          // R10: Undo for misclicks (server took it back)
+        toast(u.undone ? `Undone: ${u.undone}` : 'Undone');
+        addLog([{ text: `Undo: ${u.undone || 'your last action'} was taken back`, quiet: true }], s, u.turn);
+      }
+    }
+    const old = anim.snapshot(cards.cardEls);
+    const departed = new Map([...cards.cardEls].filter(([, e]) => e.isConnected).map(([id, e]) => [id, e]));
+    render();
+    // R19 finish (#4): a card that just went on the stack is not slid in from the hand / the caster's seat: the stack list
+    // clips what is outside it (overflow), so the thumbnail looked empty for the whole slide and the arrow started from a
+    // blank edge. It shows in place at once (a new one fades in, anim.flip; one moving inside the list still slides).
+    const sl = $('.tw-stack-list'), L = sl.getBoundingClientRect();
+    for (const e of sl.querySelectorAll(':scope > .tw-sitem > .tw-card')) {
+      const id = Number(e.dataset.cid), r = old.get(id);
+      if (r && (r.left + r.width / 2 < L.left || r.left + r.width / 2 > L.right || r.top + r.height / 2 < L.top || r.top + r.height / 2 > L.bottom)) old.delete(id);
+    }
+    sandbox.state(s, update);   // R10 goldfish: practice chip + tools (nothing in normal games)
+    // cards that left the table: fly to where they went
+    for (const [id, e] of departed) {
+      if (e.isConnected || pileRep.has(id)) continue;
+      const dest = destinationOf(id);
+      if (!dest.keep) cards.cardEls.delete(id);
+      anim.ghost(e, old.get(id), dest.rect, dest.rect ? 'fly' : 'fade');
+    }
+    anim.flip(cards.cardEls, old, entryHints(old));
+    // R19 commander (owner #14): no burst where a resolved stack item was (a gold pop in empty space when the stack panel
+    // was covered); ordinary cards just leave the stack. A commander being cast gets the entrance instead:
+    if (!gameOver) cmdFx.state(s);
+    lifeChanges();
+    sfx.state(evs.length > 1 ? evs : update);   // R6 audio: sounds from the state diff + server event(s); still one per state
+    trackLosses();
+    // R9: caption. R15 table-visual: each update of a burst, the 2nd and later against "no change since the last state"
+    // (as when each was drawn on its own: the same state twice)
+    evs.forEach((u, i) => { if (i >= 1) { ctx.prevState = s; logOf(u); } feedEvent(u); animateEvent(u); caption(u); });
+    updateOut();
+    decide.render();
+    updateDock();
+    // R19 combat (owner #13: "the arrow lingers ~2 s after the damage"): the line of a target you just picked (arrows.settle)
+    // goes as soon as the spell is on the stack (the stack's own line takes over) or is done, not up to 2.5 s later
+    if (evs.some(u => u.event === 'SpellAbilityCast' || u.event === 'SpellResolved' || u.event === 'DamageDealt')) arrows.clearSettled();
+    arrows.follow(anim.instant() ? 30 : 480);
+  }
+
+  // ---------------------------------------------------------------- out of the game (QA #7) and concede (QA #4)
+  // R2-10: the notice lives in the action panel (decide.js renders it with a Leave button); nothing floats over
+  // the opponents' names any more.
+  let conceded = false, outShown = false, outTurn = 0;
+  // R15 live-owner: + this game's seat token. The names are the same in every game (You|Ashling|Brannoc|Corvina), so a new
+  // game started from Home read the last game's saved turn: "You were eliminated (conceded, turn 23)" at the mulligan.
+  const outKey = () => 'tw.outTurn.' + wsUrl + '#' + (localStorage.getItem(tokenKey) || '') + '#' + (ctx.state?.players || []).map(p => p.name).join('|');
+  /** QA3 N9: the turn you went out on, recorded once (kept across a reload), never the current turn. */
+  function noteOutTurn(turn) {
+    if (outTurn) return;
+    try { const saved = Number(sessionStorage.getItem(outKey())); if (saved) { outTurn = saved; return; } } catch { /* ignore */ }
+    outTurn = turn || ctx.state?.turn || 0;
+    try { if (outTurn) sessionStorage.setItem(outKey(), String(outTurn)); } catch { /* ignore */ }
+  }
+  ctx.isOut = () => conceded || !!ctx.player(ctx.me)?.eliminated;
+  ctx.gameKey = () => wsUrl + '#' + (localStorage.getItem(tokenKey) || '');   // R15 table-polish: per-game keys (decide.js neverPay)
+  ctx.outText = () => {
+    const p = ctx.player(ctx.me);
+    const why = reasonText(p?.lostBecause) || (conceded ? 'conceded' : '');
+    return why ? `You were eliminated (${why}${outTurn ? `, turn ${outTurn}` : ''}).` : 'You were eliminated.';
+  };
+  ctx.exit = () => exit();
+  ctx.askConcede = () => askConcede();
+  function updateOut() {
+    const out = ctx.isOut() && !gameOver;
+    root.classList.toggle('tw-out-me', out);
+    $('.tw-b-concede').disabled = out || gameOver || !ctx.state;
+    $('.tw-outbar').hidden = true;
+    if (!out || outShown) return;
+    outShown = true;
+    noteOutTurn(ctx.state?.turn);
+    ctx.decision = null; dialogs.close(); arrows.stopAim();
+  }
+  function askConcede() {
+    if (gameOver || ctx.isOut() || !ctx.state) return;
+    const box = $('.tw-ask');
+    box.innerHTML = `<div class="tw-ask-box" role="alertdialog" aria-label="Concede this game?"><h3>${icon('flag')} Concede this game?</h3>
+      <p class="tw-dim">You lose this game. ${(ctx.state.players.filter(p => !p.eliminated).length > 2) ? 'The others keep playing and you can watch.' : ''}</p>
+      <div class="tw-ask-btns"><button class="tw-btn tw-ask-no">Keep playing <kbd>Esc</kbd></button><button class="tw-btn tw-ask-yes tw-danger-btn">${icon('flag')} Concede</button></div></div>`;
+    box.hidden = false;
+    const close = () => { box.hidden = true; box.innerHTML = ''; refocus(); };
+    box.querySelector('.tw-ask-no').onclick = close;
+    box.onclick = e => { if (e.target === box) close(); };
+    box.querySelector('.tw-ask-yes').onclick = () => {
+      close();
+      pace.release();   // R19 pause: a held game goes on, or the concession would wait for Play
+      const d = ctx.decision;
+      send(d ? { seq: d.seq, concede: true } : { concede: true });
+      noteOutTurn(ctx.state?.turn);
+      conceded = true; ctx.decision = null;
+      dialogs.close(); arrows.stopAim(); decide.render(); updateOut();
+    };
+    setTimeout(() => box.querySelector('.tw-ask-no')?.focus(), 30);
+  }
+
+  // ---------------------------------------------------------------- what happened (QA #27, R2-2)
+  // A compact feed of what matters to you, computed by diffing states: permanents you lost (and where they
+  // went), life changes, spells opponents cast, players knocked out, and the server's "notice" lines (a
+  // targeted spell you could not answer). "While you were away" sums it up when you get control back after
+  // End turn or a long AI turn (more than 6 s since your last answer).
+  const feed = [];                       // {n, turn, text, kind: 'bad'|'good'|'info'|'cast', at}
+  let feedN = 0;                         // running number of feed items (survives trimming the list)
+  let feedUnread = 0;
+  // QA3 N8: the snapshot "While you were away" compares against: taken at your last own answer (never at an
+  // answer the table gave for you, e.g. auto-pay or a remembered answer: those reset it before and hid a Fumigate)
+  let awayBase = null;                   // {at, fromN, life, bf: [{id,name,token}], hand, turn}
+  let endTurnRun = null;
+  const hits = [];                       // damage dealt to you: {n, at, source, amount}
+  ctx.onEndTurnStart = () => { endTurnRun = { at: Date.now(), turn: ctx.state?.turn || 0 }; };
+  ctx.endTurnRun = () => endTurnRun;
+  ctx.onReply = (d, msg, user) => {
+    if (!ctx.state || user === false) return;
+    const me = ctx.player(ctx.me);
+    awayBase = { at: Date.now(), fromN: feedN, life: lifeMap(ctx.state), turn: ctx.state.turn || 0,
+      bf: (me?.battlefield || []).map(c => ({ id: c.id, name: c.name, token: !!c.token })), hand: me?.handSize ?? (me?.hand || []).length };
+  };
+  const lifeMap = s => Object.fromEntries((s.players || []).map(p => [p.name, p.life]));
+  function pushFeed(text, kind = 'info', extra = {}) {
+    // N19: one line per turn for your life changes in the same direction ("+5 life (26 → 31)", not 5 lines of +1)
+    const last = feed[feed.length - 1];
+    if (extra.life && last && last.life && last.turn === (ctx.state?.turn || 0) && Math.sign(last.life) === Math.sign(extra.life) && Date.now() - last.at < 8000) {
+      last.life += extra.life; last.to = extra.to; last.at = Date.now();
+      last.text = `You ${last.life < 0 ? 'lost' : 'gained'} ${Math.abs(last.life)} life (${last.from} → ${last.to})`;
+      renderFeed();
+      return;
+    }
+    feed.push(Object.assign({ n: feedN++, turn: ctx.state?.turn || 0, text, kind, at: Date.now() }, extra));
+    if (feed.length > 160) feed.splice(0, feed.length - 160);
+    if ($('.tw-log').hidden) feedUnread++;
+    renderFeed();
+  }
+  // R9: "What happened" lives in the Log drawer as its "About you" tab (one Log button, L / W)
+  const feedShown = () => !$('.tw-log').hidden && logMode === 'me';
+  function renderFeed() {
+    const n = $('.tw-feed-n');
+    n.hidden = !feedUnread; n.textContent = feedUnread > 9 ? '9+' : String(feedUnread);
+    if (!feedShown()) return;
+    const list = el('ol', 'tw-feed-list');
+    list.innerHTML = feed.length ? '' : '<li class="tw-dim">Nothing yet.</li>';
+    let lastTurn = null;
+    for (let i = feed.length - 1; i >= 0; i--) {
+      const f = feed[i];
+      if (f.turn !== lastTurn) { lastTurn = f.turn; list.append(el('li', 'tw-feed-turn', f.turn ? `Turn ${f.turn}` : 'Start')); }
+      list.append(el('li', 'tw-feed-' + f.kind, esc(f.text)));
+    }
+    $('.tw-loglines').replaceChildren(list);
+    hoverNames(list);
+  }
+  function toggleFeed(force) {
+    const open = force != null ? force : !feedShown();
+    if (open) openLog('me'); else if (feedShown()) closeLog();
+  }
+  function trackLosses() {
+    const prev = ctx.prevState; if (!prev || !ctx.state) return;
+    const before = prev.players.find(p => p.name === ctx.me)?.battlefield || [];
+    const nowP = ctx.player(ctx.me); if (!nowP) return;
+    const still = new Set((nowP.battlefield || []).map(c => c.id));
+    for (const c of before) {
+      if (still.has(c.id) || c.attachedTo != null && !still.has(c.attachedTo) && c.token) continue;
+      const where = (nowP.graveyard || []).some(x => x.id === c.id) ? 'went to your graveyard'
+        : (nowP.exile || []).some(x => x.id === c.id) ? 'was exiled'
+        : (nowP.hand || []).some(x => x.id === c.id) ? 'returned to your hand'
+        : (nowP.command || []).some(x => x.id === c.id) ? 'went to the command zone'
+        : c.token ? 'is gone' : 'left the battlefield';
+      const ctrl = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
+      const text = ctrl ? `${c.name} is now controlled by ${ctrl.name}` : `${c.name} ${where}`;
+      // your own sacrifices and spells while you are acting are not news; while others act they are
+      const yourMove = ctx.state.activePlayer === ctx.me && !endTurnRun && (Date.now() - (awayBase?.at || 0) < 1500) && /graveyard|command/.test(where) && !ctrl;
+      if (yourMove && !c.token) { pushFeed(text, 'info'); continue; }
+      pushFeed(text, 'bad', { lost: c.name });
+      if (endTurnRun || ctx.state.activePlayer !== ctx.me) { addLog([{ text: `Lost: ${text}`, alert: true }], ctx.state); if (!endTurnRun) toast(text, 'bad'); }   // End turn: the away card sums it up
+    }
+    // life changes (yours in red/green; opponents' only for big swings)
+    for (const p of ctx.state.players) {
+      const o = prev.players.find(x => x.name === p.name);
+      if (!o || o.life === p.life) continue;
+      const d = p.life - o.life;
+      if (p.name === ctx.me) pushFeed(`You ${d < 0 ? 'lost' : 'gained'} ${Math.abs(d)} life (${o.life} → ${p.life})`, d < 0 ? 'bad' : 'good', { life: d, from: o.life, to: p.life });
+      else if (Math.abs(d) >= 5) pushFeed(`${p.name} ${d < 0 ? 'lost' : 'gained'} ${Math.abs(d)} life (${p.life})`, 'info');
+    }
+  }
+  function feedEvent(u) {
+    if (u.event === 'SpellAbilityCast' && u.spell && u.player && u.player !== ctx.me && u.name) pushFeed(`${u.player} cast ${u.name}`, 'cast', { cast: u.name, by: u.player });
+    if (u.event === 'PlayerEliminated' && u.player) pushFeed(`${u.player === ctx.me ? 'You are' : u.player + ' is'} out (${reasonText(u.reason) || 'eliminated'})`, u.player === ctx.me ? 'bad' : 'info', { out: true });
+    // N19: who hit you (damage events name the source)
+    if (u.event === 'DamageDealt' && u.target === ctx.me && u.amount > 0) {
+      hits.push({ n: feedN, at: Date.now(), source: u.sourceName || 'Something', amount: u.amount, combat: !!u.combat });
+      if (hits.length > 60) hits.splice(0, hits.length - 60);
+    }
+    // a creature of yours died (also tokens, which leave no trace in the graveyard)
+    if (u.event === 'CreatureDied' && u.owner === ctx.me && u.name) diedIds.set(u.card, { n: feedN, name: u.name });
+  }
+  const diedIds = new Map();             // card id -> {n, name}: CreatureDied events for your creatures
+  /**
+   * Control is back after End turn or a long wait: one summary card, non-blocking (QA3 N8). Everything is
+   * computed against the snapshot taken at your last own answer: each permanent of yours that is gone and where
+   * it went (destroyed / died, exiled, bounced, sacrificed, stolen), your life with who hit you, your hand size,
+   * what opponents cast, opponents' life and who is out. Your losses come first.
+   */
+  const listNames = (arr, max = 5) => {
+    const counts = new Map(); for (const n of arr) counts.set(n, (counts.get(n) || 0) + 1);
+    const parts = [...counts].map(([n, k]) => k > 1 ? `${n} ×${k}` : n);
+    return esc(parts.slice(0, max).join(', ')) + (parts.length > max ? ` and ${parts.length - max} more` : '');
+  };
+  function awayReport() {
+    const base = awayBase, et = endTurnRun;
+    endTurnRun = null;
+    if (!base || !ctx.state) return;
+    awayBase = null;
+    const long = Date.now() - base.at > 6000;
+    if (!et && !long) return;
+    const items = feed.filter(f => f.n >= base.fromN);
+    const casts = items.filter(f => f.cast);
+    const outs = items.filter(f => f.out).map(f => f.text);
+    const notices = items.filter(f => f.notice).map(f => f.text);
+    const lifeNow = lifeMap(ctx.state);
+    const myD = (lifeNow[ctx.me] ?? 0) - (base.life[ctx.me] ?? 0);
+    const lines = [];
+    // your permanents: snapshot vs now
+    const me = ctx.player(ctx.me) || {};
+    const still = new Set((me.battlefield || []).map(c => c.id));
+    const inZone = z => new Set((me[z] || []).map(c => c.id));
+    const gy = inZone('graveyard'), ex = inZone('exile'), hd = inZone('hand'), cz = inZone('command');
+    const groups = { died: [], exiled: [], hand: [], command: [], stolen: [], gone: [] };
+    for (const c of base.bf) {
+      if (still.has(c.id)) continue;
+      const thief = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
+      if (thief) groups.stolen.push(`${c.name} (${thief.name})`);
+      else if (gy.has(c.id) || diedIds.has(c.id)) groups.died.push(c.name);
+      else if (ex.has(c.id)) groups.exiled.push(c.name);
+      else if (hd.has(c.id)) groups.hand.push(c.name);
+      else if (cz.has(c.id)) groups.command.push(c.name);
+      else groups.gone.push(c.name);
+    }
+    const lostN = Object.values(groups).reduce((a, g) => a + g.length, 0);
+    if (lostN >= 3) lines.push(`<li class="tw-feed-bad"><b>You lost ${lostN} permanents</b></li>`);
+    if (groups.died.length) lines.push(`<li class="tw-feed-bad">Destroyed / died: ${listNames(groups.died)}</li>`);
+    if (groups.exiled.length) lines.push(`<li class="tw-feed-bad">Exiled: ${listNames(groups.exiled)}</li>`);
+    if (groups.hand.length) lines.push(`<li class="tw-feed-bad">Returned to your hand: ${listNames(groups.hand)}</li>`);
+    if (groups.stolen.length) lines.push(`<li class="tw-feed-bad">Now controlled by an opponent: ${listNames(groups.stolen)}</li>`);
+    if (groups.command.length) lines.push(`<li class="tw-feed-bad">Back to the command zone: ${listNames(groups.command)}</li>`);
+    if (groups.gone.length) lines.push(`<li class="tw-feed-bad">Gone: ${listNames(groups.gone)}</li>`);
+    if (myD) {
+      const by = new Map();
+      for (const h of hits) if (h.n >= base.fromN && h.at >= base.at) by.set(h.source, (by.get(h.source) || 0) + h.amount);
+      const src = [...by].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => `${esc(n)} ${v}`).join(', ');
+      lines.push(`<li class="${myD < 0 ? 'tw-feed-bad' : 'tw-feed-good'}">You ${myD < 0 ? '−' : '+'}${Math.abs(myD)} life <span class="tw-dim">(${base.life[ctx.me]} → ${lifeNow[ctx.me]})</span>${myD < 0 && src ? ` <span class="tw-dim">· damage from ${src}</span>` : ''}</li>`);
+    }
+    const handNow = me.handSize ?? (me.hand || []).length;
+    if (typeof base.hand === 'number' && handNow !== base.hand) lines.push(`<li class="${handNow < base.hand ? 'tw-feed-bad' : 'tw-dim'}">Your hand: ${base.hand} → ${handNow} card${handNow === 1 ? '' : 's'}</li>`);
+    for (const t of [...new Set(notices)].slice(0, 3)) lines.push(`<li class="tw-feed-bad">${esc(t)}</li>`);
+    if (casts.length) {
+      const by = new Map();
+      for (const c of casts) { if (!by.has(c.by)) by.set(c.by, []); by.get(c.by).push(c.cast); }
+      for (const [who, list] of by) lines.push(`<li class="tw-feed-cast"><b>${esc(who)}</b> cast ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` +${list.length - 4}` : ''}</li>`);
+    }
+    for (const p of ctx.state.players) {
+      if (p.name === ctx.me) continue;
+      const d = (lifeNow[p.name] ?? 0) - (base.life[p.name] ?? 0);
+      if (d) lines.push(`<li class="tw-dim">${esc(p.name)} ${d < 0 ? '−' : '+'}${Math.abs(d)} life (${lifeNow[p.name]})</li>`);
+    }
+    for (const t of outs) lines.push(`<li class="tw-feed-info">${esc(t)}</li>`);
+    if (!lines.length) return;
+    const box = $('.tw-away');
+    const turns = (ctx.state.turn || 0) > base.turn ? ` <span class="tw-dim">· since turn ${base.turn}</span>` : '';
+    box.innerHTML = `<header><b>While you were away</b>${turns}<button class="tw-x" title="Close" aria-label="Close">${icon('close')}</button></header><ul>${lines.slice(0, 12).join('')}</ul><button class="tw-linkbtn tw-away-more">Open the log (W)</button>`;
+    box.hidden = false;
+    box.dataset.open = '';
+    box.querySelector('.tw-x').onclick = e => { e.stopPropagation(); box.hidden = true; clearTimeout(box._t); refocus(); };
+    box.querySelector('.tw-away-more').onclick = () => { box.hidden = true; toggleFeed(true); refocus(); };   // R9: the Log's "About you" tab
+    box._ms = lines.length > 4 ? 22000 : 14000;
+    clearTimeout(box._t);
+    box.classList.remove('tw-chipped');
+    updateDock();
+    if (!box.classList.contains('tw-chipped')) box._t = setTimeout(() => { box.hidden = true; }, box._ms);
+    say('While you were away: ' + box.querySelector('ul').textContent);
+  }
+  /** Server "notice": an opponent's spell targets you or your things and the table is not stopping (Dec 10). */
+  function showNotice(m) {
+    sfx.notice(m);   // R6 audio
+    const text = m.text || 'Something targets you';
+    toast(text, 'bad tw-notice', 5000);
+    addLog([{ text, alert: true }], ctx.state);
+    pushFeed(text, 'bad', { notice: true });
+    // pulse your permanent(s) the notice names
+    const mine = ctx.player(ctx.me)?.battlefield || [];
+    const hit = mine.filter(c => c.name && text.includes(c.name)).sort((a, b) => b.name.length - a.name.length);
+    const shown = new Set();
+    for (const c of hit) {
+      const e = ctx.visibleEl(c.id);
+      if (!e || shown.has(e)) continue;
+      shown.add(e);
+      e.classList.remove('tw-noticed'); void e.offsetWidth; e.classList.add('tw-noticed');
+      setTimeout(() => e.classList.remove('tw-noticed'), 2600);
+    }
+    if (/\byou\b/i.test(text) && !hit.length) anim.shake(ctx.playerPanel(ctx.me), 1.2);
+  }
+
+  /**
+   * QA4 A4: the away box and reveal panels are docked in the stack column (right of your battlefield), never over
+   * your creatures or the block area. During combat, a declare-attackers / blockers question, or while something is
+   * on the stack, they shrink to a one-line chip (click it to open it, x / Esc to dismiss); their timers wait.
+   */
+  function updateDock() {
+    const s = ctx.state, d = ctx.decision;
+    const busy = !!s && (/^COMBAT_/.test(s.phase || '') && s.phase !== 'COMBAT_END'
+      || ['attack', 'block', 'assignDamage'].includes(d?.kind) || (s.stack || []).length > 0);
+    for (const box of [$('.tw-away'), $('.tw-reveal')]) {
+      if (!box) continue;
+      const chip = busy && box.dataset.open !== '1' && !box.hidden;
+      if (box.classList.contains('tw-chipped') === chip) continue;
+      box.classList.toggle('tw-chipped', chip);
+      if (box.classList.contains('tw-reveal')) { revealHold(chip); continue; }
+      clearTimeout(box._t);
+      if (!chip && !box.hidden) box._t = setTimeout(() => { box.hidden = true; }, Math.min(box._ms || 14000, 12000));
+    }
+  }
+  ctx.updateDock = updateDock;
+  for (const box of [$('.tw-away'), $('.tw-reveal')]) {
+    box.addEventListener('click', e => {
+      if (!box.classList.contains('tw-chipped') || e.target.closest('.tw-x')) return;
+      e.stopPropagation();
+      box.dataset.open = '1';
+      updateDock();
+    }, { signal });
+  }
+
+  /**
+   * R3: {"type":"reveal","text","cards":[card],"source"?:card} = Forge shows you cards that need no answer
+   * (an opponent reveals, you look at a library). A centred panel with the cards; it never blocks the table:
+   * any click or Esc closes it, and it goes away by itself after ~6 s (paused while the pointer is on it, so the
+   * cards can be inspected). Several reveals in a row are shown one after another. Also logged and in the feed.
+   */
+  const revealQueue = [];
+  let revealTimer = 0;
+  const REVEAL_MS = 6000;
+  let revealArm = null;
+  /** QA4 A4: a reveal shrunk to a chip keeps its place in the queue (the timer waits until it is opened again). */
+  function revealHold(on) {
+    const bar = $('.tw-reveal .tw-reveal-bar');
+    if (on) { clearTimeout(revealTimer); revealTimer = 0; if (bar) bar.style.animationPlayState = 'paused'; }
+    else if (revealArm && !$('.tw-reveal').hidden) revealArm(4000);
+  }
+  ctx.showRevealPanel = m => showReveal(m);
+  function showReveal(m) {
+    const list = (m.cards || []).filter(c => c && c.name);
+    const src = m.source && m.source.name ? m.source : null;
+    const text = cleanForge(m.text || '').trim() || (src ? `${src.name}: revealed cards` : 'Revealed cards');
+    const names = list.map(c => c.name);
+    const short = names.length ? `: ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` +${names.length - 6} more` : ''}` : '';
+    addLog([{ text: `${text}${names.length && !names.every(n => text.includes(n)) ? ': ' + names.join(', ') : ''}` }], ctx.state);
+    pushFeed(`${text}${names.every(n => text.includes(n)) ? '' : short}`, 'info', { reveal: true });
+    say(`${text}${short}`);
+    revealQueue.push({ text, cards: list, source: src });
+    if (revealQueue.length > 6) revealQueue.splice(0, revealQueue.length - 6);
+    if ($('.tw-reveal').hidden) nextReveal();
+  }
+  function nextReveal() {
+    const box = $('.tw-reveal');
+    clearTimeout(revealTimer); revealTimer = 0;
+    const r = revealQueue.shift();
+    if (!r) { box.hidden = true; box.innerHTML = ''; box.classList.remove('tw-chipped'); revealArm = null; return; }
+    const more = revealQueue.length;
+    box.innerHTML = `<div class="tw-reveal-box" role="dialog" aria-modal="false" aria-label="Revealed cards">
+      <header><div class="tw-reveal-src"></div><div class="tw-reveal-txt"><span class="tw-why">${icon('eye')} Revealed</span><p>${esc(r.text)}</p></div><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
+      <div class="tw-tiles tw-reveal-grid"></div>
+      <footer class="tw-dim">${r.cards.length ? `${r.cards.length} card${r.cards.length === 1 ? '' : 's'} · ` : ''}Click anywhere or press <kbd>Esc</kbd> to close${more ? ` · ${more} more` : ''}</footer>
+      <i class="tw-reveal-bar"></i></div>`;
+    if (r.source) { const t = el('div', 'tw-src-tile'); t.append(cards.copy(r.source)); box.querySelector('.tw-reveal-src').append(t); }
+    const grid = box.querySelector('.tw-reveal-grid');
+    for (const c of r.cards) { const t = el('div', 'tw-tile'); t.append(cards.copy(c)); grid.append(t); }
+    if (!r.cards.length) grid.remove();
+    box.hidden = false;
+    const bar = box.querySelector('.tw-reveal-bar');
+    const arm = ms => {
+      clearTimeout(revealTimer);
+      revealTimer = setTimeout(nextReveal, ms);
+      bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = `tw-reveal-bar ${ms}ms linear forwards`;
+    };
+    const panel = box.querySelector('.tw-reveal-box');
+    panel.onmouseenter = () => { clearTimeout(revealTimer); revealTimer = 0; bar.style.animationPlayState = 'paused'; };
+    panel.onmouseleave = () => { if (!box.classList.contains('tw-chipped')) arm(3000); };
+    box.querySelector('.tw-x').onclick = () => { if (box.classList.contains('tw-chipped')) dismissReveal(); };   // open: the table's click already closed it
+    revealArm = arm;
+    box.dataset.open = '';
+    box.classList.remove('tw-chipped');
+    updateDock();
+    if (!box.classList.contains('tw-chipped')) arm(REVEAL_MS);
+  }
+  /** Close the reveal panel (or show the next one). Returns true if one was open. */
+  function dismissReveal() {
+    if ($('.tw-reveal').hidden) return false;
+    inspect.hide();
+    nextReveal();
+    return true;
+  }
+
+  /** Where a card that left the table went (graveyard/exile pile buttons, a hand, or nowhere visible). */
+  function destinationOf(id) {
+    for (const p of ctx.state.players) {
+      for (const z of ['graveyard', 'exile']) if ((p[z] || []).some(c => c.id === id)) return { rect: zoneButton(p.name, z)?.getBoundingClientRect() };
+      if (p.name !== ctx.me) {
+        // bounced to a hidden hand or shuffled away: towards that player
+        const prevP = ctx.prevState?.players.find(x => x.name === p.name);
+        if (prevP && (p.handSize ?? 0) > (prevP.handSize ?? 0) && (prevP.battlefield || []).some(c => c.id === id)) return { rect: ctx.playerAnchor(p.name)?.getBoundingClientRect() };
+      }
+    }
+    return {};
+  }
+  function zoneButton(name, zone) {
+    if (name !== ctx.me) { const p = oppPanel(name); if (!p || p.hidden) return oppTab(name); }
+    const scope = name === ctx.me ? $('.tw-me') : oppPanel(name);
+    return scope?.querySelector(`[data-zone="${zone}"]`);
+  }
+  /** Start positions for cards that appear: drawn from the library, cast from a hidden hand, back from a graveyard. */
+  function entryHints(old) {
+    const hints = new Map();
+    const prev = ctx.prevState;
+    if (!prev) return hints;
+    const prevZone = new Map();
+    for (const p of prev.players) for (const z of ['hand', 'graveyard', 'exile', 'command', 'battlefield']) for (const c of p[z] || []) prevZone.set(c.id, [p.name, z]);
+    for (const [id, e] of cards.cardEls) {
+      if (old.has(id) || !e.isConnected || e._fresh || e.closest('.tw-stack-list')) continue;   // R19 finish (#4): + not into the stack
+      const pz = prevZone.get(id);
+      if (pz && (pz[1] === 'graveyard' || pz[1] === 'exile')) { const b = zoneButton(pz[0], pz[1]); if (b) hints.set(id, b.getBoundingClientRect()); continue; }
+      const owner = ctx.controllerOf(id);
+      if (owner === ctx.me && (ctx.player(ctx.me)?.hand || []).some(c => c.id === id)) { const b = zoneButton(ctx.me, 'library'); if (b) hints.set(id, b.getBoundingClientRect()); continue; }
+      if (owner && owner !== ctx.me && !e._token) { const a = ctx.playerAnchor(owner); if (a) hints.set(id, a.getBoundingClientRect()); }
+    }
+    return hints;
+  }
+
+  const isPaying = () => (incoming || ctx.decision)?.kind === 'payMana';
+  function render() {
+    const s = ctx.state; if (!s) return;
+    root.classList.toggle('tw-paying', isPaying());
+    renderTop(s);
+    renderOpponents(s);
+    renderMe(s);
+    renderStack();
+    fitRows();
+    combatMarks();
+    variants.render(s);   // R10 formats: plane / schemes / teams strip, ally badges
+  }
+
+  // ---------------------------------------------------------------- top bar and phase rail
+  function renderTop(s) {
+    const active = s.activePlayer, mine = active === ctx.me;
+    $('.tw-turn-who').textContent = !active ? 'Game starting…' : mine && !ctx.watching ? 'Your turn' : `${active}'s turn`;   // R18 watch: "Your AI's turn"
+    $('.tw-turn-num').textContent = s.turn ? `Turn ${s.turn}` : '';
+    const av = $('.tw-turn-av'); av.textContent = active ? initials(mine ? 'You' : active) : ''; av.classList.toggle('tw-me-av', mine);
+    root.classList.toggle('tw-myturn', mine);
+    setMarks($('.tw-daynight'), dayNightHtml(s));   // R10: day / night (game-wide)
+    const rail = $('.tw-rail');
+    if (!rail.children.length) {
+      for (const [key, label, short] of PHASES) {
+        const li = el('li', '', `<span class="tw-rail-l" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
+        li.dataset.step = key;
+        li.title = `${label} — click to add or remove a stop here (upper mark: your turn, lower: opponents')`;   // R2-19
+        rail.append(li);
+      }
+      rail.addEventListener('click', e => {
+        const b = e.target.closest('.tw-stopm');
+        const li = e.target.closest('li'); if (!li) return;
+        const which = b ? b.dataset.which : (root.classList.contains('tw-myturn') ? 'myStops' : 'theirStops');
+        toggleStop(which, li.dataset.step);
+      }, { signal });
+    }
+    const idx = phaseIndex(s.phase);
+    [...rail.children].forEach((li, i) => {
+      const key = li.dataset.step;
+      li.classList.toggle('tw-now', i === idx);
+      li.classList.toggle('tw-past', i < idx);
+      li.querySelector('.tw-stop-me').classList.toggle('tw-on', ctx.settings.stops.myStops.includes(key));
+      li.querySelector('.tw-stop-them').classList.toggle('tw-on', ctx.settings.stops.theirStops.includes(key));
+    });
+  }
+  function toggleStop(which, key) {
+    const list = ctx.settings.stops[which];
+    const i = list.indexOf(key);
+    if (i >= 0) list.splice(i, 1); else list.push(key);
+    ctx.saveSettings();
+    const label = PHASES.find(p => p[0] === key)?.[1] || key;
+    toast(`${i >= 0 ? 'No longer stopping' : 'Will stop'} at ${label} on ${which === 'myStops' ? 'your' : "opponents'"} turns`);
+    if (ctx.state) renderTop(ctx.state);
+    if (!$('.tw-settings').hidden) renderSettings();
+  }
+
+  // ---------------------------------------------------------------- opponents
+  /** Seat order starting after me. Seats never move: an eliminated player stays where they sat, dimmed (QA #24). */
+  function opponentsInOrder(s) {
+    const all = s.players.map(p => p.name);
+    const i = all.indexOf(ctx.me);
+    const rotated = i >= 0 ? [...all.slice(i + 1), ...all.slice(0, i)] : all;
+    return rotated.map(n => s.players.find(p => p.name === n)).filter(Boolean);
+  }
+
+  // ---------------------------------------------------------------- opponents view (Round 6)
+  // Focus: one opponent's board large (like a 1v1) with a tab per opponent; Split: two boards side by side;
+  // All: every opponent at once. The board shown follows the game unless a tab is pinned (see pickFocus).
+  let pinned = null, lastViewed = null, attackFocus = null;
+  let combatTab = null;                  // R16 arrows: "turn|attacker" of the combat in which a tab was clicked (see pickFocus)
+  const mru = [];                        // opponents shown recently, newest first (Split's second board)
+  const savedView = () => { try { const v = localStorage.getItem(VIEW_KEY); return ['focus', 'split', 'all'].includes(v) ? v : null; } catch { return null; } };
+  function viewMode(liveN) {
+    return savedView() || (liveN >= 3 ? 'focus' : liveN === 2 ? 'split' : 'all');
+  }
+  function setView(v) {
+    try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ }
+    if (ctx.state) { render(); decide.render(); arrows.follow(450); }
+    if (!$('.tw-settings').hidden) renderSettings();
+  }
+  ctx.setOppView = setView;
+  const VIEWS = [['focus', 'Focus', 'Focus: one opponent large, a tab for each of the others'], ['split', 'Split', 'Split: two opponents side by side'], ['all', 'All', 'All: every opponent at once']];
+  function viewControl() {
+    let vs = $('.tw-viewsel');
+    if (vs) return vs;
+    vs = el('div', 'tw-viewsel', VIEWS.map(([v, l, t]) => `<button data-view="${v}" title="${t}">${l}</button>`).join(''));
+    vs.setAttribute('role', 'group'); vs.setAttribute('aria-label', 'Opponents view');
+    vs.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { e.stopPropagation(); setView(b.dataset.view); } }, { signal });
+    $('.tw-topbtns').prepend(vs);
+    return vs;
+  }
+  /**
+   * Which opponent the top area follows: a pinned tab; else the opponent whose cards you are choosing a target
+   * among; else someone who attacks or targets you; else the defender you picked while attacking; else the active
+   * player on their turn; on your turn whoever you attack or target; else the last one shown.
+   */
+  /** R16 arrows: the opponent attacking you or your planeswalkers / battles right now (combat in the state), or null. */
+  function attackerOnMe(s, ok) {
+    const mine = new Set((ctx.player(ctx.me)?.battlefield || []).map(c => c.id));
+    for (const c of s?.combat || []) {
+      if (c.attacking === ctx.me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctx.controllerOf(c.id); if (a !== ctx.me && ok(a)) return a; }
+    }
+    return null;
+  }
+  function pickFocus(s, live) {
+    const names = new Set(live.map(p => p.name));
+    const ok = n => n != null && names.has(n);
+    // R16 arrows (owner: the attack line came from Brannoc's portrait while Corvina's board was shown): while an
+    // opponent attacks you (declare attackers through combat damage) their board is shown, so every attack line starts
+    // at its creature, even over a pinned tab. A tab you click during that combat wins (combatTab); the pin comes back
+    // by itself once the combat is over.
+    const atk = attackerOnMe(s, ok);
+    const cKey = atk ? `${s.turn}|${atk}` : null;
+    if (combatTab && combatTab !== cKey) combatTab = null;
+    if (ok(pinned) && (!atk || combatTab)) return pinned;
+    const me = ctx.me;
+    const ctrl = id => ctx.controllerOf(id);
+    const d = incoming || ctx.decision;
+    if (d?.kind === 'target') {
+      const count = new Map();
+      for (const o of d.options || []) if (o.card) { const w = ctrl(o.card.id); if (ok(w)) count.set(w, (count.get(w) || 0) + 1); }
+      if (count.has(lastViewed)) return lastViewed;
+      if (count.size) return [...count].sort((a, b) => b[1] - a[1])[0][0];
+    }
+    if (atk) return atk;   // R16 arrows: before a third player's spell at you, which needs no board (its arrow starts on the stack)
+    const mine = new Set((ctx.player(me)?.battlefield || []).map(c => c.id));
+    for (const it of s.stack || []) {
+      if (it.controller === me || !ok(it.controller)) continue;
+      if ((it.targetPlayers || []).includes(me) || (it.targetCards || []).some(id => mine.has(id))) return it.controller;
+    }
+    for (const c of s.combat || []) {
+      if (c.attacking === me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctrl(c.id); if (ok(a)) return a; }
+    }
+    if (d?.kind === 'attack' && ok(attackFocus)) return attackFocus;
+    if (ok(s.activePlayer)) return s.activePlayer;
+    for (const c of s.combat || []) {
+      if (ctrl(c.id) !== me) continue;
+      const def = ok(c.attacking) ? c.attacking : c.attackingId != null ? ctrl(c.attackingId) : null;
+      if (ok(def)) return def;
+    }
+    for (const it of s.stack || []) {
+      if (it.controller !== me) continue;
+      const tp = (it.targetPlayers || []).find(ok); if (tp) return tp;
+      for (const id of it.targetCards || []) { const w = ctrl(id); if (ok(w)) return w; }
+    }
+    if (ok(lastViewed)) return lastViewed;
+    return live[0]?.name ?? null;
+  }
+  function noteShown(name) {
+    if (name == null) return;
+    lastViewed = name;
+    const i = mru.indexOf(name); if (i >= 0) mru.splice(i, 1);
+    mru.unshift(name); if (mru.length > 8) mru.length = 8;
+  }
+  /**
+   * A tab pins (or unpins) that opponent's board. During an attack or target question its avatar stands for the
+   * player (choose them as the defender / the target); the rest of the tab still just shows their board.
+   */
+  function onTab(name, onAvatar, pinOnly) {
+    const d = ctx.decision, t = oppTab(name);
+    // R15 table-polish (N1 review): the pin badge always pins / unpins, so a board can still be pinned during a target question
+    if (!pinOnly && (onAvatar || d?.kind === 'target') && d && (d.kind === 'attack' || d.kind === 'target') && (t?.matches('.tw-targetable, .tw-defender') || oppPanel(name)?.matches('.tw-targetable, .tw-defender'))) {   // R15 live-modes: the shown opponent's own tab avatar targets too (its panel carries the mark), instead of unpinning
+      if (d.kind === 'attack') { attackFocus = name; decide.onPlayerClick(name); render(); decide.render(); arrows.follow(450); return; }
+      if (decide.onPlayerClick(name)) return;   // R15 newcomer: on a target question a click anywhere on a targetable tab targets that player (a newcomer clicks the name, and the board pinned instead)
+    }
+    // R16 arrows: while an opponent attacks you their board replaces a pinned one (pickFocus); a tab clicked then shows
+    // that board for the rest of the combat (clicking the pinned-but-hidden tab shows it again instead of unpinning)
+    const live = n => !!ctx.player(n) && !ctx.player(n).eliminated;
+    const atk = ctx.state ? attackerOnMe(ctx.state, live) : null;
+    const over = atk && !combatTab && pinned && pinned !== atk && live(pinned);
+    pinned = over ? name : pinned === name ? null : name;
+    if (atk) combatTab = `${ctx.state.turn}|${atk}`;
+    attackFocus = null;
+    toast(pinned ? `Showing ${name} until you unpin (click the tab again or Auto)` : 'Following the game again');
+    render(); decide.render(); arrows.follow(450);
+  }
+  const threatOf = p => {
+    const cre = (p.battlefield || []).filter(c => isCreature(c));
+    return { power: cre.reduce((a, c) => a + Math.max(0, Number(c.power) || 0), 0), n: cre.length };
+  };
+  function renderTabs(strip, opps, shownSet, s) {
+    if (!strip.firstChild) {
+      strip.innerHTML = `<div class="tw-otabs-list" role="tablist" aria-label="Opponents"></div><button class="tw-otab-auto" title="Follow the game: the active player on their turn, whoever attacks or targets you, whoever you attack">Auto</button>`;
+      strip.querySelector('.tw-otab-auto').addEventListener('click', ev => {
+        ev.stopPropagation(); pinned = null; attackFocus = null;
+        render(); decide.render(); arrows.follow(450);
+      }, { signal });
+    }
+    const auto = strip.querySelector('.tw-otab-auto');
+    auto.classList.toggle('tw-on', !pinned);
+    auto.title = pinned ? `Pinned to ${pinned}: click to follow the game again` : 'Following the game: the active player on their turn, whoever attacks or targets you, whoever you attack';
+    const list = strip.querySelector('.tw-otabs-list');
+    const myLife = ctx.player(ctx.me)?.life ?? 40;
+    const els = opps.map(p => {
+      let t = list.querySelector(`.tw-otab[data-name="${CSS.escape(p.name)}"]`);
+      if (!t) {
+        t = el('div', 'tw-otab');
+        t.dataset.name = p.name;
+        t.setAttribute('role', 'tab'); t.tabIndex = 0;
+        t.innerHTML = `<span class="tw-av tw-otab-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></span>`
+          + `<span class="tw-otab-cmd"></span>`
+          + `<span class="tw-otab-id"><b>${esc(p.name)}</b><small class="tw-otab-sub"></small></span>`
+          + `<span class="tw-marks tw-marks-sm tw-otab-marks" hidden></span>`
+          + `<span class="tw-otab-nums"><span class="tw-otab-life" title="Life"></span><span class="tw-otab-hand" title="Cards in hand"></span><span class="tw-otab-threat"></span></span>`
+          + `<span class="tw-otab-pin" title="Pinned: click the tab again or Auto to follow the game">${PIN_SVG}</span>`;
+        t.addEventListener('click', ev => { ev.stopPropagation(); onTab(p.name, !!ev.target.closest?.('[data-anchor]'), !!ev.target.closest?.('.tw-otab-pin')); }, { signal });
+        t.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); onTab(p.name); } }, { signal });
+      }
+      const cms = p.commanders || [];
+      const th = threatOf(p);
+      const reason = reasonText(p.lostBecause) || 'eliminated';
+      const sub = p.eliminated ? `Out: ${reason}` : cms.length ? cms.map(c => c.name).join(' & ') : (s.activePlayer === p.name ? 'Active turn' : '');
+      const sig = [p.life, p.handSize, th.power, th.n, sub, p.eliminated, myLife].join('|');
+      if (t._sig !== sig) {
+        t._sig = sig;
+        t.querySelector('.tw-otab-sub').textContent = sub;
+        t.querySelector('.tw-otab-life').textContent = fmtNum(p.life);   // R14 table: 1.2M, not 1234567
+        t.querySelector('.tw-otab-hand').innerHTML = `${icon('hand')}${p.handSize ?? 0}`;
+        const thr = t.querySelector('.tw-otab-threat');
+        // R19 table: board power has its own claw-mark icon; the sword next to a life total read as commander damage
+        // (the sword means commander damage in the seat stats and "attacking" on cards)
+        thr.innerHTML = p.eliminated ? '' : `<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5c-1.4 5.2-2.6 10.6-3 17M13.7 3.5c-1.4 5.2-2.6 10.6-3 17M18.9 3.5c-1.4 5.2-2.6 10.6-3 17"/></svg>${fmtNum(th.power)}`;
+        thr.title = `Creature power on the battlefield: ${th.power} (${th.n} creature${th.n === 1 ? '' : 's'})`;
+        thr.classList.toggle('tw-hot', th.power >= Math.max(10, myLife / 2));
+        t.title = p.eliminated ? `${p.name}: out (${reason})` : `${p.name}: ${p.life} life, ${p.handSize ?? 0} cards in hand. Click to pin this board`;
+      }
+      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p));   // R10: monarch, initiative, ring, speed...
+      // the commander's thumbnail (hover to read it)
+      const cm = cms[0];
+      const cc = cm ? ((p.command || []).find(c => c.id === cm.id) || ctx.findCard(cm.id) || { id: cm.id, name: cm.name }) : null;
+      const box = t.querySelector('.tw-otab-cmd');
+      const csig = cc ? cc.id + '|' + cc.name + '|' + (cc.set || '') : '';
+      if (box._sig !== csig) { box._sig = csig; box.replaceChildren(...(cc ? [cards.copy(cc)] : [])); }
+      t.classList.toggle('tw-on', shownSet.has(p.name));
+      t.setAttribute('aria-selected', shownSet.has(p.name) ? 'true' : 'false');
+      t.classList.toggle('tw-pinned', pinned === p.name);
+      { const pin = t.querySelector('.tw-otab-pin'); const pt = pinned === p.name ? 'Pinned: click here, the tab or Auto to follow the game' : 'Pin this board'; if (pin && pin.title !== pt) pin.title = pt; }   // R15 table-polish (N1 review)
+      t.classList.toggle('tw-active', s.activePlayer === p.name);
+      t.classList.toggle('tw-prio', s.priorityPlayer === p.name && !ctx.decision);
+      t.classList.toggle('tw-out', !!p.eliminated);
+      return t;
+    });
+    replaceIfChanged(list, els);
+  }
+
+  function renderOpponents(s) {
+    const box = $('.tw-opps');
+    const opps = opponentsInOrder(s).filter(p => p.name !== ctx.me);
+    const live = opps.filter(p => !p.eliminated);
+    const mode = viewMode(live.length);
+    // which boards are shown (Round 6)
+    let shown = opps;
+    if (mode !== 'all' && live.length) {
+      const k = mode === 'focus' ? 1 : 2;
+      if (live.length <= k) { shown = live; if (live.length === 1) noteShown(live[0].name); }
+      else {
+        const f = pickFocus(s, live);
+        const pick = [f];
+        for (const n of [...mru, ...live.map(p => p.name)]) if (pick.length < k && !pick.includes(n) && live.some(p => p.name === n)) pick.push(n);
+        noteShown(f);
+        shown = opps.filter(p => pick.includes(p.name));
+      }
+    }
+    const shownSet = new Set(shown.map(p => p.name));
+    const tabsOn = mode !== 'all' && opps.length >= 2 && (mode === 'focus' || shown.length < opps.length);
+    const vs = viewControl();
+    vs.hidden = opps.length < 2;
+    vs.querySelectorAll('[data-view]').forEach(b => { b.classList.toggle('tw-on', b.dataset.view === mode); b.setAttribute('aria-pressed', b.dataset.view === mode ? 'true' : 'false'); });
+    let strip = box.querySelector(':scope > .tw-opptabs');
+    if (!strip) { strip = el('div', 'tw-opptabs'); box.prepend(strip); }
+    strip.hidden = !tabsOn;
+    if (tabsOn) renderTabs(strip, opps, shownSet, s);
+    box.classList.toggle('tw-hastabs', tabsOn);
+    box.dataset.view = mode;
+    const myDmg = ctx.player(ctx.me)?.commanderDamage || [];
+    const panels = opps.map(p => {
+      let panel = oppPanel(p.name);
+      if (!panel) {
+        panel = el('div', 'tw-opp');
+        panel.dataset.name = p.name;
+        panel.dataset.player = p.name;
+        panel.innerHTML = `<div class="tw-opp-head">
+            <div class="tw-av tw-opp-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></div>
+            <div class="tw-opp-id"><b class="tw-opp-name">${esc(p.name)}</b><small class="tw-opp-status"></small></div>
+            <div class="tw-life" title="Life"><span class="tw-life-n">${fmtNum(p.life)}</span></div>
+            <div class="tw-marks tw-opp-marks" hidden></div>
+            <div class="tw-opp-stats"></div>
+          </div>
+          <div class="tw-opp-body"><div class="tw-opp-cmd"></div><div class="tw-field tw-oppfield">${FIELD_ROWS}</div></div>`;
+        panel.addEventListener('click', ev => {
+          if (ev.target.closest('.tw-card, button, .tw-zone')) return;
+          decide.onPlayerClick(p.name);
+        }, { signal });
+        panel.querySelector('.tw-life-n')._val = p.life;
+      }
+      panel.hidden = !shownSet.has(p.name);
+      panel.classList.toggle('tw-active', s.activePlayer === p.name);
+      panel.classList.toggle('tw-prio', s.priorityPlayer === p.name && !ctx.decision);
+      panel.classList.toggle('tw-out', !!p.eliminated);
+      panel.classList.toggle('tw-pinned', pinned === p.name);
+      panel.querySelector('.tw-opp-status').textContent = p.eliminated ? `Out: ${reasonText(p.lostBecause) || 'eliminated'}`
+        : gameOver ? '' : s.priorityPlayer === p.name ? 'Thinking…' : s.activePlayer === p.name ? 'Active turn' : '';   // R6 QA: nobody thinks after the end
+      setLife(panel.querySelector('.tw-life-n'), p.life);
+      setMarks(panel.querySelector('.tw-opp-marks'), p.eliminated ? '' : marksHtml(p));   // R10: status markers
+      // stats: hand, library, graveyard, exile, poison, commander damage to you
+      const dmgToMe = myDmg.filter(d => d.owner === p.name && d.damage);
+      const stats = panel.querySelector('.tw-opp-stats');
+      const sig = [p.handSize, p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(dmgToMe), JSON.stringify(p.counters || {}), Array.isArray(p.hand)].join('|');
+      if (stats._sig !== sig) {
+        stats._sig = sig;
+        // R15 table-polish (boards-c C-8): while you control this player's turn (Mindslaver) their hand is yours to see
+        stats.innerHTML = (Array.isArray(p.hand) ? `<button class="tw-stat tw-zone" data-zone="hand" title="${p.handRevealed ? 'Show all hands is on' : 'You control this turn'}: click to see ${esc(p.name)}'s hand">${icon('hand')}${p.handSize ?? p.hand.length}</button>` : `<span class="tw-stat" title="Cards in hand">${icon('hand')}${p.handSize ?? 0}</span>`)
+          + `<span class="tw-stat" title="Library" data-zone="library">${icon('library')}${p.librarySize ?? 0}</span>`
+          + `<button class="tw-stat tw-zone" data-zone="graveyard" title="Graveyard (click to view)">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
+          + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" title="Exile (click to view)">${icon('exile')}${p.exile?.length ?? 0}</button>`
+          + (p.poison ? `<span class="tw-stat tw-stat-bad" title="Poison counters">${icon('poison')}${p.poison}</span>` : '')
+          + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" title="${esc(k)} counters">${esc(k)} ${v}</span>`).join('')
+          + dmgToMe.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" title="Commander damage ${esc(d.commander)} dealt to you (21 loses)">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
+        stats.querySelectorAll('.tw-zone').forEach(b => b.onclick = ev => { ev.stopPropagation(); const pl = ctx.player(p.name); inspect.openZone(`${p.name}'s ${b.dataset.zone}`, pl?.[b.dataset.zone] || []); });
+      }
+      renderCommandZone(panel.querySelector('.tw-opp-cmd'), p);
+      // hidden boards are kept up to date too: piles, targets and arrows need their cards
+      placeBattlefield(panel.querySelector('.tw-oppfield'), p, false);
+      return panel;
+    });
+    for (const panel of [...box.querySelectorAll(':scope > .tw-opp')]) if (!opps.some(p => p.name === panel.dataset.name)) panel.remove();
+    // the tab strip first, then the boards in seat order; only what is out of place moves (R2-14)
+    [strip, ...panels].forEach((x, i) => { if (box.children[i] !== x) box.insertBefore(x, box.children[i] || null); });
+    // R2-1: eliminated seats (All view) keep their place but shrink to a slim strip; the players still in share the
+    // width. With one board left the field switches to the big two-band (1v1) layout (data-n="1").
+    const shownLive = shown.filter(p => !p.eliminated);
+    box.dataset.n = Math.max(1, shownLive.length);
+    box.dataset.live = live.length;
+    box.dataset.out = opps.length - live.length;
+    const cols = shown.length ? shown.map(p => p.eliminated ? 'var(--t-outw, 128px)' : 'minmax(0, 1fr)').join(' ') : '';
+    if (box.style.gridTemplateColumns !== cols) box.style.gridTemplateColumns = cols;
+  }
+
+  /**
+   * Round 6: the commander, readable. In the command zone it is the real card (click it to cast it);
+   * anywhere else a dimmed copy says where it is. The caption gives the commander tax and how often it was cast.
+   * Round 8 (owner): it lives in a small framed command box beside the player's stats, never next to the board.
+   */
+  const CMD_ZONE = { Battlefield: 'On the battlefield', Graveyard: 'In the graveyard', Exile: 'In exile', Hand: 'In hand', Library: 'In the library', Stack: 'Being cast', Command: 'In the command zone' };
+  function cmdCaption(cm, where) {
+    const tax = cm?.tax || 0, cast = cm?.timesCast || 0;
+    const cap = el('div', 'tw-cmdcap', (cm && cm.role ? `<span class="tw-cmdrole">${esc(cm.role)}</span>` : '')   // R10 formats: Oathbreaker / Signature spell
+      + (where ? `<b class="tw-cmdwhere">${esc(where)}</b>` : '')
+      + (cm ? `<span class="tw-tax">Tax +${tax}</span>${cast ? `<span class="tw-cmdcast">Cast ${cast}×</span>` : ''}` : ''));
+    cap.title = cm ? `${cm.name}${where ? ': ' + where : ''}. ${tax ? `Commander tax: the next cast costs {${tax}} more` : 'Commander tax: none yet'} (cast ${cast}×)${cm.roleNote ? '. ' + cm.roleNote : ''}` : '';   // R10 formats: signature spell rule
+    return cap;
+  }
+  function renderCommandZone(box, p) {
+    const cmdrs = p.commanders || [];
+    const inZone = p.command || [];
+    const away = p.eliminated ? [] : cmdrs.filter(cm => !inZone.some(c => c.id === cm.id) && (cm.zoneLabel || CMD_ZONE[cm.zone]));
+    const sig = JSON.stringify(cmdrs) + inZone.map(c => c.id).join(',') + (p.eliminated ? 'x' : '') + away.map(cm => ctx.findCard(cm.id)?.set || '').join(',');
+    // the cached signature only counts while the very same card elements are still in the box (QA #3)
+    if (box._sig === sig && inZone.every(c => { const e = cards.cardEls.get(c.id); return e && box.contains(e); })) { inZone.forEach(c => cards.get(c)); return; }
+    box._sig = sig;
+    box.innerHTML = '';
+    for (const c of inZone) {
+      const cm = cmdrs.find(x => x.id === c.id);
+      const wrap = el('div', 'tw-cmdslot');
+      wrap.append(cards.get(c), cmdCaption(cm, ''));
+      box.append(wrap);
+    }
+    // R2-7 / R3: the server's own words ("zoneLabel") win; nothing for a player who is out
+    for (const cm of away) {
+      const wrap = el('div', 'tw-cmdslot tw-cmd-away');
+      wrap.append(cards.copy(ctx.findCard(cm.id) || { id: cm.id, name: cm.name }), cmdCaption(cm, cm.zoneLabel || CMD_ZONE[cm.zone]));
+      box.append(wrap);
+    }
+    box.classList.toggle('tw-cmd-two', box.children.length > 1);
+    // R15 live-practice: an emblem (Chandra's -7) also lives in the command zone; it is not a commander, so the box is not
+    // headed "Commanders" then (frame.css: "Command zone")
+    box.classList.toggle('tw-cmd-zone', inZone.some(c => !cmdrs.some(x => x.id === c.id)));
+    box.classList.toggle('tw-cmd-none', !box.children.length);
+  }
+
+  // ---------------------------------------------------------------- battlefields with piles and attachments
+  /** Round 6: mana sources (lands, mana rocks) go to the back band with the lands; mana creatures stay creatures. */
+  const isManaSource = c => !isCreature(c) && (isLand(c) || !!c.manaArtifact || (isType(c, 'Artifact') && (c.produces || []).length > 0));
+  const isWalker = c => isType(c, 'Planeswalker') || isType(c, 'Battle');
+  function rowOf(c) {
+    if (isCreature(c)) return 'cre';
+    if (isWalker(c)) return 'pw';
+    // R14 table (owner: "my lands should stay in front of me, artifacts off to the left"): only lands sit in the centre
+    // zone. Mana rocks (Round 6 put them with the lands) now sit at the right end of the left zone, next to the lands,
+    // so a Sol Ring arriving no longer pushes the lands sideways either.
+    if (isLand(c)) return 'land';
+    return 'oth';
+  }
+  /** While paying by hand, land piles ignore tapping, so nothing regroups or moves between clicks (QA #21). */
+  /** R18 attack: "a<defender>" / "b<attacker id>" for a card in the state's combat, else "" (one map per state). */
+  let roles = { st: null, m: null };
+  function combatRole(id) {
+    const s = ctx.state;
+    if (roles.st !== s) {
+      const m = new Map();
+      for (const a of s?.combat || []) { m.set(a.id, 'a' + (a.attackingId ?? a.attacking)); for (const b of a.blockedBy || []) m.set(b.id ?? b, 'b' + a.id); }
+      roles = { st: s, m };
+    }
+    return roles.m.get(id) || '';
+  }
+  function pileKey(c, paying) {
+    if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}`;
+    // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others
+    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${!!c.summoningSick}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}`;
+    // Round 6: identical plain artifacts / enchantments (mana rocks too) pile up like lands
+    if (!isCreature(c) && !isWalker(c) && !c.commander && c.attachedTo == null && !(c.attachments || []).length && !Object.values(c.counters || {}).some(v => v)) {
+      return `P|${c.name}|${paying && isManaSource(c) ? '' : !!c.tapped}`;
+    }
+    return null;
+  }
+
+  // R15 table-polish (live-practice): an Aura / Equipment on ANOTHER player's permanent (your Pacifism on their Serra Angel)
+  // sits with its host like any attachment, its strip marked "Yours" / "Ann's"; it used to sit in its controller's own row
+  // with only a small chip on the host. attachedTo -> the controller's name for those strips.
+  const attOwner = new Map();
+  function placeBattlefield(field, p, paying) {
+    const bf = p.battlefield || [];
+    const ids = new Set(bf.map(c => c.id));
+    const tucked = new Map();              // host id -> attached cards
+    const rows = { cre: [], pw: [], oth: [], land: [] };
+    const groups = new Map();
+    const elsewhere = new Set();           // ids of other players' permanents (a host there takes my attachment)
+    for (const q of ctx.state?.players || []) {
+      if (q === p || q.name === p.name) continue;
+      for (const c of q.battlefield || []) {
+        elsewhere.add(c.id);
+        if (c.attachedTo != null && ids.has(c.attachedTo) && !isCreature(c) && !isLand(c)) {
+          if (!tucked.has(c.attachedTo)) tucked.set(c.attachedTo, []);
+          tucked.get(c.attachedTo).push(c);
+          attOwner.set(c.id, q.name);
+        }
+      }
+    }
+    for (const c of bf) {
+      if (c.attachedTo != null && ids.has(c.attachedTo) && !isCreature(c) && !isLand(c)) {
+        if (!tucked.has(c.attachedTo)) tucked.set(c.attachedTo, []);
+        tucked.get(c.attachedTo).push(c);
+        attOwner.delete(c.id);
+        continue;
+      }
+      if (c.attachedTo != null && elsewhere.has(c.attachedTo) && !isCreature(c) && !isLand(c)) continue;   // shown with its host
+      const k = pileKey(c, paying);
+      if (k && !expanded.has(k)) {
+        if (groups.has(k)) { groups.get(k).push(c); continue; }
+        groups.set(k, [c]);
+      }
+      rows[rowOf(c)].push(k && !expanded.has(k) ? { pile: k, first: c } : c);
+    }
+    // mana rocks first in the mana band (next to the other artifacts), then the lands
+    const rock = it => isManaSource(it.first || it) ? 1 : 0;   // R14 table: rocks last in the left zone, beside the lands
+    rows.oth = rows.oth.map((it, i) => [it, i]).sort((a, b) => rock(a[0]) - rock(b[0]) || a[1] - b[1]).map(x => x[0]);
+    for (const [name, list] of Object.entries(rows)) {
+      const row = field.querySelector(`[data-row="${name}"]`);
+      const els = list.map(item => {
+        if (item.pile) {
+          const members = groups.get(item.pile);
+          const e = cards.get(members[0]);
+          setPile(e, item.pile, members, paying);
+          tuck(e, tucked.get(members[0].id));
+          return e;
+        }
+        const e = cards.get(item);
+        setPile(e, pileKey(item, paying), [item], paying);
+        tuck(e, tucked.get(item.id));
+        return e;
+      });
+      replaceIfChanged(row, els);
+    }
+  }
+  function setPile(e, key, members, paying) {
+    const rep = members[0].id;
+    const old = pileMembers.get(rep) || [];
+    for (const m of old) if (pileRep.get(m) === rep) pileRep.delete(m);
+    const rest = members.slice(1).map(c => c.id);
+    if (rest.length) pileMembers.set(rep, rest); else pileMembers.delete(rep);
+    for (const m of rest) pileRep.set(m, rep);
+    pileRep.delete(rep);
+    e._pileKey = key;
+    const n = members.length;
+    let b = e.querySelector(':scope > .tw-countb');
+    const canExpand = n > 1 || (key && expanded.has(key));
+    if (!canExpand) { if (b) b.remove(); e.classList.remove('tw-pile', 'tw-pile2'); return; }
+    if (!b) { b = el('button', 'tw-countb'); e.append(b); }
+    const untapped = members.filter(c => !c.tapped).length;
+    const sig = n > 1 ? (paying && untapped < n ? `${fmtNum(untapped)}/${fmtNum(n)}` : `×${fmtNum(n)}`) : '−';   // R14 table: ×12,345
+    if (b.textContent !== sig) b.textContent = sig;
+    b.title = n > 1 ? (paying ? `${untapped} of ${n} untapped` : `${n} identical: click to spread them out`) : 'Stack them again';
+    b.setAttribute('aria-label', n > 1 ? `${n} identical ${members[0].name || 'cards'}: spread them out` : 'Stack them again');
+    b.classList.toggle('tw-countb-open', n <= 1);
+    e.classList.toggle('tw-pile', n > 1);
+    e.classList.toggle('tw-pile2', n > 2);
+  }
+  /**
+   * R9 (owner: "attached equipment can't be hovered"): attachments fan out ABOVE their host, each showing a strip
+   * (its title bar plus a readable name tab) that hovers, inspects (right-click) and clicks / targets as the attachment
+   * itself. The first attachment sits nearest the host; strips never cover each other (nearer ones paint on top).
+   */
+  function tuck(host, list) {
+    const box = host.querySelector(':scope > .tw-tuck');
+    const want = (list || []).map(c => cards.get(c));
+    if (box.children.length !== want.length || want.some((x, i) => box.children[i] !== x)) box.replaceChildren(...want);
+    const n = want.length;
+    host.style.setProperty('--tucked', n);
+    host.classList.toggle('tw-hosting', n > 0);
+    box.classList.toggle('tw-tuck-many', n > 3);
+    box.classList.toggle('tw-tuck-lots', n > 5);   // R14 table: 12 attachments fanned past the row into the next board
+    const kinds = new Map((host._card?.attachments || []).map(a => [a.id, a.kind]));
+    want.forEach((e, i) => {
+      e.style.setProperty('--ti', i + 1);
+      e.style.setProperty('--tz', n - i);          // used only inside .tw-tuck (table.css), so a card leaving it is unaffected
+      const c = e._card || {};
+      const kind = kinds.get(c.id) || ((c.subtypes || []).includes('Aura') ? 'Aura' : (c.subtypes || []).includes('Equipment') ? 'Equipment' : '');
+      let lab = e.querySelector(':scope > .tw-attlab');
+      if (!lab) { lab = el('span', 'tw-attlab'); lab.setAttribute('aria-hidden', 'true'); e.append(lab); }
+      const who = attOwner.get(c.id), whose = who ? (who === ctx.me ? 'Yours' : `${who}’s`) : '';   // R15 table-polish
+      e.classList.toggle('tw-att-foreign', !!who);
+      const sig = c.name + '|' + kind + '|' + whose;
+      if (lab._sig !== sig) {
+        lab._sig = sig;
+        lab.innerHTML = `${icon(kind === 'Aura' ? 'spark' : 'link')}<b>${esc(c.name || 'Attachment')}</b>${whose ? `<i class="tw-att-who">${esc(whose)}</i>` : ''}`;
+        e.setAttribute('aria-label', `${c.name || 'Attachment'}${whose ? ` (${who === ctx.me ? 'yours' : who + '’s'})` : ''}, attached to ${host._card?.name || 'a card'}`);
+      }
+    });
+  }
+  /** R2-14: move only what has to move, so a card under the pointer is not detached (that loses its click). */
+  function replaceIfChanged(parent, els) {
+    const kids = parent.children;
+    if (kids.length === els.length && els.every((x, i) => kids[i] === x)) return;
+    const want = new Set(els);
+    for (const k of [...kids]) if (!want.has(k)) k.remove();
+    els.forEach((x, i) => { if (parent.children[i] !== x) parent.insertBefore(x, parent.children[i] || null); });
+  }
+
+  // ---------------------------------------------------------------- card sizes (QA #13, #22, Round 6)
+  // Each battlefield is sized to the space it really has. The front band (creatures, and planeswalkers / battles
+  // in their own area beside them) gets the big cards; the back band (other permanents and mana sources) shares
+  // one smaller row. Card width is the largest that fits both the height and the width of the area (aim:
+  // 100-130 px for your creatures at 1440x900) and shrinks smoothly as the board fills. Late game, a crowded
+  // creature row wraps onto two lines when that keeps the cards bigger; only below a minimum do cards overlap.
+  // Widths are computed, never read back from the DOM, so card width transitions cannot fool the maths.
+  const CH = 1.396;                       // card height / width
+  const SMALL = 0.64;                     // back band / front band
+  const unitsOf = (row, paying) => {
+    let u = 0;
+    for (const k of row.children) u += (k.classList.contains('tw-tapped') && !(paying && (row.dataset.row === 'land' || row.dataset.row === 'oth'))) ? CH : 1;   // R14 table: rocks live in 'oth' now
+    return u;
+  };
+  function sizeField(field, max, min, paying, dims) {
+    const W = dims ? dims.W : field.clientWidth, H = dims ? dims.H : field.clientHeight;   // R14 table perf: measured up front by fitRows
+    if (!W || !H) return [];
+    const [cre, pw, oth, land] = ['cre', 'pw', 'oth', 'land'].map(n => field.querySelector(`[data-row="${n}"]`));
+    const back = field.querySelector('.tw-band-back');
+    const uc = unitsOf(cre, paying), up = unitsOf(pw, paying), uo = unitsOf(oth, paying), ul = unitsOf(land, paying);
+    const nc = cre.children.length, np = pw.children.length, nb = oth.children.length + land.children.length;
+    const nf = nc + np, uf = uc + up;
+    const hasTop = nf > 0, hasBottom = nb > 0;
+    const pad = 12;                        // row padding (vertical) and breathing room
+    const split = np ? 22 : 0;             // the gap (and divider) before the planeswalkers (R14 table: also with no creatures)
+    const OVERLAP_OK = 0.78;              // a crowded row may overlap ~22% before its cards get smaller
+    const weight = (hasTop ? 1 : 0) + (hasBottom ? (hasTop ? SMALL : 1) : 0) || 1;
+    const cwV = (H - pad * ((hasTop ? 1 : 0) + (hasBottom ? 1 : 0)) - 4) / (CH * weight);
+    let cw = Math.min(max, cwV);
+    if (hasTop) cw = Math.min(cw, (W - pad - split - 6 * (nf - 1)) / (uf * OVERLAP_OK));
+    let lines = 1;
+    if (nc >= 7) {
+      const cwV2 = (H - pad * (1 + (hasBottom ? 1 : 0)) - 10) / (CH * (2 + (hasBottom ? SMALL : 0)));
+      const perLine = Math.ceil(nc / 2);
+      const cw2 = Math.min(max, cwV2, (W - pad - split - 6 * (perLine + np - 1)) / ((uc / 2 + up) * OVERLAP_OK));
+      if (cw2 > cw * 1.15) { cw = cw2; lines = 2; }
+    }
+    cw = Math.max(min, Math.floor(cw / 2) * 2);
+    let cwB = hasTop ? cw * SMALL : Math.min(cw, max * 0.72);      // lands alone never get giant
+    // R14 table (owner: "my lands shift left as soon as I put an artifact out"): the back band has fixed zones. Lands
+    // (with mana rocks, Round 6) stay centred in front of the player; artifacts, equipment, enchantments and other
+    // permanents have their own zone to the LEFT. The lands' size and place depend on the lands only, so a permanent
+    // arriving in or leaving the other zone never moves or resizes them (it used to re-centre the band as one group).
+    const nl = land.children.length, no = oth.children.length;
+    // R19 layout: your back band keeps clear of your life / commander box and the decision panel sideways (fitRows
+    // padB, placeBack), so it is sized for that narrower width
+    const Wb = W - 2 * (dims?.padB || 0);
+    if (ul) cwB = Math.min(cwB, (Wb - 2 * pad - 6 * Math.max(0, nl - 1)) / (ul * OVERLAP_OK));
+    else if (uo) cwB = Math.min(cwB, ((Wb - pad) / 2 - 22 - 6 * Math.max(0, no - 1)) / (uo * OVERLAP_OK));
+    cwB = Math.max(min * 0.7, Math.floor(cwB / 2) * 2);
+    const othNat = uo * cwB + 6 * Math.max(0, no - 1) + 12;
+    const landNat = ul * cwB + 6 * Math.max(0, nl - 1) + 12;
+    // a crowded back band: the lands give up to half of the space the other zone needs (they overlap more, still centred)
+    const landW = Math.min(landNat, uo ? Wb - pad - 20 - 2 * Math.min(othNat, (Wb - pad) * 0.25) : Wb - pad);
+    const side = Math.max(30, (Wb - landW) / 2 - 12);
+    let cwO = cwB;
+    if (uo) cwO = Math.max(min * 0.7, Math.min(cwB, Math.floor((side - 12 - 6 * Math.max(0, no - 1)) / (uo * OVERLAP_OK) / 2) * 2));
+    field.classList.toggle('tw-nooth', !uo);
+    field.classList.toggle('tw-noland', !ul);
+    field.classList.toggle('tw-nopw', !np);
+    field.classList.toggle('tw-nocre', !nc);
+    field.classList.toggle('tw-noback', !hasBottom);
+    cre.classList.toggle('tw-wrap2', lines === 2);
+    if (back && back.style.gridTemplateColumns) back.style.gridTemplateColumns = '';   // R14 table: fixed zones (table.css)
+    const lmax = Math.floor(landW) + 'px';
+    if (land.style.maxWidth !== lmax) land.style.maxWidth = lmax;
+    const set = (row, w) => { if (row._cw !== w) { row._cw = w; row.style.setProperty('--cw', w + 'px'); } };
+    set(cre, cw); set(pw, cw); set(oth, cwO); set(land, cwB);
+    // overlap only what still does not fit
+    const out = [];
+    const pwW = up * cw + 6 * Math.max(0, np - 1);
+    // R19 layout (All view, bigboard: an opponent's 10 creatures wrapped onto a THIRD line and spilled over your board):
+    // the rows wrap greedily, so with tapped (wider) cards one line can need more than half the width. Two lines are
+    // sure to hold the row when each line has room for half of it plus its widest card.
+    // (The same sum as the overlap loop in fitRows, then the greedy wrap played through; only if it needs a third line.)
+    const creAvail = W - pad - split - (np ? pwW + 12 : 0), perLine = Math.ceil(nc / lines);
+    let creTotal = uc * cw / lines;
+    if (lines === 2 && perLine > 1) {
+      const ws = [...cre.children].map(k => k.classList.contains('tw-tapped') ? cw * CH : cw);
+      const ovOf = tot => { const o = (tot + 6 * (perLine - 1) - creAvail) / (perLine - 1); return o > 0 ? Math.min(o + 6, tot / perLine * 0.82) : 0; };
+      const lineCount = ov => { let n = 1, x = 0; ws.forEach((w, i) => { const add = (i ? w - ov : w) + (x ? 6 : 0); if (x && x + add > creAvail + 0.5) { n++; x = w - (i ? ov : 0); } else x += add; }); return n; };
+      if (lineCount(ovOf(creTotal)) > 2) creTotal = (uc * cw + Math.max(...ws)) / 2;
+    }
+    out.push([cre, creTotal, perLine, creAvail]);
+    out.push([pw, pwW, np, np ? Math.max(pwW, W * 0.42) : 0]);
+    out.push([oth, uo * cwO, no, side - 12]);   // R14 table: the zone left of the centred lands
+    out.push([land, ul * cwB, nl, landW - 12]);
+    return out;
+  }
+  /**
+   * QA3 #13 / N24: the opponents' strip and your battlefield share the board height by what they hold. A busy
+   * opponent side next to a sparse own board gets up to ~46% of the height (bigger opponent cards), a busy own
+   * board with quiet opponents gets more of the centre. Small changes are ignored, so nothing jitters.
+   */
+  let oppShare = 0;
+  function splitBoard(n) {
+    const s = ctx.state; if (!s) return;
+    const unitsOf = p => (p?.battlefield || []).reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
+    const box = $('.tw-opps');
+    const shownNames = new Set([...box.querySelectorAll(':scope > .tw-opp:not([hidden])')].map(x => x.dataset.name));
+    const live = s.players.filter(p => p.name !== ctx.me && !p.eliminated && (!shownNames.size || shownNames.has(p.name)));
+    const oppU = Math.max(0, ...live.map(unitsOf));
+    const myU = unitsOf(ctx.player(ctx.me));
+    let f = n === 1 ? 33 : n === 2 ? 34 : 33;
+    if (oppU > myU + 1.5) f += Math.min(12, (oppU - myU) * 1.4);
+    else if (myU > oppU + 1.5) f -= Math.min(5, (myU - oppU) * 0.8);
+    const tabs = box.classList.contains('tw-hastabs');
+    if (tabs) f += myU < 6 ? 9 : 5;                            // Round 6: the tab strip takes ~50 px of it (R6 QA: and Focus shows one board big)
+    f = Math.round(clamp(f, 28, tabs ? 50 : 46));              // your own board never shrinks below its old minimum
+    if (oppShare && Math.abs(f - oppShare) < 3) return;
+    oppShare = f;
+    $('.tw-stage').style.setProperty('--opp-h', f + '%');
+  }
+  /** Round 6: commander cards as big as their box allows (yours beside your life; opponents' beside their board). */
+  function sizeCommand(n) {
+    const me = $('.tw-me'), mc = $('.tw-me-cmd');
+    if (me && mc) {
+      const k = Math.max(1, mc.children.length);
+      const capH = Math.max(0, ...[...mc.querySelectorAll('.tw-cmdcap')].map(c => c.offsetHeight)) || 20;
+      // Round 8: a small framed window (label 15 px + padding 6 + border 2 + caption gap 4; captions up to --cw + 12 px wide)
+      const h = me.clientHeight - 16 - capH - 27, w = k > 1 ? (me.clientWidth - 16 - 8 - 106 - 14) / k - 4 : me.clientWidth - 16 - 8 - 110 - 14 - 12;
+      const cw = Math.round(clamp(Math.min(h / CH, w, k > 1 ? 64 : 88), 36, 88));
+      if (mc._cw !== cw) { mc._cw = cw; mc.style.setProperty('--cw', cw + 'px'); }
+    }
+    // Round 8: opponents' commanders are thumbnails in their command box beside the stat strip (partners side by side)
+    const cap = n === 1 ? 84 : n === 2 ? 72 : 54;
+    for (const panel of root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden])')) {
+      const body = panel.querySelector('.tw-opp-body'), oc = panel.querySelector('.tw-opp-cmd');
+      if (!body || !oc) continue;
+      const k = Math.max(1, oc.children.length);
+      const capH = Math.max(0, ...[...oc.querySelectorAll('.tw-cmdcap')].map(c => c.offsetHeight)) || 20;
+      const per = Math.round(cap * (k > 1 ? 0.8 : 1) * (oc.querySelector('.tw-cmdslot:not(.tw-cmd-away)') ? 1 : 0.85));   // away: a smaller, dimmed reminder
+      const h = body.clientHeight - capH - 33;
+      const cw = Math.round(clamp(Math.min(h / CH, per, panel.clientWidth * (k > 1 ? 0.2 : 0.12) / k), 30, per));
+      if (oc._cw !== cw) { oc._cw = cw; oc.style.setProperty('--cw', cw + 'px'); }
+    }
+  }
+  function fitRows() {
+    const paying = isPaying();
+    const n = Number($('.tw-opps').dataset.n) || 1;
+    splitBoard(n);
+    sizeCommand(n);
+    // R14 table (perf worker's measurement: 16-20 forced layouts per update on big boards): read every size first, in
+    // one layout pass, then write. Each field used to read its size right after the previous field's style writes.
+    const myF = $('.tw-myfield');
+    const oppFs = [...root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield')];
+    const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => [f, { W: f.clientWidth, H: f.clientHeight }]));
+    // R19 layout (owner: the lands / artifacts row must never reach under your life / commander box or the decision
+    // panel; "it narrows instead"): your back band sits between them, centred under your creatures (equal margins)
+    if (myF && dims.get(myF).W) {
+      const fr = myF.getBoundingClientRect(), me = $('.tw-me'), act = $('.tw-actions');
+      const l = me && me.offsetWidth ? me.getBoundingClientRect().right + 10 - fr.left : 0;
+      const r = act && act.offsetWidth ? fr.right - (act.getBoundingClientRect().left - 10) : 0;
+      dims.get(myF).padB = Math.round(Math.max(0, Math.min(fr.width * 0.3, Math.max(l, r))));
+    }
+    const mid = $('.tw-mid'), field = myF;
+    const bottom = $('.tw-bottom');   // R6 QA: the detail panel ends above your hand and the decision dock
+    const bottomH = bottom ? bottom.offsetHeight : 0;
+    const toastTop = mid && field ? (mid.offsetTop + 46) + 'px' : '';
+    const toastLeft = mid && field ? (field.offsetLeft + mid.offsetLeft + field.offsetWidth / 2) + 'px' : '';
+    const handM = measureHand();
+    const jobs = [...sizeField(myF, 130, 54, paying, dims.get(myF))];
+    // #13 / R2-1: shown live opponents only (eliminated seats are slim strips or tabs); bigger cards when fewer show
+    const oppMax = n === 1 ? 150 : n === 2 ? 126 : 110;
+    const oppJobs = [];
+    for (const f of oppFs) { const j = sizeField(f, oppMax, 40, false, dims.get(f)); if (j.length) oppJobs.push(j); }
+    // consistent sizes: every opponent's front band (and back band) uses the same width, the smallest that fits
+    if (oppJobs.length > 1) {
+      const minOf = idx => Math.min(...oppJobs.flatMap(j => idx.map(k => j[k]?.[0]?._cw || Infinity)));
+      const cwF = minOf([0, 1]), cwO = minOf([2]), cwL = minOf([3]);   // R14 table: lands and the other zone sized apart
+      for (const j of oppJobs) {
+        j.forEach(([row], i) => {
+          const w = i < 2 ? cwF : i === 2 ? cwO : cwL;
+          if (!Number.isFinite(w) || row._cw === w) return;
+          j[i][1] = j[i][1] * w / row._cw;         // total width scales with the card width
+          row._cw = w; row.style.setProperty('--cw', w + 'px');
+        });
+      }
+    }
+    for (const j of oppJobs) jobs.push(...j);
+    // R2-21: toasts sit centre-top of the board area (under the opponents' panels, over your battlefield)
+    if (bottom && root._bottomH !== bottomH) { root._bottomH = bottomH; root.style.setProperty('--tw-bottom-h', (bottomH + 6) + 'px'); }
+    if (toastTop && root._toastPos !== toastTop + toastLeft) {   // below the stop banner
+      root._toastPos = toastTop + toastLeft;
+      root.style.setProperty('--toast-top', toastTop);
+      root.style.setProperty('--toast-left', toastLeft);
+    }
+    for (const [r, total, count, avail] of jobs) {
+      const gap = 6;
+      const over = count > 1 ? (total + gap * (count - 1) - avail) / (count - 1) : 0;
+      const v = (over > 0 ? Math.min(over + gap, total / count * 0.82) : 0).toFixed(1) + 'px';
+      if (r._ov !== v) { r._ov = v; r.style.setProperty('--ov', v); }   // R14 table perf: write only what changed
+      r.classList.toggle('tw-squeezed', over > 0);
+    }
+    layoutHand(handM);
+    placeBack(myF, myF && dims.get(myF).padB);
+    if (ctx.state?.stack?.length) fitStackText();   // R19 layout: the stack's room changes with the window
+  }
+
+  /**
+   * R19 layout (owner: "the lands / artifacts row sits right under the creatures, almost touching, then a big empty
+   * gap down to the hand"): your battlefield spreads its two bands evenly between the top of your board and the top
+   * of your hand's arc (which sits lower than the board's own box): the same gap above the creatures, between the
+   * creatures and the lands / artifacts row, and between that row and the hand (table.css: auto margins and a spacer
+   * whose bottom margin is --hand-dy). Sideways the row stays between your life / commander box and the decision
+   * panel (padB from fitRows: equal margins, so the lands stay centred under the creatures; sizeField squeezes the
+   * row to that width). Should its cards still reach beside one of those boxes (the "Playable now" tray), the bottom
+   * point is raised just enough that the row ends above it (gaps stay equal). One layout read after the writes above.
+   */
+  function placeBack(f, padB = 0) {
+    if (!f) return;
+    const hand = $('.tw-hand'), back = f.querySelector('.tw-band-back'), front = f.querySelector('.tw-band-front');
+    const mx = (padB || 0) + 'px';   // sideways: between your life / commander box and the decision panel (fitRows)
+    if (back && back._mx !== mx) { back._mx = mx; back.style.marginLeft = back.style.marginRight = mx; }
+    const fr = f.getBoundingClientRect();
+    if (!fr.height || !back || !front) return;
+    // the boxes beside the hand that the row's cards would reach down beside (only those the cards overlap sideways)
+    let bl = Infinity, br = -Infinity;
+    for (const c of back.querySelectorAll(':scope > .tw-row > .tw-card')) { const q = c.getBoundingClientRect(); if (q.width) { bl = Math.min(bl, q.left); br = Math.max(br, q.right); } }
+    const side = [$('.tw-me'), $('.tw-actions'), $('.tw-playzone:not([hidden])')].filter(e => e && e.offsetHeight).map(e => e.getBoundingClientRect())
+      .filter(r => r.right > bl - 10 && r.left < br + 10);
+    const sideTop = side.length ? Math.min(...side.map(r => r.top)) : Infinity;
+    // the top of the arc at rest: the hand's cards sit on its bottom edge, the middle one highest (layoutHand: --fan-y)
+    let handTop = Infinity;
+    if (hand && hand.offsetHeight) {
+      const hr = hand.getBoundingClientRect();
+      for (const k of hand.children) {
+        if (!k.offsetHeight) continue;
+        handTop = Math.min(handTop, hr.top + k.offsetTop + k.offsetHeight * 0.03 + (parseFloat(k.style.getPropertyValue('--fan-y')) || 0));
+      }
+    }
+    if (!Number.isFinite(handTop)) handTop = Number.isFinite(sideTop) ? sideTop : fr.bottom;
+    const cs = getComputedStyle(f), top0 = fr.top + parseFloat(cs.paddingTop), fh = front.offsetHeight, bh = back.offsetHeight;
+    let floor = Math.max(handTop - 2, fr.bottom - parseFloat(cs.paddingBottom));
+    // the row would end beside the side boxes: lift the bottom point so it ends 8 px above them (the gaps stay equal)
+    const S = sideTop - 8;
+    if (bh && floor - (floor - top0 - fh - bh) / 3 > S) floor = Math.max(fr.bottom - parseFloat(cs.paddingBottom), (3 * S - top0 - fh - bh) / 2);
+    const dy = Math.round(floor - (fr.bottom - parseFloat(cs.paddingBottom))) + 'px';
+    if (f._handDy !== dy) { f._handDy = dy; f.style.setProperty('--hand-dy', dy); }
+  }
+
+  function handScale() {
+    try { return { sm: 0.85, md: 1, lg: 1.2 }[JSON.parse(localStorage.getItem('app.settings') || '{}').cardSize] || 1; } catch { return 1; }
+  }
+  // ---------------------------------------------------------------- R11: "Playable now" (play from other zones)
+  // Cards Forge lets you play right now from exile, a graveyard or the top of a library (Jeska's Will, flashback,
+  // Future Sight, Gonti...): the priority options that carry "playFrom". They sit in a small tray in the left part of
+  // the hand's area (the hand fans in the rest), as real table cards: the usual glow, click to play, hover preview,
+  // right-click to inspect. The tray keeps its cards through the casting questions (targets, modes, payment) and
+  // empties at the next priority without such cards, or when the turn changes.
+  function pzTag(f) {
+    const other = f.mine === false && f.owner;
+    const zone = f.zone === 'Library' ? (other ? `Top of ${f.owner}'s library` : 'Top of library')
+      : other ? `${f.owner}'s ${String(f.zone).toLowerCase()}` : f.zone;
+    const how = f.how && f.how !== 'May play' ? f.how : '';
+    const until = f.until ? f.until.charAt(0).toLowerCase() + f.until.slice(1) : '';
+    return [zone, how, until].filter(Boolean).join(' · ');
+  }
+  /**
+   * R15 table-visual (engine.md "the tray goes stale between priority questions"): with no question open, the tray
+   * keeps only the cards still where Forge offered them: in that exile or graveyard, or (top of a library) not seen in
+   * any other zone yet. A card you cast, or one an opponent exiled from a graveyard, goes at once instead of at your
+   * next priority. Casting questions (targets, modes, payment) keep the tray as it is, as before.
+   */
+  function pzStill(list) {
+    const s = ctx.state; if (!s) return [...list.children].map(w => w._o).filter(Boolean);
+    const inZone = (z, id) => (s.players || []).some(p => (p[z] || []).some(c => c.id === id));
+    const elsewhere = id => ['hand', 'battlefield', 'graveyard', 'exile', 'command'].some(z => inZone(z, id)) || (s.stack || []).some(it => it.source?.id === id);
+    return [...list.children].map(w => w._o).filter(o => {
+      if (!o || !o.card) return false;
+      const z = String(o.playFrom?.zone || '').toLowerCase();
+      if (z === 'exile' || z === 'graveyard') return inZone(z, o.card.id);
+      if (z === 'library') return !elsewhere(o.card.id);
+      return true;                       // a zone the state does not list: keep it until the next priority question
+    });
+  }
+  /**
+   * R15 final-table: why a tray card can't be played right now ('' = it can, or the table can't tell). An option of the
+   * open priority question: only when Forge thinks you can't pay for it. A card listed by permission only (not offered now):
+   * the timing (land, sorcery speed), else "no legal target or a condition". Between questions nothing is guessed.
+   */
+  function pzWhy(o, d) {
+    const st = ctx.state; if (!st) return '';
+    const pri = d && d.kind === 'priority';
+    if (!o.perm) {
+      const real = pri ? d.options.filter(x => x.card?.id === o.card.id && !x.mana && x.kindOf !== 'mana') : [o];
+      return real.length && real.every(x => x.affordable === false) ? "Can't afford it now" : '';
+    }
+    const c = ctx.findCard(o.card.id) || o.card;
+    const mine = st.activePlayer === ctx.me, main = /^MAIN/.test(st.phase || ''), empty = !(st.stack || []).length;
+    if (isLand(c) && !isCreature(c)) {
+      if (!mine) return 'Lands only on your turn';
+      if (!main || !empty) return 'Lands only in your main phase, with an empty stack';
+      return pri ? 'You already played a land this turn' : '';
+    }
+    const flash = o.perm.flash || (c.keywords || []).some(k => /^flash$/i.test(String(k)));
+    if (!isType(c, 'Instant') && !flash && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
+    return pri ? "Can't be cast right now (no legal target, or a condition isn't met)" : '';
+  }
+  ctx.trayWhy = id => { const w = pzWraps.get(id); return w && w.isConnected && w._o?.perm ? w.dataset.why || '' : ''; };   // R15 final-table: decide.whyNot
+  ctx.renderPlayZone = d => {
+    const box = $('.tw-playzone'), list = box.querySelector('.tw-pz-cards'), hand = $('.tw-hand');
+    const turn = ctx.state?.turn;
+    let items = null;
+    if (d && d.kind === 'priority') {
+      const by = new Map();
+      for (const o of d.options) if (o.playFrom && o.card && !o.mana && o.kindOf !== 'mana' && !by.has(o.card.id)) by.set(o.card.id, o);
+      items = [...by.values()];
+      pzTurn = turn;
+    } else if (turn !== pzTurn || (ctx.isOut && ctx.isOut())) items = [];
+    else if (!d) items = pzStill(list);   // R15 table-visual: between questions, a card that left its zone leaves the tray
+    // R15 final-table (acceptance F4: a Counterspell exiled by Light Up the Stage never showed): plus every card you may play
+    // by an effect's permission (state "mayPlay"), castable right now or not, until the permission ends; a "May play" card
+    // that is no longer in that list leaves (its permission ended). Not castable now: dimmed, the reason on hover.
+    const perm = ctx.player(ctx.me)?.mayPlay;   // absent from an older server: the tray works as before
+    if (items && Array.isArray(perm) && !(ctx.isOut && ctx.isOut())) {
+      const ids = new Set(perm.map(e => e.card?.id));
+      items = items.filter(o => !o.perm && !(o.playFrom?.how === 'May play' && o.playFrom?.zone !== 'Hand' && !ids.has(o.card.id)));
+      const have = new Set(items.map(o => o.card.id));
+      for (const e of perm) if (e.card && e.playFrom && !have.has(e.card.id)) { have.add(e.card.id); items.push({ card: e.card, playFrom: e.playFrom, perm: e }); }
+    }
+    if (items) {
+      const els = items.map(o => {
+        let w = pzWraps.get(o.card.id);
+        if (!w) { w = el('div', 'tw-pz-item'); w.append(el('span', 'tw-pz-tag')); pzWraps.set(o.card.id, w); }
+        w._o = o;   // R15 table-visual: what it was offered as (zone, owner), for pzStill
+        const ce = cards.get(ctx.findCard(o.card.id) || o.card);
+        if (ce.parentNode !== w) w.prepend(ce);
+        const tag = pzTag(o.playFrom);
+        const t = w.querySelector('.tw-pz-tag');
+        if (t.textContent !== tag) { t.textContent = tag; t.title = tag; }
+        const why = pzWhy(o, d);   // R15 final-table
+        w.classList.toggle('tw-pz-dim', !!why);
+        if ((w.dataset.why || '') !== why) { if (why) w.dataset.why = why; else delete w.dataset.why; }
+        return w;
+      });
+      replaceIfChanged(list, els);
+      for (const [id, w] of pzWraps) if (!w.isConnected) pzWraps.delete(id);
+    }
+    const n = list.children.length, on = n > 0;
+    if (on) {   // cards as big as the tray's share of the hand area allows (at most ~40% of it)
+      const avail = Math.max(120, hand.clientWidth * 0.4) - 14 - (n - 1) * 6;
+      box.style.setProperty('--cw', clamp(avail / n, 40, Math.min(84, (hand.clientHeight - 44) / 1.396)).toFixed(1) + 'px');
+    }
+    const was = !box.hidden;
+    box.hidden = !on;
+    hand.classList.toggle('tw-has-pz', on);
+    const w = on ? box.offsetWidth : 0;
+    if (was !== on || hand._pzw !== w) { hand._pzw = w; hand.style.setProperty('--pz-w', w + 'px'); layoutHand(); }
+  };
+
+  /** The hand fans out inside its own area: big hands overlap more and, past a point, get smaller (QA #22). */
+  /** R14 table perf: the hand's sizes, read together with the other reads of fitRows. */
+  function measureHand() {
+    const hand = $('.tw-hand'), cs = getComputedStyle(hand);
+    return { pad: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), cw: hand.clientWidth, ch: hand.clientHeight, rw: root.clientWidth };
+  }
+  function layoutHand(m) {
+    const hand = $('.tw-hand');
+    const kids = [...hand.children];
+    const n = kids.length, mid = (n - 1) / 2;
+    m = m || measureHand();
+    // clientWidth includes the side padding (30 px each side; more on the left while the "Playable now" tray is shown)
+    const pad = m.pad;
+    const W = m.cw - (pad || 60) - 4, H = m.ch;
+    // R6 QA (audit gap 5): Settings → Card size (app.settings cardSize) scales your hand: Small .85, Medium 1, Large 1.2
+    const k = handScale();
+    let cw = Math.max(70 * k, Math.min(136 * k, m.rw * 0.074 * k, (H - 6) / CH * 1.02 * k));
+    const step = n > 1 ? Math.min(5, 28 / n) : 0;
+    const maxAng = step * mid * Math.PI / 180;
+    // the outer cards swing out around a point below the hand: keep that swing inside too
+    const swing = cw * CH * 1.3 * Math.sin(maxAng) + cw * (1 - Math.cos(maxAng)) / 2;
+    const usable = Math.max(cw, W - 2 * swing);
+    let ov = n > 1 ? Math.max(cw * 0.14, (n * cw - usable) / (n - 1)) : 0;
+    if (n > 1 && ov > cw * 0.62) {               // too crowded: shrink the cards so at least 38% of each shows
+      cw = Math.max(56, usable / (n * 0.38 + 0.62));
+      ov = Math.max(cw * 0.14, (n * cw - usable) / (n - 1));
+    }
+    // R14 final: a huge hand (60 cards) used to overlap down to 9.5 px strips. Each card now keeps a 22 px strip;
+    // the hand lies flat (no fan) and scrolls sideways instead (the wheel scrolls it too)
+    const STRIP = 22, scroll = n > 1 && cw - ov < STRIP;
+    if (scroll) ov = cw - STRIP;
+    hand.classList.toggle('tw-hand-scroll', scroll);
+    hand.style.setProperty('--cw', cw.toFixed(1) + 'px');
+    hand.style.setProperty('--ov', ov.toFixed(1) + 'px');
+    hand.classList.toggle('tw-squeezed', n > 1 && ov > cw * 0.14 + 0.5);
+    kids.forEach((k, i) => {
+      const d = i - mid;
+      k.style.setProperty('--fan-r', (scroll ? 0 : d * step).toFixed(2) + 'deg');
+      k.style.setProperty('--fan-y', (scroll ? 0 : Math.abs(d) * Math.abs(d) * step * 0.55).toFixed(1) + 'px');
+      k.style.zIndex = i + 1;
+    });
+  }
+
+  // ---------------------------------------------------------------- me
+  function renderMe(s) {
+    const p = ctx.player(ctx.me); if (!p) return;
+    placeBattlefield($('.tw-myfield'), p, isPaying());
+    // QA #6a: cards chosen for the bottom leave the hand at once (Forge's state lags a step behind)
+    const hand = ctx.bottomed && !s.turn ? (p.hand || []).filter(c => !ctx.bottomed.has(c.id)) : (p.hand || []);
+    if (s.turn && ctx.bottomed) ctx.bottomed = null;
+    replaceIfChanged($('.tw-hand'), hand.map(c => cards.get(c)));
+    const box = $('.tw-me');
+    if (!box.firstChild) {
+      box.innerHTML = `<div class="tw-me-main"><div class="tw-me-chip" data-player="${esc(p.name)}">
+          <div class="tw-av tw-me-av" data-anchor="${esc(p.name)}"><span>${esc(initials('You'))}</span></div>
+          <div class="tw-life tw-life-big" title="Your life"><span class="tw-life-n">${fmtNum(p.life)}</span></div>
+          <div class="tw-marks tw-me-marks" hidden></div>
+          <div class="tw-me-stats"></div>
+        </div>
+        <div class="tw-pool" title="Floating mana"></div></div>
+        <div class="tw-me-cmd" aria-label="Your command zone"></div>`;
+      box.querySelector('.tw-life-n')._val = p.life;
+      box.querySelector('.tw-me-chip').addEventListener('click', ev => { if (!ev.target.closest('button')) decide.onPlayerClick(ctx.me); }, { signal });
+    }
+    box.querySelector('.tw-me-chip').classList.toggle('tw-active', s.activePlayer === ctx.me);
+    setLife(box.querySelector('.tw-life-n'), p.life);
+    setMarks(box.querySelector('.tw-me-marks'), p.eliminated ? '' : marksHtml(p));   // R10: status markers
+    const st = box.querySelector('.tw-me-stats');
+    const cd = (p.commanderDamage || []).filter(d => d.damage);
+    const sig = [p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(cd), JSON.stringify(p.counters || {}), p.nextDraw?.id ?? ''].join('|');
+    if (st._sig !== sig) {
+      st._sig = sig;
+      st.innerHTML = `<span class="tw-stat" data-zone="library" title="Library">${icon('library')}${p.librarySize ?? 0}</span>`
+        // R19 rules (#11): the top card of your library while you know it (a tutor put it there); only your own view has it
+        + (p.nextDraw?.name ? `<span class="tw-stat tw-nextdraw" title="Only you can see this: the top card of your library, the next card you'll draw"><small>Next draw:</small> <b>${esc(p.nextDraw.name)}</b></span>` : '')
+        + `<button class="tw-stat tw-zone" data-zone="graveyard" title="Your graveyard (click to view)">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
+        + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" title="Your exile (click to view)">${icon('exile')}${p.exile?.length ?? 0}</button>`
+        + (p.poison ? `<span class="tw-stat tw-stat-bad" title="Poison counters">${icon('poison')}${p.poison}</span>` : '')
+        + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" title="${esc(k)} counters">${esc(k)} ${v}</span>`).join('')
+        + cd.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" title="Commander damage from ${esc(d.commander)} (${esc(d.owner)})">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
+      st.querySelectorAll('.tw-zone').forEach(b => b.onclick = ev => { ev.stopPropagation(); inspect.openZone(`Your ${b.dataset.zone}`, ctx.player(ctx.me)?.[b.dataset.zone] || []); });
+      const nd = st.querySelector('.tw-nextdraw');   // R19 rules: hover / right-click shows the card
+      if (nd) { nd._card = seenCards.get(p.nextDraw.name) || { name: p.nextDraw.name, id: p.nextDraw.id }; ctx.bindInspect(nd); }
+    }
+    const pool = Object.entries(p.manaPool || {}).flatMap(([k, v]) => Array(v).fill(k));
+    const poolEl = box.querySelector('.tw-pool');
+    const psig = pool.join('');
+    if (poolEl._sig !== psig) {
+      poolEl._sig = psig;
+      poolEl.innerHTML = pool.length ? pool.map(k => `<i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>`).join('') : '<span class="tw-dim">No floating mana</span>';
+    }
+    renderCommandZone(box.querySelector('.tw-me-cmd'), p);
+  }
+
+  function setLife(node, v) {
+    if (node._val === undefined) { node._val = v; node.textContent = fmtNum(v); return; }
+    node.parentElement && (node.parentElement.title = Math.abs(v) >= 1e6 ? `Life: ${v.toLocaleString('en-US')}` : node.parentElement.title);   // R14 table: the exact number
+    if (node._val !== v) { anim.ticker(node, node._val, v); node._val = v; }
+  }
+
+  // ---------------------------------------------------------------- stack
+  function renderStack() {
+    const s = ctx.state; if (!s) return;
+    const list = $('.tw-stack-list');
+    const items = ctx.gameIsOver ? [] : (s.stack || []);   // R15 table-polish (LO-18): nothing resolves after the game is over
+    $('.tw-stack').classList.toggle('tw-empty', !items.length);
+    $('.tw-stack-n').textContent = items.length ? items.length : '';
+    const seen = new Set();
+    const els = items.map((it, i) => {
+      seen.add(it.id);
+      let w = stackEls.get(it.id);
+      const src = it.source || {};
+      if (!w) {
+        w = el('div', 'tw-sitem');
+        w.dataset.sid = it.id;
+        w.addEventListener('contextmenu', ev => { if (ev.target.closest('.tw-card')) return; ev.preventDefault(); const c = ctx.findCard(src.id) || src; inspect.togglePin(c); }, { signal });
+        stackEls.set(it.id, w);
+      }
+      const cardE = it.spell && src.id != null ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
+      const sig = [it.text, it.controller, i === 0, ctx.settings.stops.yieldTo.includes(src.name), ctx.isOut()].join('|');
+      if (w._sig !== sig || w.firstChild !== cardE) {
+        w._sig = sig;
+        w.classList.toggle('tw-top-item', i === 0);
+        w.classList.toggle('tw-mine', it.controller === ctx.me);
+        w.classList.toggle('tw-ability', !it.spell);         // N20: the source's P/T is not the ability's
+        const yielded = ctx.settings.stops.yieldTo.includes(src.name);
+        const txt = el('div', 'tw-sitem-txt', `<b>${esc(it.spell ? (it.controller === ctx.me && !ctx.watching ? 'You' : it.controller) : (it.controller === ctx.me && !ctx.watching ? 'Your' : it.controller + '’s'))}</b>${it.spell ? ' <span class="tw-chip">Spell</span>' : ' <span class="tw-chip">Ability</span>'}<p>${esc(cleanStackText(it.text, src.name).replace(/\s*\[Added once:[^\]]*\]/gi, ''))}</p>`);   // R19 table: every item names its kind (Spell / Ability / Casting); no Forge "[Added once: The Eldest Reborn]" tag
+        if (it.controller !== ctx.me && src.name && !ctx.isOut()) {      // N21: no stop buttons while watching
+          // R19 table: one short label (720p cut the card's name to "Always let Austere C…"); the tooltip names the card
+          const y = el('button', 'tw-yieldbtn' + (yielded ? ' tw-on' : ''), yielded ? `${icon('check')} Always resolves` : 'Always let it resolve');
+          y.title = yielded ? `${src.name} always resolves. Click to stop for it again` : `Always let ${src.name} resolve: it resolves now and the game never stops for this card again (unless it targets you). Undo in settings.`;
+          y.setAttribute('aria-label', yielded ? `${src.name} always resolves. Click to stop for it again` : `Always let ${src.name} resolve`);
+          y.onclick = ev => { ev.stopPropagation(); ctx.setYield(src.name, !yielded); };
+          txt.append(y);
+        }
+        w.replaceChildren(cardE, txt);
+      }
+      return w;
+    });
+    for (const [sid] of stackEls) if (!seen.has(sid)) stackEls.delete(sid);
+    if (castingEl) els.unshift(castingEl);
+    replaceIfChanged(list, els);
+    // R12: a new item on top scrolls the list back up, so the one that resolves next (and its arrows' origin) is in view
+    const topId = items[0]?.id ?? null;
+    if (topId !== stackTopId) { stackTopId = topId; if (list.scrollTop) list.scrollTop = 0; }
+    fitStackText();
+  }
+  /**
+   * R19 layout (owner: text cut with "…" while the panel has room; "applies to every prompt"): a stack item's text was
+   * always clamped (2 lines below 820 px of height, 4 above), even with one item in an empty panel. Now the items show
+   * their whole text when the list has room for it, else up to 6 lines, 4, then the CSS clamp (the list scrolls). A
+   * text still clamped has its full text as the tooltip.
+   */
+  function fitStackText() {
+    const list = $('.tw-stack-list');
+    const ps = list && list.clientHeight ? [...list.querySelectorAll('.tw-sitem-txt > p')] : [];
+    if (!ps.length) return;
+    // the item that resolves next keeps its whole text longest (the list scrolls; the first item is in view)
+    const top = list.querySelector('.tw-sitem.tw-top-item > .tw-sitem-txt > p');
+    const fits = () => list.scrollHeight <= list.clientHeight + 1;
+    const set = (t, o) => { for (const p of ps) p.style.webkitLineClamp = p === top ? t : o; };
+    set('none', 'none');
+    if (!fits()) { set('none', '4'); if (!fits()) set('none', ''); }
+    // a list that scrolls anyway: the top item still shows its whole text if it takes under half of the panel, else up
+    // to 4 lines, so the next item stays in view (R14 final: short windows showed one item at a time)
+    if (!fits() && top) {
+      const item = top.closest('.tw-sitem');
+      for (const n of ['8', '6', '5', '4']) { if (item.offsetHeight <= list.clientHeight * 0.48) break; set(n, ''); }
+    }
+    for (const p of ps) { if (p.scrollHeight > p.clientHeight + 1) p.title = p.textContent; else p.removeAttribute('title'); }
+  }
+
+  // ---------------------------------------------------------------- arrows
+  // R12: stack arrows stay readable. Only the item that resolves next (and the one the open question is about) draws
+  // its arrows; any other item shows them while it is hovered, in the stack panel or as its source card on the board.
+  // At most STACK_ARROWS lines at once ("+N" on the last one); while the player aims, they step back (dimmed).
+  const STACK_ARROWS = 3;
+  let hoverSids = [];
+  root.addEventListener('pointerover', e => {
+    const t = e.target.closest?.('.tw-sitem, .tw-card');
+    const si = t?.closest('.tw-sitem');
+    let sids = [];
+    if (si) { if (si.dataset.sid != null) sids = [String(si.dataset.sid)]; }
+    else if (t?.dataset.cid) sids = (ctx.state?.stack || []).filter(x => String(x.source?.id) === t.dataset.cid).map(x => String(x.id));
+    const ch = combatHoverKey(e.target);   // R14 final: a hovered attacker / blocker / defender shows its own combat lines
+    if (sids.join() !== hoverSids.join() || ch !== combatHover) { hoverSids = sids; combatHover = ch; arrows.redraw(); }
+  }, { signal });
+  // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
+  root.addEventListener('wheel', e => {
+    const hd = e.target.closest?.('.tw-hand.tw-hand-scroll');
+    if (hd && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hd.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { signal, passive: false });
+  root.addEventListener('pointerleave', () => { if (hoverSids.length || combatHover) { hoverSids = []; combatHover = ''; arrows.redraw(); } }, { signal });
+  // R14 final (owner: combat was "clunky"): the attacker's badge already names its defender, so combat draws no line per
+  // attacker by default: one calm bundled arrow per defender ("5 attacking"). Hovering an attacker, a blocker or a
+  // defender (avatar, tab, planeswalker) draws that one's lines. Nothing points at a player who is out of the game.
+  // R16 arrows: superseded by thin converging lines, one per attacker (see combatArrows); hovering still leads one.
+  let combatHover = '';
+  // R16 arrows: separate attack lines per defender; more attackers share one "+N" line. R19 finish (#10): 8, not 12 (12+
+  // lines into one portrait made a dense fan; 8 lines plus the "+N" line read cleanly, every attacker keeps its own badge)
+  const COMBAT_LINES = 8;
+  function combatHoverKey(t) {
+    const cs = ctx.state?.combat;
+    if (!cs?.length || !t?.closest) return '';
+    const card = t.closest('.tw-card');
+    const cid = card?.dataset.cid != null ? Number(card.dataset.cid) : null;
+    if (cid != null) {
+      if (cs.some(c => c.id === cid)) return 'a:' + cid;
+      if (cs.some(c => (c.blockedBy || []).some(b => (b.id ?? b) === cid))) return 'b:' + cid;
+      if (cs.some(c => c.attackingId === cid)) return 'c:' + cid;
+      return '';
+    }
+    const av = t.closest('[data-anchor], .tw-otab');
+    const name = av ? (av.dataset.anchor || av.dataset.name) : null;
+    return name ? 'p:' + name : '';
+  }
+  const defOut = c => { const d = c.attackingId != null ? ctx.controllerOf(c.attackingId) : c.attacking; return !!(d && ctx.player(d)?.eliminated); };
+  // R19 combat (owner #13: "the arrow must disappear as soon as the damage is done"): once this combat's damage has
+  // landed (the hit of the combat-damage beat, see combatHit), its lines go; the sword / shield badges stay until it ends.
+  let combatDone = '';
+  const combatKey = s => `${s?.turn}|${s?.activePlayer}`;
+  function combatArrows(s, out) {
+    if (combatDone && combatDone === combatKey(s)) return;
+    const live = (s.combat || []).filter(c => !defOut(c) && !(c.attackingId != null && !ctx.visibleEl(c.attackingId) && !ctx.findCard(c.attackingId)));
+    if (!live.length) return;
+    const defKey = c => c.attackingId != null ? '#' + c.attackingId : (c.attacking === 'You' ? ctx.me : c.attacking);
+    const defEl = c => c.attackingId != null ? ctx.visibleEl(c.attackingId) : (ctx.playerAnchor(c.attacking === 'You' ? ctx.me : c.attacking) || cardByName(c.attacking));
+    const [k, v] = combatHover ? [combatHover.slice(0, 1), combatHover.slice(2)] : ['', ''];
+    const hit = c => k === 'a' ? String(c.id) === v : k === 'b' ? (c.blockedBy || []).some(b => String(b.id ?? b) === v)
+      : k === 'c' ? String(c.attackingId) === v : k === 'p' ? c.attackingId == null && defKey(c) === v : false;
+    // R16 arrows (owner: "separate lines going from each creature that is attacking, converging on the arrow to the
+    // person"): one thin calm line per attacker (per pile when identical tokens are stacked), all ending on the
+    // defender under ONE head, with the "N attacking" pill near it. Past COMBAT_LINES origins the rest share one line
+    // from their middle ("+N"), and many lines draw lighter (tw-amany). Attackers on a board that is not shown get one
+    // line from their controller's tab / portrait naming them (pickFocus shows the attacker's board while they attack you).
+    const hovering = live.some(hit);
+    const shown = e => !!e && e.getClientRects().length > 0;
+    const nm = c => c.name || ctx.findCard(c.id)?.name || 'a creature';
+    const groups = new Map();
+    for (const c of live) { const g = defKey(c); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+    for (const [g, cs] of groups) {
+      const to = defEl(cs[0]);
+      const byEl = new Map(), away = new Map();
+      for (const c of cs) {
+        const e = ctx.visibleEl(c.id);
+        if (shown(e)) { if (!byEl.has(e)) byEl.set(e, []); byEl.get(e).push(c); }
+        else { const w = ctx.controllerOf(c.id) || '?'; if (!away.has(w)) away.set(w, []); away.get(w).push(c); }
+      }
+      const cx = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+      let lines = [...byEl].map(([e, ac]) => ({ e, ac, x: cx(e), lead: ac.some(hit) })).sort((p, q) => p.x - q.x);
+      let extra = [];
+      if (lines.length > COMBAT_LINES) {   // keep the hovered one and an even spread across the attackers; the rest share "+N"
+        const keep = new Set(lines.filter(l => l.lead));
+        for (let i = 0; keep.size < COMBAT_LINES && i < COMBAT_LINES; i++) keep.add(lines[Math.round(i * (lines.length - 1) / (COMBAT_LINES - 1))]);
+        extra = lines.filter(l => !keep.has(l)); lines = lines.filter(l => keep.has(l));
+      }
+      const many = lines.length + (extra.length ? 1 : 0) > 5;
+      const clsOf = lead => (hovering ? (lead ? 'tw-alead' : 'tw-asec') : 'tw-aconv') + (many && !lead ? ' tw-amany' : '');
+      // R19 combat (owner #2): every line has its own head, arriving spread a little along the defender in nested lanes
+      // (arrows.js lanes()). The floating "N attacking" pill is gone: it sat mid-air on the bundle; the caption says who
+      // attacks whom with how many, a stack shows its ×N, and the sword's tooltip names the defender.
+      const line = l => ({ from: l.e, to, kind: 'attack', calm: true, key: `ca:${g}:${l.ac[0].id}`, cls: clsOf(l.lead) });
+      lines.forEach(l => { if (!l.lead) out.push(line(l)); });
+      if (extra.length) {
+        const n = extra.reduce((a, l) => a + l.ac.length, 0);
+        out.push({ from: extra.map(l => l.e), to, kind: 'attack', calm: true, key: `ca:${g}:more`, cls: clsOf(false), more: n });
+      }
+      lines.forEach(l => { if (l.lead) out.push(line(l)); });   // the hovered line is drawn last, on top
+      for (const [w, ac] of away) {
+        const names = ac.map(nm), label = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+        out.push({ from: ctx.playerAnchor(w), to, kind: 'attack', calm: true, key: `ca:${g}:@${w}`, cls: clsOf(ac.some(hit)) + ' tw-aaway', count: label, countAt: .42, countMin: 220 });
+      }
+      for (const c of cs) if (hit(c)) {
+        const a = ctx.visibleEl(c.id);
+        for (const b of c.blockedBy || []) out.push({ from: ctx.visibleEl(b.id ?? b), to: a, kind: 'block', calm: true, cls: 'tw-alead' });
+      }
+    }
+  }
+  function zoneOf(id) {
+    for (const p of ctx.state?.players || []) for (const z of ['battlefield', 'graveyard', 'exile', 'hand', 'command', 'library']) if ((p[z] || []).some(c => c.id === id)) return { player: p.name, zone: z };
+    return null;
+  }
+  const ZONE_TAG = { graveyard: 'in graveyard', exile: 'in exile', hand: 'in hand', library: 'in library', command: 'in command zone', battlefield: 'off-screen' };
+  /** The arrows one stack item draws: {to, alt, altLabel, hostile, bend}. A target out of sight falls back to its pile / tab. */
+  function stackTargets(it, s, from) {
+    const out = [], done = new Set([from]);
+    // R3: stack -> stack (Counterspell): "targetStack" = ids of the items it targets
+    for (const sid of it.targetStack || []) {
+      const t = s.stack.find(x => x.id === sid);
+      const to = ctx.stackEl(sid);
+      if (!to || done.has(to)) continue;
+      done.add(to);
+      if (t?.source?.id != null) done.add(ctx.visibleEl(t.source.id));   // the same spell may also be in targetCards
+      out.push({ to, hostile: !t || t.controller !== it.controller, bend: .5 });
+    }
+    for (const id of it.targetCards || []) {
+      let to = ctx.visibleEl(id);
+      if (!to) { const onStack = s.stack.find(x => x.source?.id === id && x !== it); if (onStack) to = ctx.stackEl(onStack.id); }
+      if (to && done.has(to)) continue;
+      if (to) done.add(to);
+      const z = zoneOf(id);
+      out.push({ to, alt: z ? zoneButton(z.player, z.zone) || ctx.playerAnchor(z.player) : null, altLabel: z ? ZONE_TAG[z.zone] : null, hostile: (ctx.controllerOf(id) ?? z?.player) !== it.controller });
+    }
+    for (const n of it.targetPlayers || []) out.push({ to: ctx.playerAnchor(n), hostile: n !== it.controller });
+    return out;
+  }
+  arrows.setProvider(() => {
+    const s = ctx.state; if (!s || gameOver) return [];
+    const out = [];
+    const items = s.stack || [];
+    const d = ctx.decision;
+    const about = d?.source?.id != null ? items.find(x => x.source?.id === d.source.id) : null;
+    const hov = items.filter(x => hoverSids.includes(String(x.id)));
+    const primary = [...new Set([about, items[0]].filter(Boolean))];
+    let budget = STACK_ARROWS;
+    for (const it of [...hov, ...primary.filter(x => !hov.includes(x))]) {
+      if (budget <= 0) break;
+      const from = stackEls.get(it.id)?.querySelector('.tw-card');
+      if (!from) continue;
+      const lead = (hov.length ? hov.includes(it) : true) && !arrows.aiming;
+      const ts = stackTargets(it, s, from), take = ts.slice(0, budget);
+      budget -= take.length;
+      take.forEach((t, i) => out.push({ ...t, from, kind: 'stack', key: `s${it.id}:${i}`, cls: lead ? 'tw-alead' : 'tw-asec', more: i === take.length - 1 ? ts.length - take.length : 0 }));
+    }
+    combatArrows(s, out);   // R16 arrows: one thin line per attacker, converging per defender (see combatArrows)
+    // Round 6: a card or player whose board is not shown (Focus / Split view) is reached through their tab
+    return out.concat(decide.pendingArrows()).map(a => {
+      const to = onBoard(a.to);
+      // R12: a stack target on a board that is not shown points at that player's tab, saying so
+      const from = Array.isArray(a.from) ? [...new Set(a.from.map(onBoard))] : onBoard(a.from);   // R14 final: bundles
+      return { ...a, from, to, alt: a.alt && onBoard(a.alt), tag: a.kind === 'stack' && to !== a.to ? 'on battlefield' : a.tag };
+    }).filter(a => !a.from || a.from !== a.to);
+  });
+  function onBoard(e) {
+    if (!e || !e.isConnected || e.getClientRects().length) return e;
+    const opp = e.closest?.('.tw-opp');
+    return (opp && oppTab(opp.dataset.name)?.querySelector('[data-anchor]')) || e;
+  }
+  function cardByName(name) {
+    for (const p of ctx.state?.players || []) { const c = (p.battlefield || []).find(x => x.name === name); if (c) return ctx.visibleEl(c.id); }
+    return null;
+  }
+  // combat badges from the state (not pending choices)
+  function combatMarks() {
+    root.querySelectorAll('.tw-card.tw-incombat-a, .tw-card.tw-incombat-b').forEach(x => x.classList.remove('tw-incombat-a', 'tw-incombat-b', 'tw-def-out'));
+    root.querySelectorAll('.tw-cblk').forEach(x => x.remove());
+    // R19 combat (owner #7: the defender's letter on the sword "looks a little bit ridiculous"): the sword stands alone;
+    // its tooltip says "Attacking Ashling" (a stacked pile: "3 attacking Ashling"). Blocks the same way: a shield chip
+    // on the attacker (with ×N for several blockers), "Blocked by …" in its tooltip; the blocker's shield says whom it
+    // blocks. One badge per card, however many stacked tokens it stands for.
+    const atk = new Map(), blk = new Map(), by = new Map();
+    const add = (m, e, k) => { if (!m.has(e)) m.set(e, new Map()); const x = m.get(e); x.set(k, (x.get(k) || 0) + 1); };
+    for (const c of ctx.state?.combat || []) {
+      const a = ctx.visibleEl(c.id);
+      const def = c.attackingId != null ? (ctx.findCard(c.attackingId)?.name || 'a permanent') : (c.attacking === ctx.me ? 'You' : c.attacking);
+      const aName = c.name || ctx.findCard(c.id)?.name || 'an attacker';
+      if (a) {
+        a.classList.add('tw-incombat-a');
+        a.classList.toggle('tw-def-out', defOut(c));   // R14 final: its defender left the game: the badge fades, no arrow
+        add(atk, a, defOut(c) ? `${def} (out of the game)` : def);
+        // R14 final: blocks pair up on the attacker itself ("blocked by X"), not as long lines across the boards
+        for (const b of c.blockedBy || []) { const n = ctx.findCard(b.id ?? b)?.name || b.name; if (n) add(by, a, n); }
+      }
+      for (const b of c.blockedBy || []) { const be = ctx.visibleEl(b.id ?? b); if (be) { be.classList.add('tw-incombat-b'); add(blk, be, aName); } }
+    }
+    const says = (m, one) => [...m].map(([k, n]) => n > 1 ? `${n}× ${k}` : k).join(', ') || one;
+    for (const [a, m] of atk) {
+      const sw = a.querySelector(':scope > .tw-ov .tw-b-sword'); if (!sw) continue;
+      const em = sw.querySelector('em'); if (em) em.textContent = '';
+      const n = [...m.values()].reduce((x, y) => x + y, 0), out = a.classList.contains('tw-def-out');
+      sw.title = m.size === 1 ? `${n > 1 ? `${n} attacking` : out ? 'Was attacking' : 'Attacking'} ${[...m.keys()][0]}` : `Attacking ${says(m)}`;
+    }
+    for (const [a, m] of by) {
+      const ov = a.querySelector(':scope > .tw-ov'); if (!ov) continue;
+      const n = [...m.values()].reduce((x, y) => x + y, 0);
+      const chip = el('span', 'tw-cblk', `${icon('shield')}${n > 1 ? `<em>×${n}</em>` : ''}`);
+      chip.title = `Blocked by ${says(m)}`;
+      ov.append(chip);
+    }
+    for (const [b, m] of blk) { const sh = b.querySelector(':scope > .tw-ov .tw-b-shield'); if (sh) sh.title = `Blocking ${says(m)}`; }
+  }
+
+  // ---------------------------------------------------------------- life and event animations
+  function lifeChanges() {
+    const prev = ctx.prevState; if (!prev) return;
+    for (const p of ctx.state.players) {
+      const o = prev.players.find(x => x.name === p.name);
+      if (!o || o.life === p.life) continue;
+      const d = p.life - o.life;
+      const anchor = ctx.playerAnchor(p.name);
+      anim.enqueue(() => anim.floatText(anchor, (d > 0 ? '+' : '−') + Math.abs(d), d > 0 ? 'heal' : 'dmg'));
+      if (p.name === ctx.me && d <= -5) anim.addTrauma(Math.min(1, -d / 10));
+    }
+  }
+
+  // R19 combat (owner: "a stack of 16 Slugs hops 16 times in a row ... and keeps gyrating after the attack is done"):
+  // combat damage plays as ONE beat per damage step. Each card that deals damage lunges once toward what it hits (a
+  // stacked pile of tokens is one card, so one lunge), all at the same moment; then each thing hit shakes once, with
+  // the total. Before, every DamageDealt event queued its own lunge + shake one after another (16 tokens = 16 hops, a
+  // big attack overflowed the queue into "21 things happened" and kept the table moving after combat had ended).
+  let beat = null;
+  const lungedIn = new WeakMap();   // card element -> damage step it already lunged in
+  function combatHit(u) {
+    const s = ctx.state;
+    const step = `${combatKey(s)}|${s?.phase}`;
+    // the server sends a step's damage in one or two bursts a frame apart: hits that arrive before this beat's hit lands
+    // join it (a late attacker lunges at once, ~1 frame behind the others); after that a new beat starts
+    if (!beat || beat.step !== step || beat.landed) {
+      const b = beat = { step, src: new Map(), hit: new Map(), played: false, landed: false, final: s?.phase !== 'COMBAT_FIRST_STRIKE_DAMAGE', key: combatKey(s) };
+      queueMicrotask(() => playBeat(b));   // the rest of this burst's damage events join the beat first
+    }
+    const src = u.source != null ? ctx.visibleEl(u.source) : null;
+    const to = u.targetId != null ? ctx.visibleEl(u.targetId) : ctx.playerAnchor(u.target);
+    const hitEl = u.targetId != null ? to : ctx.playerPanel(u.target);
+    if (src && to && !beat.src.has(src) && lungedIn.get(src) !== step) {
+      beat.src.set(src, to); lungedIn.set(src, step);
+      if (beat.played && src.isConnected) anim.lunge(src, to);
+    }
+    if (hitEl) { const h = beat.hit.get(hitEl) || { n: 0, card: u.targetId != null }; h.n += u.amount || 0; beat.hit.set(hitEl, h); }
+  }
+  function playBeat(b) {
+    anim.enqueue(() => {
+      b.played = true;
+      let t = 0;
+      for (const [e, to] of b.src) if (e.isConnected) t = Math.max(t, anim.lunge(e, to));
+      setTimeout(() => {
+        b.landed = true;
+        for (const [e, h] of b.hit) {
+          if (!e.isConnected) continue;
+          if (h.card) { anim.shake(e, Math.min(2, h.n / 3)); if (h.n > 0) anim.floatText(e, '−' + h.n, 'dmg'); }
+          else anim.shake(e, Math.min(2, h.n / 4));
+        }
+        if (b.final && combatDone !== b.key) { combatDone = b.key; arrows.redraw(); }   // the hit landed: its lines go
+      }, t);
+      return t + 120;
+    });
+  }
+
+  function animateEvent(u) {
+    switch (u.event) {
+      case 'TurnBegan': {
+        const mine = ctx.state.activePlayer === ctx.me;
+        anim.enqueue(() => anim.banner(mine ? 'Your turn' : `${esc(ctx.state.activePlayer)}'s turn`, `Turn ${ctx.state.turn}`, mine ? 'tw-mine' : ''));
+        say(mine ? 'Your turn' : `${ctx.state.activePlayer}'s turn`);
+        break;
+      }
+      case 'DamageDealt': {
+        if (u.combat) { combatHit(u); break; }   // R19 combat: one beat per combat damage step
+        const tgt = u.targetId != null ? ctx.visibleEl(u.targetId) : ctx.playerAnchor(u.target);
+        anim.enqueue(() => {
+          if (u.targetId != null) { anim.shake(tgt, u.amount / 3); anim.floatText(tgt, '−' + u.amount, 'dmg'); }
+          else anim.shake(ctx.playerPanel(u.target), u.amount / 4);
+          return 120;
+        });
+        break;
+      }
+      case 'AttackersDeclared':
+        combatDone = '';   // R19 combat: a new combat (an extra combat phase too) draws its lines again
+        break;
+      case 'SpellAbilityCast':
+        if (!u.spell && u.card != null) anim.enqueue(() => { anim.flash(ctx.visibleEl(u.card), 'tw-activated'); return 120; });
+        if (u.player && u.player !== ctx.me) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
+        break;
+      case 'PlayerEliminated':
+        anim.enqueue(() => anim.banner(`${esc(u.player === ctx.me ? 'You are' : u.player + ' is')} out`, esc(reasonText(u.reason)), 'tw-bad'));
+        break;
+      case 'CreatureDied':
+        say(`${u.name} died`);
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- R9: what the opponent is doing (caption)
+  // One line at the top centre of the board while opponents act: "Brannoc casts Lightning Helix → You", "Ashling
+  // attacks You with 3 creatures", "Lightning Helix resolves — Grizzly Bears dies". Built from what the table already
+  // gets (the event, the stack, combat, the board diff). It stays until the next action replaces it and fades when
+  // the game hands control back to you. The spell being cast / the permanent whose ability it is glows meanwhile.
+  let capGlow = [], capFadeT = 0, capHideT = 0, capSafeT = 0;
+  const capStack = new Map();            // stack item id -> {id, name, controller, pos}: what is on the stack
+  let capLeft = [];                      // items that left the stack recently, newest first (for "X resolves")
+  const capP = n => `<b class="tw-tk-p${n === ctx.me || n === 'You' ? ' tw-tk-me' : ''}">${esc(n === ctx.me && !ctx.watching ? 'You' : n)}</b>`;   // R18 watch: its name
+  const capC = n => `<b class="tw-tk-c">${esc(n)}</b>`;
+  const capList = (names, noun = 'creatures') => names.length > 3 ? `${names.length} ${noun}` : names.map(capC).join(names.length === 2 ? ' and ' : ', ');
+  function capGone(prev, s) {
+    // permanents that left the battlefield in this update, with where they went
+    const out = [];
+    if (!prev) return out;
+    for (const p of prev.players || []) for (const c of p.battlefield || []) {
+      if ((s.players || []).some(q => (q.battlefield || []).some(x => x.id === c.id))) continue;
+      if (c.attachedTo != null && !isCreature(c)) continue;          // its host's fate says it
+      const owner = (s.players || []).find(q => ['graveyard', 'exile', 'hand', 'library', 'command'].some(z => (q[z] || []).some(x => x.id === c.id)));
+      const z = owner ? ['graveyard', 'exile', 'hand', 'command'].find(z => (owner[z] || []).some(x => x.id === c.id)) : null;
+      const verb = z === 'graveyard' ? (isCreature(c) ? 'dies' : 'is destroyed') : z === 'exile' ? 'is exiled' : z === 'hand' ? 'returns to hand' : z === 'command' ? 'goes to the command zone' : c.token ? 'is gone' : 'leaves the battlefield';
+      out.push({ name: c.name, verb });
+    }
+    return out;
+  }
+  function capConsequence(u, s) {
+    const gone = capGone(ctx.prevState, s);
+    if (gone.length === 1) return `${capC(gone[0].name)} ${gone[0].verb}`;
+    if (gone.length > 1) {
+      const same = gone.every(g => g.verb === gone[0].verb);
+      return same ? `${capList(gone.map(g => g.name), 'permanents')} ${gone[0].verb.replace(/^is /, 'are ').replace(/^dies$/, 'die').replace(/^returns/, 'return').replace(/^goes/, 'go').replace(/^leaves/, 'leave')}` : `${gone.length} permanents leave the battlefield`;
+    }
+    const dmg = (u.log || []).map(l => /^Damage:\s*(.+?) deals (\d+) (?:non-combat |combat )?damage to (.+?)\.?$/.exec(cleanForge(l))).find(Boolean);   // cleanForge drops the "(id)"s
+    if (dmg) return `${dmg[2]} damage to ${(s.players || []).some(p => p.name === dmg[3]) || dmg[3] === 'You' ? capP(dmg[3]) : capC(dmg[3])}`;
+    for (const p of s.players || []) {
+      const o = ctx.prevState?.players?.find(x => x.name === p.name);
+      if (o && o.life !== p.life) return `${capP(p.name)} ${p.life < o.life ? (p.name === ctx.me ? 'lose' : 'loses') : (p.name === ctx.me ? 'gain' : 'gains')} ${Math.abs(p.life - o.life)} life`;
+    }
+    return '';
+  }
+  function caption(u) {
+    const s = ctx.state;
+    if (!s || gameOver || !u) return;
+    const box = $('.tw-ticker');
+    const showing = !box.hidden && !box.classList.contains('tw-tk-out');
+    const oppTurn = s.activePlayer && s.activePlayer !== ctx.me;
+    const byOpp = p => p && (ctx.watching || (p !== ctx.me && p !== 'You'));   // R18 watch: the watched AI's actions too
+    // what left the stack since the last update (top item first); a resolve may be announced an update later
+    const onStack = new Set((s.stack || []).map(it => it.id));
+    const leavers = [...capStack.values()].filter(x => !onStack.has(x.id)).sort((a, b) => a.pos - b.pos);
+    for (const x of leavers) capStack.delete(x.id);
+    if (leavers.some(x => !x.done)) capLeft = leavers.filter(x => !x.done).concat(capLeft).slice(0, 6);
+    (s.stack || []).forEach((it, i) => { if (it.source?.name) capStack.set(it.id, { id: it.id, name: it.source.name, controller: it.controller, pos: i, done: capStack.get(it.id)?.done }); });
+    switch (u.event) {
+      case 'TurnBegan':
+        if (oppTurn || ctx.watching) showCap(`Turn ${s.turn} — ${capP(s.activePlayer)}`, [], true); else fadeCap(0);
+        return;
+      case 'PlanarDie': case 'Planeswalk': case 'SchemeSetInMotion':   // R10 formats: chaos / planeswalk / scheme captions
+        showCap(variants.captionHtml(u, capP, capC), []);
+        return;
+      case 'SpellAbilityCast': {
+        if (!byOpp(u.player)) return;
+        const it = (s.stack || []).find(x => x.source?.id === u.card) || (s.stack || [])[0];
+        const tn = it ? targetNames(it, s) : [];
+        const glow = [];
+        if (u.spell) { const e = it && ctx.stackEl(it.id); if (e) glow.push(e); }
+        else { const e = ctx.visibleEl(u.card) || (it && ctx.stackEl(it.id)); if (e) glow.push(e); if (it && ctx.stackEl(it.id)) glow.push(ctx.stackEl(it.id)); }
+        const nm = capC(u.name || it?.source?.name || 'a spell');
+        const trig = !u.spell && (u.log || []).some(l => /\btriggered\b/.test(l));     // a triggered ability, not an activation
+        const what = u.spell ? `${capP(u.player)} casts ${nm}` : trig ? `${capP(u.player)}’s ${nm} triggers` : `${capP(u.player)} activates ${nm}`;
+        // R14 final: the same trigger again and again (8 Zurgo Stormrender triggers) reads "triggers ×8", not 8 captions
+        showCap(`${what}{N}${tn.length ? ` <i class="tw-tk-arrow">→</i> ${tn.map(n => (s.players || []).some(p => p.name === n) || n === 'You' ? capP(n) : capC(n)).join(', ')}` : ''}`, glow, false, trig ? `t|${u.player}|${nm}|${tn.join()}` : '');
+        return;
+      }
+      case 'SpellResolved': {
+        // which item resolved: the engine's "Resolved: <card> - …" line names it; else the top item if the event's state
+        // still shows it (the live server sends the event before the item leaves), else what last left the stack's top
+        const line = (u.log || []).map(l => /^(?:Resolve Stack|Resolved):\s*(.+?)(?:\s+-\s|$)/.exec(cleanForge(l))).find(Boolean);
+        const known = n => n && (seenCards.has(n) || capLeft.some(x => x.name === n) || [...capStack.values()].some(x => x.name === n));
+        let it = null;
+        if (line && known(line[1])) {
+          const i = capLeft.findIndex(x => x.name === line[1]);
+          it = i >= 0 ? capLeft.splice(i, 1)[0] : ([...capStack.values()].sort((a, b) => a.pos - b.pos).find(x => x.name === line[1] && !x.done) || { name: line[1], controller: null });
+        } else if (s.stack?.[0] && ctx.prevState?.stack?.[0]?.id === s.stack[0].id) it = capStack.get(s.stack[0].id) || null;
+        else it = capLeft.shift() || null;
+        if (it && capStack.get(it.id) === it) it.done = true;     // still on the stack: not announced again when it leaves
+        const name = it?.name || null;
+        if (!name || !(byOpp(it?.controller) || (showing && oppTurn))) return;
+        const then = capConsequence(u, s);
+        showCap(`${capC(name)} resolves{N}${then ? ` <i class="tw-tk-sep">—</i> ${then}` : ''}`, [], false, `r|${name}|${then}`);   // R14 final: ×N
+        return;
+      }
+      case 'AttackersDeclared': {
+        const att = s.activePlayer;
+        const combat = s.combat || [];
+        if (!byOpp(att) || !combat.length) return;
+        const by = new Map();
+        // R16 arrows: a planeswalker / battle defender reads by its name ("Chandra, Torch of Defiance"), not "Name (15)"
+        for (const c of combat) { const d = (c.attackingId != null && ctx.findCard(c.attackingId)?.name) || c.attacking || '?'; if (!by.has(d)) by.set(d, []); by.get(d).push(c.name || ctx.findCard(c.id)?.name || 'a creature'); }
+        // attackers already wear the attack ring and arrows: no glow
+        if (by.size === 1) { const [[d, names]] = [...by]; showCap(`${capP(att)} attacks ${capP(d)} with ${capList(names)}`, []); }
+        else {   // R14 final: one sentence: "Brannoc attacks You with 5 and Ashling with 2"
+          const parts = [...by].map(([d, n]) => `${capP(d)} with ${n.length}`);
+          showCap(`${capP(att)} attacks ${parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join(' and ')}`, []);
+        }
+        return;
+      }
+      case 'BlockersDeclared': {
+        const blocks = [];
+        for (const c of s.combat || []) for (const b of c.blockedBy || []) {
+          const id = b.id ?? b; const bc = ctx.findCard(id);
+          const who = ctx.controllerOf(id);
+          if (byOpp(who)) blocks.push({ who, b: bc?.name || b.name || 'a creature', a: c.name || ctx.findCard(c.id)?.name || 'an attacker' });
+        }
+        if (!blocks.length) return;
+        if (blocks.length === 1) showCap(`${capP(blocks[0].who)} blocks ${capC(blocks[0].a)} with ${capC(blocks[0].b)}`, []);
+        else showCap(`${capP(blocks[0].who)} blocks with ${blocks.length} creatures`, []);
+        return;
+      }
+      case 'DamageDealt': {
+        const srcOwner = u.source != null ? ctx.controllerOf(u.source) : null;
+        if (!(byOpp(srcOwner) || (!srcOwner && showing && oppTurn)) || !(u.amount > 0)) return;
+        // R19 combat: 16 Slugs hitting you read "Slug deals 1 combat damage to You ×16" (one caption counting up), not 16 flashes
+        const tn = u.targetId != null ? capC(u.target || ctx.findCard(u.targetId)?.name || 'a creature') : capP(u.target);
+        showCap(`${capC(u.sourceName || 'Something')} deals ${u.amount}${u.combat ? ' combat' : ''} damage to ${tn}${u.combat ? '{N}' : ''}`, [], false, u.combat ? `d|${u.sourceName}|${u.amount}|${tn}` : '');
+        return;
+      }
+      case 'CreatureDied':
+        if (showing || oppTurn) showCap(`${capC(u.name)} dies`, []);
+        return;
+      case 'LandPlayed':
+        if (byOpp(u.player)) showCap(`${capP(u.player)} plays ${capC(u.name)}`, []);
+        return;
+      case 'TokenCreated':
+        if (byOpp(u.controller)) showCap(`${capP(u.controller)} creates ${capC(u.name)}`, []);
+        return;
+    }
+  }
+  function capUnglow() { for (const e of capGlow) e.classList.remove('tw-cap-glow'); capGlow = []; }
+  let capRep = { key: '', n: 0 };
+  function showCap(html, glow, quiet = false, key = '') {
+    const box = $('.tw-ticker');
+    // R14 final: a caption repeating the one on screen (same key) counts up instead of flashing again
+    const n = key && capRep.key === key && !box.hidden && !box.classList.contains('tw-tk-out') ? capRep.n + 1 : 1;
+    const again = n > 1;
+    capRep = { key, n };
+    html = html.replace('{N}', again ? ` <i class="tw-tk-x">×${n}</i>` : '');
+    clearTimeout(capFadeT); clearTimeout(capHideT); clearTimeout(capSafeT);
+    capUnglow();
+    box.innerHTML = `<span class="tw-tk-in">${html}</span>`;
+    box.hidden = false;
+    root.classList.add('tw-tk-on');                     // the caption takes the step rail's place in the top bar
+    box.classList.remove('tw-tk-out');
+    box.classList.toggle('tw-tk-quiet', quiet);
+    if (!again) { box.classList.remove('tw-tk-new'); void box.offsetWidth; box.classList.add('tw-tk-new'); }   // R14 final: a count-up does not flash
+    for (const e of glow) { e.classList.add('tw-cap-glow'); capGlow.push(e); }
+    capSafeT = setTimeout(() => fadeCap(0), 20000);     // never left behind if nothing else happens for a long while
+  }
+  function fadeCap(delay = 1400) {
+    const box = $('.tw-ticker');
+    clearTimeout(capFadeT);
+    if (box.hidden) { capUnglow(); root.classList.remove('tw-tk-on'); return; }
+    capFadeT = setTimeout(() => {
+      box.classList.add('tw-tk-out'); capUnglow();
+      clearTimeout(capHideT);
+      capHideT = setTimeout(() => { if (box.classList.contains('tw-tk-out')) { box.hidden = true; root.classList.remove('tw-tk-on'); } }, 450);
+    }, delay);
+  }
+  /** Control is back with you: the caption fades, unless it describes an opponent's spell you are answering now. */
+  function captionOnDecision() {
+    const top = ctx.state?.stack?.[0];
+    if (top && top.controller !== ctx.me) return;
+    fadeCap(1600);
+  }
+  ctx.fadeCaption = () => fadeCap(0);
+
+  // ---------------------------------------------------------------- log, toasts, metrics, settings
+  // ---------------------------------------------------------------- game log (QA #23)
+  // Kept as data ({t: turn, a: active player, x: text, al: alert}) and saved per game in sessionStorage,
+  // so a reload or rejoin shows the whole history. Shown newest first, grouped under turn headers, with
+  // player names in their seat colour and card names highlighted (hover them to inspect). Step lines
+  // ("Phase: ...") are hidden unless "steps" is ticked.
+  const logKey = 'tw.log.' + wsUrl;
+  let logData = { sig: '', turn: 0, entries: [] }, logDirty = true, logSaveTimer = 0;
+  const logSig = s => (s?.players || []).map(p => p.name).join('|') + '#' + (s?.you || '');
+  function restoreLog(s) {
+    recap.restore(s);   // R10: the life history of this game survives a reload too
+    if (logData.entries.length) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(logKey) || 'null');
+      if (saved && saved.sig === logSig(s) && (s.turn || 0) >= (saved.turn || 0) && Array.isArray(saved.entries)) { logData = saved; logDirty = true; }
+    } catch { /* corrupt: start over */ }
+  }
+  function clearLog() {
+    logData = { sig: '', turn: 0, entries: [] }; logDirty = true;   // R15 final-table: lt / la (the engine log's turn) go too
+    try { sessionStorage.removeItem(logKey); } catch { /* ignore */ }
+    $('.tw-loglines').innerHTML = '';
+  }
+  /**
+   * R15 final-table (acceptance F3: "the log files the end of your turn under the next player's turn"): each line goes
+   * under the turn it happened in, not the turn of the state it came with (one state per batch: a batch's state can
+   * already be the next turn's). The engine's own "Turn: Turn 10 (Ashling)" line marks where a turn begins in its log:
+   * engine lines before it belong to the turn before. turn = the turn the server says the message happened in (updates
+   * and autoPassed carry it); it also covers a marker the table never saw (a reload without the saved log). Lines the
+   * table writes itself use turn, else the engine log's current turn.
+   */
+  const TURN_LINE = /^Turn: Turn (\d+) \((.+)\)\s*$/;
+  function addLog(lines, s, turn) {
+    const st = s || ctx.state;
+    if (st) { logData.sig = logSig(st); logData.turn = Math.max(logData.turn || 0, st.turn || 0); }
+    const hint = typeof turn === 'number' && turn > 0 ? turn : null;
+    const firstMark = lines.find(l => typeof l === 'string' && TURN_LINE.test(l)), marked = !!firstMark;
+    // no engine turn seen yet: the lines before this batch's first turn line belong to the turn before it ("Turn 1": the
+    // mulligans, "Before the game"), not to the state's turn
+    if (marked && !logData.lt) { logData.lt = Number(TURN_LINE.exec(firstMark)[1]) - 1; logData.la = ''; }
+    if (hint && !marked && !(logData.lt >= hint)) { logData.lt = hint; logData.la = st && st.turn === hint ? st.activePlayer || '' : ''; }
+    for (const l of lines) {
+      const x = typeof l === 'string' ? l : (l.text || JSON.stringify(l));
+      const tm = typeof l === 'string' ? TURN_LINE.exec(l) : null;
+      if (tm) { logData.lt = Number(tm[1]); logData.la = tm[2]; }
+      let t = logData.lt, a = logData.la || '';
+      if (typeof l !== 'string' && hint) { t = hint; if (hint !== logData.lt) a = st && st.turn === hint ? st.activePlayer || '' : ''; }
+      if (t == null) { t = st?.turn || 0; a = st?.activePlayer || ''; }   // no engine turn seen yet (a reload without the saved log)
+      logData.entries.push({ t, a, x, ...(l && l.alert ? { al: 1 } : {}), ...(l && l.quiet ? { q: 1 } : {}) });
+    }
+    if (logData.entries.length > 900) logData.entries.splice(0, logData.entries.length - 900);
+    logDirty = true;
+    if (!$('.tw-log').hidden && logMode === 'turns') renderLog();
+    if (!logSaveTimer) logSaveTimer = setTimeout(() => { logSaveTimer = 0; try { sessionStorage.setItem(logKey, JSON.stringify(logData)); } catch { /* full */ } }, 800);
+  }
+  /** R9: a cast line names its targets ("… targeting Grizzly Bears") when the engine's line does not. */
+  function withTargets(lines, u) {
+    const it = (u.state?.stack || []).find(x => x.source?.id === u.card) || null;
+    const names = it ? targetNames(it, u.state) : [];
+    if (!names.length) return lines;
+    return lines.map(l => typeof l === 'string' && /^(Add To Stack|Stack):.*\b(cast|activated)\b/.test(l) && !/\btargeting\b/i.test(l) ? `${l.replace(/\.\s*$/, '')} targeting ${names.join(', ')}` : l);
+  }
+  function targetNames(it, st = ctx.state) {
+    const find = id => { for (const p of st?.players || []) for (const z of ['battlefield', 'graveyard', 'exile', 'hand', 'command']) { const c = (p[z] || []).find(x => x.id === id); if (c) return c.name; } const s = (st?.stack || []).find(x => x.id === id || x.source?.id === id); return s?.source?.name || null; };
+    return [...(it.targetPlayers || []).map(n => n === ctx.me ? 'You' : n), ...(it.targetCards || []).map(find), ...(it.targetStack || []).map(find)].filter(Boolean);
+  }
+  // "Mana Swamp - {T}: Add {B}." / "Mana: ... Add {G}" lines (shown again with "Details")
+  const isManaLine = x => /^Mana\b/i.test(x) || /^[^:]{1,60}-\s*\{T\}:\s*Add\s/.test(x);
+  const seenCards = new Map();          // name -> latest card json seen in any state (for hover in the log)
+  function rememberCards(st) {
+    for (const p of st?.players || []) for (const z of ['battlefield', 'graveyard', 'exile', 'hand', 'command']) for (const c of p[z] || []) if (c.name && c.name.length > 2) seenCards.set(c.name, c);
+    for (const it of st?.stack || []) if (it.source?.name && it.source.name.length > 2 && !seenCards.has(it.source.name)) seenCards.set(it.source.name, it.source);   // R9: spells seen only on the stack stay hoverable in the log
+    if (seenCards.size > 1500) seenCards.delete(seenCards.keys().next().value);
+  }
+  /**
+   * R9 (owner: "a quick log I could click to see what happened in that round"): one engine line in plain English.
+   * Returns {k: kind, t: text, d: detail} or {k, skip: true} for noise (steps, mana, draws, spells moving to the
+   * graveyard after resolving), which "Details" shows again as the engine wrote it.
+   */
+  function plainLog(raw) {
+    let t = cleanForge(raw).replace(/\s*\(\d+\)/g, '').replace(/^([A-Za-z][\w ]{0,24}):\s+\1:\s*/, '$1: ');
+    const m = /^([A-Z][A-Za-z ]{1,22}):\s+/.exec(t);
+    const tag = m ? m[1] : '';
+    if (m) t = t.slice(m[0].length);
+    t = t.trim().replace(/\.$/, '').replace(/\s*\(targeting ([^)]+)\)/, ' targeting $1');
+    const you = p => p === 'You' || p === ctx.me;
+    const v = (p, a, b) => you(p) ? a : b;
+    let x;
+    // tags as the bridge server sends them (Decider.cleanLog: Stack, Resolved, Moved, Replaced) or as Forge wrote them
+    if (/^(Phase|Turn)$/.test(tag) || tag === 'Mana' || isManaLine(raw) || /\b(picked|made) \{/.test(t)) return { k: 'step', skip: true, t };
+    if (tag === 'Replaced' || tag === 'Replacement Effect') return { k: 'step', skip: true, t: `${tag}: ${t}` };
+    if (tag === 'Add To Stack' || tag === 'Stack') {
+      if ((x = /^(.+?) cast (.+)$/.exec(t))) return { k: 'cast', t: `${x[1]} ${v(x[1], 'cast', 'casts')} ${x[2]}` };
+      if ((x = /^(.+?) activated (.+)$/.exec(t))) return { k: 'cast', t: `${x[1]} ${v(x[1], 'activate', 'activates')} ${x[2]}` };
+      if ((x = /^(.+?) triggered (.+?)(?: targeting (.+))?$/.exec(t))) return { k: 'trigger', t: `${x[2]} triggers${x[3] ? `, targeting ${x[3]}` : ''}` };
+      return { k: 'cast', t };
+    }
+    if (tag === 'Resolve Stack' || tag === 'Resolved') {
+      if ((x = /^(.{2,60}?) - (.+)$/.exec(t)) && !/^[IVX, ]+$/.test(x[1])) return { k: 'resolve', t: `${x[1]} resolves`, d: x[2] };
+      if (/^[^.]{2,60}$/.test(t) && seenCards.has(t)) return { k: 'resolve', t: `${t} resolves` };
+      return { k: 'resolve', t };
+    }
+    if (tag === 'Discard' && (x = /^(.+?) discards? (.+)$/.exec(t))) return { k: 'gone', t: `${x[1]} ${v(x[1], 'discard', 'discards')} ${x[2]}` };
+    // R15 table-polish (N9): Forge's "Send countered spell to Graveyard" read "MovedSend countered spell to Graveyard"
+    if ((x = /^Send countered spell to (?:the )?(\w+)$/i.exec(t))) return { k: 'gone', t: `The countered spell goes to the ${x[1].toLowerCase()}` };
+    let zm = null;
+    if ((tag === 'Zone Change' || tag === 'Moved') && (x = /^(.+?) was put into (\w+) from (\w+)$/i.exec(t))) zm = [x[1], x[2], x[3]];
+    else if (tag === 'Moved' && (x = /^(.+?) went from the (.+?) to the (.+)$/i.exec(t))) zm = [x[1], x[3].replace(/ zone$/i, ''), x[2].replace(/ zone$/i, '')];
+    if (zm) {
+      const [n, to, from] = zm, T = to.toLowerCase(), F = from.toLowerCase();
+      const card = seenCards.get(n);
+      const creature = card ? isCreature(card) : true;
+      if (T === 'graveyard') {
+        if (F === 'battlefield') return { k: 'gone', t: creature ? `${n} dies` : `${n} is put into the graveyard` };
+        if (F === 'hand') return { k: 'gone', t: `${n} is discarded` };
+        if (F === 'library') return { k: 'other', t: `${n} is milled` };
+        return { k: 'step', skip: true, t };                    // a spell after resolving
+      }
+      if (T === 'exile') return { k: 'gone', t: `${n} is exiled${F === 'battlefield' ? '' : ` from the ${F}`}` };
+      if (T === 'hand') {
+        if (F === 'library') return { k: 'step', skip: true, t };   // a draw
+        return { k: 'gone', t: F === 'battlefield' ? `${n} returns to its owner's hand` : `${n} returns to hand from the ${F}` };
+      }
+      if (T === 'battlefield') return F === 'stack' ? { k: 'step', skip: true, t } : { k: 'other', t: `${n} enters the battlefield${F === 'graveyard' ? ' from the graveyard' : ''}` };
+      if (T === 'library') return { k: 'gone', t: `${n} is put into the library` };
+      if (T === 'command') return { k: 'other', t: `${n} goes to the command zone` };
+      if (T === 'stack') return { k: 'step', skip: true, t };
+      return { k: 'other', t: `${n} moves from the ${F} to the ${T}` };
+    }
+    if (tag === 'Life' && (x = /^(.+?) (-?\d+) > (-?\d+)$/.exec(t))) {
+      const d = Number(x[3]) - Number(x[2]);
+      return { k: d < 0 ? 'lifedown' : 'lifeup', t: `${x[1]} ${d < 0 ? v(x[1], 'lose', 'loses') : v(x[1], 'gain', 'gains')} ${Math.abs(d)} life (${x[2]} → ${x[3]})` };
+    }
+    if (tag === 'Damage') return { k: 'damage', t };
+    if (tag === 'Combat' || /\bassigned .+ to (attack|block)\b/.test(t)) {
+      if ((x = /^(.+?) assigned (.+?) to attack (.+)$/.exec(t))) return { k: 'attack', who: x[1], card: x[2], def: x[3], t };
+      if ((x = /^(.+?) assigned (.+?) to block (.+)$/.exec(t))) return { k: 'block', t: `${x[1]} ${v(x[1], 'block', 'blocks')} ${x[3]} with ${x[2]}` };
+      if ((x = /^(.+?) didn't block (.+)$/.exec(t))) return { k: 'other', t: `${x[1]} ${v(x[1], "don't", "doesn't")} block ${x[2]}` };
+      return { k: 'other', t };
+    }
+    if (tag === 'Land') {
+      if ((x = /^(.+?) played (.+)$/.exec(t))) return { k: 'land', t: `${x[1]} ${v(x[1], 'play', 'plays')} ${x[2]}` };
+      return { k: 'step', skip: true, t };                       // "picked {U}"
+    }
+    return { k: 'other', t, tag };
+  }
+  let logMode = 'turns';
+  function openLog(mode = logMode) {
+    logMode = mode === 'me' ? 'me' : 'turns';
+    const l = $('.tw-log');
+    l.hidden = false;
+    l.dataset.mode = logMode;
+    l.querySelectorAll('.tw-logtabs button').forEach(b => { const on = b.dataset.mode === logMode; b.classList.toggle('tw-on', on); b.setAttribute('aria-selected', String(on)); });
+    feedUnread = 0;                                     // the badge counts what you have not looked at in either tab
+    if (logMode === 'me') { $('.tw-away').hidden = true; renderFeed(); }
+    else { logDirty = true; renderLog(); renderFeed(); }
+    $('.tw-loglines').scrollTop = 0;
+  }
+  function closeLog() { $('.tw-log').hidden = true; renderFeed(); }
+  function toggleLog(mode) {
+    const open = !$('.tw-log').hidden;
+    if (open && (mode == null || mode === logMode)) closeLog(); else openLog(mode ?? 'turns');
+  }
+  /** Player names coloured by seat, card names hoverable (preview + right-click details), longest names first. */
+  function nameMarker() {
+    const s = ctx.state;
+    const players = new Map();
+    (s?.players || []).forEach((p, i) => { players.set(esc(p.name), p.name === ctx.me ? 'me' : String(i % 4)); });
+    if (s?.you || ctx.me) players.set('You', 'me');
+    const cardsByName = new Map();
+    for (const p of s?.players || []) for (const z of ['battlefield', 'graveyard', 'exile', 'hand', 'command']) for (const c of p[z] || []) if (c.name && c.name.length > 2) cardsByName.set(esc(c.name), c);
+    for (const [n, c] of seenCards) if (!cardsByName.has(esc(n))) cardsByName.set(esc(n), c);   // #23: cards that left play too
+    for (const it of s?.stack || []) if (it.source?.name) cardsByName.set(esc(it.source.name), it.source);
+    const words = [...players.keys(), ...cardsByName.keys()].sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const re = words.length ? new RegExp(`(?<![\\w&])(${words.join('|')})(?![\\w])`, 'g') : null;
+    const mark = h => re ? h.replace(re, w => players.has(w) ? `<b class="tw-lp tw-lp${players.get(w)}">${w}</b>` : `<span class="tw-logcard" data-name="${w}">${w}</span>`) : h;
+    return { mark, cardsByName };
+  }
+  function hoverNames(box, cardsByName) {
+    let byName = cardsByName;
+    if (!byName) {
+      const nm = nameMarker(); byName = nm.cardsByName;
+      for (const li of box.querySelectorAll('li:not(.tw-feed-turn)')) li.innerHTML = nm.mark(li.innerHTML);
+    }
+    for (const sp of box.querySelectorAll('.tw-logcard')) {
+      sp._card = byName.get(sp.dataset.name) || seenCards.get(sp.textContent) || { name: sp.textContent };
+      ctx.bindInspect(sp);
+    }
+  }
+  function renderLog() {
+    if (!logDirty || logMode !== 'turns') return;
+    logDirty = false;
+    const box = $('.tw-loglines');
+    const details = !!ctx.settings.logPhases;
+    const { mark, cardsByName } = nameMarker();
+    // turns in play order, lines chronological inside a turn; consecutive attack lines merge into one sentence
+    const turns = [];
+    for (const en of logData.entries) {
+      let cur = turns[turns.length - 1];
+      if (!cur || cur.t !== en.t) { cur = { t: en.t, a: en.a, lines: [], quiet: new Set() }; turns.push(cur); }
+      if (!cur.a && en.a) cur.a = en.a;
+      // R6 QA / R9: "Auto-passed: …" once per reason in a turn (the server sends one per step)
+      if (en.q && !details) { if (cur.quiet.has(en.x)) continue; cur.quiet.add(en.x); }
+      const p = en.q || en.al ? { k: en.al ? 'alert' : 'quiet', t: cleanForge(en.x) } : plainLog(en.x);
+      if (p.skip && !details) continue;
+      if (p.skip) { cur.lines.push({ k: 'step', t: cleanForge(en.x).replace(/\s*\(\d+\)/g, '') }); continue; }
+      const prev = cur.lines[cur.lines.length - 1];
+      if (p.k === 'attack' && prev && prev.k === 'attack' && prev.who === p.who && prev.def === p.def) { prev.cards.push(p.card); continue; }
+      // R14 final: the same line again (8 identical triggers or resolutions) is one line with "×8"
+      if (p.k !== 'attack' && prev && prev.k === p.k && prev.t === p.t && (prev.d || '') === (p.d || '') && prev.tag === p.tag) { prev.n = (prev.n || 1) + 1; continue; }
+      cur.lines.push(p.k === 'attack' ? { ...p, cards: [p.card] } : { ...p });
+    }
+    const frag = document.createDocumentFragment();
+    if (!turns.length) frag.append(el('div', 'tw-dim tw-logempty', 'Nothing has happened yet.'));
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const g = turns[i];
+      if (!g.lines.length) continue;
+      const who = g.a ? (g.a === ctx.me ? 'You' : g.a) : '';
+      frag.append(el('div', 'tw-logturn' + (g.a === ctx.me ? ' tw-logturn-me' : ''), g.t ? `Turn ${g.t}${who ? ` — ${mark(esc(who))}` : ''}` : 'Before the game'));
+      for (const l of g.lines) {
+        let text = l.t;
+        if (l.k === 'attack') {
+          const you = l.who === 'You' || l.who === ctx.me;
+          text = `${l.who} ${you ? 'attack' : 'attacks'} ${l.def} with ${l.cards.length > 4 ? `${l.cards.length} creatures (${l.cards.slice(0, 3).join(', ')}…)` : l.cards.join(', ')}`;
+        }
+        const tagH = l.tag ? `<i class="tw-logtag">${esc(l.tag)}</i>` : '';
+        const det = l.d ? ` <span class="tw-logdet">— ${mark(esc(l.d.length > 120 ? l.d.slice(0, 117) + '…' : l.d))}</span>` : '';
+        frag.append(el('div', `tw-logline tw-lk-${l.k}`, tagH + mark(esc(text)) + (l.n > 1 ? ` <i class="tw-logx">×${l.n}</i>` : '') + det));
+      }
+    }
+    box.replaceChildren(frag);
+    hoverNames(box, cardsByName);
+  }
+  function say(text) { $('.tw-sr').textContent = text; }
+  function toast(text, cls = '', ms = 2600) {
+    const box = $('.tw-toasts');
+    const t = el('div', 'tw-toast ' + cls, esc(text));
+    box.append(t);
+    setTimeout(() => t.classList.add('tw-out'), ms);
+    setTimeout(() => t.remove(), ms + 400);
+    while (box.children.length > 4) box.firstChild.remove();
+  }
+  /** R2-6: after a click on a control (checkbox, select, button) the keyboard belongs to the table again. */
+  function refocus() {
+    const a = document.activeElement;
+    if (a && a !== document.body && root.contains(a) && isTextInput(a)) return;
+    try { root.focus({ preventScroll: true }); } catch { /* fine */ }
+  }
+  function renderMetrics() {
+    const m = ctx.metrics;
+    $('.tw-metrics').innerHTML = `<b>${m.actions}</b> decisions · <b>${m.clicks}</b> clicks<br><b>${m.autoAnswered}</b> routine answers given for you<br><b>${m.autoPassed}</b> unimportant passes skipped`;
+  }
+
+  function renderSettings() {
+    const s = ctx.settings.stops, panel = $('.tw-settings');
+    if (s.autoEndTurn === undefined) s.autoEndTurn = true;   // R14 engine: server default is on
+    const chk = (key, label, note, obj = 'stops') => {
+      const v = obj === 'stops' ? s[key] : ctx.settings[key];
+      return `<label class="tw-check"><input type="checkbox" data-key="${key}" data-obj="${obj}" ${v ? 'checked' : ''}><span>${label}${note ? `<small>${note}</small>` : ''}</span></label>`;
+    };
+    const remembered = Object.keys(ctx.settings.remembered).length + Object.keys(ctx.settings.rememberedOrders).length;
+    const targets = Object.entries(ctx.settings.rememberedTargets || {});
+    panel.innerHTML = `<header><h3>When should the game stop for you?</h3><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
+      <div class="tw-drawer-body">
+      <p class="tw-dim">The table stops only when something matters to you, and then shows everything you could do — even things it is not sure you can afford.</p>
+      ${chk('stopWhenTargeted', 'Something targets me or my things')}
+      ${chk('stopWhenAttacked', 'I am attacked')}
+      ${chk('stopOnMassEffects', 'An opponent casts something that hits everyone', 'Board wipes, "each player sacrifices"…')}
+      ${chk('stopBeforeMyTurn', 'End step of the player before me', 'The usual moment for instant-speed plays')}
+      ${chk('stopOnEveryOpponentSpell', 'Every opponent spell and ability', 'Full control: many more stops')}
+      ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked')}
+      ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
+      <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. The top bar's Slow / Normal / Fast sets this with the animation speed.">Opponent pace <select class="tw-pace">${[['fast', 'Fast'], ['normal', 'Normal'], ['relaxed', 'Relaxed']].map(([v, l]) => `<option value="${v}" ${(s.oppPace || 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <h4>Extra stops</h4>
+      <p class="tw-dim">Or click the small markers under the step names in the top bar (upper = your turn, lower = opponents').</p>
+      <div class="tw-stopgrid"><b>Step</b><b>Mine</b><b>Theirs</b>
+      ${PHASES.filter(p => !['UNTAP', 'CLEANUP'].includes(p[0])).map(([k, l]) => `<span>${l}</span><input type="checkbox" data-step="${k}" data-which="myStops" ${s.myStops.includes(k) ? 'checked' : ''}><input type="checkbox" data-step="${k}" data-which="theirStops" ${s.theirStops.includes(k) ? 'checked' : ''}>`).join('')}
+      </div>
+      <h4>Always let these resolve</h4>
+      <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>
+      ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
+      <h4>Answer for me</h4>
+      ${chk('autoPay', 'Pay mana automatically', 'Turn off to tap lands by hand', 'root')}
+      ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts; click sources to pay your own way. Off: auto-pay at once', 'root')}
+      ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
+      ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked after a short highlight (Esc cancels)', 'root')}
+      ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: all from one card, identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
+      ${chk('autoOrderNoChoice', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything, the order can't matter for you (a toast says so)", 'root')}
+      ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
+      <p class="tw-dim">${remembered} remembered answer${remembered === 1 ? '' : 's'}. <button class="tw-btn tw-forget">Forget them</button></p>
+      <h4>Always target</h4>
+      <div class="tw-yieldlist tw-rtlist">${targets.length ? targets.map(([src, r]) => `<span class="tw-chip">${esc(src)} → ${esc(r.player ? (r.player === ctx.me ? 'you' : r.player) : r.card)} <button data-untarget="${esc(src)}" title="Ask again for this card">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. When a card targets the same player or card again, its target prompt offers "Always target …".</span>'}</div>
+      ${targets.length ? '<button class="tw-btn tw-cleartargets">Clear remembered targets</button>' : ''}
+      <h4>Animation</h4>
+      ${/* R19 finish (#1): one speed control, the top bar's Slow / Normal / Fast; only "Instant" is here */ ''}<label class="tw-check"><input type="checkbox" class="tw-instant" ${anim.speed === 0 ? 'checked' : ''}><span>Instant animations<small>No card movement, and opponents' actions don't pause. The game's speed is the top bar's Slow / Normal / Fast</small></span></label>
+      <h4>Opponents</h4>
+      <label class="tw-field-l">Opponents view <select class="tw-oppview">${[['', 'Automatic (Focus for 3+, Split for 2)'], ['focus', 'Focus: one board large, tabs for the rest'], ['split', 'Split: two boards side by side'], ['all', 'All: every board at once']].map(([v, l]) => `<option value="${v}" ${(savedView() || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="tw-dim">Focus follows the game: the active player on their turn, whoever attacks or targets you, whoever you attack. Click a tab to pin a board; click it again or Auto to follow the game.</p>
+      <h4>Keys</h4>
+      <p class="tw-keys"><kbd>Space</kbd> pass / next · hold over a card to inspect<br><kbd>E</kbd> end turn · <kbd>H</kbd> hold · <kbd>R</kbd> resolve all · <kbd>Z</kbd> undo<br><kbd>Tab</kbd> next target · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> cancel / close<br><kbd>L</kbd> log (by turn) · <kbd>W</kbd> log (about you) · <kbd>S</kbd> settings · <kbd>M</kbd> click counter · <kbd>V</kbd> shrink a question<br><kbd>P</kbd> pause / play (top bar: Pause and Slow / Normal / Fast)<br><kbd>?</kbd> how to play: turn steps, buttons, every key<br>Drag a hand card onto the battlefield to play it · right-click a card for details</p>
+      </div>`;
+    panel.querySelector('.tw-x').onclick = () => { panel.hidden = true; };
+    panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); });
+    panel.querySelectorAll('input[data-step]').forEach(i => i.onchange = () => toggleStop(i.dataset.which, i.dataset.step));
+    panel.querySelector('.tw-pace').onchange = e => { s.oppPace = e.target.value; ctx.saveSettings(); pace.draw(); };   // R8: sent in smartStops; R19 pause: the top bar's speed follows
+    panel.querySelector('.tw-instant').onchange = e => { anim.setSpeed(e.target.checked ? 0 : pace.animSpeed()); };   // R19 finish (#1)
+    panel.querySelector('.tw-oppview').onchange = e => setView(e.target.value || null);
+    panel.querySelector('.tw-forget').onclick = () => { ctx.settings.remembered = {}; ctx.settings.rememberedOrders = {}; ctx.saveSettings(); renderSettings(); };
+    panel.querySelectorAll('[data-unyield]').forEach(b => b.onclick = () => { ctx.setYield(b.dataset.unyield, false); renderSettings(); });
+    panel.querySelectorAll('[data-untarget]').forEach(b => b.onclick = () => { delete ctx.settings.rememberedTargets[b.dataset.untarget]; ctx.saveSettings(); toast(`${b.dataset.untarget} will ask for its target again`); renderSettings(); });
+    const ct = panel.querySelector('.tw-cleartargets'); if (ct) ct.onclick = () => { ctx.settings.rememberedTargets = {}; ctx.saveSettings(); toast('Remembered targets cleared'); renderSettings(); };
+    const cy = panel.querySelector('.tw-clearyield'); if (cy) cy.onclick = () => { s.yieldTo.length = 0; ctx.saveSettings(); renderSettings(); renderStack(); };
+    cmdFx.settings(panel);   // R19 commander: "Commander entrance" under Animation
+    sfx.settings(panel);   // R6 audio: "Sound" section
+  }
+
+  // ---------------------------------------------------------------- game over
+  function showGameOver(m) {
+    gameOver = true; ctx.gameIsOver = true;
+    pace.gameOver(true);   // R19 pause: nothing to pause any more
+    ctx.neverPay?.clear();   // R15 table-polish: "don't pay for <card>" rules end with the game
+    sfx.gameOver(m);   // R6 audio: victory / defeat stinger
+    if (m.state) { ctx.prevState = ctx.state; ctx.state = m.state; ctx.me = m.state.you || ctx.me; render(); }
+    ctx.decision = null; decide.render(); dialogs.close(); arrows.stopAim();
+    arrows.redraw();
+    root.classList.add('tw-gameover'); root.classList.remove('tw-myturn', 'tw-out-me');
+    $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
+    $('.tw-turn-who').textContent = 'Game over';
+    $('.tw-turn-av').textContent = ''; $('.tw-turn-av').classList.remove('tw-me-av');
+    $('.tw-b-concede').disabled = true;
+    const over = $('.tw-over');
+    over.classList.remove('tw-peek');            // a second game over at the same table shows its card again (QA #8)
+    const won = m.winner === ctx.me || (Array.isArray(m.winners) && m.winners.includes(ctx.me));   // R10 formats: a team wins together
+    if (Array.isArray(m.winners) && m.winners.length > 1 && !won) m = { ...m, winner: 'Team ' + m.winners.join(' & ') };   // "Team Brannoc & Corvina wins"
+    const mt = ctx.metrics;
+    // R3: the server keeps the game's counters ("durationMs", "playerStats"); they survive a reload or rejoin,
+    // so they win over this window's own counts (clicks and routine answers exist only here)
+    const ps = (m.playerStats && m.playerStats[ctx.me]) || {};
+    const ms = typeof m.durationMs === 'number' && m.durationMs > 0 ? m.durationMs : Date.now() - mt.started;
+    const timeStat = ms < 60000 ? [Math.max(1, Math.round(ms / 1000)), 'Sec played'] : [Math.round(ms / 60000), 'Min played'];
+    const decisions = typeof ps.decisions === 'number' ? ps.decisions : mt.actions;
+    const autoPassed = typeof ps.autoPassed === 'number' ? ps.autoPassed : mt.autoPassed;
+    const myTurns = typeof ps.turns === 'number' ? ps.turns : null;
+    let seatStats = m.playerStats ? Object.entries(m.playerStats).filter(([, v]) => v && typeof v.turns === 'number') : [];
+    // R15 live-modes: Two-Headed Giant teams take their turns together (Forge counts them for one seat: "Ashling 0"), so
+    // the line reads per team: "You + Ashling 8 · Brannoc + Corvina 8"
+    if (m.teams && typeof m.teams === 'object' && /\+team$/.test(m.format || '')) {
+      const g = new Map();
+      for (const [n, v] of seatStats) { const k = m.teams[n]; const e = g.get(k) || { names: [], turns: 0 }; e.names.push(n === ctx.me ? 'You' : n); e.turns = Math.max(e.turns, v.turns); g.set(k, e); }
+      seatStats = [...g.values()].map(e => [e.names.join(' + '), { turns: e.turns }]);
+    }
+    if (m.state) recap.record(m.state);   // R10: the final life totals end the chart
+    over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
+      <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
+      <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} wins`}</h2>
+      <p class="tw-dim">${m.draw ? 'Nobody won this one.' : won ? (Array.isArray(m.winners) && m.winners.length > 1 ? `Your team wins: ${m.winners.map(n => n === ctx.me ? 'you' : esc(n)).join(' and ')}.` : 'You are the last one standing.') : 'Better luck next game.'}</p><!-- R15 live-modes: a team win is not "the last one standing" -->
+      <div class="tw-over-stats">
+        <div title="${myTurns != null ? `Turns of the game; ${myTurns} of them were yours` : 'Turns of the game'}"><b>${m.turns ?? ctx.state?.turn ?? '?'}</b><span>Turns${myTurns != null && seatStats.length <= 1 ? ` · ${myTurns} yours` : ''}</span></div><!-- R17 mana: "8 yours" only when the "Turns taken" line below doesn't say it -->
+        <div><b>${timeStat[0]}</b><span>${timeStat[1]}</span></div>
+        <div title="Questions the game asked you"><b>${decisions}</b><span>Decisions</span></div>
+        <div title="Clicks in this window"><b>${mt.clicks}</b><span>Clicks</span></div>
+        <div title="Priorities passed for you without asking"><b>${autoPassed}</b><span>Auto-passes</span></div>
+        <div title="Routine questions this window answered for you"><b>${mt.autoAnswered}</b><span>Auto-answers</span></div>
+      </div>
+      ${seatStats.length > 1 ? `<p class="tw-dim tw-over-seats">Turns taken: ${seatStats.map(([n, v]) => `<b>${esc(n === ctx.me ? 'You' : n)}</b> ${v.turns}`).join(' · ')}</p>` : ''}
+      ${sandbox.overHtml(m)}
+      ${recap.html(m.state || ctx.state, ctx.me)}
+      ${supportNote(m, ctx.me)}
+      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(e.how || reasonText(e.reason))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
+      <p class="tw-dim tw-over-note"></p>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} Look at the board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button><button class="tw-primary-btn tw-ready tw-over-again">Rematch</button></div>
+    </div>`;
+    over.hidden = false;
+    bindSupportNote(over);   // R10: the occasional support line after a win (supportnote.js)
+    over.querySelector('.tw-over-again').onclick = () => { send({ type: 'newGame' }); over.querySelector('.tw-over-again').textContent = 'Starting…'; over.querySelector('.tw-over-again').disabled = true; };
+    showWaiting(null);
+    if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
+      const again = over.querySelector('.tw-over-again');
+      again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone';
+    }
+    over.querySelector('.tw-over-exit').onclick = () => exit();
+    over.querySelector('.tw-over-board').onclick = () => {
+      const peek = over.classList.toggle('tw-peek');
+      over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show the result` : `${icon('eye')} Look at the board`;
+    };
+  }
+  function exit() { if (onExit) onExit(); else toast('No exit handler'); }
+
+  // ---------------------------------------------------------------- buttons and keys
+  $('.tw-endturn').onclick = () => decide.endTurn();
+  $('.tw-resolveall').onclick = () => decide.resolveAll();
+  $('.tw-hold').onclick = () => decide.toggleHold();
+  $('.tw-undo').onclick = () => decide.undo();   // R10
+  // R9: one Log button (label + unread badge): "By turn" (L) and "About you" (W, the former "What happened" panel)
+  $('.tw-b-log').onclick = () => toggleLog(!$('.tw-log').hidden ? null : 'turns');
+  $('.tw-log .tw-logtabs').onclick = e => { const b = e.target.closest('button[data-mode]'); if (b) openLog(b.dataset.mode); };
+  { const ph = $('.tw-logphases input'); ph.checked = !!ctx.settings.logPhases; ph.onchange = () => { ctx.settings.logPhases = ph.checked; ctx.saveSettings(); logDirty = true; renderLog(); }; }
+  // closes on a click anywhere outside it (the click still does what it does)
+  root.addEventListener('pointerdown', e => {
+    if ($('.tw-log').hidden || e.target.closest?.('.tw-log, .tw-b-log, .tw-away, .tw-preview')) return;
+    closeLog();
+  }, { capture: true, signal });
+  $('.tw-b-concede').onclick = () => askConcede();
+  $('.tw-b-concede').disabled = true;
+  $('.tw-log .tw-x').onclick = () => closeLog();
+  $('.tw-b-settings').onclick = () => { const p = $('.tw-settings'); if (p.hidden) renderSettings(); p.hidden = !p.hidden; };
+  $('.tw-b-metrics').onclick = () => { renderMetrics(); $('.tw-metrics').hidden = !$('.tw-metrics').hidden; };
+  // Leave: a second click within 3 s leaves; the armed look goes away with the 3 s (QA #31)
+  let exitArmed = 0, exitTimer = 0;
+  $('.tw-b-exit').onclick = () => {
+    const b = $('.tw-b-exit');
+    if (gameOver || !ctx.state || ctx.isOut() || Date.now() - exitArmed < 3000) { clearTimeout(exitTimer); b.classList.remove('tw-armed'); return exit(); }
+    exitArmed = Date.now();
+    b.classList.add('tw-armed');
+    clearTimeout(exitTimer);
+    exitTimer = setTimeout(() => { exitArmed = 0; b.classList.remove('tw-armed'); b.blur(); }, 3000);
+    toast('Click again to leave. The game waits for you until you rejoin (or it times out). To give up, use Concede.');
+  };
+
+  root.addEventListener('click', e => {
+    if (e.target.closest('button, .tw-card, .tw-opp, .tw-me-chip, .tw-rail li, .tw-tile, .tw-opt')) ctx.metrics.clicks++;
+    if (!e.target.closest('.tw-menu')) decide.closeMenu();
+    if (!e.target.closest('.tw-preview')) inspect.hide();
+    // R3: a reveal never blocks: any click closes it (and goes on). QA4 A4: a reveal shrunk to a chip stays (a click on it opens it)
+    if (!$('.tw-reveal').hidden && !$('.tw-reveal').classList.contains('tw-chipped')) dismissReveal();
+    anim.finishAll();
+  }, { capture: true, signal });
+  root.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); }, { signal });
+
+  let spaceTimer = 0, spacePinned = false, spaceDown = false;
+  // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
+  const typing = e => isTextInput(e.target);
+  root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
+  root.addEventListener('change', e => { if (!isTextInput(e.target)) setTimeout(refocus, 0); }, { signal });
+  addEventListener('keydown', e => {
+    if (!root.isConnected) return;
+    if (typing(e)) {
+      // Esc leaves a text field (and then closes what it belongs to, e.g. the settings drawer)
+      if (e.key === 'Escape' && root.contains(e.target)) { e.target.blur(); refocus(); }
+      else return;
+    }
+    const k = e.key;
+    // overlays that own the keyboard: Enter presses the focused button, Esc closes the question
+    if (!$('.tw-replaced').hidden) return;
+    if (!$('.tw-ask').hidden) { if (k === 'Escape') { e.preventDefault(); $('.tw-ask').hidden = true; } return; }
+    if (k === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      if (e.repeat || spaceDown) return;
+      spaceDown = true;
+      if (inspect.hovered) { spaceTimer = setTimeout(() => { spacePinned = true; inspect.openPin(inspect.hovered?._card); }, 260); return; }
+      pressPrimary();
+      return;
+    }
+    if (k === 'Escape') { e.preventDefault(); escape(); return; }
+    // R8: Tab brings a put-away arrow back; a question window that is open owns Tab / Enter first
+    const dlgOpen = dialogs.current && !dialogs.minimized;
+    if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
+    if (k === 'Enter') {
+      e.preventDefault();
+      if (dlgOpen && dialogs.confirmDefault()) return;
+      if (arrows.aiming && arrows.confirmSnap()) return;
+      pressPrimary();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (dialogs.current && !dialogs.minimized && dialogs.pressKey(k.toLowerCase())) { e.preventDefault(); return; }
+    switch (k.toLowerCase()) {
+      case 'e': decide.endTurn(); break;
+      case 'h': decide.toggleHold(); break;
+      case 'r': decide.resolveAll(); break;
+      case 'l': toggleLog(); break;
+      case 's': $('.tw-b-settings').click(); break;
+      case 'm': $('.tw-b-metrics').click(); break;
+      case 'w': toggleFeed(); break;
+      case 'z': decide.undo(); break;   // R10: Undo for misclicks (same as the Undo button)
+      case 'v': dialogs.toggleMin(); break;
+    }
+  }, { signal });
+  addEventListener('keyup', e => {
+    if (e.key !== ' ' && e.code !== 'Space') return;
+    spaceDown = false;
+    if (spaceTimer) {
+      clearTimeout(spaceTimer); spaceTimer = 0;
+      if (spacePinned) { spacePinned = false; inspect.closePin(); } else if (!typing(e)) pressPrimary();
+    }
+  }, { signal });
+  function pressPrimary() {
+    // R8 (owner: "Space doing nothing"): Space presses a question window's main button, like Enter
+    if (dialogs.current && !dialogs.minimized) { if (dialogs.confirmDefault()) ctx.metrics.clicks++; return; }
+    if (ctx.isOut() || gameOver || ended) return;
+    if (arrows.aiming && decide.pickSnapped()) { ctx.metrics.clicks++; return; }   // R8: Space picks the snapped target
+    const b = $('.tw-primary-btn');
+    if (!b.disabled && b.onclick) { ctx.metrics.clicks++; b.click(); }
+    else if (!ctx.decision) decide.queuePrimary();     // R2-14: Space in the gap after your own answer
+    else if (ctx.decision.kind === 'target') toast('Click a highlighted target (Tab moves the arrow, Space picks it) · Esc cancels');
+  }
+  function escape() {
+    // R15 live-practice: an open question's footer promises "Esc Don't cast" / "Esc Cancel": a reveal panel left open beside
+    // the stack (Chandra's exiled card) used to take the first Esc, so the question needed two
+    if (!(dialogs.current && !dialogs.minimized) && dismissReveal()) return;
+    if (!$('.tw-menu').hidden) { decide.closeMenu(); return; }
+    if (!$('.tw-away').hidden) { $('.tw-away').hidden = true; return; }
+    if (inspect.pinned) { inspect.closePin(); return; }
+    if (inspect.viewing) { inspect.closeZone(); return; }
+    if (!$('.tw-settings').hidden) { $('.tw-settings').hidden = true; return; }
+    if (!$('.tw-log').hidden) { closeLog(); return; }
+    if (decide.escape()) return;
+    if (dialogs.current && !dialogs.minimized && dialogs.cancelDefault()) return;
+    if (dialogs.current && dialogs.minimized) { dialogs.toggleMin(); return; }
+    inspect.hide();
+  }
+
+  let resizeRaf = 0;
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(() => { if (ctx.state) ctx.renderPlayZone?.(ctx.decision); variants.refit(); fitRows(); arrows.follow(60); }); });   // R15 table-visual: tray width, variants strip
+  ro.observe(root);
+  // R15 live-owner: also the battlefield itself. After a reload mid-game the first fit sometimes measured my field before
+  // the hand area had its height (field ~330 px instead of 226): creatures at the 130 px maximum overlapped the lands
+  // until the next update, which never comes while the table waits for my answer. The root's size does not change then.
+  { const mf = $('.tw-myfield'); if (mf) ro.observe(mf); }
+  // the table never scrolls: focusing something near an edge must not shift the whole layout (QA #14)
+  const FIXED = '.tw-table, .tw-stage, .tw-mid, .tw-opps, .tw-bottom, .tw-field, .tw-row, .tw-hand, .tw-opp, .tw-me, .tw-actions';
+  root.addEventListener('scroll', e => {
+    const t = e.target;
+    if (t && t.matches && t.matches(FIXED) && (t.scrollTop || t.scrollLeft)) { t.scrollTop = 0; t.scrollLeft = 0; }
+  }, { capture: true, signal });
+
+  // testing hooks (fixtures and the standalone page use them)
+  const api = {
+    unmount() {
+      abort.abort();
+      ro.disconnect();
+      clearTimeout(reconnectTimer); clearTimeout(exitTimer); clearTimeout(logSaveTimer);
+      try { if (typeof ws === 'string' && sock) { sock.onclose = null; sock.close(); } } catch { /* ignore */ }
+      root.remove();
+      if (ownLink && !document.querySelector('.tw-table')) ownLink.remove();
+    },
+    get state() { return ctx.state; }, get decision() { return ctx.decision; }, metrics: ctx.metrics, settings: ctx.settings,
+    feed: onMessage, send,
+  };
+  root._table = api;
+  connect();
+  return api;
+}

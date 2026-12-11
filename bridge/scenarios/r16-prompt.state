@@ -1,0 +1,14 @@
+# R16 prompt: every target question says what the spell / ability does ("abilityText"). Balefire Liege triggers on each
+# red spell; Lightning Bolt (burn), Boros Charm (modal), Jaya's Immolating Inferno (X, up to three targets), Ravenous
+# Chupacabra (ETB trigger, creature an opponent controls), Rancor (aura), Prodigal Pyromancer (activated ability).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Lightning Bolt;Boros Charm;Jaya's Immolating Inferno;Ravenous Chupacabra;Rancor
+p0battlefield=Balefire Liege;Captain Sisay;Prodigal Pyromancer;Swamp;Swamp;Swamp;Wastes;Wastes;Wastes;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Plains;Plains;Forest;Swamp;Swamp;Swamp;Swamp
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1battlefield=Hill Giant;Grizzly Bears;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

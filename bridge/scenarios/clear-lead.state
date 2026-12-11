@@ -1,0 +1,15 @@
+# Speed-up shortcuts table (live test speedShortcuts; both seats are Forge AI).
+# Round 7 (turn 13 of a 2-player game). p0 = "You": 40 life, three Craw Wurms (18 power) but its own
+# Peacekeeper says creatures can't attack, so nobody can finish the game. p1 = "Opponent": 5 life,
+# no creatures, no cards in hand. Early end should call it for You; concede should have Opponent give up.
+turn=13
+activeplayer=p1
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=Peacekeeper;Craw Wurm;Craw Wurm;Craw Wurm;Forest;Forest;Forest;Forest;Plains;Plains
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=5
+p1hand=
+p1battlefield=Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

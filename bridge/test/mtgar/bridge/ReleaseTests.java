@@ -1,0 +1,176 @@
+// mtg-ar bridge tests. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * R14 release audit (docs/QA-R14/release.md): the launcher's helpers (heap size, log rotation, port file, log tail),
+ * the game WebSocket's origin guard (a web page from another site must not get a seat), and the update unpacker
+ * cleaning up after a bad zip. No network, no Forge game; ports 7970-7979 only.
+ */
+final class ReleaseTests {
+    private ReleaseTests() {}
+
+    static void check(boolean ok, String what) { LiveTests.check(ok, what); }
+
+    /** ProliferateMain.heapFor: 40% of the RAM, 1.5 to 2.5 GB; unknown RAM -> 2.5 GB. */
+    static void launcherHeap() {
+        long gb = 1024L * 1024 * 1024;
+        check(ProliferateMain.heapFor(-1) == 2560, "unknown RAM -> 2560, got " + ProliferateMain.heapFor(-1));
+        check(ProliferateMain.heapFor(2 * gb) == 1536, "2 GB -> 1536 floor, got " + ProliferateMain.heapFor(2 * gb));
+        check(ProliferateMain.heapFor(4 * gb) == 1638, "4 GB -> 1638, got " + ProliferateMain.heapFor(4 * gb));
+        check(ProliferateMain.heapFor(6 * gb) == 2457, "6 GB -> 2457, got " + ProliferateMain.heapFor(6 * gb));
+        check(ProliferateMain.heapFor(8 * gb) == 2560, "8 GB -> 2560 cap, got " + ProliferateMain.heapFor(8 * gb));
+        check(ProliferateMain.heapFor(64 * gb) == 2560, "64 GB -> 2560 cap, got " + ProliferateMain.heapFor(64 * gb));
+        long phys = ProliferateMain.physicalMemory();
+        check(phys != 0, "physicalMemory answers (-1 = unknown is allowed), got " + phys);
+    }
+
+    /** Log rotation, the remembered-port file and the log tail used in the error message. */
+    static void launcherFiles() throws Exception {
+        Path dir = Files.createTempDirectory("proliferate-r14-launcher");
+        check(ProliferateMain.writable(dir), "temp folder is writable");
+        Path log = dir.resolve("server.log");
+        Files.writeString(log, "first start\nline 2\n");
+        ProliferateMain.rotate(log);
+        check(!Files.exists(log) && Files.readString(dir.resolve("server.previous.log")).startsWith("first start"),
+                "server.log moved to server.previous.log");
+        StringBuilder big = new StringBuilder();
+        for (int i = 1; i <= 5000; i++) big.append("line ").append(i).append('\n');
+        Files.writeString(log, big);
+        String tail = ProliferateMain.tail(log, 3);
+        check(tail.equals("line 4998\nline 4999\nline 5000"), "tail = last 3 lines, got " + tail);
+        check(ProliferateMain.tail(dir.resolve("missing.log"), 3).isEmpty(), "tail of a missing file is empty");
+        Path port = dir.resolve("server.port");
+        check(ProliferateMain.readPort(port) == -1, "no port file -> -1");
+        Files.writeString(port, "7971\n");
+        check(ProliferateMain.readPort(port) == 7971, "port file read");
+        Files.writeString(port, "junk");
+        check(ProliferateMain.readPort(port) == -1, "junk port file -> -1");
+        check(ProliferateMain.Launcherless.OWN_PROFILE_FLAGS.stream().anyMatch(f -> f.startsWith("--disk-cache-size=")),
+                "the own window profile caps its cache");
+    }
+
+    /** WebSocketServer.originAllowed and a real handshake on 127.0.0.1:7975. */
+    static void wsOriginGuard() throws Exception {
+        check(WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", null), "no Origin (Java client) allowed");
+        check(WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", "http://127.0.0.1:7778"), "the app page allowed");
+        check(WebSocketServer.originAllowed("127.0.0.1", "localhost:7779", "http://localhost:7778"), "localhost allowed");
+        check(WebSocketServer.originAllowed("127.0.0.1", "[::1]:7779", "http://[::1]:7778"), "[::1] allowed");
+        check(!WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", "https://evil.example"), "another site refused");
+        check(!WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", "null"), "a sandboxed/file page refused");
+        check(!WebSocketServer.originAllowed("127.0.0.1", "evil.example:7779", "http://evil.example:7779"), "DNS rebinding refused");
+        check(!WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", "http://127.0.0.1.evil.example"), "look-alike host refused");
+        check(WebSocketServer.originAllowed("0.0.0.0", "192.168.1.5:7777", "http://192.168.1.5:7777"), "dev live mode: own page allowed");
+        check(!WebSocketServer.originAllowed("0.0.0.0", "192.168.1.5:7777", "https://evil.example"), "dev live mode: other site refused");
+
+        WebSocketServer ws = new WebSocketServer("127.0.0.1", 7975);
+        ws.start();
+        try {
+            ws.seat(1, "You");
+            check(handshake(7975, "https://evil.example").startsWith("HTTP/1.1 403"), "handshake from another site -> 403");
+            check(handshake(7975, "http://127.0.0.1:7778").startsWith("HTTP/1.1 101"), "handshake from the app page -> 101");
+            check(handshake(7975, null).startsWith("HTTP/1.1 101"), "handshake without Origin -> 101");
+        } finally {
+            ws.stop();
+        }
+    }
+
+    /** First line of the server's answer to a WebSocket handshake. */
+    static String handshake(int port, String origin) throws Exception {
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.setSoTimeout(5000);
+            String req = "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                    + (origin == null ? "" : "Origin: " + origin + "\r\n") + "\r\n";
+            OutputStream out = s.getOutputStream();
+            out.write(req.getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            InputStream in = s.getInputStream();
+            StringBuilder line = new StringBuilder();
+            for (int c; (c = in.read()) != -1 && c != '\n'; ) line.append((char) c);
+            return line.toString().trim();
+        }
+    }
+
+    /** A zip with an unsafe path is refused AND leaves no half-unpacked .update-new behind. */
+    static void extractCleansUp() throws Exception {
+        Path root = Files.createTempDirectory("proliferate-r14-extract");
+        Path zip = root.resolve("bad.zip");
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
+            z.putNextEntry(new ZipEntry("Proliferate/app/bridge.jar"));
+            z.write(new byte[1024]);
+            z.closeEntry();
+            z.putNextEntry(new ZipEntry("Proliferate/../../evil.txt"));
+            z.write("x".getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+        }
+        boolean refused = false;
+        try {
+            AppUpdate.extract(zip, root, "9.9.9", "0".repeat(64));
+        } catch (java.io.IOException e) {
+            refused = e.getMessage().contains("unsafe path");
+        }
+        check(refused, "unsafe zip path refused");
+        check(!Files.exists(root.resolve(Updater.NEW_DIR)), ".update-new removed after the refused zip");
+        check(!Files.exists(root.getParent().resolve("evil.txt")), "nothing written outside the install folder");
+    }
+
+    /**
+     * R15 release (D20): request bodies are capped. A Content-Length over the cap gets 413 before anything is read; a
+     * chunked body (no length) that goes past the cap fails instead of filling the heap; ordinary requests still work.
+     */
+    static void bodyCap() throws Exception {
+        int port;
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) { port = free.getLocalPort(); }
+        Path out = Files.createTempDirectory("proliferate-r15-bodycap");
+        TesterServer server = new TesterServer(out.resolve("decks").toFile(), out.resolve("results").toFile(), out.resolve("tester.html").toFile());
+        server.start(port);
+        // 1. a declared length over the cap: refused at once (only the headers are sent)
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.setSoTimeout(5000);
+            String req = "POST /api/run/cancel HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\nContent-Length: "
+                    + (TesterServer.MAX_REQUEST_BODY + 1) + "\r\n\r\n";
+            s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            String status = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+            check(status != null && status.contains(" 413"), "declared body over the cap answers 413: " + status);
+        }
+        var http = java.net.http.HttpClient.newHttpClient();
+        // 2. a chunked body past the cap (no Content-Length): fails, the server stays up
+        long size = TesterServer.MAX_REQUEST_BODY + 1024 * 1024;
+        InputStream big = new InputStream() {
+            long left = size;
+            @Override public int read() { return left-- > 0 ? '1' : -1; }
+            @Override public int read(byte[] b, int off, int len) {
+                if (left <= 0) return -1;
+                int n = (int) Math.min(len, left);
+                java.util.Arrays.fill(b, off, off + n, (byte) '1');
+                left -= n;
+                return n;
+            }
+        };
+        int code;
+        try {
+            code = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/run"))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(() -> big)).build(),
+                    java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (java.io.IOException e) {
+            code = -1;   // the server may close the connection while the client is still sending: also refused
+        }
+        check(code != 200, "chunked body over the cap refused (HTTP " + code + ")");
+        // 3. ordinary requests still work
+        int ok = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/run/cancel"))
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build(), java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        check(ok == 200, "a small POST still answers 200 (" + ok + ")");
+        int st = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/status")).build(),
+                java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        check(st == 200, "GET /api/status still 200 after the refused bodies (" + st + ")");
+    }
+}

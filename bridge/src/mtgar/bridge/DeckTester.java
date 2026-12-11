@@ -1,0 +1,416 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.game.GameType;
+import forge.item.PaperCard;
+
+/**
+ * Deck tester: run many Forge AI-vs-AI games with your deck and see how it did. Forge's own AI plays every
+ * seat and Forge decides every rule; we only pick the decks, run the games and count.
+ *
+ * Deck "specs" (what goes in a seat):
+ *   a file path ("my-decks/elves.txt", a .dck or a text list), a file name in the my-decks folder ("elves.txt"),
+ *   a precon name ("Mutant Menace" or "precon:Mutant Menace"),
+ *   "random" (a random Commander precon, picked again for every game) or "random:UG" (only precons whose
+ *   commander's colors include U and G).
+ *
+ * CLI: DeckTester --deck elves.txt [--opponents 3] [--opp1 "The Fantastic Four"] [--opp2 random:R] [--games 20]
+ *                 [--format commander|constructed] [--max-rounds 25] [--seed 1] [--threads 2] [--max-minutes 20]
+ *                 [--early-end true] [--concede true] [--ai-think-seconds 2] [--strong-ai false] [--batch true] [--forge-log file]
+ *                 [--my-decks dir] [--results dir]
+ */
+public final class DeckTester {
+
+    /** Everything a test run needs. seats.get(0) is your deck; the others are the opponents. */
+    public static class Config {
+        public List<String> seats = new ArrayList<>();
+        public int games = 10;
+        public boolean commander = true;
+        public int maxRounds = 25;     // stop a game as a draw after each player had this many turns (0 = no cap)
+        // Per game; a game still running is stopped as a draw. Measured on the box: one slow 4-player game took
+        // 14.5 minutes even alone, so 20 minutes.
+        public int maxSeconds = 1200;
+        public long seed = 1;
+        // Games at the same time. Measured on the box (8 CPUs, same 8 Mutant Menace pods): 2 threads 118 s, all games
+        // 13-51 s; 4 threads 836 s, two games over 10 minutes. So 2.
+        public int threads = 2;
+        public String myDecks = "my-decks";
+        public String results = "results";
+        // Speed-ups (see Shortcuts and README "Deck tester speed"): stop clearly decided games early (a "likely win",
+        // counted separately), let a player with no outs concede, cap Forge's AI time per decision (Forge's default
+        // is 5 s), and keep Forge's console chatter out of the way (quiet; forgeLog = a file to keep it in instead).
+        public boolean earlyEnd = true, concede = true, quiet = true;
+        // Forge's lookahead AI (as in a normal desktop match): plays better, games take longer. See README "Deck tester".
+        public boolean strongAi = false;
+        public int aiThinkSeconds = 2;
+        public String forgeLog;
+        /** Decks pasted on the /tester page: spec "pasted:1" -> deck. */
+        public final Map<String, Deck> inline = new HashMap<>();
+    }
+
+    /** Live progress, read by the /tester page. */
+    public static class Progress {
+        public volatile int done, total;
+        public volatile long startedMs;
+        public volatile String status = "idle", error, resultsDir;
+        /** R18 lab: which screen started the run ("test" = Test vs AI, "curve" = Real curve, "optimize"); null = unknown. */
+        public volatile String source;
+        public volatile JsonObject summary;
+        /** Set by a cancel (QA #26): games not started yet are skipped, running ones are interrupted. */
+        public volatile boolean cancelled;
+        volatile List<Future<?>> futures;
+
+        /** Cancel the run: queued games never start, running ones are interrupted; run() returns soon after. */
+        public void cancel() {
+            cancelled = true;
+            List<Future<?>> fs = futures;
+            if (fs != null) for (Future<?> f : List.copyOf(fs)) f.cancel(true);
+        }
+    }
+
+    private final Config cfg;
+    private final Progress progress;
+    private final Map<String, Deck> loaded = new HashMap<>();   // spec -> deck (files and precons load once)
+
+    public DeckTester(Config cfg, Progress progress) {
+        this.cfg = cfg;
+        this.progress = progress == null ? new Progress() : progress;
+    }
+
+    // ------------------------------------------------------------------ decks
+
+    /** All precon names with their commanders' color identity, e.g. "Mutant Menace" -> "UBG". Loaded once. */
+    private static Map<String, String> preconColors;
+
+    static synchronized Map<String, String> preconColors() {
+        if (preconColors != null) return preconColors;
+        LiveGame.initForge();
+        Map<String, String> m = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String name : LiveGame.preconNames()) {
+            Deck d = DeckSerializer.fromFile(new File(LiveGame.PRECONS, name + ".dck"));
+            if (d == null) continue;
+            StringBuilder colors = new StringBuilder();
+            for (String c : List.of("W", "U", "B", "R", "G")) {
+                for (PaperCard cmd : d.getCommanders()) {
+                    if (cmd.getRules().getColorIdentity().hasAnyColor(forge.card.MagicColor.fromName(c))) {
+                        colors.append(c);
+                        break;
+                    }
+                }
+            }
+            m.put(name, colors.toString());
+        }
+        preconColors = m;
+        return m;
+    }
+
+    /** Precons whose commander colors include every letter in colors ("" = all). */
+    static List<String> preconsWith(String colors) {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : preconColors().entrySet()) {
+            boolean all = true;
+            for (char ch : colors.toUpperCase().toCharArray()) if (e.getValue().indexOf(ch) < 0) all = false;
+            if (all) out.add(e.getKey());
+        }
+        return out;
+    }
+
+    /** Turn a spec into a deck. random specs pick with the given Random. Throws with a clear message on problems. */
+    Deck resolve(String spec, Random random) {
+        String s = spec.trim();
+        if (s.toLowerCase().startsWith("random")) {
+            String colors = s.contains(":") ? s.substring(s.indexOf(':') + 1).trim() : "";
+            List<String> pool = preconsWith(colors);
+            if (pool.isEmpty()) throw new IllegalArgumentException("no precon has the colors " + colors);
+            return resolve("precon:" + pool.get(random.nextInt(pool.size())), random);
+        }
+        if (cfg.inline.containsKey(s)) return cfg.inline.get(s);
+        synchronized (loaded) {
+            Deck cached = loaded.get(s);
+            if (cached != null) return cached;
+            Deck deck;
+            File file = s.startsWith("precon:") ? null : findFile(s);
+            if (file != null) {
+                DeckImport.Result r = DeckImport.read(file, cfg.commander);
+                if (!r.ok()) throw new IllegalArgumentException(file.getName() + ": " + String.join("; ", r.problems()));
+                deck = r.deck();
+            } else {
+                File precon = LiveGame.precon(s.replaceFirst("^precon:", ""));   // exact/unique name, or a clear error
+                deck = DeckSerializer.fromFile(precon);
+                deck.setName(precon.getName().replaceFirst("\\.dck$", ""));
+            }
+            loaded.put(s, deck);
+            return deck;
+        }
+    }
+
+    private File findFile(String s) {
+        File f = new File(s);
+        if (f.isFile()) return f;
+        f = new File(cfg.myDecks, s);
+        return f.isFile() ? f : null;
+    }
+
+    // ------------------------------------------------------------------ running
+
+    /** One finished game, as the reports need it. */
+    record GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
+                      List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
+                      JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {}
+
+    /** Run all games, write the results folder, return the summary. */
+    public JsonObject run() throws Exception {
+        LiveGame.initForge();
+        java.io.PrintStream out = System.out, err = System.err;
+        if (cfg.quiet) {   // batch mode: Forge's per-game console messages go nowhere (or to forgeLog)
+            java.io.PrintStream sink = cfg.forgeLog == null ? new java.io.PrintStream(java.io.OutputStream.nullOutputStream())
+                    : new java.io.PrintStream(new java.io.FileOutputStream(cfg.forgeLog, true), true);
+            System.setOut(sink);
+            System.setErr(sink);
+        }
+        try {
+            return runGames();
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
+        }
+    }
+
+    private JsonObject runGames() throws Exception {
+        progress.total = cfg.games;
+        progress.done = 0;
+        progress.startedMs = System.currentTimeMillis();
+        if (!progress.cancelled) progress.status = "running";
+        // Resolve the fixed decks now, so a bad deck fails before any game runs.
+        for (String spec : cfg.seats) if (!spec.trim().toLowerCase().startsWith("random")) resolve(spec, null);
+        String[] names = new String[cfg.seats.size()];
+        names[0] = "You";
+        for (int i = 1; i < names.length; i++) names[i] = "Opponent " + i;
+
+        List<GameRecord> records = Collections.synchronizedList(new ArrayList<>());
+        // R15 stalls: the test's games run below normal priority (Windows honours Java thread priorities; the game thread
+        // LiveGame starts from here inherits it), so on a busy PC the threads that serve the page and the table win.
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, cfg.threads), r -> {
+            Thread t = new Thread(r, "deck-test-game");
+            t.setDaemon(true);
+            t.setPriority(Thread.NORM_PRIORITY - 2);
+            return t;
+        });
+        List<Future<?>> futures = Collections.synchronizedList(new ArrayList<>());
+        progress.futures = futures;
+        for (int g = 0; g < cfg.games; g++) {
+            final int game = g + 1;
+            final long seed = cfg.seed + g;
+            futures.add(pool.submit(() -> {
+                if (progress.cancelled) return null;
+                GameRecord rec = playOne(game, seed, names);
+                if (progress.cancelled) return null;
+                records.add(rec);
+                progress.done++;
+                return null;
+            }));
+            if (progress.cancelled) futures.get(futures.size() - 1).cancel(true);
+        }
+        for (Future<?> f : List.copyOf(futures)) {
+            try {
+                f.get();
+            } catch (java.util.concurrent.CancellationException | java.util.concurrent.ExecutionException e) {
+                if (!progress.cancelled) throw e;
+            }
+        }
+        pool.shutdown();
+        if (progress.cancelled) {
+            // QA R2-17: a cancelled run still reports the games that finished (status "cancelled", summary.partial)
+            List<GameRecord> finished = new ArrayList<>(records);
+            if (finished.isEmpty()) {
+                progress.status = "cancelled";
+                return new JsonObject();
+            }
+            finished.sort((a, b) -> Integer.compare(a.game(), b.game()));
+            try {
+                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs);
+                summary.addProperty("partial", true);
+                summary.addProperty("gamesPlanned", cfg.games);
+                storeCurve(finished);   // R10 real curve
+                progress.summary = summary;
+                progress.resultsDir = summary.get("resultsDir").getAsString();
+            } catch (Exception e) {
+                // no report after all: the run stays "cancelled" without a summary
+            }
+            progress.status = "cancelled";
+            return progress.summary == null ? new JsonObject() : progress.summary;
+        }
+        records.sort((a, b) -> Integer.compare(a.game(), b.game()));
+        long ms = System.currentTimeMillis() - progress.startedMs;
+        JsonObject summary = Report.write(cfg, records, ms);
+        storeCurve(records);   // R10 real curve: before "done", so the Deck Lab finds the games when it asks
+        progress.summary = summary;
+        progress.resultsDir = summary.get("resultsDir").getAsString();
+        progress.status = "done";
+        return summary;
+    }
+
+    /** R10 real curve: your deck's per-game counters go to the per-deck store (CurveStats; a "random" seat is skipped). */
+    private void storeCurve(List<GameRecord> recs) {
+        try {
+            String spec = cfg.seats.get(0).trim();
+            if (!spec.toLowerCase().startsWith("random")) CurveStats.recordRun(resolve(spec, null), recs);
+        } catch (RuntimeException e) {
+            System.err.println("Real curve: " + e);
+        }
+    }
+
+    private GameRecord playOne(int game, long seed, String[] names) {
+        Random random = new Random(seed * 31 + 7);   // picks the random precons for this game
+        List<String> decks = new ArrayList<>();
+        List<LiveGame.Seat> seats = new ArrayList<>();
+        try {
+            for (int i = 0; i < names.length; i++) {
+                Deck d = resolve(cfg.seats.get(i), random);
+                decks.add(d.getName());
+                seats.add(LiveGame.Seat.ai(names[i], d));
+            }
+            long t0 = System.currentTimeMillis();
+            JsonObject r = LiveGame.play(null, seats, seed, null, cfg.commander ? GameType.Commander : GameType.Constructed,
+                    cfg.maxRounds * names.length, cfg.maxSeconds,
+                    new Shortcuts.Options(cfg.earlyEnd, cfg.concede, cfg.aiThinkSeconds, cfg.strongAi));
+            int winner = -1;
+            String w = r.get("winner").isJsonNull() ? null : r.get("winner").getAsString();
+            List<String> how = new ArrayList<>(Collections.nCopies(names.length, (String) null));
+            List<Integer> lostTurn = new ArrayList<>(Collections.nCopies(names.length, (Integer) null));
+            boolean early = r.has("endedEarly");
+            if (early) w = r.get("likelyWinner").getAsString();   // a likely win, flagged as such in the report
+            for (int i = 0; i < names.length; i++) if (names[i].equals(w)) winner = i;
+            for (JsonElement e : r.getAsJsonArray("eliminated")) {
+                JsonObject el = e.getAsJsonObject();
+                for (int i = 0; i < names.length; i++) {
+                    if (names[i].equals(el.get("player").getAsString())) {
+                        how.set(i, el.has("how") && !el.get("how").isJsonNull() ? el.get("how").getAsString() : el.get("reason").getAsString());
+                        if ("Conceded".equals(el.get("reason").getAsString())) how.set(i, "conceded (no outs)");
+                        lostTurn.set(i, el.get("turn").getAsInt());
+                    }
+                }
+            }
+            boolean timeout = r.has("timedOut") || r.get("turnCapReached").getAsBoolean();
+            for (int i = 0; i < names.length; i++) {
+                if (i != winner && how.get(i) == null) how.set(i, early ? "behind at early end" : timeout ? "timeout/draw" : "draw");
+            }
+            List<String> casts = new ArrayList<>();
+            JsonObject cast = r.getAsJsonObject("cast");
+            if (cast.has("You")) for (JsonElement e : cast.getAsJsonArray("You")) casts.add(e.getAsString());
+            JsonObject stats = r.getAsJsonObject("stats");
+            return new GameRecord(game, seed, decks, winner, r.get("turns").getAsInt(), timeout, how, lostTurn, casts, null,
+                    stats.has("You") ? stats.getAsJsonObject("You") : new JsonObject(), colors(seats.get(0).deck()),
+                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early);
+        } catch (Exception e) {
+            while (decks.size() < names.length) decks.add("?");
+            return new GameRecord(game, seed, decks, -1, 0, false, Collections.nCopies(names.length, "error"),
+                    Collections.nCopies(names.length, null), List.of(), String.valueOf(e), new JsonObject(), "", 0, false, false);
+        }
+    }
+
+    /**
+     * The deck's colors, e.g. "UBG": in Commander the commander's color identity, otherwise the colors of the
+     * deck's nonland cards. Used for "all your colors available by turn 3".
+     */
+    String colors(Deck deck) {
+        int mask = 0;
+        if (cfg.commander) {
+            for (PaperCard c : deck.getCommanders()) mask |= c.getRules().getColorIdentity().getColor();
+        } else {
+            for (PaperCard c : deck.getMain().toFlatList()) if (!c.getRules().getType().isLand()) mask |= c.getRules().getColor().getColor();
+        }
+        forge.card.ColorSet set = forge.card.ColorSet.fromMask(mask);
+        StringBuilder out = new StringBuilder();
+        for (String c : List.of("W", "U", "B", "R", "G")) if (set.hasAnyColor(forge.card.MagicColor.fromName(c))) out.append(c);
+        return out.toString();
+    }
+
+    // ------------------------------------------------------------------ CLI
+
+    public static void main(String[] args) throws Exception {
+        Map<String, String> opt = new LinkedHashMap<>();
+        for (int i = 0; i < args.length; i++) {
+            String key = args[i].replaceFirst("^--", "");
+            // a bare flag (last argument, or followed by another --option) means true, e.g. --strong-ai
+            if (i + 1 >= args.length || args[i + 1].startsWith("--")) opt.put(key, "true");
+            else opt.put(key, args[++i]);
+        }
+        Config cfg = new Config();
+        cfg.commander = !"constructed".equalsIgnoreCase(opt.getOrDefault("format", "commander"));
+        int opponents = Integer.parseInt(opt.getOrDefault("opponents", cfg.commander ? "3" : "1"));
+        if (!opt.containsKey("deck")) {
+            System.out.println("Usage: DeckTester --deck <file or precon> [--opponents 1-3] [--opp1 spec] ... [--games 20]");
+            System.exit(2);
+        }
+        cfg.seats.add(opt.get("deck"));
+        for (int i = 1; i <= opponents; i++) cfg.seats.add(opt.getOrDefault("opp" + i, opt.getOrDefault("opp", "random")));
+        cfg.games = Integer.parseInt(opt.getOrDefault("games", "10"));
+        cfg.maxRounds = Integer.parseInt(opt.getOrDefault("max-rounds", "25"));
+        cfg.seed = Long.parseLong(opt.getOrDefault("seed", "1"));
+        cfg.threads = Integer.parseInt(opt.getOrDefault("threads", String.valueOf(cfg.threads)));
+        cfg.maxSeconds = 60 * Integer.parseInt(opt.getOrDefault("max-minutes", String.valueOf(cfg.maxSeconds / 60)));
+        cfg.earlyEnd = Boolean.parseBoolean(opt.getOrDefault("early-end", String.valueOf(cfg.earlyEnd)));
+        cfg.concede = Boolean.parseBoolean(opt.getOrDefault("concede", String.valueOf(cfg.concede)));
+        cfg.aiThinkSeconds = Integer.parseInt(opt.getOrDefault("ai-think-seconds", String.valueOf(cfg.aiThinkSeconds)));
+        cfg.strongAi = Boolean.parseBoolean(opt.getOrDefault("strong-ai", String.valueOf(cfg.strongAi)));
+        cfg.quiet = Boolean.parseBoolean(opt.getOrDefault("batch", opt.getOrDefault("quiet", String.valueOf(cfg.quiet))));   // --batch = --quiet
+        cfg.forgeLog = opt.get("forge-log");
+        cfg.myDecks = opt.getOrDefault("my-decks", cfg.myDecks);
+        cfg.results = opt.getOrDefault("results", cfg.results);
+        java.io.PrintStream out = System.out;   // our progress and report (Forge's messages: see Config.quiet)
+        Progress p = new Progress();
+        Thread ticker = new Thread(() -> {
+            int last = -1;
+            while (!"done".equals(p.status)) {
+                if (p.done != last && p.total > 0) {
+                    last = p.done;
+                    out.println("  " + p.done + "/" + p.total + " games");
+                }
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+            }
+        });
+        ticker.setDaemon(true);
+        ticker.start();
+        JsonObject summary = new DeckTester(cfg, p).run();
+        out.println(Report.text(summary));
+        out.println("Results: " + summary.get("resultsDir").getAsString());
+        System.exit(0);
+    }
+
+    static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+
+    static String stamp() { return LocalDateTime.now().format(STAMP); }
+
+    static void write(Path p, String text) throws java.io.IOException {
+        Files.writeString(p, text, StandardCharsets.UTF_8);
+    }
+}

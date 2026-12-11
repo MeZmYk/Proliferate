@@ -1,0 +1,14 @@
+# Round 10 table pack: auto-pay choice (SmartPay.java / Forge's planner). p0 = "You": City of Brass (any colour, pain),
+# Llanowar Elves (a mana creature), Karplusan Forest (pain land), Forest, Plains; Grizzly Bears ({1}{G}) and Savannah Lions
+# ({W}) in hand. Auto-pay should tap Forest + Plains or Forest + Karplusan's free {C}, never City of Brass or the Elves.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Grizzly Bears;Savannah Lions
+p0battlefield=City of Brass;Llanowar Elves;Karplusan Forest;Forest;Plains
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

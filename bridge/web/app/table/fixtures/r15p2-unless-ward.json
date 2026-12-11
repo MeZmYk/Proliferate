@@ -1,0 +1,336 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "payMana",
+  "prompt": "Pay {2} for Opponent's Spectral Adversary? If you don't pay, its effect happens.\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)",
+  "min": 1,
+  "max": 1,
+  "unless": true,
+  "optional": true,
+  "payFor": "Opponent",
+  "unlessCard": "Spectral Adversary",
+  "unlessText": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)",
+  "canPay": true,
+  "plannedTaps": [
+   {
+    "id": 149,
+    "name": "Island"
+   },
+   {
+    "id": 150,
+    "name": "Island"
+   }
+  ],
+  "source": {
+   "id": 210,
+   "name": "Spectral Adversary",
+   "types": [
+    "Creature"
+   ],
+   "subtypes": [
+    "Spirit"
+   ],
+   "colors": [
+    "U"
+   ],
+   "power": 2,
+   "toughness": 1,
+   "manaCost": "{1}{U}",
+   "keywords": [
+    "Flash",
+    "Flying",
+    "Ward {2}"
+   ],
+   "text": "Flash\nFlying\nWard {2}"
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Auto",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "Don't pay",
+    "button": "cancel"
+   },
+   {
+    "id": 2,
+    "label": "Forest (You, #146)",
+    "card": {
+     "id": 146,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 3,
+    "label": "Forest (You, #147)",
+    "card": {
+     "id": 147,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 4,
+    "label": "Forest (You, #148)",
+    "card": {
+     "id": 148,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 5,
+    "label": "Island (You, #149)",
+    "card": {
+     "id": 149,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 6,
+    "label": "Island (You, #150)",
+    "card": {
+     "id": 150,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 149,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 150,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 210,
+       "name": "Spectral Adversary",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Spirit"
+       ],
+       "colors": [
+        "U"
+       ],
+       "power": 2,
+       "toughness": 1,
+       "manaCost": "{1}{U}",
+       "keywords": [
+        "Flash",
+        "Flying",
+        "Ward {2}"
+       ],
+       "text": "Flash\nFlying\nWard {2}"
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 903,
+     "source": {
+      "id": 302,
+      "name": "Lightning Bolt",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "R"
+      ],
+      "manaCost": "{R}",
+      "text": "Lightning Bolt deals 3 damage to any target."
+     },
+     "controller": "You",
+     "text": "Lightning Bolt deals 3 damage to any target.",
+     "spell": true
+    }
+   ]
+  }
+ }
+]

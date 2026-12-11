@@ -1,0 +1,1254 @@
+[
+ {
+  "type": "update",
+  "event": "TurnBegan",
+  "turn": 1,
+  "log": [
+   "Mulligan: You have kept a hand of 7 cards",
+   "Mulligan: Opponent has kept a hand of 7 cards",
+   "Turn: Turn 1 (You)"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "UNTAP",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 53,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 58,
+       "name": "Trained Armodon",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elephant"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "TPR",
+       "collectorNumber": "200",
+       "art": 1,
+       "text": "",
+       "manaCost": "{1}{G}{G}",
+       "cmc": 3,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 35,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "277",
+       "art": 2,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 46,
+       "name": "Llanowar Elves",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "P30H",
+       "collectorNumber": "5",
+       "art": 1,
+       "text": "{T}: Add {G}.",
+       "manaCost": "{G}",
+       "cmc": 1,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 15,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "276",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 53,
+       "name": "Spined Wurm",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Wurm"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "TPR",
+       "collectorNumber": "198",
+       "art": 1,
+       "text": "",
+       "manaCost": "{4}{G}",
+       "cmc": 5,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 34,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "277",
+       "art": 2,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 12,
+       "name": "Elvish Warrior",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Warrior"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "PLST",
+       "collectorNumber": "DD1-5",
+       "art": 1,
+       "text": "",
+       "manaCost": "{G}{G}",
+       "cmc": 2,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 53,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "update",
+  "event": "TurnPhase",
+  "turn": 1,
+  "log": [
+   "Phase: Your Untap step"
+  ]
+ },
+ {
+  "type": "update",
+  "event": "TurnPhase",
+  "turn": 1,
+  "log": [
+   "Phase: devYour Main phase, precombat"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 8,
+     "librarySize": 10,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 121,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0
+      },
+      {
+       "id": 122,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0
+      },
+      {
+       "id": 123,
+       "name": "Starstorm",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "BLC",
+       "collectorNumber": "203",
+       "art": 1,
+       "text": "Starstorm deals X damage to each creature.\n\nCycling {3} ({3}, Discard this card: Draw a card.)",
+       "manaCost": "{X}{R}{R}",
+       "cmc": 2,
+       "keywords": [
+        "Cycling {3}"
+       ],
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 124,
+       "name": "Brash Taunter",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Goblin"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "DSC",
+       "collectorNumber": "161",
+       "art": 1,
+       "text": "Indestructible\n\nWhenever Brash Taunter is dealt damage, it deals that much damage to target opponent.\n\n{2}{R}, {T}: Brash Taunter fights another target creature.",
+       "manaCost": "{4}{R}",
+       "cmc": 5,
+       "keywords": [
+        "Indestructible"
+       ],
+       "cantCast": "Not enough mana (needs 5 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 125,
+       "name": "Banefire",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "J22",
+       "collectorNumber": "495",
+       "art": 1,
+       "text": "Banefire deals X damage to any target.\n\nIf X is 5 or more, Banefire can't be countered by spells or abilities and the damage can't be prevented.",
+       "manaCost": "{X}{R}",
+       "cmc": 1,
+       "cantCast": "Not enough mana (needs 1 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 126,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TRC",
+       "collectorNumber": "521",
+       "art": 1,
+       "text": "{T}: Add one mana of any color in your commander's color identity.",
+       "cmc": 0
+      },
+      {
+       "id": 127,
+       "name": "Volcanic Fallout",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "CMR",
+       "collectorNumber": "418",
+       "art": 1,
+       "text": "Volcanic Fallout deals 2 damage to each creature and each player.\n\nThis spell can't be countered.",
+       "manaCost": "{1}{R}{R}",
+       "cmc": 3,
+       "cantCast": "Not enough mana (needs 3 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 128,
+       "name": "Revitalize",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "J25",
+       "collectorNumber": "244",
+       "art": 1,
+       "text": "You gain 3 life. Draw a card.",
+       "manaCost": "{1}{W}",
+       "cmc": 2,
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes white)"
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 149,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 149,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "update",
+  "event": "LandPlayed",
+  "turn": 1,
+  "card": 121,
+  "name": "Plains",
+  "player": "You",
+  "log": [
+   "Land: You played Plains"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 10,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 122,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "cantCast": "You already played a land this turn"
+      },
+      {
+       "id": 123,
+       "name": "Starstorm",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "BLC",
+       "collectorNumber": "203",
+       "art": 1,
+       "text": "Starstorm deals X damage to each creature.\n\nCycling {3} ({3}, Discard this card: Draw a card.)",
+       "manaCost": "{X}{R}{R}",
+       "cmc": 2,
+       "keywords": [
+        "Cycling {3}"
+       ],
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 124,
+       "name": "Brash Taunter",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Goblin"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "DSC",
+       "collectorNumber": "161",
+       "art": 1,
+       "text": "Indestructible\n\nWhenever Brash Taunter is dealt damage, it deals that much damage to target opponent.\n\n{2}{R}, {T}: Brash Taunter fights another target creature.",
+       "manaCost": "{4}{R}",
+       "cmc": 5,
+       "keywords": [
+        "Indestructible"
+       ],
+       "cantCast": "Not enough mana (needs 4 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 125,
+       "name": "Banefire",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "J22",
+       "collectorNumber": "495",
+       "art": 1,
+       "text": "Banefire deals X damage to any target.\n\nIf X is 5 or more, Banefire can't be countered by spells or abilities and the damage can't be prevented.",
+       "manaCost": "{X}{R}",
+       "cmc": 1,
+       "cantCast": "Not enough mana (needs 1 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 126,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TRC",
+       "collectorNumber": "521",
+       "art": 1,
+       "text": "{T}: Add one mana of any color in your commander's color identity.",
+       "cmc": 0,
+       "cantCast": "You already played a land this turn"
+      },
+      {
+       "id": 127,
+       "name": "Volcanic Fallout",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "CMR",
+       "collectorNumber": "418",
+       "art": 1,
+       "text": "Volcanic Fallout deals 2 damage to each creature and each player.\n\nThis spell can't be countered.",
+       "manaCost": "{1}{R}{R}",
+       "cmc": 3,
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 128,
+       "name": "Revitalize",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "J25",
+       "collectorNumber": "244",
+       "art": 1,
+       "text": "You gain 3 life. Draw a card.",
+       "manaCost": "{1}{W}",
+       "cmc": 2,
+       "cantCast": "Not enough mana (needs 1 more)"
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 121,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 121,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 149,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 149,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "decision",
+  "kind": "priority",
+  "prompt": "You're holding priority",
+  "min": 1,
+  "max": 1,
+  "options": [
+   {
+    "button": "pass",
+    "id": 0,
+    "label": "Pass"
+   },
+   {
+    "card": {
+     "id": 123,
+     "name": "Starstorm",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "BLC",
+     "collectorNumber": "203",
+     "art": 1,
+     "text": "Starstorm deals X damage to each creature.\n\nCycling {3} ({3}, Discard this card: Draw a card.)",
+     "manaCost": "{X}{R}{R}",
+     "cmc": 2,
+     "keywords": [
+      "Cycling {3}"
+     ]
+    },
+    "zone": "Hand",
+    "ability": "Starstorm deals X damage to each creature.",
+    "kindOf": "spell",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 2 more; no untapped source of yours makes red)",
+    "cost": "{X}{R}{R}",
+    "id": 1,
+    "label": "Cast Starstorm (You, #123)"
+   },
+   {
+    "card": {
+     "id": 123,
+     "name": "Starstorm",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "BLC",
+     "collectorNumber": "203",
+     "art": 1,
+     "text": "Starstorm deals X damage to each creature.\n\nCycling {3} ({3}, Discard this card: Draw a card.)",
+     "manaCost": "{X}{R}{R}",
+     "cmc": 2,
+     "keywords": [
+      "Cycling {3}"
+     ]
+    },
+    "zone": "Hand",
+    "ability": "Cycling {3} ({3}, Discard this card: Draw a card.)",
+    "kindOf": "ability",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 2 more; no untapped source of yours makes red)",
+    "cost": "{3}, Discard CARDNAME",
+    "id": 2,
+    "label": "Activate Starstorm (You, #123): Cycling {3} ({3}, Discard this card: Draw a card.)"
+   },
+   {
+    "card": {
+     "id": 124,
+     "name": "Brash Taunter",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Goblin"
+     ],
+     "colors": [
+      "R"
+     ],
+     "set": "DSC",
+     "collectorNumber": "161",
+     "art": 1,
+     "text": "Indestructible\n\nWhenever Brash Taunter is dealt damage, it deals that much damage to target opponent.\n\n{2}{R}, {T}: Brash Taunter fights another target creature.",
+     "manaCost": "{4}{R}",
+     "cmc": 5,
+     "keywords": [
+      "Indestructible"
+     ]
+    },
+    "zone": "Hand",
+    "ability": "Brash Taunter",
+    "kindOf": "spell",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 4 more; no untapped source of yours makes red)",
+    "cost": "{4}{R}",
+    "id": 3,
+    "label": "Cast Brash Taunter (You, #124)"
+   },
+   {
+    "card": {
+     "id": 125,
+     "name": "Banefire",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "J22",
+     "collectorNumber": "495",
+     "art": 1,
+     "text": "Banefire deals X damage to any target.\n\nIf X is 5 or more, Banefire can't be countered by spells or abilities and the damage can't be prevented.",
+     "manaCost": "{X}{R}",
+     "cmc": 1
+    },
+    "zone": "Hand",
+    "ability": "Banefire deals X damage to any target.",
+    "kindOf": "spell",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 1 more; no untapped source of yours makes red)",
+    "cost": "{X}{R}",
+    "id": 4,
+    "label": "Cast Banefire (You, #125)"
+   },
+   {
+    "card": {
+     "id": 127,
+     "name": "Volcanic Fallout",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "CMR",
+     "collectorNumber": "418",
+     "art": 1,
+     "text": "Volcanic Fallout deals 2 damage to each creature and each player.\n\nThis spell can't be countered.",
+     "manaCost": "{1}{R}{R}",
+     "cmc": 3
+    },
+    "zone": "Hand",
+    "ability": "Volcanic Fallout deals 2 damage to each creature and each player.",
+    "kindOf": "spell",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 2 more; no untapped source of yours makes red)",
+    "cost": "{1}{R}{R}",
+    "id": 5,
+    "label": "Cast Volcanic Fallout (You, #127)"
+   },
+   {
+    "card": {
+     "id": 128,
+     "name": "Revitalize",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "W"
+     ],
+     "set": "J25",
+     "collectorNumber": "244",
+     "art": 1,
+     "text": "You gain 3 life. Draw a card.",
+     "manaCost": "{1}{W}",
+     "cmc": 2
+    },
+    "zone": "Hand",
+    "ability": "You gain 3 life. Draw a card.",
+    "kindOf": "spell",
+    "affordable": false,
+    "maybe": false,
+    "reason": "Not enough mana (needs 1 more)",
+    "cost": "{1}{W}",
+    "id": 6,
+    "label": "Cast Revitalize (You, #128)"
+   },
+   {
+    "card": {
+     "id": 121,
+     "name": "Plains",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Plains"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "292",
+     "art": 1,
+     "text": "({T}: Add {W}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "W"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {W}.",
+    "kindOf": "mana",
+    "mana": true,
+    "cost": "{T}",
+    "id": 7,
+    "label": "Tap for mana: Plains (You, #121): {T}: Add {W}."
+   }
+  ],
+  "stop": "You're holding priority",
+  "smartStops": {
+   "enabled": true,
+   "myStops": [
+    "MAIN1",
+    "MAIN2"
+   ],
+   "theirStops": [],
+   "stopWhenTargeted": true,
+   "stopWhenAttacked": true,
+   "stopOnMassEffects": true,
+   "stopBeforeMyTurn": true,
+   "stopOnEveryOpponentSpell": false,
+   "endTurnInterrupts": true,
+   "hold": false,
+   "resolveAll": false,
+   "yieldTo": [],
+   "autoEndTurn": true,
+   "aiPaceMs": 0,
+   "oppPace": "off",
+   "endTurn": false
+  },
+  "autoPassed": 0,
+  "undo": {
+   "can": true,
+   "label": "Play Plains",
+   "steps": 1
+  },
+  "seq": 4,
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 10,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 122,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "cantCast": "You already played a land this turn"
+      },
+      {
+       "id": 123,
+       "name": "Starstorm",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "BLC",
+       "collectorNumber": "203",
+       "art": 1,
+       "text": "Starstorm deals X damage to each creature.\n\nCycling {3} ({3}, Discard this card: Draw a card.)",
+       "manaCost": "{X}{R}{R}",
+       "cmc": 2,
+       "keywords": [
+        "Cycling {3}"
+       ],
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 124,
+       "name": "Brash Taunter",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Goblin"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "DSC",
+       "collectorNumber": "161",
+       "art": 1,
+       "text": "Indestructible\n\nWhenever Brash Taunter is dealt damage, it deals that much damage to target opponent.\n\n{2}{R}, {T}: Brash Taunter fights another target creature.",
+       "manaCost": "{4}{R}",
+       "cmc": 5,
+       "keywords": [
+        "Indestructible"
+       ],
+       "cantCast": "Not enough mana (needs 4 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 125,
+       "name": "Banefire",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "J22",
+       "collectorNumber": "495",
+       "art": 1,
+       "text": "Banefire deals X damage to any target.\n\nIf X is 5 or more, Banefire can't be countered by spells or abilities and the damage can't be prevented.",
+       "manaCost": "{X}{R}",
+       "cmc": 1,
+       "cantCast": "Not enough mana (needs 1 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 126,
+       "name": "Command Tower",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [],
+       "colors": [],
+       "set": "TRC",
+       "collectorNumber": "521",
+       "art": 1,
+       "text": "{T}: Add one mana of any color in your commander's color identity.",
+       "cmc": 0,
+       "cantCast": "You already played a land this turn"
+      },
+      {
+       "id": 127,
+       "name": "Volcanic Fallout",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "CMR",
+       "collectorNumber": "418",
+       "art": 1,
+       "text": "Volcanic Fallout deals 2 damage to each creature and each player.\n\nThis spell can't be countered.",
+       "manaCost": "{1}{R}{R}",
+       "cmc": 3,
+       "cantCast": "Not enough mana (needs 2 more; no untapped source of yours makes red)"
+      },
+      {
+       "id": 128,
+       "name": "Revitalize",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "J25",
+       "collectorNumber": "244",
+       "art": 1,
+       "text": "You gain 3 life. Draw a card.",
+       "manaCost": "{1}{W}",
+       "cmc": 2,
+       "cantCast": "Not enough mana (needs 1 more)"
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 121,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 121,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 149,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 149,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "log": []
+ }
+]

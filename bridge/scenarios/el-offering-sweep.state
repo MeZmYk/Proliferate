@@ -1,0 +1,15 @@
+# R15 engine-leftovers (G-13): the card sweep's board for Blast-Furnace Hellkite (Divination on the stack, many sources).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=100
+p0hand=Blast-Furnace Hellkite;Lightning Bolt;Forest;Grizzly Bears;Divination
+p0battlefield=Plains;Plains;Plains;Plains;Plains;Island;Island;Island;Island;Island;Swamp;Swamp;Swamp;Swamp;Swamp;Mountain;Mountain;Mountain;Mountain;Mountain;Forest;Forest;Forest;Forest;Forest;Wastes;Breeding Pool;Watery Grave;Command Tower;Sol Ring;Arcane Signet;Bonesplitter;Glorious Anthem;Grizzly Bears;Serra Angel|Counters:P1P1=1;Llanowar Elves;Prodigal Sorcerer;T:w_1_1_soldier;T:c_a_treasure_sac;Chandra Nalaar|Counters:LOYALTY=6
+p0library=Forest;Grizzly Bears;Lightning Bolt;Divination;Sol Ring;Pacifism;Island;Serra Angel;Swamp;Counterspell
+p0command=Kenrith, the Returned King|IsCommander
+p1life=100
+p1hand=Shock;Island
+p1battlefield=Mountain;Mountain;Island;Forest
+p1library=Island;Hill Giant;Shock;Opt;Mountain;Forest;Divination;Plains;Swamp
+p1putonstack=Divination

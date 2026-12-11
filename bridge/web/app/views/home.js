@@ -1,0 +1,226 @@
+// Proliferate: Home screen. GPL-3.0-or-later.
+import { api, decks, decksSnapshot } from '../common/api.js';
+import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft } from '../common/store.js';
+import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile } from '../common/ui.js';
+import { fillDeckMeta } from '../common/decksave.js';
+import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
+import { startGame, mountGame, lastWs, gameState } from '../common/game.js';
+import * as nudge from '../common/supportnudge.js';   // R10: when (not) to mention tipping
+
+const MAX_TILES = 15;   // R9: enough recent decks to fill one row on a wide window
+
+export const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];
+
+// Round 6: the mode grid. Only modes we can run, plus at most one "Coming soon".
+const MODES = [
+  { key: 'commander', href: '#/play?format=commander', icon: 'crown', title: 'Commander', desc: 'A four-player pod: your deck against three AI rivals.', status: 'Loading decks…' },
+  { key: 'duel', href: '#/play?format=constructed', icon: 'swords', title: 'Duel', desc: 'One on one, 20 life, no commander rules: any of your decks or a precon.', status: 'Loading decks…' },   // R15 shell-polish: every deck and precon here is a 100-card Commander deck (it said "60-card")
+  { key: 'test', href: '#/lab?tab=test&pick=1', icon: 'flask', title: 'Test vs AI', desc: 'Hundreds of games, win rates with honest ranges.', status: '' },
+  { key: 'library', href: '#/decks', icon: 'decks', title: 'Deck Library', desc: 'Your deck files, imports and new lists.', status: 'Loading decks…' },
+  { key: 'lab', href: '#/lab', icon: 'lab', title: 'Deck Lab', desc: 'Curve, colours, sample hands and live checks.', status: '' },
+  // R10 formats: live now (Two-Headed Giant: you + an AI ally vs two AIs, shared life); Brawl, Oathbreaker, Planechase and Archenemy are in Play setup
+  { key: 'team', href: '#/play?format=commander&variant=team', icon: 'users', title: 'Team battle', desc: 'Two against two, you and an AI ally, shared life. More formats in setup: Brawl, Oathbreaker, Planechase, Archenemy.', status: '' },
+];
+
+function modeTile(m) {
+  const inner = `<span class="mode-ico" aria-hidden="true">${icon(m.icon, 'lg')}</span>
+    <span class="mode-txt"><b>${esc(m.title)}</b><span class="mode-desc">${esc(m.desc)}</span>
+    <span class="mode-status" data-status="${m.key}">${m.soon ? 'Coming soon' : esc(m.status)}</span></span>
+    ${m.soon ? '' : '<svg class="ico go" aria-hidden="true"><use href="assets/icons.svg#chev"></use></svg>'}`;
+  return m.soon
+    ? `<div class="mode soon" aria-disabled="true" title="Not available yet">${inner}</div>`
+    : `<a class="mode" href="${m.href}" data-mode="${m.key}">${inner}</a>`;
+}
+
+function setStatus(view, key, text) {
+  const s = view.querySelector(`[data-status="${key}"]`);
+  if (s) s.textContent = text;
+}
+
+export async function render(view) {
+  let alive = true;
+  const settings = loadAppSettings();
+  const recent = recentDecks();
+  let last = recent[0];
+  // QA #37: no tip banner until a donation link really exists
+  // R10 (owner): never intrusive - one small line in the "Your decks" heading, only when common/supportnudge.js says
+  // it's time (regular players, at most once a week, x = later / x twice = never, supporters never)
+  const showBanner = nudge.homeShouldShow();
+
+  view.classList.add('wide', 'home');
+  view.classList.toggle('has-support', !!showBanner);
+  view.innerHTML = `
+    <section class="hero">
+      <div>
+        <img class="brand-hero" src="assets/brand/proliferate-bloom-wordmark-gold.svg" alt="Proliferate">
+        <div class="page-head" style="margin:0"><div><div class="eyebrow">Commander · 4-player · against the AI</div></div></div>
+        <h1>Play. Test. <em>Refine.</em></h1>
+        <p>Play your decks against three AI opponents, or put a list through hundreds of test games and see exactly how it performs.</p>
+        <div class="cta">
+          <a class="btn xl primary" href="#/play">${icon('play')} Play</a>
+          <span id="resumeSlot"></span>
+          <button class="btn lg" data-quick ${last ? '' : 'disabled'}>${icon('bolt')} ${quickLabel(last)}</button>
+        </div>
+        <div class="quick">${last ? `Last deck: <b>${esc(last.name)}</b> · ${timeAgo(last.at)}` : 'Play or test a deck once and it shows up here for one-click games.'}</div>
+      </div>
+      <div class="hero-art hero-emblem" aria-hidden="true">
+        <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+        <span class="orbit"></span>
+        <img class="emblem" src="assets/brand/proliferate-bloom-symbol-color.svg" alt="">
+      </div>
+    </section>
+
+    <div class="section-title"><h2>Choose your game</h2><span class="dim small">Every seat but yours is played by the AI of Forge, the free rules engine inside Proliferate</span></div>
+    <div class="modes" id="modes">${MODES.map(modeTile).join('')}</div>
+
+    <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2>${showBanner ? `<span class="support-banner support-line" role="note" aria-label="Support Proliferate"><span class="heart" aria-hidden="true">♥</span><span class="txt">Enjoying Proliferate? It's free; tips keep it growing.</span><button class="btn sm ghost" data-donate>Support it ›</button><button class="btn sm ghost already" data-already title="Tell Proliferate you've tipped: this line won't come back">I already do</button><button class="btn icon sm ghost" data-dismiss aria-label="${nudge.dismissLabel()}" title="${nudge.dismissLabel()}">${icon('close', 'sm')}</button></span>` : ''}<a href="#/decks" class="small">Open library ›</a></div>
+    <div class="dgrid one-row" id="recent">${'<div class="skeleton"></div>'.repeat(6)}</div>
+`;
+
+  // mode tiles: live status lines (deck counts, the Deck Lab's current draft)
+  const draft = loadDraft();
+  setStatus(view, 'lab', draft && draft.text && draft.text.trim() ? `Continue “${draft.name || 'Untitled deck'}”` : 'Start a new one');
+  // the last deck (quick start, Test status): redrawn when a deck is renamed or deleted
+  const drawLast = () => {
+    last = recentDecks()[0];
+    setStatus(view, 'test', last ? `Last deck: ${last.name}` : 'Pick a deck to test');
+    view.querySelector('.quick').innerHTML = last ? `Last deck: <b>${esc(last.name)}</b> · ${timeAgo(last.at)}` : 'Play or test a deck once and it shows up here for one-click games.';
+    const q = view.querySelector('[data-quick]');
+    if (q && !q.querySelector('.spinner')) { q.disabled = !last; q.innerHTML = `${icon('bolt')} ${quickLabel(last)}`; }
+  };
+  const drawCounts = d => {
+    const mine = (d.mine || []).filter(isDeckFile).length, pre = (d.precons || []).length;
+    setStatus(view, 'commander', `${mine} deck${mine === 1 ? '' : 's'} · ${pre} precons`);
+    // R15 screens-firstrun: with no deck yet, Duel still plays (a precon or a pasted list); "Start a new one" read as "build a deck first"
+    setStatus(view, 'duel', mine ? `${mine} deck${mine === 1 ? '' : 's'} ready` : 'Use a precon or paste a list');
+    setStatus(view, 'library', mine ? `${mine} deck${mine === 1 ? '' : 's'}` : 'Import your first deck');
+  };
+  setStatus(view, 'test', last ? `Last deck: ${last.name}` : 'Pick a deck to test');
+  decks().then(d => { if (view.isConnected) drawCounts(d); },
+    () => { for (const k of ['commander', 'duel', 'library']) setStatus(view, k, 'Waiting for the server…'); });
+
+  // support banner
+  const banner = view.querySelector('.support-banner');
+  if (banner) {
+    banner.querySelector('[data-dismiss]').onclick = () => { const msg = nudge.dismiss(); banner.remove(); toast(msg); };
+    banner.querySelector('[data-donate]').onclick = () => { nudge.clicked(); openDonate(settings.donateUrl); banner.remove(); };
+    banner.querySelector('[data-already]').onclick = () => { nudge.markSupporter(true); banner.remove(); toast('Thank you so much! ♥ You won’t see this again.'); };
+  }
+
+  // quick start
+  const quick = view.querySelector('[data-quick]');
+  quick.onclick = async () => {
+    if (!last) return;
+    quick.disabled = true;
+    quick.innerHTML = `<span class="spinner"></span> Starting…`;
+    try {
+      const deck = last.file ? { file: last.file } : last.precon ? { precon: last.precon } : { text: last.text };
+      const r = await startGame({
+        format: last.format || 'commander',
+        you: { name: 'You', deck },
+        // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
+        opponents: AI_NAMES.slice(0, quickRivals(last)).map(name => ({ name, deck: { random: true } })),
+        seed: null, strongAi: false,
+      });
+      if (r) pushRecent(last);
+    } catch (e) {
+      toast(e.message, 'bad', 7000);
+    } finally {
+      quick.disabled = false;
+      quick.innerHTML = `${icon('bolt')} ${quickLabel(last)}`;
+    }
+  };
+
+  // R8: no "Last game" banner any more. A game that is still running, with you still in it, gets one quiet
+  // "Resume game" button next to Play; nothing at all is shown for a finished game.
+  gameState().then(g => {
+    const slot = view.querySelector('#resumeSlot');
+    if (!slot || !view.isConnected) return;
+    slot.replaceWith(resumeButton(g, 'lg') || document.createTextNode(''));
+  });
+
+  // recent decks first, topped up with library decks; drawn once the folder is known (no flicker, no stale files)
+  const grid = view.querySelector('#recent');
+  const draw = async (force = false, snap = null) => {
+    let mine = null, err = null, data = null;
+    try { data = snap || await decks(force); mine = (data.mine || []).filter(isDeckFile); } catch (e) { err = e; }
+    if (!alive || !view.isConnected) return;
+    const rec = (mine ? pruneRecent(mine) : recentDecks()).slice(0, MAX_TILES);
+    if (data) drawCounts(data);
+    drawLast();
+    const have = new Set(rec.map(x => x.file).filter(Boolean));
+    const more = (mine || []).filter(f => !have.has(f)).slice(0, Math.max(0, MAX_TILES - rec.length)).map(f => ({ file: f }));
+    const list = [...rec, ...more];
+    view.querySelector('#recentTitle').textContent = rec.length ? 'Recent decks' : 'Your decks';
+    keepTiles(grid, list, d => deckTile(d, { onOpen: openInLab }),
+      [newDeckTile(list.length ? 'Import a list' : 'Import your first deck', 'Paste any export', null, '#/decks?new=1')]);   // R19 screens: the same words as the Library's tile (it opens the same import)
+    if (err) grid.insertAdjacentHTML('afterbegin', `<div class="notice warn" style="grid-column:1/-1">${icon('warn')}<div>${esc(err.message)}</div></div>`);
+    const files = list.map(d => d.file).filter(Boolean);
+    fillDeckMeta(files, f => {
+      const old = [...grid.children].find(c => c.dataset && c.dataset.file === f);
+      if (old) old.replaceWith(deckTile(rec.find(r => r.file === f) || { file: f }, { onOpen: openInLab }));
+    }, () => alive && view.isConnected);
+  };
+  // R9: one row of tiles. Tiles that would start a second row are hidden (the "new deck" tile always stays).
+  const fitRow = () => {
+    const kids = [...grid.children];
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || kids.length;
+    const keepLast = kids.length && kids[kids.length - 1].classList.contains('new');
+    kids.forEach((c, i) => {
+      const room = keepLast ? (i === kids.length - 1 || i < cols - 1) : i < cols;
+      if (c.hidden === room) c.hidden = !room;
+    });
+  };
+  const fitObs = new MutationObserver(fitRow);
+  fitObs.observe(grid, { childList: true });
+  const sizeObs = new ResizeObserver(fitRow);
+  sizeObs.observe(grid);
+  // R9c: your last deck list at once (from the previous run), then the real one when the server has its cards
+  const snap = decksSnapshot();
+  if (snap) { await draw(false, snap); fitRow(); }
+  await draw();
+  fitRow();
+  // rename / delete / undo anywhere: list the folder again and redraw
+  const onChange = () => draw(false);
+  window.addEventListener('decks-changed', onChange);
+  return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); };
+}
+
+/** R15 screens-firstrun: the quick start plays a Constructed deck as a duel, everything else against three AIs. */
+const quickRivals = d => (d && d.format === 'constructed' ? 1 : 3);
+const quickLabel = d => `Play my last deck vs ${quickRivals(d)} AI`;
+
+/**
+ * R8: "Resume game · turn N" for a game that is still running with you still in it; null otherwise (no game, a
+ * finished game, or you are out and only the AIs play on). size: '' | 'sm' | 'lg'.
+ */
+export function resumeButton(g, size = '') {
+  if (!g || g.kind !== 'running' || g.out) return null;
+  const b = h(`<button type="button" class="btn ${size} resume" title="Go back to the table"><span class="dot" aria-hidden="true"></span> Resume game${g.turn ? ` <span class="dim">· turn ${g.turn}</span>` : ''}</button>`);
+  b.onclick = () => mountGame(lastWs());
+  return b;
+}
+
+export async function openInLab(d) {
+  try {
+    if (d.file) {
+      const r = await api.deckFile(d.file);
+      if (r.error) throw new Error(r.error);
+      saveDraft({ name: r.name || deckTitle(d.file), file: d.file, text: r.text, format: d.format || 'commander', commanders: [] });
+    } else {
+      saveDraft({ name: d.name, text: d.text || '', format: d.format || 'commander', commanders: [] });
+    }
+    location.hash = '#/lab';
+  } catch (e) {
+    toast(e.message, 'bad');
+  }
+}
+
+/** Open the donation page, or say the link isn't set yet. */
+export function openDonate(url, placeholder = KOFI_PLACEHOLDER, what = 'donation') {
+  if (!linkIsSet(url, placeholder)) {
+    toast(`The ${what} link isn't set yet — the owner will add it soon. Thank you for wanting to help!`, '', 6000);
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
+}

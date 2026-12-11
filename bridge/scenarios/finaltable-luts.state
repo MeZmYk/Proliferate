@@ -1,0 +1,14 @@
+# R15 final-table (acceptance F4): Light Up the Stage with Counterspell and an Island on top. Land already played this turn,
+# so nothing is affordable after it resolves: the table must still stop once and list both (Counterspell is not castable).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0landsplayed=1
+p0hand=Light Up the Stage
+p0battlefield=Mountain;Mountain;Mountain
+p0library=Counterspell;Island;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,14 @@
+# Spells table: X spell, kicker, planeswalkers.
+# p0 = "You": Chandra Nalaar (loyalty 6), Grizzly Bears, 8 Mountains; Fireball and Burst Lightning in hand.
+# p1 = "Opponent": Garruk Wildspeaker (loyalty 3), Hill Giant (3/3), Raging Goblin (1/1).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fireball;Burst Lightning
+p0battlefield=Chandra Nalaar|Counters:LOYALTY=6;Grizzly Bears;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Garruk Wildspeaker|Counters:LOYALTY=3;Hill Giant;Raging Goblin
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

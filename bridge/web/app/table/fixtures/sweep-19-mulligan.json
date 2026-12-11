@@ -1,0 +1,224 @@
+{
+  "type": "decision",
+  "kind": "mulligan",
+  "prompt": "You are going first!\n\nDo you want to keep your hand?",
+  "min": 1,
+  "max": 1,
+  "options": [
+    {
+      "button": "ok",
+      "id": 0,
+      "label": "Keep"
+    },
+    {
+      "button": "cancel",
+      "id": 1,
+      "label": "Mulligan"
+    }
+  ],
+  "seq": 2,
+  "state": {
+    "you": "You",
+    "turn": 0,
+    "turnOrder": [
+      "You",
+      "Alice",
+      "Bob"
+    ],
+    "players": [
+      {
+        "name": "You",
+        "seat": 1,
+        "life": 20,
+        "poison": 0,
+        "handSize": 7,
+        "librarySize": 53,
+        "manaPool": {},
+        "hand": [
+          {
+            "id": 57,
+            "name": "Trained Armodon",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elephant"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "TPR",
+            "collectorNumber": "200",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}{G}",
+            "cmc": 3
+          },
+          {
+            "id": 11,
+            "name": "Elvish Warrior",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elf",
+              "Warrior"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "PLST",
+            "collectorNumber": "DD1-5",
+            "art": 1,
+            "text": "",
+            "manaCost": "{G}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 9,
+            "name": "Elvish Warrior",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elf",
+              "Warrior"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "PLST",
+            "collectorNumber": "DD1-5",
+            "art": 1,
+            "text": "",
+            "manaCost": "{G}{G}",
+            "cmc": 2
+          },
+          {
+            "id": 28,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MID",
+            "collectorNumber": "277",
+            "art": 2,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0
+          },
+          {
+            "id": 59,
+            "name": "Trained Armodon",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Elephant"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "TPR",
+            "collectorNumber": "200",
+            "art": 1,
+            "text": "",
+            "manaCost": "{1}{G}{G}",
+            "cmc": 3
+          },
+          {
+            "id": 31,
+            "name": "Forest",
+            "types": [
+              "Land"
+            ],
+            "subtypes": [
+              "Forest"
+            ],
+            "supertypes": [
+              "Basic"
+            ],
+            "colors": [],
+            "set": "MID",
+            "collectorNumber": "277",
+            "art": 2,
+            "text": "({T}: Add {G}.)",
+            "cmc": 0
+          },
+          {
+            "id": 2,
+            "name": "Centaur Courser",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              "Centaur",
+              "Warrior"
+            ],
+            "colors": [
+              "G"
+            ],
+            "set": "PLST",
+            "collectorNumber": "M19-171",
+            "art": 1,
+            "text": "",
+            "manaCost": "{2}{G}",
+            "cmc": 3
+          }
+        ],
+        "counters": {},
+        "status": {},
+        "battlefield": [],
+        "lands": {},
+        "firstLands": {},
+        "graveyard": [],
+        "exile": [],
+        "command": [],
+        "commanderDamage": []
+      },
+      {
+        "name": "Alice",
+        "seat": 2,
+        "life": 20,
+        "poison": 0,
+        "handSize": 7,
+        "librarySize": 53,
+        "manaPool": {},
+        "counters": {},
+        "status": {},
+        "battlefield": [],
+        "lands": {},
+        "firstLands": {},
+        "graveyard": [],
+        "exile": [],
+        "command": [],
+        "commanderDamage": []
+      },
+      {
+        "name": "Bob",
+        "seat": 3,
+        "life": 20,
+        "poison": 0,
+        "handSize": 7,
+        "librarySize": 53,
+        "manaPool": {},
+        "counters": {},
+        "status": {},
+        "battlefield": [],
+        "lands": {},
+        "firstLands": {},
+        "graveyard": [],
+        "exile": [],
+        "command": [],
+        "commanderDamage": []
+      }
+    ],
+    "stack": []
+  }
+}

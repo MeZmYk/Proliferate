@@ -1,0 +1,425 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import forge.game.Game;
+import forge.game.GameEntity;
+import forge.game.card.Card;
+import forge.game.combat.Combat;
+import forge.game.phase.PhaseHandler;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.spellability.TargetChoices;
+
+/**
+ * "Smart stops": when should a player be asked for priority?
+ *
+ * NeoForge and Forge's desktop screen decide this from "can I afford something?" (a scan that misses
+ * abilities and passes your turn away) plus fixed phase stops (which stop you for every spell anyone
+ * casts). We decide it from "does this moment matter to me?", and once we stop we ALWAYS show
+ * everything Forge says you could do, affordable or not, so nothing is ever skipped silently.
+ *
+ * On your own turn we stop when you have any non-mana action (affordable or not). On opponents' turns we
+ * stop only when you could really respond: an action Forge thinks you can afford, or any activated
+ * ability of a permanent or your commander (where Forge's affordability scan is least reliable).
+ * Stop if:
+ *   - your own main phases (MAIN1, MAIN2) and any extra steps you chose for your own turn
+ *   - something on top of the stack targets you, your permanents or your spells/abilities
+ *   - an opponent's spell/ability on the stack hits everyone ("each creature", "all permanents"...)
+ *   - you (or one of your planeswalkers/battles) are being attacked, in the declare-attackers step
+ *   - the end step of the player right before you (last instant-speed window before your turn)
+ *   - any extra steps you chose for opponents' turns
+ *   - "hold priority" is on (you want to respond to your own spell, or combo)
+ * Pass otherwise. Your own spell/ability on top of the stack passes (let it resolve) unless you hold.
+ * "End turn" passes everything until your next turn, except things that target or attack you
+ * (if endTurnInterrupts is on).
+ *
+ * Settings come from the client: any reply may carry "smartStops": {...} (see apply()).
+ */
+public final class SmartStops {
+
+    /** R14 engine: auto-advance reasons (the client shows them as a calm caption). */
+    public static final String IDLE_TURN_PASSED = "Nothing to play: turn passed";
+    public static final String IDLE_BEFORE_COMBAT = "Nothing to play: on to attacks";
+
+    /** Why we stopped (shown by the client), or null = pass without asking. */
+    public record Verdict(boolean ask, String reason) {
+        static Verdict pass(String why) { return new Verdict(false, cap(why)); }
+        static Verdict stop(String why) { return new Verdict(true, cap(why)); }
+    }
+
+    /** Round 6: every reason/notice the player sees starts with a capital letter (card names are left alone). */
+    static String cap(String s) {
+        return s == null || s.isEmpty() || !Character.isLowerCase(s.charAt(0)) ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private boolean enabled = false;                  // off = the old fixed phase stops (tests, window.html)
+    private Set<String> myStops = new HashSet<>(List.of("MAIN1", "MAIN2"));
+    private Set<String> theirStops = new HashSet<>();
+    private boolean stopWhenTargeted = true;
+    private boolean stopWhenAttacked = true;
+    private boolean stopOnMassEffects = true;
+    private boolean stopBeforeMyTurn = true;          // end step of the player before you
+    private boolean stopOnEveryOpponentSpell = false; // "full control" for opponents' spells
+    private boolean endTurnInterrupts = true;
+    private boolean hold = false;                     // hold priority (one stop, then it clears)
+    private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
+    private Set<String> yieldTo = new HashSet<>();    // card names whose spells/abilities always resolve without a stop
+                                                      // (unless they target you)
+    private int endTurnUntil = -1;                    // "end turn": pass until a turn after this one begins
+    private int aiPaceMs = 0;                         // pause after each opponent spell, so a person can see it
+    // R14 engine: "End my turn automatically when I have nothing to play" (default on). On your own turn, with an empty
+    // stack, the default main-phase stops (MAIN1/MAIN2) pass when nothing you could do is affordable (see decide()).
+    private boolean autoEndTurn = true;
+
+    // Round 8 "Opponent pace" (Round 9: Fast 0.5): multiplier for the presentation pauses after opponent actions (see Decider pacing).
+    // -1 = not sent (old clients): Normal (1.0) unless their aiPaceMs is 0 ("None"), which turns the pauses off.
+    private double oppPace = -1;
+    private String oppPaceName = null;
+    static final java.util.Map<String, Double> PACES = java.util.Map.of("off", 0.0, "fast", 0.5, "normal", 1.0, "relaxed", 1.6);
+
+    /** Milliseconds to pause the game after an opponent casts a spell (0 = no pause). Round 8: only read through paceFactor. */
+    public synchronized int aiPaceMs() { return enabled ? aiPaceMs : 0; }
+
+    /** Round 8: multiplier for opponent-action pauses (0 = none). Needs smart stops on (tests and old clients: none). */
+    public synchronized double paceFactor() {
+        if (!enabled) return 0;
+        if (oppPace >= 0) return oppPace;
+        return aiPaceMs > 0 ? 1.0 : 0;
+    }
+
+    /**
+     * Round 8: the player asked to skip ahead in THIS turn (no presentation pauses): Resolve all is running, or End turn
+     * was pressed during the current turn. End turn pressed on your own turn keeps passing through the opponents' turns
+     * that follow, but those turns are still paced (it is the usual way to finish your turn, not "don't show me").
+     */
+    public synchronized boolean passingEverything(Game game) {
+        if (!enabled) return false;
+        if (resolveAll) return true;
+        return endTurnUntil >= 0 && game != null && game.getPhaseHandler().getTurn() == endTurnUntil;
+    }
+
+    /** Round 8: the player always lets this card's spells and abilities resolve. */
+    public synchronized boolean yields(String cardName) { return yieldTo.contains(cardName); }
+
+    public boolean enabled() { return enabled; }
+
+    /** Read settings sent by the client: {"enabled":true,"myStops":["MAIN1"],"hold":true,"endTurn":true,...}. */
+    public synchronized void apply(JsonObject s, Game game) {
+        if (s.has("enabled")) enabled = s.get("enabled").getAsBoolean();
+        if (s.has("myStops")) myStops = strings(s.get("myStops"));
+        if (s.has("theirStops")) theirStops = strings(s.get("theirStops"));
+        if (s.has("stopWhenTargeted")) stopWhenTargeted = s.get("stopWhenTargeted").getAsBoolean();
+        if (s.has("stopWhenAttacked")) stopWhenAttacked = s.get("stopWhenAttacked").getAsBoolean();
+        if (s.has("stopOnMassEffects")) stopOnMassEffects = s.get("stopOnMassEffects").getAsBoolean();
+        if (s.has("stopBeforeMyTurn")) stopBeforeMyTurn = s.get("stopBeforeMyTurn").getAsBoolean();
+        if (s.has("stopOnEveryOpponentSpell")) stopOnEveryOpponentSpell = s.get("stopOnEveryOpponentSpell").getAsBoolean();
+        if (s.has("endTurnInterrupts")) endTurnInterrupts = s.get("endTurnInterrupts").getAsBoolean();
+        if (s.has("hold")) hold = s.get("hold").getAsBoolean();
+        if (s.has("resolveAll")) resolveAll = s.get("resolveAll").getAsBoolean();
+        if (s.has("yieldTo")) yieldTo = strings(s.get("yieldTo"));
+        if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
+        if (s.has("aiPaceMs")) aiPaceMs = Math.max(0, Math.min(3000, s.get("aiPaceMs").getAsInt()));
+        if (s.has("oppPace") && s.get("oppPace").isJsonPrimitive()) {   // "fast" | "normal" | "relaxed" | "off" | a number
+            try {
+                String v = s.get("oppPace").getAsString().trim().toLowerCase();
+                if (PACES.containsKey(v)) { oppPace = PACES.get(v); oppPaceName = v; }
+                else { oppPace = Math.max(0, Math.min(3, Double.parseDouble(v))); oppPaceName = null; }
+            } catch (RuntimeException e) {
+                // unknown value: keep the current pace
+            }
+        }
+        if (s.has("endTurn") && game != null) {
+            endTurnUntil = s.get("endTurn").getAsBoolean() ? game.getPhaseHandler().getTurn() : -1;
+        }
+    }
+
+    private static Set<String> strings(JsonElement e) {
+        Set<String> out = new HashSet<>();
+        for (JsonElement x : e.getAsJsonArray()) out.add(x.getAsString());
+        return out;
+    }
+
+    /** Current settings, echoed to the client in every priority decision. */
+    public synchronized JsonObject toJson(Game game) {
+        JsonObject o = new JsonObject();
+        o.addProperty("enabled", enabled);
+        o.add("myStops", toArray(myStops));
+        o.add("theirStops", toArray(theirStops));
+        o.addProperty("stopWhenTargeted", stopWhenTargeted);
+        o.addProperty("stopWhenAttacked", stopWhenAttacked);
+        o.addProperty("stopOnMassEffects", stopOnMassEffects);
+        o.addProperty("stopBeforeMyTurn", stopBeforeMyTurn);
+        o.addProperty("stopOnEveryOpponentSpell", stopOnEveryOpponentSpell);
+        o.addProperty("endTurnInterrupts", endTurnInterrupts);
+        o.addProperty("hold", hold);
+        o.addProperty("resolveAll", resolveAll);
+        o.add("yieldTo", toArray(yieldTo));
+        o.addProperty("autoEndTurn", autoEndTurn);   // R14 engine
+        o.addProperty("aiPaceMs", aiPaceMs);
+        if (oppPaceName != null) o.addProperty("oppPace", oppPaceName);
+        else if (oppPace >= 0) o.addProperty("oppPace", oppPace);
+        o.addProperty("endTurn", endTurnActive(game));
+        return o;
+    }
+
+    private static com.google.gson.JsonArray toArray(Set<String> s) {
+        com.google.gson.JsonArray a = new com.google.gson.JsonArray();
+        s.stream().sorted().forEach(a::add);
+        return a;
+    }
+
+    /**
+     * QA #18: true when this player pressed "End turn" during their own current turn, so the declare-attackers
+     * question is skipped (no attack). Only with smart stops on; a new turn clears End turn as usual.
+     */
+    public synchronized boolean endTurnSkipsAttack(Game game, Player player) {
+        if (!enabled || endTurnUntil < 0 || game == null) return false;
+        PhaseHandler ph = game.getPhaseHandler();
+        return ph.isPlayerTurn(player) && ph.getTurn() == endTurnUntil;
+    }
+
+    private boolean endTurnActive(Game game) {
+        return endTurnUntil >= 0;
+    }
+
+    /**
+     * Decide for this priority. hasActions = Forge lists at least one non-mana thing you could do
+     * (affordable or not). With nothing to do there is never a reason to ask.
+     */
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding) {
+        return decide(game, player, hasActions, worthResponding, null);
+    }
+
+    /**
+     * R11: otherZone = why a card you may play from exile / a graveyard / a library top makes this empty-stack moment
+     * worth a stop (mana floating that could pay for it, or it expires at the end of this turn), or null. It never
+     * overrides End turn, Resolve all or a stack item; it only turns "Not one of your stops" / "Nothing that involves
+     * you" into a stop.
+     */
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone) {
+        return decide(game, player, hasActions, worthResponding, otherZone, null);
+    }
+
+    /**
+     * R14 engine: what this player could still do on their own turn, for "End my turn automatically when I have nothing
+     * to play". idle = no affordable non-mana spell, land drop or ability from any zone and no mana floating;
+     * canAttack = a creature of theirs could still attack this turn. null = unknown (never auto-advance).
+     */
+    public record Idle(boolean idle, boolean canAttack) {}
+
+    /** R14 engine: true when the default main-phase stop should pass because there is nothing to play. */
+    private boolean skipIdleMain(String phase, Idle idle) {
+        return autoEndTurn && idle != null && idle.idle() && ("MAIN1".equals(phase) || "MAIN2".equals(phase));
+    }
+
+    public synchronized boolean autoEndTurn() { return enabled && autoEndTurn; }
+
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle) {
+        SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
+        PhaseHandler ph = game.getPhaseHandler();
+        String phase = String.valueOf(ph.getPhase());
+        boolean myTurn = ph.isPlayerTurn(player);
+
+        // "End turn": runs until your next turn begins
+        if (endTurnUntil >= 0) {
+            if (myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;   // your new turn: it's over
+            else {
+                if (endTurnInterrupts && worthResponding) {
+                    String why = targetedOrAttacked(game, player, top);
+                    if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
+                }
+                noteIfTargeted(top, player);
+                return Verdict.pass("End turn");
+            }
+        }
+
+        if (hold) {
+            hold = false;
+            return Verdict.stop("You're holding priority");
+        }
+
+        // "Resolve all": pass until the stack is empty (still stops if something targets you, when it can matter)
+        if (resolveAll) {
+            if (top == null) resolveAll = false;
+            else {
+                String why = worthResponding && top.getActivatingPlayer() != player ? targetsMine(top, player) : null;
+                if (why == null) { noteIfTargeted(top, player); return Verdict.pass("Resolve all"); }
+                resolveAll = false;
+                return Verdict.stop(whose(top) + " targets " + why + " (Resolve all was cancelled)");
+            }
+        }
+
+        if (top != null) {
+            Player caster = top.getActivatingPlayer();
+            if (caster == player) return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
+            if (!worthResponding) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can afford right now"); }
+            boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());
+            String targeted = stopWhenTargeted ? targetsMine(top, player) : null;
+            if (targeted != null) return Verdict.stop(whose(top) + " targets " + targeted);
+            if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
+            String why = interrupt(game, player, top);
+            if (why != null) return Verdict.stop(why);
+            // QA3 N7: on YOUR turn an opponent's trigger or spell that neither targets you/your things nor hits everyone
+            // (e.g. a suspended Deep-Sea Kraken losing a time counter each time you cast a spell) never stops you.
+            // "Every opponent spell" (full control) still stops for real spells, not for their triggers.
+            if (myTurn) {
+                if (stopOnEveryOpponentSpell && top.isSpell()) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
+                noteIfTargeted(top, player);
+                return Verdict.pass("An opponent's " + (top.isSpell() ? "spell" : "trigger") + " on your turn that doesn't involve you");
+            }
+            if (stopOnEveryOpponentSpell) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
+            return Verdict.pass("Doesn't involve you");
+        }
+
+        // Empty stack
+        if (myTurn) {
+            // R14 engine: nothing affordable to do -> the default main-phase stops pass (attacks are still asked by
+            // declareAttackers; extra steps the player ticked, holds, stack items and real decisions still stop).
+            if (otherZone == null && skipIdleMain(phase, idle)) {
+                boolean beforeCombat = "MAIN1".equals(phase) && idle.canAttack();
+                return Verdict.pass(beforeCombat ? IDLE_BEFORE_COMBAT : IDLE_TURN_PASSED);
+            }
+            if (myStops.contains(phase)) return Verdict.stop(stepName(phase) + " (your turn)");
+            if (otherZone != null) return Verdict.stop(otherZone);
+            return Verdict.pass("Not one of your stops");
+        }
+        if (!worthResponding) return Verdict.pass("Nothing you can afford right now");
+        String attacked = attackedReason(game, player, phase);
+        if (attacked != null) return Verdict.stop(attacked);
+        if (stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN
+                && game.getNextPlayerAfter(ph.getPlayerTurn()) == player) {
+            return Verdict.stop("Last chance before your turn (" + ph.getPlayerTurn().getName() + "'s end step)");
+        }
+        if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
+        if (otherZone != null) return Verdict.stop(otherZone);
+        return Verdict.pass("Nothing that involves you");
+    }
+
+    /** What interrupts "End turn": only being targeted or attacked (what the setting promises). */
+    private String targetedOrAttacked(Game game, Player player, SpellAbility top) {
+        if (top != null && top.getActivatingPlayer() != player && stopWhenTargeted) {
+            String t = targetsMine(top, player);
+            if (t != null) return whose(top) + " targets " + t;
+        }
+        if (top == null) return attackedReason(game, player, String.valueOf(game.getPhaseHandler().getPhase()));
+        return null;
+    }
+
+    // ---- notices: things you should know about even when we don't stop (you're tapped out, End turn is running)
+    private final java.util.Set<Integer> noticed = new java.util.HashSet<>();
+    private String pendingNotice;
+
+    /** If an opponent's stack item targets you or your things, remember a notice (once per stack item). */
+    private void noteIfTargeted(SpellAbility top, Player player) {
+        if (top == null || top.getActivatingPlayer() == player) return;
+        String t = targetsMine(top, player);
+        if (t == null) return;
+        int key = System.identityHashCode(top);
+        if (!noticed.add(key)) return;
+        if (noticed.size() > 500) noticed.clear();
+        pendingNotice = whose(top) + " targets " + t;
+    }
+
+    /** The notice to show (or null), cleared once read. */
+    public synchronized String takeNotice() { String n = pendingNotice; pendingNotice = null; return cap(n); }
+
+    /** Reasons that matter: targeted, mass effect, attacked. */
+    private String interrupt(Game game, Player player, SpellAbility top) {
+        if (top != null && top.getActivatingPlayer() != player) {
+            if (stopWhenTargeted) {
+                String t = targetsMine(top, player);
+                if (t != null) return whose(top) + " targets " + t;
+            }
+            if (stopOnMassEffects && isMassEffect(top, player)) {
+                return whose(top) + " affects everyone";
+            }
+        }
+        if (top == null) return attackedReason(game, player, String.valueOf(game.getPhaseHandler().getPhase()));
+        return null;
+    }
+
+    private String attackedReason(Game game, Player player, String phase) {
+        if (!stopWhenAttacked || !"COMBAT_DECLARE_ATTACKERS".equals(phase)) return null;
+        Combat combat = game.getCombat();
+        if (combat == null) return null;
+        int n = 0;
+        for (GameEntity d : combat.getDefenders()) {
+            boolean mine = d == player || (d instanceof Card c && c.getController() == player);
+            if (mine) n += combat.getAttackersOf(d).size();
+        }
+        if (n == 0) return null;
+        return game.getPhaseHandler().getPlayerTurn().getName() + " attacks you with " + n + (n == 1 ? " creature" : " creatures");
+    }
+
+    /** Name of the first thing of yours the stack object (or its sub-abilities) targets, or null. */
+    private static String targetsMine(SpellAbility sa, Player me) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+            TargetChoices tc = s.getTargets();
+            if (tc == null) continue;
+            for (Player p : tc.getTargetPlayers()) if (p == me) return "you";
+            for (Card c : tc.getTargetCards()) if (c.getController() == me) return "your " + c.getName();
+            for (SpellAbility t : tc.getTargetSpells()) if (t.getActivatingPlayer() == me) return "your " + topName(t);
+        }
+        return null;
+    }
+
+    /** Board-wide verbs (Dec 10: was any "each player"/"each opponent" anywhere on the card, which fired on
+     *  "each opponent loses 1 life" triggers and on other abilities of the same card). */
+    private static final java.util.regex.Pattern MASS = java.util.regex.Pattern.compile(
+            "(destroy|exile|return|sacrifice)s? (all|each)\\b|(all|each) (other )?(creatures?|permanents?|nonland permanents?|artifacts?|enchantments?|planeswalkers?|lands?)\\b.{0,40}(get -|gets -|are destroyed|is destroyed|damage)|deals? \\S+ damage to each (creature|player|opponent)|each (player|opponent) sacrifices|each (player|opponent) discards|all creatures get -|each creature gets -",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Heuristic: THIS stack item hits everyone's board (wipes, "each player sacrifices", "damage to each creature"). */
+    private static boolean isMassEffect(SpellAbility sa, Player me) {
+        StringBuilder t = new StringBuilder(sa.getStackDescription() == null ? "" : sa.getStackDescription());
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) t.append(' ').append(s.getDescription());
+        String text = t.toString();
+        if (!MASS.matcher(text).find()) return false;
+        String low = text.toLowerCase();
+        // only if you have something it can hit
+        if (low.contains("creature") && !low.contains("player") && me.getCreaturesInPlay().isEmpty()) return false;
+        return true;
+    }
+
+    private static String topName(SpellAbility sa) {
+        return sa.getHostCard() == null ? "ability" : sa.getHostCard().getName() + (sa.isSpell() ? "" : " ability");
+    }
+
+    /**
+     * R19 finish: whose stack item, read naturally: "Corvina's Lightning Bolt"; an ability, or a name that starts with
+     * "The", names the card first: "The Eldest Reborn (Corvina's) affects everyone" (was "Corvina's The Eldest Reborn
+     * ability affects everyone").
+     */
+    private static String whose(SpellAbility sa) {
+        String who = sa.getActivatingPlayer() == null ? "" : sa.getActivatingPlayer().getName();
+        if (sa.getHostCard() == null) return who.isEmpty() ? "An ability" : who + "'s ability";
+        String name = sa.getHostCard().getName();
+        if (who.isEmpty()) return topName(sa);
+        return sa.isSpell() && !name.startsWith("The ") ? who + "'s " + name : name + " (" + who + "'s)";
+    }
+
+    static String stepName(String phase) {
+        return switch (phase) {
+            case "MAIN1" -> "Main phase 1";
+            case "MAIN2" -> "Main phase 2";
+            case "UPKEEP" -> "Upkeep";
+            case "DRAW" -> "Draw step";
+            case "COMBAT_BEGIN" -> "Beginning of combat";
+            case "COMBAT_DECLARE_ATTACKERS" -> "Declare attackers";
+            case "COMBAT_DECLARE_BLOCKERS" -> "Declare blockers";
+            case "COMBAT_DAMAGE", "COMBAT_FIRST_STRIKE_DAMAGE" -> "Combat damage";
+            case "COMBAT_END" -> "End of combat";
+            case "END_OF_TURN" -> "End step";
+            default -> phase;
+        };
+    }
+}

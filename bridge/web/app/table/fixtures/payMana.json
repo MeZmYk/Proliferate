@@ -1,0 +1,656 @@
+{
+ "type": "decision",
+ "kind": "payMana",
+ "prompt": "Twinferno (94) - When you cast your next instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.\n\nPay Mana Cost: {1}{R}",
+ "min": 1,
+ "max": 1,
+ "options": [
+  {
+   "button": "ok",
+   "id": 0,
+   "label": "Auto"
+  },
+  {
+   "button": "cancel",
+   "id": 1,
+   "label": "Cancel"
+  },
+  {
+   "card": {
+    "id": 87,
+    "name": "Sundown Pass",
+    "types": [
+     "Land"
+    ],
+    "subtypes": [],
+    "colors": [],
+    "set": "SOS",
+    "collectorNumber": "264",
+    "art": 1,
+    "tapped": false,
+    "produces": [
+     "W",
+     "R"
+    ]
+   },
+   "id": 2,
+   "label": "Sundown Pass (You, #87)"
+  },
+  {
+   "card": {
+    "id": 61,
+    "name": "Plains",
+    "types": [
+     "Land"
+    ],
+    "subtypes": [
+     "Plains"
+    ],
+    "supertypes": [
+     "Basic"
+    ],
+    "colors": [],
+    "set": "MDD",
+    "collectorNumber": "292",
+    "art": 1,
+    "tapped": false,
+    "produces": [
+     "W"
+    ]
+   },
+   "id": 3,
+   "label": "Plains (You, #61)"
+  }
+ ],
+ "seq": 7,
+ "state": {
+  "you": "You",
+  "turn": 7,
+  "phase": "MAIN1",
+  "activePlayer": "You",
+  "priorityPlayer": "You",
+  "turnOrder": [
+   "You",
+   "Player 2",
+   "Player 3",
+   "Player 4"
+  ],
+  "players": [
+   {
+    "name": "You",
+    "seat": 1,
+    "life": 40,
+    "poison": 0,
+    "handSize": 6,
+    "librarySize": 90,
+    "manaPool": {},
+    "hand": [
+     {
+      "id": 28,
+      "name": "Flawless Maneuver",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "W"
+      ],
+      "set": "FRC",
+      "collectorNumber": "25",
+      "art": 1
+     },
+     {
+      "id": 22,
+      "name": "Earthquake",
+      "types": [
+       "Sorcery"
+      ],
+      "subtypes": [],
+      "colors": [
+       "R"
+      ],
+      "set": "PMDA",
+      "collectorNumber": "4",
+      "art": 1
+     },
+     {
+      "id": 15,
+      "name": "Chandra, Torch of Defiance",
+      "types": [
+       "Planeswalker"
+      ],
+      "subtypes": [
+       "Chandra"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "R"
+      ],
+      "set": "FRA",
+      "collectorNumber": "244",
+      "art": 1
+     },
+     {
+      "id": 96,
+      "name": "Volcanic Fallout",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "R"
+      ],
+      "set": "CMR",
+      "collectorNumber": "418",
+      "art": 1
+     },
+     {
+      "id": 17,
+      "name": "Command Tower",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "TRC",
+      "collectorNumber": "521",
+      "art": 1
+     },
+     {
+      "id": 12,
+      "name": "Brash Taunter",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Goblin"
+      ],
+      "colors": [
+       "R"
+      ],
+      "set": "DSC",
+      "collectorNumber": "161",
+      "art": 1
+     }
+    ],
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 87,
+      "name": "Sundown Pass",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "SOS",
+      "collectorNumber": "264",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "W",
+       "R"
+      ]
+     },
+     {
+      "id": 61,
+      "name": "Plains",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [
+       "Plains"
+      ],
+      "supertypes": [
+       "Basic"
+      ],
+      "colors": [],
+      "set": "MDD",
+      "collectorNumber": "292",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "W"
+      ]
+     }
+    ],
+    "lands": {
+     "W": {
+      "count": 2,
+      "tapped": 0
+     },
+     "R": {
+      "count": 1,
+      "tapped": 0
+     }
+    },
+    "firstLands": {
+     "W": {
+      "id": 87,
+      "name": "Sundown Pass",
+      "set": "SOS",
+      "collectorNumber": "264",
+      "art": 1,
+      "turn": 3
+     },
+     "R": {
+      "id": 87,
+      "name": "Sundown Pass",
+      "set": "SOS",
+      "collectorNumber": "264",
+      "art": 1,
+      "turn": 3
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [
+     {
+      "id": 100,
+      "name": "Firesong and Sunspeaker",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Minotaur",
+       "Cleric"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W",
+       "R"
+      ],
+      "set": "MUL",
+      "collectorNumber": "39",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 100,
+      "name": "Firesong and Sunspeaker",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   },
+   {
+    "name": "Player 2",
+    "seat": 2,
+    "life": 40,
+    "poison": 0,
+    "handSize": 7,
+    "librarySize": 91,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 113,
+      "name": "Bonders' Enclave",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "FDC",
+      "collectorNumber": "297",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "C"
+      ]
+     }
+    ],
+    "lands": {
+     "C": {
+      "count": 1,
+      "tapped": 0
+     }
+    },
+    "firstLands": {
+     "C": {
+      "id": 113,
+      "name": "Bonders' Enclave",
+      "set": "FDC",
+      "collectorNumber": "297",
+      "art": 1,
+      "turn": 4
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [
+     {
+      "id": 201,
+      "name": "Giada, Font of Hope",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Angel"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W"
+      ],
+      "set": "FDC",
+      "collectorNumber": "4",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 201,
+      "name": "Giada, Font of Hope",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   },
+   {
+    "name": "Player 3",
+    "seat": 3,
+    "life": 39,
+    "poison": 0,
+    "handSize": 7,
+    "librarySize": 89,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 278,
+      "name": "Shivan Reef",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "U",
+       "R",
+       "C"
+      ]
+     },
+     {
+      "id": 219,
+      "name": "Clifftop Retreat",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "TDC",
+      "collectorNumber": "351",
+      "art": 1,
+      "tapped": true,
+      "produces": [
+       "W",
+       "R"
+      ]
+     }
+    ],
+    "lands": {
+     "U": {
+      "count": 1,
+      "tapped": 0
+     },
+     "R": {
+      "count": 2,
+      "tapped": 1
+     },
+     "C": {
+      "count": 1,
+      "tapped": 0
+     },
+     "W": {
+      "count": 1,
+      "tapped": 1
+     }
+    },
+    "firstLands": {
+     "U": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "R": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "C": {
+      "id": 278,
+      "name": "Shivan Reef",
+      "set": "TDC",
+      "collectorNumber": "393",
+      "art": 1,
+      "turn": 1
+     },
+     "W": {
+      "id": 219,
+      "name": "Clifftop Retreat",
+      "set": "TDC",
+      "collectorNumber": "351",
+      "art": 1,
+      "turn": 5
+     }
+    },
+    "graveyard": [
+     {
+      "id": 272,
+      "name": "Preordain",
+      "types": [
+       "Sorcery"
+      ],
+      "subtypes": [],
+      "colors": [
+       "U"
+      ],
+      "set": "TDC",
+      "collectorNumber": "161",
+      "art": 1
+     }
+    ],
+    "exile": [],
+    "command": [
+     {
+      "id": 302,
+      "name": "Shiko and Narset, Unified",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Human",
+       "Spirit",
+       "Dragon"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W",
+       "U",
+       "R"
+      ],
+      "set": "TDC",
+      "collectorNumber": "7",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 302,
+      "name": "Shiko and Narset, Unified",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   },
+   {
+    "name": "Player 4",
+    "seat": 4,
+    "life": 40,
+    "poison": 0,
+    "handSize": 7,
+    "librarySize": 90,
+    "manaPool": {},
+    "counters": {},
+    "battlefield": [
+     {
+      "id": 314,
+      "name": "Command Tower",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "colors": [],
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "W",
+       "U",
+       "R"
+      ]
+     },
+     {
+      "id": 349,
+      "name": "Kher Keep",
+      "types": [
+       "Land"
+      ],
+      "subtypes": [],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [],
+      "set": "MOC",
+      "collectorNumber": "411",
+      "art": 1,
+      "tapped": false,
+      "produces": [
+       "C"
+      ]
+     }
+    ],
+    "lands": {
+     "W": {
+      "count": 1,
+      "tapped": 0
+     },
+     "U": {
+      "count": 1,
+      "tapped": 0
+     },
+     "R": {
+      "count": 1,
+      "tapped": 0
+     },
+     "C": {
+      "count": 1,
+      "tapped": 0
+     }
+    },
+    "firstLands": {
+     "W": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "U": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "R": {
+      "id": 314,
+      "name": "Command Tower",
+      "set": "MOC",
+      "collectorNumber": "396",
+      "art": 1,
+      "turn": 2
+     },
+     "C": {
+      "id": 349,
+      "name": "Kher Keep",
+      "set": "MOC",
+      "collectorNumber": "411",
+      "art": 1,
+      "turn": 6
+     }
+    },
+    "graveyard": [],
+    "exile": [],
+    "command": [
+     {
+      "id": 403,
+      "name": "Kasla, the Broken Halo",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       "Angel",
+       "Ally"
+      ],
+      "supertypes": [
+       "Legendary"
+      ],
+      "colors": [
+       "W",
+       "U",
+       "R"
+      ],
+      "set": "MOC",
+      "collectorNumber": "4",
+      "art": 1,
+      "commander": true
+     }
+    ],
+    "commanders": [
+     {
+      "id": 403,
+      "name": "Kasla, the Broken Halo",
+      "zone": "Command",
+      "timesCast": 0,
+      "tax": 0
+     }
+    ],
+    "commanderDamage": []
+   }
+  ],
+  "stack": []
+ },
+ "log": []
+}

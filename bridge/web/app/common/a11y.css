@@ -1,0 +1,105 @@
+/* Proliferate R10 value pack: Settings › Display "Text size" and "High contrast", for the shell AND the game table.
+   GPL-3.0-or-later. Keyed only on <html> (common/store.js applyA11y): data-text-size="115|130" and class="high-contrast",
+   so app.css and table/*.css stay untouched. Linked from index.html after app.css.
+
+   Text size: the screens are sized in px, so the text-heavy boxes are scaled with CSS zoom (text and the box grow
+   together and wrap inside the same space). The shell's page area scrolls, so it is zoomed as a whole. The table is a
+   one-screen layout: only its text boxes grow (log, prompt, dialogs, menus, game over, toasts, opponent tabs and stack
+   entries); the battlefield, cards and hand keep their size. */
+
+html[data-text-size="115"] { --a11y-zoom: 1.15; --a11y-zoom-sm: 1.1; }
+html[data-text-size="130"] { --a11y-zoom: 1.3; --a11y-zoom-sm: 1.18; }
+
+/* ---------------------------------------------------------------- shell */
+html[data-text-size] .main > * { zoom: var(--a11y-zoom); }
+html[data-text-size] .nav { font-size: calc(14px * var(--a11y-zoom-sm)); }
+html[data-text-size] .nav .label { font-size: inherit; }
+html[data-text-size] dialog.modal,
+html[data-text-size] .toasts,
+html[data-text-size] .dmenu { zoom: var(--a11y-zoom); }
+/* the card preview stays the size Settings › Card size gives it */
+
+/* ---------------------------------------------------------------- game table (only its text boxes) */
+html[data-text-size] .tw-log,
+html[data-text-size] .tw-logtabs,
+html[data-text-size] .tw-prompt,
+html[data-text-size] .tw-dlg,
+html[data-text-size] .tw-modal,
+html[data-text-size] .tw-menu,
+html[data-text-size] .tw-over-box,
+html[data-text-size] .tw-toast,
+html[data-text-size] .tw-ticker,
+html[data-text-size] .tw-drawer,
+html[data-text-size] .tw-viewer-box,
+html[data-text-size] .tw-reveal-box,
+html[data-text-size] .tw-replaced-box { zoom: var(--a11y-zoom); }
+/* smaller boxes that sit in tight rows grow a little less */
+html[data-text-size] .tw-otab,
+html[data-text-size] .tw-sitem,
+html[data-text-size] .tw-chips,
+html[data-text-size] .tw-turnbanner,
+html[data-text-size] .tw-stat { zoom: var(--a11y-zoom-sm); }
+/* R15 shell-polish (N1): the dock prompt gives way so the main button never leaves the dock, but at 115/130 % text in a
+   short window that cut its text mid-line ("...not afford). Space: Let it resolve" half shown; a 3rd line half shown
+   while blocking even at 1920x1080). The prompt grows a little less, its two parts keep whole lines (the event line
+   ends with "..." on one line; the instruction shows 2 lines below 920 px of height, 1 below 760 px, ending in "..."),
+   and the main button below says the same thing. */
+html[data-text-size] .tw-actions > .tw-prompt { zoom: var(--a11y-zoom-sm); }
+html[data-text-size] .tw-actions > .tw-prompt > .tw-ptext { flex-shrink: 0; }
+html[data-text-size] .tw-actions > .tw-prompt > .tw-why { flex-shrink: 0; max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 920px) { html[data-text-size] .tw-actions > .tw-prompt > .tw-ptext { -webkit-line-clamp: 2; } }
+@media (max-height: 760px) { html[data-text-size] .tw-actions > .tw-prompt > .tw-ptext { -webkit-line-clamp: 1; } }
+
+/* ---------------------------------------------------------------- high contrast */
+:root.high-contrast {
+  --bg0: #000;
+  --bg1: #04060c;
+  --bg2: #0a0f1c;
+  --panel: #0b1120;
+  --panel-solid: #0b1120;
+  --panel-hi: #17213a;
+  --line: rgba(235, 240, 255, .5);
+  --line-strong: rgba(255, 255, 255, .8);
+  --ink: #ffffff;
+  --ink-dim: #dbe2f2;
+  --accent: #ffc56b;
+  --accent-2: #ffe0a3;
+  --good: #5ee6a6;
+  --bad: #ff7a87;
+  --warn: #ffd34d;
+  --info: #8cc4ff;
+  --sel: #9be1ff;
+  --focus: 0 0 0 2px #000, 0 0 0 4px #fff;
+}
+:root.high-contrast[data-palette="cb"] { --good: #56c1ff; --bad: #ffb000; --warn: #f5eb5a; --sel: #f5eb5a; }
+/* no see-through glass: solid panels with a visible edge */
+:root.high-contrast body::before,
+:root.high-contrast body::after,
+:root.high-contrast .main::before { display: none !important; }
+:root.high-contrast body { background: #000; }
+:root.high-contrast :is(.panel, .mode, .tile, .start-bar, .hero, .support-hero, dialog.modal, .deck-card, .cmd-tile, .stat, .bk-card, .rg-card, .opp, .notice) {
+  background: var(--panel) !important; border: 1px solid var(--line-strong) !important; backdrop-filter: none !important; }
+:root.high-contrast :is(.panel, .mode, .tile, .start-bar, .hero, .support-hero, dialog.modal)::before,
+:root.high-contrast :is(.panel, .mode, .tile, .start-bar, .hero, .support-hero, dialog.modal)::after { display: none !important; }
+:root.high-contrast :is(.dim, .small.dim, .tiny.dim, .sub) { color: var(--ink-dim) !important; opacity: 1 !important; }
+:root.high-contrast :is(button, .btn, input, select, textarea, .seg button) { border-color: var(--line-strong) !important; }
+:root.high-contrast .seg button[aria-pressed="true"], :root.high-contrast .seg button[aria-selected="true"] { outline: 2px solid #fff; outline-offset: -2px; }
+:root.high-contrast .nav { background: #000; border-right: 1px solid var(--line-strong); }
+:root.high-contrast .nav-item[aria-current="page"], :root.high-contrast .nav-item.active { outline: 2px solid var(--accent); outline-offset: -2px; }
+:root.high-contrast a { text-decoration: underline; }
+:root.high-contrast .dbadge { background: #000; border-width: 2px; }
+:root.high-contrast .dtile-name, :root.high-contrast .dtile-sub { color: #fff; }
+
+/* the table: solid boxes, bright text, outlined controls (classes from table/table.css; nothing there is changed) */
+:root.high-contrast :is(.tw-dock, .tw-rail, .tw-log, .tw-dlg, .tw-modal, .tw-menu, .tw-over-box, .tw-toast, .tw-otab, .tw-prompt, .tw-drawer, .tw-stack, .tw-sitem, .tw-viewer-box, .tw-reveal-box, .tw-ticker) {
+  background-color: #05080f !important; border-color: var(--line-strong) !important; backdrop-filter: none !important; color: #fff; }
+:root.high-contrast :is(.tw-dlg, .tw-modal, .tw-over-box, .tw-menu, .tw-otab, .tw-sitem) { border: 1px solid var(--line-strong) !important; }
+:root.high-contrast :is(.tw-btnrow button, .tw-primary-btn, .tw-actions button, .tw-opt) { border: 1px solid #fff !important; }
+:root.high-contrast .tw-log * { color: inherit; }
+:root.high-contrast .tw-log { color: #fff; }
+:root.high-contrast :is(.tw-card) { outline: 1px solid rgba(255, 255, 255, .55); outline-offset: 0; }
+
+@media (forced-colors: active) {
+  .dbadge, .bk-num, .rg-res { border: 1px solid CanvasText; }
+}
+:root.high-contrast .tw-stack.tw-empty { opacity: .85; }

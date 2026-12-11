@@ -1,0 +1,15 @@
+# R15 boards-c: copies and retargeting on the stack. Turn 1 (yours): Lightning Bolt the Opponent's Hill Giant, then copy it
+# with Twinferno ("you may choose new targets for the copy"). The Opponent casts Shock at your Grizzly Bears; you answer with
+# Deflecting Swat (change the target) and the Opponent's Counterspell / your Counterspell war. Turn 3: Krosan Grip (split
+# second: no spell may be cast in response; only mana abilities). Dualcaster Mage (flash) copies the Opponent's spell.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Lightning Bolt;Twinferno;Deflecting Swat;Counterspell;Krosan Grip;Dualcaster Mage;Reverberate
+p0battlefield=Grizzly Bears;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Island;Island;Island;Island;Forest;Forest;Forest
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=Shock;Counterspell;Lightning Bolt
+p1battlefield=Hill Giant;Serra Angel;Sol Ring;Mountain;Mountain;Mountain;Island;Island;Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

@@ -1,0 +1,14 @@
+# R17 choices: Deflecting Palm. Opponent's Hill Giant (3/3) is attacking You; You have Deflecting Palm and R W open, plus
+# lands and a Grizzly Bears so "choose a source" has unlikely sources too. Correct result: the 3 damage is prevented and
+# Palm deals 3 to Opponent (You 20, Opponent 17).
+turn=2
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=20
+p0hand=Deflecting Palm
+p0battlefield=Mountain;Plains;Plains|Tapped;Forest|Tapped;Sol Ring
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant|Attacking;Grizzly Bears;Mountain|Tapped;Mountain|Tapped;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,2929 @@
+[
+ {
+  "type": "update",
+  "event": "TurnBegan",
+  "turn": 1,
+  "log": [
+   "Mulligan: You have kept a hand of 7 cards",
+   "Mulligan: Opponent has kept a hand of 7 cards",
+   "Turn: Turn 1 (You)"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "UNTAP",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 53,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 58,
+       "name": "Trained Armodon",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elephant"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "TPR",
+       "collectorNumber": "200",
+       "art": 1,
+       "text": "",
+       "manaCost": "{1}{G}{G}",
+       "cmc": 3,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 35,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "277",
+       "art": 2,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 46,
+       "name": "Llanowar Elves",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "P30H",
+       "collectorNumber": "5",
+       "art": 1,
+       "text": "{T}: Add {G}.",
+       "manaCost": "{G}",
+       "cmc": 1,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 15,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "276",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 53,
+       "name": "Spined Wurm",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Wurm"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "TPR",
+       "collectorNumber": "198",
+       "art": 1,
+       "text": "",
+       "manaCost": "{4}{G}",
+       "cmc": 5,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 34,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MID",
+       "collectorNumber": "277",
+       "art": 2,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "cantCast": "Lands: only in your main phase, with an empty stack"
+      },
+      {
+       "id": 12,
+       "name": "Elvish Warrior",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Warrior"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "PLST",
+       "collectorNumber": "DD1-5",
+       "art": 1,
+       "text": "",
+       "manaCost": "{G}{G}",
+       "cmc": 2,
+       "cantCast": "Sorcery speed: only in your main phase, with an empty stack"
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 53,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "update",
+  "event": "TurnPhase",
+  "turn": 1,
+  "log": [
+   "Phase: Your Untap step"
+  ]
+ },
+ {
+  "type": "update",
+  "event": "TurnPhase",
+  "turn": 1,
+  "log": [
+   "Phase: devYour Main phase, precombat"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 10,
+     "librarySize": 21,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 121,
+       "name": "Enlightened Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "TLE",
+       "collectorNumber": "305",
+       "art": 1,
+       "text": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{W}",
+       "cmc": 1
+      },
+      {
+       "id": 122,
+       "name": "Mystical Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TLE",
+       "collectorNumber": "308",
+       "art": 1,
+       "text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 123,
+       "name": "Worldly Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "G"
+       ],
+       "set": "TLE",
+       "collectorNumber": "314",
+       "art": 1,
+       "text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+       "manaCost": "{G}",
+       "cmc": 1
+      },
+      {
+       "id": 124,
+       "name": "Vampiric Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "SOA",
+       "collectorNumber": "35",
+       "art": 1,
+       "text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+       "manaCost": "{B}",
+       "cmc": 1
+      },
+      {
+       "id": 125,
+       "name": "Demonic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "CMM",
+       "collectorNumber": "150",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{1}{B}",
+       "cmc": 2
+      },
+      {
+       "id": 126,
+       "name": "Diabolic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "PW24",
+       "collectorNumber": "13",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{2}{B}{B}",
+       "cmc": 4
+      },
+      {
+       "id": 127,
+       "name": "Idyllic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "SPG",
+       "collectorNumber": "129",
+       "art": 1,
+       "text": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{W}",
+       "cmc": 3
+      },
+      {
+       "id": 128,
+       "name": "Fabricate",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "SPG",
+       "collectorNumber": "20",
+       "art": 1,
+       "text": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      },
+      {
+       "id": 129,
+       "name": "Gamble",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "TLE",
+       "collectorNumber": "312",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+       "manaCost": "{R}",
+       "cmc": 1
+      },
+      {
+       "id": 130,
+       "name": "Trinket Mage",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "U"
+       ],
+       "set": "AA2",
+       "collectorNumber": "6",
+       "art": 1,
+       "text": "When Trinket Mage enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 152,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 153,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 154,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 155,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 156,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 157,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 3,
+       "tapped": 0
+      },
+      "U": {
+       "count": 3,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 152,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      },
+      "U": {
+       "id": 155,
+       "name": "Island",
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 7,
+     "librarySize": 53,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "update",
+  "event": "SpellAbilityCast",
+  "turn": 1,
+  "card": 121,
+  "name": "Enlightened Tutor",
+  "player": "You",
+  "spell": true,
+  "log": [
+   "Mana: Plains - {T}: Add {W}.",
+   "Stack: You cast Enlightened Tutor"
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 9,
+     "librarySize": 21,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 122,
+       "name": "Mystical Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TLE",
+       "collectorNumber": "308",
+       "art": 1,
+       "text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 123,
+       "name": "Worldly Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "G"
+       ],
+       "set": "TLE",
+       "collectorNumber": "314",
+       "art": 1,
+       "text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+       "manaCost": "{G}",
+       "cmc": 1
+      },
+      {
+       "id": 124,
+       "name": "Vampiric Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "SOA",
+       "collectorNumber": "35",
+       "art": 1,
+       "text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+       "manaCost": "{B}",
+       "cmc": 1
+      },
+      {
+       "id": 125,
+       "name": "Demonic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "CMM",
+       "collectorNumber": "150",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{1}{B}",
+       "cmc": 2
+      },
+      {
+       "id": 126,
+       "name": "Diabolic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "PW24",
+       "collectorNumber": "13",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{2}{B}{B}",
+       "cmc": 4
+      },
+      {
+       "id": 127,
+       "name": "Idyllic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "SPG",
+       "collectorNumber": "129",
+       "art": 1,
+       "text": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{W}",
+       "cmc": 3
+      },
+      {
+       "id": 128,
+       "name": "Fabricate",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "SPG",
+       "collectorNumber": "20",
+       "art": 1,
+       "text": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      },
+      {
+       "id": 129,
+       "name": "Gamble",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "TLE",
+       "collectorNumber": "312",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+       "manaCost": "{R}",
+       "cmc": 1
+      },
+      {
+       "id": 130,
+       "name": "Trinket Mage",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "U"
+       ],
+       "set": "AA2",
+       "collectorNumber": "6",
+       "art": 1,
+       "text": "When Trinket Mage enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      }
+     ],
+     "mayPlay": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 152,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": true,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 153,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 154,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 155,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 156,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 157,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 158,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 159,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 160,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 161,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 162,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "G"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 3,
+       "tapped": 1
+      },
+      "U": {
+       "count": 3,
+       "tapped": 0
+      },
+      "B": {
+       "count": 3,
+       "tapped": 0
+      },
+      "R": {
+       "count": 1,
+       "tapped": 0
+      },
+      "G": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 152,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      },
+      "U": {
+       "id": 155,
+       "name": "Island",
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "turn": 1
+      },
+      "B": {
+       "id": 158,
+       "name": "Swamp",
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "turn": 1
+      },
+      "R": {
+       "id": 161,
+       "name": "Mountain",
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "turn": 1
+      },
+      "G": {
+       "id": 162,
+       "name": "Forest",
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 173,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 173,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 2,
+     "text": "Enlightened Tutor - You search your library for an artifact or enchantment card, reveal it, then shuffle and put it on top of your library.",
+     "source": {
+      "id": 121,
+      "name": "Enlightened Tutor",
+      "types": [
+       "Instant"
+      ],
+      "subtypes": [],
+      "colors": [
+       "W"
+      ],
+      "set": "TLE",
+      "collectorNumber": "305",
+      "art": 1,
+      "text": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.",
+      "manaCost": "{W}",
+      "cmc": 1
+     },
+     "controller": "You",
+     "spell": true
+    }
+   ]
+  }
+ },
+ {
+  "type": "info",
+  "text": "Timely Ward is on top of your library: you'll draw it next turn"
+ },
+ {
+  "type": "update",
+  "event": "SpellResolved",
+  "turn": 1,
+  "log": [
+   "Resolved: Enlightened Tutor - You search your library for an artifact or enchantment card, reveal it, then shuffle and put it on top of your library."
+  ],
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 9,
+     "librarySize": 21,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 122,
+       "name": "Mystical Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TLE",
+       "collectorNumber": "308",
+       "art": 1,
+       "text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 123,
+       "name": "Worldly Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "G"
+       ],
+       "set": "TLE",
+       "collectorNumber": "314",
+       "art": 1,
+       "text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+       "manaCost": "{G}",
+       "cmc": 1
+      },
+      {
+       "id": 124,
+       "name": "Vampiric Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "SOA",
+       "collectorNumber": "35",
+       "art": 1,
+       "text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+       "manaCost": "{B}",
+       "cmc": 1
+      },
+      {
+       "id": 125,
+       "name": "Demonic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "CMM",
+       "collectorNumber": "150",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{1}{B}",
+       "cmc": 2
+      },
+      {
+       "id": 126,
+       "name": "Diabolic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "PW24",
+       "collectorNumber": "13",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{2}{B}{B}",
+       "cmc": 4
+      },
+      {
+       "id": 127,
+       "name": "Idyllic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "SPG",
+       "collectorNumber": "129",
+       "art": 1,
+       "text": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{W}",
+       "cmc": 3
+      },
+      {
+       "id": 128,
+       "name": "Fabricate",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "SPG",
+       "collectorNumber": "20",
+       "art": 1,
+       "text": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      },
+      {
+       "id": 129,
+       "name": "Gamble",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "TLE",
+       "collectorNumber": "312",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+       "manaCost": "{R}",
+       "cmc": 1
+      },
+      {
+       "id": 130,
+       "name": "Trinket Mage",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "U"
+       ],
+       "set": "AA2",
+       "collectorNumber": "6",
+       "art": 1,
+       "text": "When Trinket Mage enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      }
+     ],
+     "mayPlay": [],
+     "nextDraw": {
+      "id": 136,
+      "name": "Timely Ward"
+     },
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 152,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": true,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 153,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 154,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 155,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 156,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 157,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 158,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 159,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 160,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 161,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 162,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "G"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 3,
+       "tapped": 1
+      },
+      "U": {
+       "count": 3,
+       "tapped": 0
+      },
+      "B": {
+       "count": 3,
+       "tapped": 0
+      },
+      "R": {
+       "count": 1,
+       "tapped": 0
+      },
+      "G": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 152,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      },
+      "U": {
+       "id": 155,
+       "name": "Island",
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "turn": 1
+      },
+      "B": {
+       "id": 158,
+       "name": "Swamp",
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "turn": 1
+      },
+      "R": {
+       "id": 161,
+       "name": "Mountain",
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "turn": 1
+      },
+      "G": {
+       "id": 162,
+       "name": "Forest",
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [
+      {
+       "id": 121,
+       "name": "Enlightened Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "TLE",
+       "collectorNumber": "305",
+       "art": 1,
+       "text": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{W}",
+       "cmc": 1
+      }
+     ],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 173,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 173,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ },
+ {
+  "type": "decision",
+  "kind": "priority",
+  "prompt": "You have priority. Play something or pass.",
+  "min": 1,
+  "max": 1,
+  "options": [
+   {
+    "id": 0,
+    "label": "Pass"
+   },
+   {
+    "id": 1,
+    "label": "Pass until end of turn (stops if something goes on the stack)"
+   },
+   {
+    "card": {
+     "id": 122,
+     "name": "Mystical Tutor",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "set": "TLE",
+     "collectorNumber": "308",
+     "art": 1,
+     "text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+     "manaCost": "{U}",
+     "cmc": 1
+    },
+    "zone": "Hand",
+    "ability": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+    "id": 2,
+    "label": "Cast Mystical Tutor (You, #122)"
+   },
+   {
+    "card": {
+     "id": 123,
+     "name": "Worldly Tutor",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "G"
+     ],
+     "set": "TLE",
+     "collectorNumber": "314",
+     "art": 1,
+     "text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+     "manaCost": "{G}",
+     "cmc": 1
+    },
+    "zone": "Hand",
+    "ability": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+    "id": 3,
+    "label": "Cast Worldly Tutor (You, #123)"
+   },
+   {
+    "card": {
+     "id": 124,
+     "name": "Vampiric Tutor",
+     "types": [
+      "Instant"
+     ],
+     "subtypes": [],
+     "colors": [
+      "B"
+     ],
+     "set": "SOA",
+     "collectorNumber": "35",
+     "art": 1,
+     "text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+     "manaCost": "{B}",
+     "cmc": 1
+    },
+    "zone": "Hand",
+    "ability": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+    "id": 4,
+    "label": "Cast Vampiric Tutor (You, #124)"
+   },
+   {
+    "card": {
+     "id": 125,
+     "name": "Demonic Tutor",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "B"
+     ],
+     "set": "CMM",
+     "collectorNumber": "150",
+     "art": 1,
+     "text": "Search your library for a card, put that card into your hand, then shuffle.",
+     "manaCost": "{1}{B}",
+     "cmc": 2
+    },
+    "zone": "Hand",
+    "ability": "Search your library for a card, put that card into your hand, then shuffle.",
+    "id": 5,
+    "label": "Cast Demonic Tutor (You, #125)"
+   },
+   {
+    "card": {
+     "id": 126,
+     "name": "Diabolic Tutor",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "B"
+     ],
+     "set": "PW24",
+     "collectorNumber": "13",
+     "art": 1,
+     "text": "Search your library for a card, put that card into your hand, then shuffle.",
+     "manaCost": "{2}{B}{B}",
+     "cmc": 4
+    },
+    "zone": "Hand",
+    "ability": "Search your library for a card, put that card into your hand, then shuffle.",
+    "id": 6,
+    "label": "Cast Diabolic Tutor (You, #126)"
+   },
+   {
+    "card": {
+     "id": 127,
+     "name": "Idyllic Tutor",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "W"
+     ],
+     "set": "SPG",
+     "collectorNumber": "129",
+     "art": 1,
+     "text": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+     "manaCost": "{2}{W}",
+     "cmc": 3
+    },
+    "zone": "Hand",
+    "ability": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+    "id": 7,
+    "label": "Cast Idyllic Tutor (You, #127)"
+   },
+   {
+    "card": {
+     "id": 128,
+     "name": "Fabricate",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "U"
+     ],
+     "set": "SPG",
+     "collectorNumber": "20",
+     "art": 1,
+     "text": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+     "manaCost": "{2}{U}",
+     "cmc": 3
+    },
+    "zone": "Hand",
+    "ability": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+    "id": 8,
+    "label": "Cast Fabricate (You, #128)"
+   },
+   {
+    "card": {
+     "id": 129,
+     "name": "Gamble",
+     "types": [
+      "Sorcery"
+     ],
+     "subtypes": [],
+     "colors": [
+      "R"
+     ],
+     "set": "TLE",
+     "collectorNumber": "312",
+     "art": 1,
+     "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+     "manaCost": "{R}",
+     "cmc": 1
+    },
+    "zone": "Hand",
+    "ability": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+    "id": 9,
+    "label": "Cast Gamble (You, #129)"
+   },
+   {
+    "card": {
+     "id": 130,
+     "name": "Trinket Mage",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Human",
+      "Wizard"
+     ],
+     "colors": [
+      "U"
+     ],
+     "set": "AA2",
+     "collectorNumber": "6",
+     "art": 1,
+     "text": "When Trinket Mage enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, reveal it, put it into your hand, then shuffle.",
+     "manaCost": "{2}{U}",
+     "cmc": 3
+    },
+    "zone": "Hand",
+    "ability": "Trinket Mage",
+    "id": 10,
+    "label": "Cast Trinket Mage (You, #130)"
+   },
+   {
+    "card": {
+     "id": 153,
+     "name": "Plains",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Plains"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "292",
+     "art": 1,
+     "text": "({T}: Add {W}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "W"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {W}.",
+    "mana": true,
+    "id": 11,
+    "label": "Tap for mana: Plains (You, #153): {T}: Add {W}."
+   },
+   {
+    "card": {
+     "id": 154,
+     "name": "Plains",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Plains"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "292",
+     "art": 1,
+     "text": "({T}: Add {W}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "W"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {W}.",
+    "mana": true,
+    "id": 12,
+    "label": "Tap for mana: Plains (You, #154): {T}: Add {W}."
+   },
+   {
+    "card": {
+     "id": 155,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "294",
+     "art": 1,
+     "text": "({T}: Add {U}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "U"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {U}.",
+    "mana": true,
+    "id": 13,
+    "label": "Tap for mana: Island (You, #155): {T}: Add {U}."
+   },
+   {
+    "card": {
+     "id": 156,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "294",
+     "art": 1,
+     "text": "({T}: Add {U}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "U"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {U}.",
+    "mana": true,
+    "id": 14,
+    "label": "Tap for mana: Island (You, #156): {T}: Add {U}."
+   },
+   {
+    "card": {
+     "id": 157,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "294",
+     "art": 1,
+     "text": "({T}: Add {U}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "U"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {U}.",
+    "mana": true,
+    "id": 15,
+    "label": "Tap for mana: Island (You, #157): {T}: Add {U}."
+   },
+   {
+    "card": {
+     "id": 158,
+     "name": "Swamp",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Swamp"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "296",
+     "art": 1,
+     "text": "({T}: Add {B}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "B"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {B}.",
+    "mana": true,
+    "id": 16,
+    "label": "Tap for mana: Swamp (You, #158): {T}: Add {B}."
+   },
+   {
+    "card": {
+     "id": 159,
+     "name": "Swamp",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Swamp"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "296",
+     "art": 1,
+     "text": "({T}: Add {B}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "B"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {B}.",
+    "mana": true,
+    "id": 17,
+    "label": "Tap for mana: Swamp (You, #159): {T}: Add {B}."
+   },
+   {
+    "card": {
+     "id": 160,
+     "name": "Swamp",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Swamp"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "296",
+     "art": 1,
+     "text": "({T}: Add {B}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "B"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {B}.",
+    "mana": true,
+    "id": 18,
+    "label": "Tap for mana: Swamp (You, #160): {T}: Add {B}."
+   },
+   {
+    "card": {
+     "id": 161,
+     "name": "Mountain",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Mountain"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "298",
+     "art": 1,
+     "text": "({T}: Add {R}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "R"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {R}.",
+    "mana": true,
+    "id": 19,
+    "label": "Tap for mana: Mountain (You, #161): {T}: Add {R}."
+   },
+   {
+    "card": {
+     "id": 162,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "supertypes": [
+      "Basic"
+     ],
+     "colors": [],
+     "set": "MDD",
+     "collectorNumber": "301",
+     "art": 1,
+     "text": "({T}: Add {G}.)",
+     "cmc": 0,
+     "tapped": false,
+     "produces": [
+      "G"
+     ]
+    },
+    "zone": "Battlefield",
+    "ability": "{T}: Add {G}.",
+    "mana": true,
+    "id": 20,
+    "label": "Tap for mana: Forest (You, #162): {T}: Add {G}."
+   }
+  ],
+  "undo": {
+   "can": false,
+   "why": "Something on the stack resolved"
+  },
+  "seq": 7,
+  "state": {
+   "you": "You",
+   "turn": 1,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 20,
+     "poison": 0,
+     "handSize": 9,
+     "librarySize": 21,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 122,
+       "name": "Mystical Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "TLE",
+       "collectorNumber": "308",
+       "art": 1,
+       "text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{U}",
+       "cmc": 1
+      },
+      {
+       "id": 123,
+       "name": "Worldly Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "G"
+       ],
+       "set": "TLE",
+       "collectorNumber": "314",
+       "art": 1,
+       "text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+       "manaCost": "{G}",
+       "cmc": 1
+      },
+      {
+       "id": 124,
+       "name": "Vampiric Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "SOA",
+       "collectorNumber": "35",
+       "art": 1,
+       "text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+       "manaCost": "{B}",
+       "cmc": 1
+      },
+      {
+       "id": 125,
+       "name": "Demonic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "CMM",
+       "collectorNumber": "150",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{1}{B}",
+       "cmc": 2
+      },
+      {
+       "id": 126,
+       "name": "Diabolic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "B"
+       ],
+       "set": "PW24",
+       "collectorNumber": "13",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, then shuffle.",
+       "manaCost": "{2}{B}{B}",
+       "cmc": 4
+      },
+      {
+       "id": 127,
+       "name": "Idyllic Tutor",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "SPG",
+       "collectorNumber": "129",
+       "art": 1,
+       "text": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{W}",
+       "cmc": 3
+      },
+      {
+       "id": 128,
+       "name": "Fabricate",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "set": "SPG",
+       "collectorNumber": "20",
+       "art": 1,
+       "text": "Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      },
+      {
+       "id": 129,
+       "name": "Gamble",
+       "types": [
+        "Sorcery"
+       ],
+       "subtypes": [],
+       "colors": [
+        "R"
+       ],
+       "set": "TLE",
+       "collectorNumber": "312",
+       "art": 1,
+       "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+       "manaCost": "{R}",
+       "cmc": 1
+      },
+      {
+       "id": 130,
+       "name": "Trinket Mage",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Wizard"
+       ],
+       "colors": [
+        "U"
+       ],
+       "set": "AA2",
+       "collectorNumber": "6",
+       "art": 1,
+       "text": "When Trinket Mage enters, you may search your library for an artifact card with mana value 1 or less, reveal that card, reveal it, put it into your hand, then shuffle.",
+       "manaCost": "{2}{U}",
+       "cmc": 3
+      }
+     ],
+     "mayPlay": [],
+     "nextDraw": {
+      "id": 136,
+      "name": "Timely Ward"
+     },
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 152,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": true,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 153,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 154,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 155,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 156,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 157,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "text": "({T}: Add {U}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "U"
+       ]
+      },
+      {
+       "id": 158,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 159,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 160,
+       "name": "Swamp",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Swamp"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "text": "({T}: Add {B}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "B"
+       ]
+      },
+      {
+       "id": 161,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 162,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "G"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 3,
+       "tapped": 1
+      },
+      "U": {
+       "count": 3,
+       "tapped": 0
+      },
+      "B": {
+       "count": 3,
+       "tapped": 0
+      },
+      "R": {
+       "count": 1,
+       "tapped": 0
+      },
+      "G": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 152,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      },
+      "U": {
+       "id": 155,
+       "name": "Island",
+       "set": "MDD",
+       "collectorNumber": "294",
+       "art": 1,
+       "turn": 1
+      },
+      "B": {
+       "id": 158,
+       "name": "Swamp",
+       "set": "MDD",
+       "collectorNumber": "296",
+       "art": 1,
+       "turn": 1
+      },
+      "R": {
+       "id": 161,
+       "name": "Mountain",
+       "set": "MDD",
+       "collectorNumber": "298",
+       "art": 1,
+       "turn": 1
+      },
+      "G": {
+       "id": 162,
+       "name": "Forest",
+       "set": "MDD",
+       "collectorNumber": "301",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [
+      {
+       "id": 121,
+       "name": "Enlightened Tutor",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "set": "TLE",
+       "collectorNumber": "305",
+       "art": 1,
+       "text": "Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.",
+       "manaCost": "{W}",
+       "cmc": 1
+      }
+     ],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 20,
+     "poison": 0,
+     "handSize": 0,
+     "librarySize": 10,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 173,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "supertypes": [
+        "Basic"
+       ],
+       "colors": [],
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "produces": [
+        "W"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 1,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 173,
+       "name": "Plains",
+       "set": "MDD",
+       "collectorNumber": "292",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  },
+  "log": []
+ }
+]

@@ -1,0 +1,14 @@
+# R18 attack (owner report B): goaded by the only opponent. You (p0) vs Corvina (p1): Corvina goaded Toxrill (801). With no
+# other player to attack, Toxrill must attack Corvina (Forge offers that option, marked mustBest); Grizzly Bears is free.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=Toxrill, the Corrosive|Id:801;Grizzly Bears|Id:807;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Island;Island
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1precast=Coronation of Chaos:DBGoad->801

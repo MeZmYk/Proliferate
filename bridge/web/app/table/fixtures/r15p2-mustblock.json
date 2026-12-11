@@ -1,0 +1,618 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "block",
+  "prompt": "Declare blockers (choose none to not block). Must block if able: Grizzly Bears, Llanowar Elves.",
+  "min": 0,
+  "max": 2,
+  "options": [
+   {
+    "id": 0,
+    "label": "Grizzly Bears (You, #138) blocks Hill Giant (Opponent, #203)",
+    "card": {
+     "id": 138,
+     "name": "Grizzly Bears",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Bear"
+     ],
+     "colors": [
+      "G"
+     ],
+     "power": 2,
+     "toughness": 2,
+     "basePower": 2,
+     "baseToughness": 2,
+     "manaCost": "{1}{G}",
+     "text": "",
+     "tapped": false
+    },
+    "attacker": {
+     "id": 203,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3,
+     "manaCost": "{3}{R}",
+     "text": "",
+     "tapped": true,
+     "attachments": [
+      {
+       "id": 209,
+       "name": "Lure",
+       "kind": "Aura"
+      }
+     ]
+    },
+    "mustBlock": true
+   },
+   {
+    "id": 1,
+    "label": "Llanowar Elves (You, #140) blocks Hill Giant (Opponent, #203)",
+    "card": {
+     "id": 140,
+     "name": "Llanowar Elves",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Elf",
+      "Druid"
+     ],
+     "colors": [
+      "G"
+     ],
+     "power": 1,
+     "toughness": 1,
+     "basePower": 1,
+     "baseToughness": 1,
+     "manaCost": "{G}",
+     "text": "{T}: Add {G}.",
+     "tapped": false
+    },
+    "attacker": {
+     "id": 203,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3,
+     "manaCost": "{3}{R}",
+     "text": "",
+     "tapped": true,
+     "attachments": [
+      {
+       "id": 209,
+       "name": "Lure",
+       "kind": "Aura"
+      }
+     ]
+    },
+    "mustBlock": true
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "COMBAT_DECLARE_BLOCKERS",
+   "activePlayer": "Opponent",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      },
+      {
+       "id": 140,
+       "name": "Llanowar Elves",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "manaCost": "{G}",
+       "text": "{T}: Add {G}.",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true,
+       "attachments": [
+        {
+         "id": 209,
+         "name": "Lure",
+         "kind": "Aura"
+        }
+       ]
+      },
+      {
+       "id": 209,
+       "name": "Lure",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [
+        "Aura"
+       ],
+       "colors": [
+        "G"
+       ],
+       "manaCost": "{1}{G}{G}",
+       "text": "Enchant creature\nAll creatures able to block enchanted creature do so.",
+       "attachedTo": 203
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [],
+   "combat": [
+    {
+     "id": 203,
+     "attacking": "You",
+     "power": 3
+    }
+   ]
+  }
+ },
+ {
+  "type": "decision",
+  "seq": 2,
+  "kind": "block",
+  "prompt": "Declare blockers (choose none to not block). Last try was invalid: Llanowar Elves must block an attacker Must block if able: Grizzly Bears, Llanowar Elves.",
+  "min": 0,
+  "max": 2,
+  "options": [
+   {
+    "id": 0,
+    "label": "Grizzly Bears (You, #138) blocks Hill Giant (Opponent, #203)",
+    "card": {
+     "id": 138,
+     "name": "Grizzly Bears",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Bear"
+     ],
+     "colors": [
+      "G"
+     ],
+     "power": 2,
+     "toughness": 2,
+     "basePower": 2,
+     "baseToughness": 2,
+     "manaCost": "{1}{G}",
+     "text": "",
+     "tapped": false
+    },
+    "attacker": {
+     "id": 203,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3,
+     "manaCost": "{3}{R}",
+     "text": "",
+     "tapped": true,
+     "attachments": [
+      {
+       "id": 209,
+       "name": "Lure",
+       "kind": "Aura"
+      }
+     ]
+    },
+    "mustBlock": true
+   },
+   {
+    "id": 1,
+    "label": "Llanowar Elves (You, #140) blocks Hill Giant (Opponent, #203)",
+    "card": {
+     "id": 140,
+     "name": "Llanowar Elves",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Elf",
+      "Druid"
+     ],
+     "colors": [
+      "G"
+     ],
+     "power": 1,
+     "toughness": 1,
+     "basePower": 1,
+     "baseToughness": 1,
+     "manaCost": "{G}",
+     "text": "{T}: Add {G}.",
+     "tapped": false
+    },
+    "attacker": {
+     "id": 203,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3,
+     "manaCost": "{3}{R}",
+     "text": "",
+     "tapped": true,
+     "attachments": [
+      {
+       "id": 209,
+       "name": "Lure",
+       "kind": "Aura"
+      }
+     ]
+    },
+    "mustBlock": true
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "COMBAT_DECLARE_BLOCKERS",
+   "activePlayer": "Opponent",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      },
+      {
+       "id": 140,
+       "name": "Llanowar Elves",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1,
+       "manaCost": "{G}",
+       "text": "{T}: Add {G}.",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true,
+       "attachments": [
+        {
+         "id": 209,
+         "name": "Lure",
+         "kind": "Aura"
+        }
+       ]
+      },
+      {
+       "id": 209,
+       "name": "Lure",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [
+        "Aura"
+       ],
+       "colors": [
+        "G"
+       ],
+       "manaCost": "{1}{G}{G}",
+       "text": "Enchant creature\nAll creatures able to block enchanted creature do so.",
+       "attachedTo": 203
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [],
+   "combat": [
+    {
+     "id": 203,
+     "attacking": "You",
+     "power": 3
+    }
+   ]
+  }
+ }
+]

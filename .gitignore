@@ -1,0 +1,78 @@
+# Proliferate: what is NOT published to GitHub. (tools\release\sync-to-repo.ps1 follows the same rules.)
+# Owner: anything listed here can be published later by deleting its line.
+
+# ---- NEVER publish: signing keys and secrets -------------------------------------------------
+# The release PRIVATE key lives in %USERPROFILE%\.proliferate-release\ (outside the project); these lines are a
+# safety net in case a copy ever lands in here.
+*.key
+*.pem
+*private*key*
+.proliferate-release/
+data/keys.json
+*.secret
+.env
+
+# ---- Forge engine: re-cloned at the pinned commit (engine/FORGE_COMMIT), ~60k files / 700 MB ----
+engine/forge/
+engine/build.log
+engine/sim-game1.log
+
+# ---- Downloaded toolchains (setup.bat downloads them again) --------------------------------------
+tools/jdk-*/
+tools/apache-maven-*/
+
+# ---- Raw CC0 source recordings for the sound effects (tools/audio/fetch_sources.py downloads them again;
+#      licences in tools/audio/SOURCES.md). The rendered effects in bridge/web/app/assets/sfx are committed. ----
+tools/audio/sources/
+
+# ---- Build outputs ------------------------------------------------------------------------------
+*.class
+target/
+bridge/build/
+bridge/build-*/
+bridge/out/
+dist/
+releases/
+
+# ---- Logs, caches, test output ------------------------------------------------------------------
+*.log
+results/
+reports/
+tools/.price-cache.json
+logs/
+
+# ---- Backups made while developing (can be large; private history) ------------------------------
+backups/
+
+# ---- Personal folders (owner's own decks, test notes, research, an old nested copy) -------------
+# my-decks: only the example deck (the Java tests and the public build's starter decks use it) is published.
+my-decks/*
+!my-decks/example-mutant-menace.txt
+!my-decks/README.txt
+irulan-tests/
+research_notes/
+neoforge-research/
+MTGsimV2/
+
+# ---- Editors / OS -------------------------------------------------------------------------------
+.vscode/
+.idea/
+*.iml
+Thumbs.db
+desktop.ini
+.DS_Store
+.claude/
+
+# ---- R14 release audit -----------------------------------------------------------------------------
+# Python caches (tools/audio)
+__pycache__/
+*.pyc
+# Private outreach drafts (an e-mail to EDHREC and how to send it); the screenshots next to them stay public
+docs/edhrec-pitch/EMAIL.txt
+docs/edhrec-pitch/README - how to send.md
+
+# ---- R15 release review ----------------------------------------------------------------------------
+# Overnight QA round reports, reviewer briefs and coordinator notes: internal working notes that contain this PC's
+# absolute paths (Windows user folder, scratch folders, the assistant's memory files). Nothing in them is needed to
+# build or run Proliferate. (bridge/build-qa-*/ is already covered by bridge/build-*/, backups/ by backups/.)
+docs/QA-R14/

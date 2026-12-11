@@ -1,0 +1,9 @@
+# Each of these should produce an "error" line, not a crash.
+{"action":"cast","card":"Grizzly Bears"}
+{"action":"dance"}
+this is not json
+{"action":"playLand","card":"Forest"}
+{"action":"playLand","card":"Forest"}
+{"action":"cast","card":"Llanowar Elves"}
+{"action":"pass"}
+{"action":"attack","attackers":["Grizzly Bears","Llanowar Elves"]}

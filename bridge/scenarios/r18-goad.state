@@ -1,0 +1,26 @@
+# R18 attack (owner report B): goaded creatures and "All -> player". You (p0) vs Corvina (p1), Brannoc (p2), Ashling (p3).
+# Corvina goaded Toxrill (801) and one Slug token (802); Brannoc goaded Hill Giant (808). Four more Slug tokens and
+# Grizzly Bears are free. Rules: a goaded creature attacks each combat if able, and a player other than its goader if able,
+# so Forge offers no "Toxrill attacks Corvina" option. "All -> Corvina" must still send Toxrill and the goaded Slug
+# (to Brannoc or Ashling) and Hill Giant to Corvina; Forge must accept it the first time.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0battlefield=Toxrill, the Corrosive|Id:801;T:b_1_1_slug|Id:802;T:b_1_1_slug|Id:803;T:b_1_1_slug|Id:804;T:b_1_1_slug|Id:805;T:b_1_1_slug|Id:806;Grizzly Bears|Id:807;Hill Giant|Id:808;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Island;Island
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1precast=Coronation of Chaos:DBGoad->801;Coronation of Chaos:DBGoad->802
+p2life=40
+p2hand=
+p2battlefield=Mountain;Mountain
+p2library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p2precast=Coronation of Chaos:DBGoad->808
+p3life=40
+p3hand=
+p3battlefield=Plains;Plains
+p3library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

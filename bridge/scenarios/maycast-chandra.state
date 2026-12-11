@@ -1,0 +1,13 @@
+# R14 engine: Chandra, Torch of Defiance +1 exiles Lightning Bolt from the top of your library: "You may cast that card.
+# If you don't, Chandra deals 2 damage to each opponent." The may-cast question must show the card.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Chandra, Torch of Defiance|Counters:LOYALTY=4;Mountain;Mountain;Mountain
+p0library=Lightning Bolt;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

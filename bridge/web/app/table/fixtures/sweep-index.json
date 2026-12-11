@@ -1,0 +1,695 @@
+[
+  {
+    "name": "sweep-01-attack",
+    "shape": "attack|upto||card,defender,mustAttack|",
+    "card": "Vengeful Ancestor",
+    "seen": 15,
+    "prompt": "Declare attackers (choose none to not attack)."
+  },
+  {
+    "name": "sweep-02-attack",
+    "shape": "attack|upto||card,defender|",
+    "card": "Birds of Paradise",
+    "seen": 5728,
+    "prompt": "Declare attackers (choose none to not attack)."
+  },
+  {
+    "name": "sweep-03-block",
+    "shape": "block|upto||attacker,card|",
+    "card": "Alexios, Deimos of Kosmos",
+    "seen": 2,
+    "prompt": "Declare blockers (choose none to not block)."
+  },
+  {
+    "name": "sweep-04-chooseAbility",
+    "shape": "chooseAbility|one|source||",
+    "card": "Demand Answers",
+    "seen": 9,
+    "prompt": "Which ability of Demand Answers?"
+  },
+  {
+    "name": "sweep-05-choose",
+    "shape": "choose|one|piles,source|cards,pile|",
+    "card": "Fact or Fiction",
+    "seen": 9,
+    "prompt": "Choose a pile"
+  },
+  {
+    "name": "sweep-06-choose",
+    "shape": "choose|one|source|button,card,controller,stackId,stackItem|cancel",
+    "card": "Counterspell",
+    "seen": 224,
+    "prompt": "Select target card"
+  },
+  {
+    "name": "sweep-07-choose",
+    "shape": "choose|one|source|button,card,controller,stackId,stackItem|cancel,ok",
+    "card": "Display of Power",
+    "seen": 15,
+    "prompt": "Select any number of target instant and sorcery spells"
+  },
+  {
+    "name": "sweep-08-choose",
+    "shape": "choose|one|source|card,stackId|",
+    "card": "Deflecting Palm",
+    "seen": 29,
+    "prompt": "Choose a source"
+  },
+  {
+    "name": "sweep-09-choose",
+    "shape": "choose|one|source|card|",
+    "card": "Sink into Stupor",
+    "seen": 11,
+    "prompt": "Select target nonland permanent an opponent controls or card an opponent controls"
+  },
+  {
+    "name": "sweep-10-choose",
+    "shape": "choose|one|source||",
+    "card": "Jeska's Will",
+    "seen": 769,
+    "prompt": "Jeska's Will - Choose a mode"
+  },
+  {
+    "name": "sweep-11-choose",
+    "shape": "choose|one|source|card,controller,stackId,stackItem|",
+    "card": "Dualcaster Mage",
+    "seen": 7,
+    "prompt": "Select target instant or sorcery"
+  },
+  {
+    "name": "sweep-12-choose",
+    "shape": "choose|upto|source||",
+    "card": "Dawn's Truce",
+    "seen": 123,
+    "prompt": "Choose optional costs"
+  },
+  {
+    "name": "sweep-13-confirm",
+    "shape": "confirm|one|card,important,offer,source|button|cancel,ok",
+    "card": "Mizzix's Mastery",
+    "seen": 119,
+    "prompt": "Mizzix's Mastery - \n\nDo you want to play Lightning Bolt?"
+  },
+  {
+    "name": "sweep-14-confirm",
+    "shape": "confirm|one|source|button|cancel,ok",
+    "card": "Arcane Signet",
+    "seen": 15851,
+    "prompt": "Do you want to pay 2 life?"
+  },
+  {
+    "name": "sweep-15-convoke",
+    "shape": "convoke|one|source|button,card|ok",
+    "card": "Clever Concealment",
+    "seen": 79,
+    "prompt": "Clever Concealment\n - Any number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)\nClever Concealment - Soldier Token, Treasure Token, Sol Ring, Arcane Signet, Bonesplitter, Glorious Anthem, Grizzly Bears and Serra Angel phase out.\nChoose creature to tap for Convoke.\nRemaining mana cost is {2}{W}{W}"
+  },
+  {
+    "name": "sweep-16-divide",
+    "shape": "divide|one|source,total|max,min|",
+    "card": "Chandra, Hope's Beacon",
+    "seen": 15,
+    "prompt": "Chandra, Hope's Beacon: divide 2 mana"
+  },
+  {
+    "name": "sweep-17-libraryBottom",
+    "shape": "libraryBottom|upto|ordered,source|card|",
+    "card": "White Plume Adventurer",
+    "seen": 122,
+    "prompt": "Top or bottom of your library: choose the cards to put on the bottom (in order; the rest stay on top)"
+  },
+  {
+    "name": "sweep-18-libraryTop",
+    "shape": "libraryTop|exactly|ordered,source|card|",
+    "card": "Preordain",
+    "seen": 26,
+    "prompt": "Top or bottom of your library: put these in order (first = top card)"
+  },
+  {
+    "name": "sweep-19-mulligan",
+    "shape": "mulligan|one||button|cancel,ok",
+    "card": "Arcane Signet",
+    "seen": 15853,
+    "prompt": "You are going first!\n\nDo you want to keep your hand?"
+  },
+  {
+    "name": "sweep-20-number",
+    "shape": "number|one|affordableMax,source|button|cancel",
+    "card": "Curse of the Swine",
+    "seen": 24,
+    "prompt": "Choose X for Curse of the Swine"
+  },
+  {
+    "name": "sweep-21-number",
+    "shape": "number|one|source|button|cancel",
+    "card": "Chandra, Hope's Beacon",
+    "seen": 234,
+    "prompt": "Choose X for Chandra, Hope's Beacon"
+  },
+  {
+    "name": "sweep-22-number",
+    "shape": "number|upto|affordableMax,source|button|cancel",
+    "card": "Jaya's Immolating Inferno",
+    "seen": 477,
+    "prompt": "Choose X for Jaya's Immolating Inferno"
+  },
+  {
+    "name": "sweep-23-number",
+    "shape": "number|upto|source|button|cancel",
+    "card": "Toxic Deluge",
+    "seen": 12,
+    "prompt": "Choose X for Toxic Deluge"
+  },
+  {
+    "name": "sweep-24-number",
+    "shape": "number|upto|source||",
+    "card": "Everflowing Chalice",
+    "seen": 27,
+    "prompt": "Choose Amount for Multikicker: {2}"
+  },
+  {
+    "name": "sweep-25-order",
+    "shape": "order|exactly|ordered,source|card,group,groupSize|",
+    "card": "Brainstorm",
+    "seen": 20,
+    "prompt": "Choose order of cards to put into the library (first = Closest to top)"
+  },
+  {
+    "name": "sweep-26-order",
+    "shape": "order|exactly|ordered,source|card|",
+    "card": "Truth or Tale",
+    "seen": 147,
+    "prompt": "Choose order of cards to put into the library (first = Closest to bottom)"
+  },
+  {
+    "name": "sweep-27-order",
+    "shape": "order|exactly|ordered,source||",
+    "card": "Plumb the Forbidden",
+    "seen": 9,
+    "prompt": "Order your simultaneous triggers (the first one resolves first)"
+  },
+  {
+    "name": "sweep-28-order",
+    "shape": "order|exactly|ordered||",
+    "card": "Scrawling Crawler",
+    "seen": 76,
+    "prompt": "Order your simultaneous triggers (the first one resolves first)"
+  },
+  {
+    "name": "sweep-29-payMana",
+    "shape": "payMana|one|autoPayText,canPay,plannedTaps,smartPay,source|button,card|cancel,ok",
+    "card": "Arcane Signet",
+    "seen": 7960,
+    "prompt": "Arcane Signet\n\nPay Mana Cost: {2}"
+  },
+  {
+    "name": "sweep-30-payMana",
+    "shape": "payMana|one|autoPayText,canPay,plannedTaps,source|button,card|cancel,ok",
+    "card": "Swords to Plowshares",
+    "seen": 8453,
+    "prompt": "Swords to Plowshares - Exile Soldier Token. You gain life equal to its power.\n\nPay Mana Cost: {W}"
+  },
+  {
+    "name": "sweep-31-priority",
+    "shape": "priority|one||ability,affordable,card,mana,reason,zone|",
+    "card": "Mondrak, Glory Dominus",
+    "seen": 13,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-32-priority",
+    "shape": "priority|one||ability,affordable,card,reason,zone|",
+    "card": "Teferi's Protection",
+    "seen": 5,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-33-priority",
+    "shape": "priority|one||ability,altCost,card,mana,playFrom,zone|",
+    "card": "Sevinne's Reclamation",
+    "seen": 116,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-34-priority",
+    "shape": "priority|one||ability,altCost,card,mana,zone|",
+    "card": "Cyclonic Rift",
+    "seen": 171,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-35-priority",
+    "shape": "priority|one||ability,card,face,mana,zone|",
+    "card": "Birgi, God of Storytelling",
+    "seen": 462,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-36-priority",
+    "shape": "priority|one||ability,card,mana,playFrom,zone|",
+    "card": "Jeska's Will",
+    "seen": 404,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-37-priority",
+    "shape": "priority|one||ability,card,mana,zone|",
+    "card": "Arcane Signet",
+    "seen": 15847,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-38-select",
+    "shape": "select|exactly|source|card,group,groupSize|",
+    "card": "Brainstorm",
+    "seen": 56,
+    "prompt": "Brainstorm\n\nSelect up to 2 cards from your hand"
+  },
+  {
+    "name": "sweep-39-select",
+    "shape": "select|exactly|source|card|",
+    "card": "Blasphemous Edict",
+    "seen": 41,
+    "prompt": "Blasphemous Edict\n - Each player sacrifices thirteen creatures of their choice.\nSelect 5 creatures to sacrifice."
+  },
+  {
+    "name": "sweep-40-select",
+    "shape": "select|one|source|button,card,group,groupSize|cancel",
+    "card": "Path to Exile",
+    "seen": 200,
+    "prompt": "Path to Exile\n\nSelect a card from your library"
+  },
+  {
+    "name": "sweep-41-select",
+    "shape": "select|one|source|button,card|cancel",
+    "card": "Enlightened Tutor",
+    "seen": 761,
+    "prompt": "Enlightened Tutor\n - Search your library for an artifact or enchantment card, reveal it, then shuffle and put that card on top.\nSelect a card from your library"
+  },
+  {
+    "name": "sweep-42-select",
+    "shape": "select|one|source|card,group,groupSize|",
+    "card": "Cultivate",
+    "seen": 153,
+    "prompt": "Cultivate\n - \nSelect a card to put onto the battlefield"
+  },
+  {
+    "name": "sweep-43-select",
+    "shape": "select|one|source|card|",
+    "card": "Cultivate",
+    "seen": 387,
+    "prompt": "Cultivate\n - \nSelect a card to put onto the battlefield"
+  },
+  {
+    "name": "sweep-44-select",
+    "shape": "select|one|source|player|",
+    "card": "Wishclaw Talisman",
+    "seen": 86,
+    "prompt": "Wishclaw Talisman\n - \nChoose a player"
+  },
+  {
+    "name": "sweep-45-select",
+    "shape": "select|one||player|",
+    "card": "Arcane Signet",
+    "seen": 5263,
+    "prompt": "You have won the coin toss.\n\nWho would you like to start this game?"
+  },
+  {
+    "name": "sweep-46-select",
+    "shape": "select|range|source|button,card|cancel",
+    "card": "Solphim, Mayhem Dominus",
+    "seen": 68,
+    "prompt": "Solphim, Mayhem Dominus\n - {1}{R/P}{R/P}, Discard two cards: Put an indestructible counter on Solphim, Mayhem Dominus. ({R/P} can be paid with either {R} or 2 life.)\nSelect 2 more card to discard."
+  },
+  {
+    "name": "sweep-47-select",
+    "shape": "select|upto|source|button,card,group,groupSize|cancel",
+    "card": "Cultivate",
+    "seen": 101,
+    "prompt": "Cultivate\n - Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle. \nSelect up to 2 cards from your library"
+  },
+  {
+    "name": "sweep-48-select",
+    "shape": "select|upto|source|button,card|cancel",
+    "card": "Contagion Clasp",
+    "seen": 370,
+    "prompt": "Contagion Clasp\n - {4}, {T}: Proliferate.\nChoose any number of permanents and/or players for proliferate"
+  },
+  {
+    "name": "sweep-49-select",
+    "shape": "select|upto|source|card|",
+    "card": "Epiphany at the Drownyard",
+    "seen": 27,
+    "prompt": "Epiphany at the Drownyard\n\nDivide cards into two piles"
+  },
+  {
+    "name": "sweep-50-target",
+    "shape": "target|one|source|button,card,hint,player,skip|cancel,ok",
+    "card": "Jaya's Immolating Inferno",
+    "seen": 14,
+    "prompt": "Jaya's Immolating Inferno - Jaya's Immolating Inferno deals X damage to each of up to three targets.\n\nSelect any target\n(3 more can be targeted)"
+  },
+  {
+    "name": "sweep-51-target",
+    "shape": "target|one|source|button,card,hint,skip|cancel,ok",
+    "card": "Clever Concealment",
+    "seen": 184,
+    "prompt": "Clever Concealment - Any number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)\n\nSelect any number of target nonland permanents you control\n(11 more can be targeted)"
+  },
+  {
+    "name": "sweep-52-target",
+    "shape": "target|one|source|button,card,hint,skip|ok",
+    "card": "Rampaging Yao Guai",
+    "seen": 251,
+    "prompt": "Rampaging Yao Guai - When Rampaging Yao Guai enters, destroy any number of target artifacts and/or enchantments with total mana value X or less.\n\nSelect any number of target artifacts and/or enchantments with total mana value X or less\n(11 more can be targeted)"
+  },
+  {
+    "name": "sweep-53-target",
+    "shape": "target|one|source|button,card,player|cancel",
+    "card": "Boros Charm",
+    "seen": 355,
+    "prompt": "Boros Charm - Boros Charm deals 4 damage to target player or planeswalker.\n\nSelect target player or planeswalker"
+  },
+  {
+    "name": "sweep-54-target",
+    "shape": "target|one|source|button,card,player|cancel,ok",
+    "card": "Jaya's Immolating Inferno",
+    "seen": 7,
+    "prompt": "Jaya's Immolating Inferno - Jaya's Immolating Inferno deals X damage to each of up to three targets.\n\nSelect any target\nTargeted: \nSoldier Token\n(2 more can be targeted)"
+  },
+  {
+    "name": "sweep-55-target",
+    "shape": "target|one|source|button,card|cancel",
+    "card": "Swords to Plowshares",
+    "seen": 2534,
+    "prompt": "Swords to Plowshares - Exile target creature. Its controller gains life equal to its power.\n\nSelect target creature"
+  },
+  {
+    "name": "sweep-56-target",
+    "shape": "target|one|source|button,card|cancel,ok",
+    "card": "Clever Concealment",
+    "seen": 72,
+    "prompt": "Clever Concealment - Any number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)\n\nSelect any number of target nonland permanents you control\nTargeted: \nSoldier Token\n(10 more can be targeted)"
+  },
+  {
+    "name": "sweep-57-target",
+    "shape": "target|one|source|button,card|ok",
+    "card": "Rampaging Yao Guai",
+    "seen": 66,
+    "prompt": "Rampaging Yao Guai - When Rampaging Yao Guai enters, destroy any number of target artifacts and/or enchantments with total mana value X or less.\n\nSelect any number of target artifacts and/or enchantments with total mana value X or less\nTargeted: \nTreasure Token\n(10 more can be targeted)"
+  },
+  {
+    "name": "sweep-58-target",
+    "shape": "target|one|source|button,hint,player,skip|cancel,ok",
+    "card": "Call the Coppercoats",
+    "seen": 20,
+    "prompt": "Call the Coppercoats - Choose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.\n\nChoose any number of target opponents\n(2 more can be targeted)"
+  },
+  {
+    "name": "sweep-59-target",
+    "shape": "target|one|source|button,player|cancel",
+    "card": "Jeska's Will",
+    "seen": 392,
+    "prompt": "Jeska's Will - Add {R} for each card in target opponent's hand.\n\nSelect target opponent"
+  },
+  {
+    "name": "sweep-60-target",
+    "shape": "target|one|source|button,player|cancel,ok",
+    "card": "Call the Coppercoats",
+    "seen": 11,
+    "prompt": "Call the Coppercoats - Choose any number of target opponents. Create X 1/1 white Human Soldier creature tokens, where X is the number of creatures those opponents control.\n\nChoose any number of target opponents\nTargeted: \nAlice\n(1 more can be targeted)"
+  },
+  {
+    "name": "sweep-61-target",
+    "shape": "target|one|source|button|cancel,ok",
+    "card": "Life from the Loam",
+    "seen": 10,
+    "prompt": "Life from the Loam - Return up to three target land cards from your graveyard to your hand.\n\nChoose target land card in your graveyard\nTargeted: \nForest\n(2 more can be targeted)"
+  },
+  {
+    "name": "sweep-62-target",
+    "shape": "target|one|source|card,player|",
+    "card": "Orcish Bowmasters",
+    "seen": 63,
+    "prompt": "Orcish Bowmasters - When Orcish Bowmasters enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, Orcish Bowmasters deals 1 damage to any target. Then amass Orcs 1.\n\nSelect any target"
+  },
+  {
+    "name": "sweep-63-target",
+    "shape": "target|one|source|card|",
+    "card": "Pinnacle Monk",
+    "seen": 644,
+    "prompt": "Pinnacle Monk - When Pinnacle Monk enters, return target instant or sorcery card from your graveyard to your hand.\n\nSelect target instant you control or sorcery you control"
+  },
+  {
+    "name": "sweep-64-target",
+    "shape": "target|one|source|player|",
+    "card": "Brash Taunter",
+    "seen": 251,
+    "prompt": "Brash Taunter - Whenever Brash Taunter is dealt damage, it deals that much damage to target opponent. [Damaged: Brash Taunter, Amount: 2]\n\nSelect target opponent"
+  },
+  {
+    "name": "sweep-65-choose",
+    "shape": "choose|one|source|button,card,stackId|ok",
+    "card": "Aang, Swift Savior",
+    "seen": 3,
+    "prompt": "Select up to another target creature or spell"
+  },
+  {
+    "name": "sweep-66-choose",
+    "shape": "choose|one|source|button|ok",
+    "card": "Tishana's Tidebinder",
+    "seen": 3,
+    "prompt": "Select up to one target activated or triggered ability"
+  },
+  {
+    "name": "sweep-67-choose",
+    "shape": "choose|one|source|player|",
+    "card": "Invigorate",
+    "seen": 1,
+    "prompt": "Invigorate - Choose an opponent to gain 3 life"
+  },
+  {
+    "name": "sweep-68-choose",
+    "shape": "choose|upto|source|card|",
+    "card": "Doom Whisperer",
+    "seen": 22,
+    "prompt": "Select cards to be put into the graveyard Cards to put in the graveyard"
+  },
+  {
+    "name": "sweep-69-confirm",
+    "shape": "confirm|one|card,source|button|cancel,ok",
+    "card": "Dragon's Rage Channeler",
+    "seen": 22,
+    "prompt": "Grizzly Bears\n\nPut Grizzly Bears on the top of library or graveyard?"
+  },
+  {
+    "name": "sweep-70-confirm",
+    "shape": "confirm|one|cards,reveal,source|button|ok,pass",
+    "card": "Urza's Bauble",
+    "seen": 10,
+    "prompt": "Looking at cards in Bob's hand"
+  },
+  {
+    "name": "sweep-71-confirm",
+    "shape": "confirm|one|defaultNo,source|button|cancel,ok",
+    "card": "Retreat to Coralhelm",
+    "seen": 5,
+    "prompt": "Tap or untap Soldier Token?"
+  },
+  {
+    "name": "sweep-72-divide",
+    "shape": "divide|one|source,total|card,max,min|",
+    "card": "Shatterskull Smashing",
+    "seen": 3,
+    "prompt": "Shatterskull Smashing: divide 12 damage (at least 1 each)"
+  },
+  {
+    "name": "sweep-73-inputInputSelectCardToRemoveCounter",
+    "shape": "input:InputSelectCardToRemoveCounter|one|source|button,card|cancel",
+    "card": "Tekuthal, Inquiry Dominus",
+    "seen": 8,
+    "prompt": "Tekuthal, Inquiry Dominus\n - {1}{U/P}{U/P}, Remove three counters from among other artifacts, creatures, and planeswalkers you control: Put an indestructible counter on Tekuthal, Inquiry Dominus. ({U/P} can be paid with either {U} or 2 life.)\nSelect an other artifacts, creatures, and planeswalkers to remove 3 counters from"
+  },
+  {
+    "name": "sweep-74-number",
+    "shape": "number|range|affordableMax,source|button|cancel",
+    "card": "Thieving Skydiver",
+    "seen": 8,
+    "prompt": "Choose X for Thieving Skydiver"
+  },
+  {
+    "name": "sweep-75-number",
+    "shape": "number|range|source||",
+    "card": "Lathiel, the Bounteous Dawn",
+    "seen": 2,
+    "prompt": "How many?"
+  },
+  {
+    "name": "sweep-76-number",
+    "shape": "number|upto|affordableMax,source||",
+    "card": "Minds Aglow",
+    "seen": 6,
+    "prompt": "Choose amount of mana to pay for Minds Aglow"
+  },
+  {
+    "name": "sweep-77-order",
+    "shape": "order|range|ordered,source||",
+    "card": "Invasion of Ikoria",
+    "seen": 15,
+    "prompt": "Select order for replacement effects (first = Apply first)"
+  },
+  {
+    "name": "sweep-78-payMana",
+    "shape": "payMana|one|autoPayText,canPay,optional,plannedTaps,smartPay,source|button,card|cancel,ok",
+    "card": "Flusterstorm",
+    "seen": 16,
+    "prompt": "You may pay {1} (optional: Don't pay to decline).\nFlusterstorm\n\nFlusterstorm - Counter Flusterstorm unless its controller pays {1}.\n\nPay Mana Cost: {1}"
+  },
+  {
+    "name": "sweep-79-payMana",
+    "shape": "payMana|one|autoPayText,canPay,optional,plannedTaps,source|button,card|cancel,ok",
+    "card": "Leyline Tyrant",
+    "seen": 42,
+    "prompt": "You may pay {R}{R}{R}{R}{R}{R} (optional: Don't pay to decline).\nLeyline Tyrant - \n\nPay Mana Cost: {R}{R}{R}{R}{R}{R}"
+  },
+  {
+    "name": "sweep-80-payMana",
+    "shape": "payMana|one|canPay,source|button,card|cancel,ok",
+    "card": "Chandra, Hope's Beacon",
+    "seen": 2,
+    "prompt": "Grizzly Bears - Pay Mana Cost: {1}{G}"
+  },
+  {
+    "name": "sweep-81-priority",
+    "shape": "priority|one||ability,altCost,altCostText,card,mana,zone|",
+    "card": "Flare of Fortitude",
+    "seen": 18,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-82-priority",
+    "shape": "priority|one||ability,altCost,card,face,mana,playFrom,zone|",
+    "card": "Siphon Insight",
+    "seen": 3,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-83-priority",
+    "shape": "priority|one||ability,altCost,card,face,mana,zone|",
+    "card": "Slicer, Hired Muscle",
+    "seen": 3,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-84-priority",
+    "shape": "priority|one||ability,altCost,card,faceDown,mana,zone|",
+    "card": "Hooded Hydra",
+    "seen": 75,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-85-priority",
+    "shape": "priority|one||ability,card,face,mana,playFrom,zone|",
+    "card": "Dusk // Dawn",
+    "seen": 17,
+    "prompt": "You have priority. Play something or pass."
+  },
+  {
+    "name": "sweep-86-select",
+    "shape": "select|exactly||card,group,groupSize|",
+    "card": "Disciple of Bolas",
+    "seen": 10,
+    "prompt": "Discard 3 cards (your maximum hand size is 7)."
+  },
+  {
+    "name": "sweep-87-select",
+    "shape": "select|one|source|card,player|",
+    "card": "Otharri, Suns' Glory",
+    "seen": 2,
+    "prompt": "Otharri, Suns' Glory\n - Then create a 2/2 red Rebel creature token that's tapped and attacking for each experience counter you have.\nChoose which defender to attack with Rebel Token"
+  },
+  {
+    "name": "sweep-88-select",
+    "shape": "select|one||card,group,groupSize|",
+    "card": "Kozilek, Butcher of Truth",
+    "seen": 15,
+    "prompt": "Discard 1 card (your maximum hand size is 7)."
+  },
+  {
+    "name": "sweep-89-select",
+    "shape": "select|one||card|",
+    "card": "Eerie Ultimatum",
+    "seen": 16,
+    "prompt": "You have multiple legendary permanents named \"Chandra Nalaar\" in play.\n\nChoose the one to stay on battlefield (the rest will be moved to graveyard)"
+  },
+  {
+    "name": "sweep-90-select",
+    "shape": "select|range|source|button,card,group,groupSize|cancel",
+    "card": "Ill-Timed Explosion",
+    "seen": 3,
+    "prompt": "Ill-Timed Explosion\n - \nSelect 2 cards to discard. (If you do: When you do, Ill-Timed Explosion deals X damage to each creature, where X is the highest mana value among the discarded cards.)"
+  },
+  {
+    "name": "sweep-91-select",
+    "shape": "select|range|source|card|",
+    "card": "Vastwood Hydra",
+    "seen": 1,
+    "prompt": "Vastwood Hydra\n\nChoose any number of creatures you control to distribute counters to (+1/+1)"
+  },
+  {
+    "name": "sweep-92-select",
+    "shape": "select|upto|source|card,group,groupSize|",
+    "card": "Evie Frye",
+    "seen": 1,
+    "prompt": "Evie Frye\n - When you discard a creature card this way, target creature you control can't be blocked this turn. \nDiscard 1 card"
+  },
+  {
+    "name": "sweep-93-target",
+    "shape": "target|one|currentTargets,retarget,source|button,card,player|cancel",
+    "card": "The Enigma Jewel",
+    "seen": 1,
+    "prompt": "Choose new targets for the copy of Locus of Enlightenment (now: Soldier Token), or keep the current ones.\nLocus of Enlightenment - {T}: Locus of Enlightenment deals 1 damage to any target.\n\nSelect any target"
+  },
+  {
+    "name": "sweep-94-target",
+    "shape": "target|one|currentTargets,retarget,source|button,card|cancel",
+    "card": "Amphibian Downpour",
+    "seen": 12,
+    "prompt": "Choose new targets for the copy of Amphibian Downpour (now: Soldier Token), or keep the current ones.\nAmphibian Downpour - Amphibian Downpour\n\nSelect target creature"
+  },
+  {
+    "name": "sweep-95-target",
+    "shape": "target|one|currentTargets,retarget,source|button,player|cancel",
+    "card": "Cut Your Losses",
+    "seen": 10,
+    "prompt": "Choose new targets for the copy of Cut Your Losses (now: You), or keep the current ones.\nCut Your Losses - Target player mills half their library, rounded down.\n\nSelect target player"
+  },
+  {
+    "name": "sweep-96-target",
+    "shape": "target|one|source|button,card,player|ok",
+    "card": "Inferno Titan",
+    "seen": 3,
+    "prompt": "Inferno Titan - Whenever Inferno Titan enters or attacks, it deals 3 damage divided as you choose among one, two, or three targets.\n\nSelect any target to distribute damage to\nTargeted: \nSoldier Token\n(2 more can be targeted)"
+  },
+  {
+    "name": "sweep-97-target",
+    "shape": "target|one|source|button,hint,player,skip|ok",
+    "card": "Endurance",
+    "seen": 15,
+    "prompt": "Endurance - When Endurance enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\n\nSelect up to one target player"
+  },
+  {
+    "name": "sweep-98-target",
+    "shape": "target|one|source|button,hint,skip|cancel,ok",
+    "card": "Thwart the Grave",
+    "seen": 8,
+    "prompt": "Thwart the Grave - Return target creature card and up to one target Cleric, Rogue, Warrior, or Wizard card from your graveyard to the battlefield. \n\nChoose up to one target Cleric, Rogue, Warrior, or Wizard creature card in your graveyard\nParent Targeted:[Grizzly Bears]"
+  },
+  {
+    "name": "sweep-99-target",
+    "shape": "target|one|source|button,player|ok",
+    "card": "Kozilek, the Broken Reality",
+    "seen": 5,
+    "prompt": "Kozilek, the Broken Reality - When you cast this spell, up to two target players each manifest two cards from their hands. For each card manifested this way, you draw a card. (To manifest a card, put it onto the battlefield face down as a 2/2 creature. Turn it face up any time for its mana cost if it's a creature card.)\n\nSelect up to two target players\nTargeted: \nYou\n(1 more can be targeted)"
+  }
+]

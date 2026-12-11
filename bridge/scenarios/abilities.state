@@ -1,0 +1,14 @@
+# Activated ability + flash on the opponent's turn (both seats are bridge players).
+# p0 = "You": Prodigal Pyromancer ({T}: 1 damage to any target), Ambush Viper (flash, deathtouch) in hand.
+# p1 = "Opponent": Raging Goblin (1/1) and Hill Giant (3/3), who will attack on turn 2.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Ambush Viper
+p0battlefield=Prodigal Pyromancer;Forest;Forest;Mountain
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Mountain
+p1battlefield=Raging Goblin;Hill Giant;Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

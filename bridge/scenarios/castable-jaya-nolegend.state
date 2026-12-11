@@ -1,0 +1,14 @@
+# R16 castable (owner report): the same board WITHOUT a legendary creature or planeswalker: Jaya's Immolating Inferno can't be
+# cast (CR 205.4e, legendary sorcery); the hand card says why ("cantCast").
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Jaya's Immolating Inferno;Mountain
+p0battlefield=Grizzly Bears;Mountain;Mountain;Mountain;Mountain;Sacred Foundry;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac;T:c_a_treasure_sac
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

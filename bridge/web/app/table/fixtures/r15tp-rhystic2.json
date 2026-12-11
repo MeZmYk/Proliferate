@@ -1,0 +1,760 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "payMana",
+  "prompt": "Pay {1} for Opponent's Rhystic Study? If you don't pay, its effect happens.\nWhenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+  "min": 1,
+  "max": 1,
+  "unless": true,
+  "optional": true,
+  "payFor": "Opponent",
+  "unlessCard": "Rhystic Study",
+  "unlessText": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+  "canPay": true,
+  "plannedTaps": [
+   {
+    "id": 149,
+    "name": "Island"
+   }
+  ],
+  "source": {
+   "id": 201,
+   "name": "Rhystic Study",
+   "types": [
+    "Enchantment"
+   ],
+   "subtypes": [],
+   "colors": [
+    "U"
+   ],
+   "manaCost": "{2}{U}",
+   "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Auto",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "Don't pay",
+    "button": "cancel"
+   },
+   {
+    "id": 2,
+    "label": "Forest (You, #146)",
+    "card": {
+     "id": 146,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 3,
+    "label": "Forest (You, #147)",
+    "card": {
+     "id": 147,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 4,
+    "label": "Forest (You, #148)",
+    "card": {
+     "id": 148,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 5,
+    "label": "Island (You, #149)",
+    "card": {
+     "id": 149,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 6,
+    "label": "Island (You, #150)",
+    "card": {
+     "id": 150,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 149,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 150,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 201,
+       "name": "Rhystic Study",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{2}{U}",
+       "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+      },
+      {
+       "id": 202,
+       "name": "Smothering Tithe",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "manaCost": "{3}{W}",
+       "text": "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."
+      },
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 900,
+     "source": {
+      "id": 201,
+      "name": "Rhystic Study",
+      "types": [
+       "Enchantment"
+      ],
+      "subtypes": [],
+      "colors": [
+       "U"
+      ],
+      "manaCost": "{2}{U}",
+      "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+     },
+     "controller": "Opponent",
+     "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+     "spell": false
+    }
+   ]
+  }
+ },
+ {
+  "type": "decision",
+  "seq": 2,
+  "kind": "payMana",
+  "prompt": "Pay {1} for Opponent's Rhystic Study? If you don't pay, its effect happens.\nWhenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+  "min": 1,
+  "max": 1,
+  "unless": true,
+  "optional": true,
+  "payFor": "Opponent",
+  "unlessCard": "Rhystic Study",
+  "unlessText": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+  "canPay": true,
+  "plannedTaps": [
+   {
+    "id": 149,
+    "name": "Island"
+   }
+  ],
+  "source": {
+   "id": 201,
+   "name": "Rhystic Study",
+   "types": [
+    "Enchantment"
+   ],
+   "subtypes": [],
+   "colors": [
+    "U"
+   ],
+   "manaCost": "{2}{U}",
+   "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Auto",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "Don't pay",
+    "button": "cancel"
+   },
+   {
+    "id": 2,
+    "label": "Forest (You, #146)",
+    "card": {
+     "id": 146,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 3,
+    "label": "Forest (You, #147)",
+    "card": {
+     "id": 147,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 4,
+    "label": "Forest (You, #148)",
+    "card": {
+     "id": 148,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 5,
+    "label": "Island (You, #149)",
+    "card": {
+     "id": 149,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 6,
+    "label": "Island (You, #150)",
+    "card": {
+     "id": 150,
+     "name": "Island",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Island"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [
+      {
+       "id": 161,
+       "name": "Consider",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{U}",
+       "text": "Look at the top card of your library. You may put that card into your graveyard.\nDraw a card."
+      }
+     ],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 149,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 150,
+       "name": "Island",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Island"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 201,
+       "name": "Rhystic Study",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "U"
+       ],
+       "manaCost": "{2}{U}",
+       "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+      },
+      {
+       "id": 202,
+       "name": "Smothering Tithe",
+       "types": [
+        "Enchantment"
+       ],
+       "subtypes": [],
+       "colors": [
+        "W"
+       ],
+       "manaCost": "{3}{W}",
+       "text": "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."
+      },
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": [
+    {
+     "id": 900,
+     "source": {
+      "id": 201,
+      "name": "Rhystic Study",
+      "types": [
+       "Enchantment"
+      ],
+      "subtypes": [],
+      "colors": [
+       "U"
+      ],
+      "manaCost": "{2}{U}",
+      "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+     },
+     "controller": "Opponent",
+     "text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+     "spell": false
+    }
+   ]
+  }
+ }
+]

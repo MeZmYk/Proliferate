@@ -1,0 +1,12 @@
+# R15 engine-leftovers: 24 simultaneous triggers when Grizzly Bears enters: 12 Soul Warden (identical) + 12 Essence Warden.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Grizzly Bears
+p0battlefield=Forest;Forest;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Soul Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden;Essence Warden
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Plains
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

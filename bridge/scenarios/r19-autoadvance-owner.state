@@ -1,0 +1,13 @@
+# R19 rules (#9): the owner's hand: a Plains to play, then nothing castable with 1 white mana (Starstorm / Banefire are X
+# spells needing red, Command Tower is a second land). After the land drop main phase 1 must pass by itself.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains;Plains;Starstorm;Brash Taunter;Banefire;Command Tower;Volcanic Fallout;Revitalize
+p0battlefield=
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

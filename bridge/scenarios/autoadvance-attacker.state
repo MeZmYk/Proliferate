@@ -1,0 +1,12 @@
+# R14 engine auto-advance: Grizzly Bears can attack: after the land drop the main phase passes but attacks are still asked.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Forest;Colossal Dreadmaw
+p0battlefield=Forest;Grizzly Bears
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,297 @@
+// Proliferate: automatic update notices (new cards from Forge, new app versions) and the Settings "App updates"
+// panel. Server side: AppUpdate.java, GET/POST /api/update/... (docs/APP-API.md "Automatic updates"). GPL-3.0-or-later.
+import { get, post } from './api.js';
+import { esc, icon, toast, dialog, confirmDialog } from './ui.js';
+import { gameMounted } from './game.js';
+import { sessionCount } from './store.js';   // R15 shell-polish: no card reminder in a stranger's first minutes
+
+const SEEN_KEY = 'updates.dismissed';   // notice keys the player closed ("Later"): shown again only for something newer
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const day = iso => { try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso || ''; } };
+
+function seen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { return []; } }
+function dismiss(key) {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen().filter(k => k !== key), key].slice(-30))); } catch { /* private mode */ }
+}
+
+export const getUpdateStatus = () => get('/api/update/status');
+
+/** Very small Markdown for release notes: headings, bullets, **bold**, `code`, paragraphs. Escaped first. */
+export function notesHtml(md) {
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const out = [];
+  let list = false;
+  for (const raw of String(md || '').split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (li) { if (!list) { out.push('<ul style="margin:4px 0 8px 18px">'); list = true; } out.push(`<li>${inline(li[1])}</li>`); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) out.push(`<h3 style="margin:10px 0 4px">${inline(h[2])}</h3>`);
+    else if (line.trim()) out.push(`<p style="margin:4px 0">${inline(line)}</p>`);
+  }
+  if (list) out.push('</ul>');
+  return out.join('') || '<p class="dim">No notes for this version.</p>';
+}
+
+export function showNotes(latest) {
+  dialog({ title: `What's new in Proliferate ${latest.version}`, wide: true,
+    body: `<div class="small dim" style="margin-bottom:8px">${latest.date ? esc(latest.date) + ' · ' : ''}${esc(latest.sizeText || '')}</div>${notesHtml(latest.notes)}`,
+    buttons: [{ label: 'Close', value: true, kind: 'primary' }] });
+}
+
+export async function downloadUpdate() {
+  const r = await post('/api/update/download', {});
+  if (r.ok === false) { toast(r.error, 'bad'); return null; }
+  toast('Downloading the update…');
+  return r;
+}
+
+export async function applyUpdate(version) {
+  let playing = false;
+  try { playing = !!(await get('/api/game/status')).running; } catch { /* no game info */ }
+  const ok = await confirmDialog(`Restart to update to ${version}?`,
+    (playing ? 'A game is in progress: it will end. ' : '') + 'Proliferate closes, installs the new version (your decks, results and settings are kept) and opens again. This takes up to a minute.',
+    'Restart to update');
+  if (!ok) return;
+  const r = await post('/api/update/apply', {});
+  if (r.ok === false) { toast(r.error, 'bad'); return; }
+  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(8,10,16,.88)">
+    <div class="panel" style="max-width:440px;text-align:center"><h2>Updating to ${esc(version)}…</h2>
+    <p class="dim">Proliferate is installing the update and will open again in a new window. You can close this one.</p></div></div>`);
+  setTimeout(() => { try { window.close(); } catch { /* not allowed: the message stays */ } }, 4000);
+}
+
+// ------------------------------------------------------------------ quiet notices (shell)
+let box = null, timer = null, busyKey = null;
+const hiddenNow = new Set();   // R8: progress notices closed with × stay away for this session
+
+// R15 shell-polish (U1, owner: nothing on top of a screen, nothing that pushes it down): the notices are a small, calm
+// chip in the left sidebar's footer, above the "Server ready" line. They cover nothing and move nothing in the main
+// area. Two lines: what it is, then small text buttons (Install / Later ...). More than one: one chip "2 updates" that
+// opens Settings. With the sidebar collapsed (narrow window: the footer is hidden) a dot on Settings says the same,
+// with a tooltip. Hidden during a game and on Settings (its panels show the same with buttons), as before.
+function ensureBox() {
+  if (box && box.isConnected) return box;
+  const foot = document.querySelector('.nav .nav-foot');
+  box = document.createElement('div');
+  box.id = 'updateNotices';
+  box.setAttribute('aria-live', 'polite');
+  box.setAttribute('aria-label', 'Updates');
+  if (foot) foot.prepend(box);
+  if (!document.getElementById('updChipCss')) {
+    const css = document.createElement('style');
+    css.id = 'updChipCss';
+    css.textContent = `
+      #updateNotices:empty { display: none; }
+      .upd-chip { margin: 0 0 10px; padding: 7px 9px 5px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
+      .upd-chip .upd-line { display: flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 600; min-width: 0; }
+      .upd-chip .upd-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+      .upd-chip .upd-line::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--upd-c, var(--info)); }
+      .upd-chip.good { --upd-c: var(--good); } .upd-chip.warn { --upd-c: var(--warn); } .upd-chip.bad { --upd-c: var(--bad); }
+      .upd-chip .upd-acts { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 2px 0 0 8px; }
+      .upd-chip .upd-acts button { background: none; border: 0; padding: 2px 6px; margin-left: -6px; margin-right: 6px; border-radius: 6px; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
+      .upd-chip .upd-acts button:hover { background: rgba(255,255,255,.06); }
+      .upd-chip .upd-acts button.dim { color: var(--ink-dim); }
+      .upd-chip .progress { height: 4px; margin: 5px 0 3px 14px; }
+      @media (max-width: 820px) {
+        .nav a.nav-item[data-upd]::after { content: ""; position: absolute; top: 7px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+      }`;
+    document.head.appendChild(css);
+  }
+  return box;
+}
+
+/** One chip: {key, kind, line, tip, actions: [{label, run, dim}], pct}. */
+function chipEl(n) {
+  const el = document.createElement('div');
+  el.className = `upd-chip ${n.kind || 'info'}`;
+  el.dataset.key = n.key;
+  if (n.tip) el.title = n.tip;
+  el.innerHTML = `<div class="upd-line"><span>${esc(n.line)}</span></div>
+    ${n.pct != null ? `<div class="progress"><div class="fill" style="width:${n.pct}%"></div></div>` : ''}
+    ${(n.actions || []).length ? `<div class="upd-acts">${n.actions.map((a, i) => `<button type="button" data-i="${i}"${a.dim ? ' class="dim"' : ''}>${esc(a.label)}</button>`).join('')}</div>` : ''}`;
+  el.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => n.actions[+b.dataset.i].run(el));
+  return el;
+}
+
+/** The dot on Settings when the sidebar is collapsed (and its tooltip). */
+function markSettings(items) {
+  const nav = document.querySelector('.nav a.nav-item[data-route="settings"]');
+  if (!nav) return;
+  if (!nav.dataset.baseTitle) nav.dataset.baseTitle = nav.getAttribute('title') || '';
+  if (items.length) {
+    nav.dataset.upd = String(items.length);
+    nav.title = items.length === 1 ? `${items[0].line} (see Settings)` : `${items.length} updates (see Settings)`;
+  } else {
+    delete nav.dataset.upd;
+    if (nav.dataset.baseTitle) nav.title = nav.dataset.baseTitle; else nav.removeAttribute('title');
+  }
+}
+
+function render(st) {
+  const b = ensureBox();
+  if (gameMounted() || document.documentElement.classList.contains('in-game')) sawGame = true;   // R15 shell-polish: see firstRunQuiet()
+  const done = seen();
+  const items = [];
+  const later = key => ({ label: 'Later', dim: true, run: () => { dismiss(key); poll(); } });
+  const ok = key => ({ label: 'OK', run: () => { dismiss(key); poll(); } });
+  const app = st.app || {}, cards = st.cards || {};
+
+  // 1) the result of an app update (shown once)
+  const res = app.lastResult;
+  if (res && !done.includes('result:' + res.id)) {
+    const k = 'result:' + res.id;
+    items.push(res.ok ? { key: k, kind: 'good', line: `Updated to ${res.to}`, tip: `Updated to Proliferate ${res.to}.`, actions: [ok(k)] }
+      : { key: k, kind: 'bad', line: `Update to ${res.to} undone`, tip: `The update to ${res.to} did not work and was undone. ${res.error || ''}`, actions: [ok(k)] });
+  }
+  // 2) a new app version
+  const v = app.latest && app.latest.version;
+  if (v && ['available', 'downloading', 'verified', 'ready', 'error'].includes(app.state)) {
+    const k = 'app:' + v + (app.state === 'ready' ? ':ready' : '');
+    if (app.state === 'downloading') {
+      const pct = app.total ? Math.round(100 * app.done / app.total) : 0;
+      items.push({ key: 'app-dl', line: `Downloading ${v}… ${pct}%`, tip: `Downloading Proliferate ${v}`, pct });
+    } else if (!done.includes(k)) {
+      if (app.state === 'ready') {
+        items.push({ key: k, kind: 'good', line: `Proliferate ${v} is ready`, tip: `Proliferate ${v} is downloaded and ready: restart to update (decks, results and settings are kept).`,
+          actions: [{ label: 'Restart', run: () => applyUpdate(v) }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
+      } else if (app.state === 'verified') {
+        items.push({ key: k, line: `Proliferate ${v} downloaded`, tip: `Proliferate ${v} was downloaded and verified. ${app.message || ''}`, actions: [later(k)] });
+      } else if (app.state === 'error') {
+        items.push({ key: k, kind: 'warn', line: `${v} could not download`, tip: `Proliferate ${v} could not be downloaded. ${app.message || ''}`,
+          actions: [{ label: 'Try again', run: async () => { await downloadUpdate(); poll(); } }, later(k)] });
+      } else {
+        items.push({ key: k, line: `Proliferate ${v} is available`, tip: `A new version of Proliferate (${v}) is available.`,
+          actions: [{ label: 'Download', run: async () => { await downloadUpdate(); poll(); } }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
+      }
+    }
+  }
+  // 3) cards from Forge
+  if (cards.installing) {
+    const job = cards.job || {};
+    items.push({ key: 'cards-job', line: `Installing card updates…${job.total ? ` ${job.done}/${job.total}` : ''}`, tip: `Installing card updates: ${job.phase || ''}`,
+      pct: job.total ? Math.round(100 * job.done / job.total) : null });
+  } else if (cards.pendingRestart && cards.pendingCommit) {
+    const k = 'cards-restart:' + cards.pendingCommit;
+    const n = cards.pendingNewCards || cards.pendingCards || 0;
+    if (!done.includes(k)) items.push({ key: k, kind: 'good', line: 'Card updates: restart to use', tip: `Installed ${plural(n, cards.pendingNewCards ? 'new card' : 'card')}. Quit Proliferate and start it again; the cards go in as it starts.`, actions: [ok(k)] });
+  } else if (cards.available && cards.upstreamCommit && !firstRunQuiet()) {
+    const k = 'cards:' + cards.upstreamCommit;
+    if (!done.includes(k)) {
+      // R15 shell-polish: plain words for a stranger ("1 card fix available (from Forge)" meant nothing). The count is the
+      // daily check's (only scripts this engine can use); Settings > Card updates explains when its own check differs.
+      const parts = [];
+      if (cards.newCards) parts.push(plural(cards.newCards, 'new card'));
+      if (cards.changedCards) parts.push(`${cards.changedCards} fix${cards.changedCards === 1 ? '' : 'es'}`);
+      const sample = (cards.sampleNew || []).slice(0, 4);
+      items.push({ key: k, line: `Card updates: ${parts.join(', ')}`,
+        tip: `New and corrected cards from the Forge rules project. Installing takes a minute; restart Proliferate afterwards.${sample.length ? ' New: ' + sample.join(', ') + (cards.newCards > sample.length ? '…' : '') : ''}`,
+        actions: [{ label: 'Install', run: async el => {
+          const r = await post('/api/cards/update', {});
+          if (r.ok === false) { toast(r.error, 'bad'); return; }
+          el.remove(); toast('Installing new cards in the background…'); setTimeout(poll, 1500);
+        } }, later(k)] });
+    }
+  }
+  for (let i = items.length - 1; i >= 0; i--) if (hiddenNow.has(items[i].key)) items.splice(i, 1);
+  busyKey = app.state === 'downloading' || cards.installing ? 'busy' : null;
+  // never during a game; not on Settings either (its Card updates / App updates panels show the same, with buttons)
+  const away = gameMounted() || /^#\/?settings/.test(location.hash);
+  markSettings(away ? [] : items);
+  const shown = away ? [] : items.length > 1
+    ? [{ key: 'many:' + items.map(n => n.key).join(','), line: `${items.length} updates`, tip: items.map(n => n.line).join(' · '),
+      actions: [{ label: 'Open Settings', run: () => { location.hash = '#/settings'; } }] }]
+    : items;
+  const sig = shown.map(n => n.key + '|' + n.line).join(',');
+  if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(...shown.map(chipEl)); }
+}
+
+// R15 shell-polish: a stranger's first start shows no card reminder until a first game is over (or the second launch).
+let playedOnce = false, sawGame = false;
+function firstRunQuiet() {
+  if (playedOnce || sessionCount() >= 2) return false;
+  if (gameMounted() || document.documentElement.classList.contains('in-game')) sawGame = true;
+  else if (sawGame) playedOnce = true;   // back from a game of this session
+  return !playedOnce;
+}
+async function noteRecords() {   // a game finished in an earlier session (records kept by the server)
+  if (playedOnce || sessionCount() >= 2) return;
+  try { const r = await get('/api/records?limit=1'); if (r && r.total > 0) playedOnce = true; } catch { /* no records route */ }
+}
+
+async function poll() {
+  clearTimeout(timer);
+  let st = null;
+  await noteRecords();
+  try { st = await getUpdateStatus(); } catch { /* server offline or older: no notices */ }
+  if (st && st.ok !== false) render(st);
+  timer = setTimeout(poll, busyKey ? 2000 : 60000);
+}
+
+/** Started once by the shell. First look a few seconds after start; the server's own checks run ~45 s after start. */
+export function startUpdateNotices() {
+  setTimeout(poll, 6000);
+  // R15 shell-polish: a game of this session (the table puts "in-game" on <html>; "#/game" is not always a hashchange)
+  new MutationObserver(() => { if (document.documentElement.classList.contains('in-game')) sawGame = true; })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  // R15 shell-polish: note a game of this session at once (the table can take longer than 300 ms to mount)
+  window.addEventListener('hashchange', () => { if (gameMounted() || /^#\/?game/.test(location.hash)) sawGame = true; setTimeout(poll, 300); });   // hide while the table is open, show after
+}
+
+// ------------------------------------------------------------------ Settings: App updates panel + card toggle
+export function mountAppUpdates(el) {
+  let t = null;
+  const draw = st => {
+    const app = st.app || {};
+    const v = app.latest && app.latest.version;
+    const notSetUp = !st.configured;
+    const state = notSetUp ? 'Updates not set up yet.' : (app.message || '');
+    const btn = [];
+    btn.push(`<button class="btn" id="auCheck" ${notSetUp || app.state === 'checking' || app.state === 'downloading' ? 'disabled' : ''}>${icon('search', 'sm')} Check now</button>`);
+    if (v && app.state === 'available') btn.push(`<button class="btn primary" id="auDownload">${icon('import', 'sm')} Download ${esc(v)}</button>`);
+    if (v && app.state === 'error') btn.push(`<button class="btn primary" id="auDownload">Try again</button>`);
+    if (app.canApply) btn.push(`<button class="btn primary" id="auApply">Restart to update</button>`);
+    if (v && ['available', 'ready', 'verified', 'downloading', 'error'].includes(app.state)) btn.push(`<button class="btn" id="auNotes">What's new</button>`);
+    const pct = app.state === 'downloading' && app.total ? Math.round(100 * app.done / app.total) : null;
+    el.innerHTML = `
+      <div class="set-row"><div class="lbl"><b>Version</b><span>Proliferate ${esc(st.version)} · ${esc(st.channel)} channel${st.packaged ? '' : ' · running from the project'}</span></div></div>
+      <div class="set-row"><div class="lbl"><b>Updates</b><span>${esc(state)}${app.lastCheck ? ` <span class="dim">Last checked ${esc(day(app.lastCheck))}.</span>` : ''}
+        ${notSetUp && st.notConfiguredReason ? `<br><span class="dim small">${esc(st.notConfiguredReason)}</span>` : ''}
+        ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet (or the project is still private).${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
+      ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
+      ${st.releasesPage ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
+    const $ = s => el.querySelector(s);
+    if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
+    if ($('#auDownload')) $('#auDownload').onclick = async () => { await downloadUpdate(); refresh(); };
+    if ($('#auApply')) $('#auApply').onclick = () => applyUpdate(v);
+    if ($('#auNotes')) $('#auNotes').onclick = () => showNotes(app.latest);
+    return app.state === 'downloading' || app.state === 'checking';
+  };
+  const refresh = async () => {
+    clearTimeout(t);
+    if (!el.isConnected) return;
+    try {
+      const st = await getUpdateStatus();
+      if (st.ok === false) { el.textContent = st.error; return; }
+      if (draw(st)) t = setTimeout(refresh, 1000);
+    } catch (e) { el.innerHTML = `<p class="dim small">${esc(e.message)}</p>`; }
+  };
+  refresh();
+}
+
+/** The "Install new cards automatically" switch in Settings → Card updates. */
+export async function mountAutoCards(input) {
+  try {
+    const st = await getUpdateStatus();
+    input.checked = !!(st.cards && st.cards.autoInstall);
+  } catch { input.disabled = true; }
+  input.onchange = async () => {
+    try {
+      const r = await post('/api/update/settings', { autoInstallCards: input.checked });
+      if (r.ok === false) throw new Error(r.error);
+      toast(input.checked ? 'New cards will install by themselves (you still restart to use them).' : 'You will be asked before new cards install.', 'good');
+    } catch (e) { toast(e.message, 'bad'); input.checked = !input.checked; }
+  };
+}

@@ -1,0 +1,14 @@
+# R18 undo (probe, only when named): many kinds of casts, to list every question asked while casting and whether it can
+# be cancelled. p0 = "You" with 16 lands of all colours, creatures to sacrifice, and abilities with targets / X.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Everflowing Chalice;Comet Storm;Fireball;Burst Lightning;Gigadrowse;Altar's Reap;Lightning Axe;Boros Charm;Fling;Tooth and Nail;Into the Roil;Stonecoil Serpent;Burn Trail;Treasure Cruise;Stoke the Flames;Into the Flood Maw;A Little Chat;Mountain
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Island;Island;Island;Forest;Forest;Forest;Swamp;Swamp;Swamp;Plains;Plains;Plains;Grizzly Bears;Hill Giant;Crypt Rats;Prodigal Pyromancer
+p0graveyard=Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain;Craw Wurm
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

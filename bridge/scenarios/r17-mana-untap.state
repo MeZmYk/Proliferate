@@ -1,0 +1,15 @@
+# R17 mana (owner: "a click should tap the mana and a click should untap the mana"). p0 = "You": Forest, Mountain,
+# Tropical Island (a dual), Sol Ring, a Treasure, Mystic Gate (a filter land: {W/U},{T}: add WW/WU/UU), Island, Plains;
+# Grizzly Bears ({1}{G}) and Endless One ({X}) in hand. Mid-payment, a source tapped for the payment is clicked again:
+# it untaps and its mana comes off the cost; a sacrificed Treasure says it can't.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Grizzly Bears;Endless One
+p0battlefield=Forest;Mountain;Tropical Island;Sol Ring;T:c_a_treasure_sac;Mystic Gate;Island;Plains
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

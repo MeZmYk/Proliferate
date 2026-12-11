@@ -1,0 +1,16 @@
+# R15 engine-leftovers: Chain of Smog in a three-player game (every player may copy it again and again); Shock to concede at.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chain of Smog;Shock;Island
+p0battlefield=Swamp;Swamp;Swamp;Mountain
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=Plains;Plains
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=20
+p2hand=Forest;Forest
+p2battlefield=Forest
+p2library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

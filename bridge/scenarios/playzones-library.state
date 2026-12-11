@@ -1,0 +1,13 @@
+# R11 play-from-other-zones: Courser of Kruphix (play lands from the top of your library) and the top card is a Forest;
+# the card under it is Grizzly Bears (a spell: Courser does not let you cast it).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Courser of Kruphix;Forest;Forest
+p0library=Forest;Grizzly Bears;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

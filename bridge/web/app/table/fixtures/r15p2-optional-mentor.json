@@ -1,0 +1,268 @@
+[
+ {
+  "type": "decision",
+  "seq": 1,
+  "kind": "payMana",
+  "prompt": "You may pay {1} (optional: Don't pay to decline).\nMentor of the Meek - {1}: Draw a card.\n\nPay Mana Cost: {1}",
+  "min": 1,
+  "max": 1,
+  "optional": true,
+  "canPay": true,
+  "source": {
+   "id": 141,
+   "name": "Mentor of the Meek",
+   "types": [
+    "Creature"
+   ],
+   "subtypes": [
+    "Human",
+    "Soldier"
+   ],
+   "colors": [
+    "W"
+   ],
+   "power": 2,
+   "toughness": 2,
+   "basePower": 2,
+   "baseToughness": 2,
+   "manaCost": "{2}{W}",
+   "text": "Whenever another creature with power 2 or less you control enters, you may pay {1}. If you do, draw a card.",
+   "tapped": false
+  },
+  "options": [
+   {
+    "id": 0,
+    "label": "Auto",
+    "button": "ok"
+   },
+   {
+    "id": 1,
+    "label": "Don't pay",
+    "button": "cancel"
+   },
+   {
+    "id": 2,
+    "label": "Forest (You, #146)",
+    "card": {
+     "id": 146,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 3,
+    "label": "Forest (You, #147)",
+    "card": {
+     "id": 147,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   },
+   {
+    "id": 4,
+    "label": "Forest (You, #148)",
+    "card": {
+     "id": 148,
+     "name": "Forest",
+     "types": [
+      "Land"
+     ],
+     "subtypes": [
+      "Forest"
+     ],
+     "colors": [],
+     "supertypes": [
+      "Basic"
+     ],
+     "tapped": false,
+     "text": ""
+    }
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 5,
+   "phase": "MAIN1",
+   "activePlayer": "You",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Opponent"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 32,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 146,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 147,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 148,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "supertypes": [
+        "Basic"
+       ],
+       "tapped": false,
+       "text": ""
+      },
+      {
+       "id": 141,
+       "name": "Mentor of the Meek",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Human",
+        "Soldier"
+       ],
+       "colors": [
+        "W"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{2}{W}",
+       "text": "Whenever another creature with power 2 or less you control enters, you may pay {1}. If you do, draw a card.",
+       "tapped": false
+      },
+      {
+       "id": 138,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2,
+       "manaCost": "{1}{G}",
+       "text": "",
+       "tapped": false
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    },
+    {
+     "name": "Opponent",
+     "seat": 2,
+     "life": 28,
+     "poison": 0,
+     "handSize": 3,
+     "librarySize": 50,
+     "manaPool": {},
+     "hand": [],
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 203,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "manaCost": "{3}{R}",
+       "text": "",
+       "tapped": true
+      }
+     ],
+     "lands": {},
+     "firstLands": {},
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": []
+    }
+   ],
+   "stack": []
+  }
+ }
+]

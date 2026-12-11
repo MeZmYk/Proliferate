@@ -1,0 +1,11 @@
+# R15 boards-b: Sanguine Bond + Exquisite Blood, a mandatory loop that ends when the opponent dies (a win, never a draw).
+# The test adds p1life=N (the loop length). You cast Chaplain's Blessing (gain 5) to start it.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chaplain's Blessing
+p0battlefield=Sanguine Bond;Exquisite Blood;Plains;Plains;Swamp
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

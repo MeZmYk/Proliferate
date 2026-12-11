@@ -1,0 +1,11 @@
+# R15 boards-b: an extra-turn chain: six Time Warps cast on turn 1 = turns 2-7 are yours, turn 8 the opponent's.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Time Warp;Time Warp;Time Warp;Time Warp;Time Warp;Time Warp
+p0battlefield=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

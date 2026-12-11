@@ -1,0 +1,12 @@
+# We start with a Grizzly Bears (2/2) ready to attack; the opponent has an untapped Hill Giant (3/3).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Forest;Forest
+p0battlefield=Grizzly Bears;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Mountain;Mountain;Mountain
+p1battlefield=Hill Giant;Mountain;Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

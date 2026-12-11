@@ -1,0 +1,12 @@
+# R15 engine-leftovers: Chain of Smog, both players copy it again and again ("That player may copy this spell").
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chain of Smog;Island;Island
+p0battlefield=Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=Plains;Plains
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

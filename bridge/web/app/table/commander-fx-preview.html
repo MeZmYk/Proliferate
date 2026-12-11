@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commander entrance preview (32 colour identities)</title>
+<!-- R19 commander (fix #4): review page for the commander entrance. No sound unless &sound=1.
+     commander-fx-preview.html                 a grid of the 32 colour identities: click one to play it
+     ?play=WUB[&mode=short][&reduced=1]        play one at once (colourless: play=C)
+     ?show=WUBRG&t=900                         draw that moment (ms) and hold it (screenshots); &name=Card Name overrides
+     ?all=1[&mode=short]                       play all 32 in a row -->
+<link rel="stylesheet" href="./table.css">
+<link rel="stylesheet" href="./frame.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0d12; color: #e9eef4; font: 13px system-ui, sans-serif; }
+  #host { position: fixed; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #16202e, #0a0e15 70%); }
+  #grid { position: fixed; left: 12px; top: 12px; right: 12px; z-index: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+  #grid button { padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(20,26,35,.85); color: inherit; cursor: pointer; font: inherit; }
+  #grid button b { display: block; color: #e8b54d; letter-spacing: .08em; }
+  #grid button span { display: block; font-size: 11px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #grid button:hover { border-color: #e8b54d; }
+  #bar { position: fixed; left: 12px; bottom: 10px; z-index: 1; display: flex; gap: 10px; align-items: center; opacity: .85; }
+  body.solo #grid, body.solo #bar { display: none; }
+  .mock { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; width: 92px; height: 128px; border-radius: 6px; border: 1px dashed rgba(232,181,77,.6); display: grid; place-items: center; font-size: 11px; color: #e8b54d; }
+</style>
+</head>
+<body>
+<div id="host"><div class="mock" id="home">board spot</div></div>
+<div id="grid"></div>
+<div id="bar"><label>Mode <select id="mode"><option value="full">Full (2 s)</option><option value="short">Short (1 s)</option></select></label>
+  <label><input type="checkbox" id="reduced"> Reduced motion</label><button id="all">Play all 32</button><span id="now"></span></div>
+<script type="module">
+import { playEntrance, strandPlan, identityName } from './commander-fx.js';
+
+// one real commander per colour identity (pictures come from the app's normal image loader)
+const SAMPLES = {
+  C: ['Kozilek, the Great Distortion', ['Legendary', 'Creature']],
+  W: ['Adeline, Resplendent Cathar'], U: ['Talrand, Sky Summoner'], B: ["K'rrik, Son of Yawgmoth"], R: ['Krenko, Mob Boss'], G: ['Selvala, Heart of the Wilds'],
+  WU: ['Brago, King Eternal'], WB: ['Teysa Karlov'], WR: ['Winota, Joiner of Forces'], WG: ["Trostani, Selesnya's Voice"], UB: ["Yuriko, the Tiger's Shadow"],
+  UR: ['Niv-Mizzet, Parun'], UG: ['Tatyova, Benthic Druid'], BR: ['Prosper, Tome-Bound'], BG: ['Meren of Clan Nel Toth'], RG: ['Xenagos, God of Revels'],
+  WUB: ['Raffine, Scheming Seer'], WUR: ['Elsha of the Infinite'], WUG: ['Chulane, Teller of Tales'], WBR: ['Alesha, Who Smiles at Death'],
+  WBG: ['Karador, Ghost Chieftain'], WRG: ["Gishath, Sun's Avatar"], UBR: ['Kess, Dissident Mage'], UBG: ['Muldrotha, the Gravetide'],
+  URG: ['Animar, Soul of Elements'], BRG: ['Korvold, Fae-Cursed King'],
+  WUBR: ['Breya, Etherium Shaper'], WUBG: ["Atraxa, Praetors' Voice"], WURG: ['Kynaios and Tiro of Meletis'], WBRG: ['Saskia the Unyielding'], UBRG: ['Yidris, Maelstrom Wielder'],
+  WUBRG: ['The Ur-Dragon'],
+};
+const KEYS = Object.keys(SAMPLES);
+const q = new URLSearchParams(location.search);
+const host = document.getElementById('host');
+const card = (key, i) => {
+  const ci = key === 'C' ? [] : key.split('');
+  return { id: 9000 + i, name: q.get('name') || SAMPLES[key][0], colorIdentity: ci, colors: ci, types: ['Creature'], supertypes: ['Legendary'], commander: true };
+};
+let running = null;
+function run(key, extra = {}) {
+  running?.skip?.();
+  const i = KEYS.indexOf(key);
+  const plan = strandPlan(key === 'C' ? [] : key.split(''));
+  document.getElementById('now').textContent = `${key}: ${identityName(plan.cols)} · strands ${plan.strands.join(' ')}${plan.accents.length ? ' · accents ' + plan.accents.join(' ') : ''}`;
+  running = playEntrance(host, card(key, i), {
+    mode: q.get('mode') || document.getElementById('mode').value, reduced: q.get('reduced') === '1' || document.getElementById('reduced').checked,
+    who: i % 2 ? "Ashling's commander" : 'Your commander', sound: q.get('sound') === '1', seed: 1000 + i,
+    targetRect: () => document.getElementById('home').getBoundingClientRect(), ...extra,
+  });
+  window.__running = key;
+  return running.done;
+}
+const grid = document.getElementById('grid');
+for (const k of KEYS) {
+  const b = document.createElement('button');
+  b.innerHTML = `<b>${k}</b><span>${SAMPLES[k][0]}</span>`;
+  b.onclick = () => run(k);
+  grid.append(b);
+}
+async function all() { for (const k of KEYS) { await run(k); await new Promise(r => setTimeout(r, 250)); } }
+document.getElementById('all').onclick = all;
+if (q.get('show')) { document.body.classList.add('solo'); run(q.get('show').toUpperCase(), { freeze: Number(q.get('t') || 900) }); }
+else if (q.get('play')) { document.body.classList.add('solo'); run(q.get('play').toUpperCase()); }
+else if (q.get('all')) all();
+window.__run = run;
+</script>
+</body>
+</html>

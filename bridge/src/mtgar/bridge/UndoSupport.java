@@ -1,0 +1,258 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+import com.google.gson.JsonObject;
+
+import forge.game.Game;
+import forge.game.card.Card;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.undo.UndoManager;
+
+/**
+ * Round 10: Undo for misclicks, on top of Forge's own undo (forge.game.undo.UndoManager, the one Forge's desktop
+ * screen uses for its "Undo" button). How Forge does it: right before a human gets a priority prompt it takes a
+ * checkpoint (a snapshot of the whole game); "undo" restores the previous checkpoint, i.e. the moment before your last
+ * action at priority (a land tapped for mana, a land played, a spell cast or an ability activated, with everything its
+ * payment did). Forge clears the history (a "barrier") whenever going back would be unfair: a new step or turn began,
+ * a card was drawn or milled, something random happened (shuffle, coin flip), hidden cards were shown (scry, surveil,
+ * reveals), another player acted. The bridge adds its own barriers in Decider (another player got priority, something
+ * on the stack resolved, a card left a library, a reveal was sent), so an undo can never take back anything another
+ * player has seen you do or anything you learned.
+ *
+ * The bridge's priority question replaces Forge's own prompt (BridgeController.chooseSpellAbilityToPlay), so this
+ * class calls the checkpoint itself before asking, describes what an undo would take back ("undo" on the decision),
+ * and performs it on the game thread when the client replies {"undo":true} (then the same priority is asked again).
+ * -Dmtgar.undo=false switches it off (no snapshots are taken at all).
+ */
+final class UndoSupport {
+    static final boolean ENABLED = !"false".equalsIgnoreCase(System.getProperty("mtgar.undo", "true"));
+
+    private final Game game;
+    private final Player player;
+
+    /** One undoable action: what the player chose at a priority prompt; noop = a cast that was cancelled (nothing changed). */
+    private record Step(String label, boolean noop) {}
+
+    /** Newest first; always as long as Forge's undo depth (trimmed at each checkpoint). */
+    private final Deque<Step> steps = new ArrayDeque<>();
+    private String pendingLabel = null;
+    private boolean pendingNoop = false;
+
+    UndoSupport(Game game, Player player) {
+        this.game = game;
+        this.player = player;
+        if (!ENABLED && game != null) game.getUndoManager().setMode(UndoManager.Mode.OFF);
+    }
+
+    private UndoManager um() { return game.getUndoManager(); }
+
+    /**
+     * Game thread, right before this player is asked a priority question: Forge's checkpoint (cheap after the first
+     * one: only what changed is recorded), then the action chosen at the previous prompt becomes an undo step.
+     */
+    void checkpoint() {
+        if (!ENABLED || game == null) return;
+        try {
+            UndoManager um = um();
+            // R15 boards-b (perf): a snapshot costs time in proportion to what is in the game, and every stack resolution is a
+            // barrier, so a combo loop takes a FULL snapshot before every priority question: Kiki-Jiki + Zealous Conscripts
+            // to 300 tokens took 536 s with undo vs 38 s without (about 1.5 s per click at the end). After two snapshots in a
+            // row slower than SLOW_MS, undo pauses while the battlefield is at least that big ("The board is too big for
+            // undo"), and comes back once it is a quarter smaller and the stack is empty.
+            int inPlay = game.getCardsIn(forge.game.zone.ZoneType.Battlefield).size();
+            // (resumes only with an empty stack: 300 end-step triggers on the stack made a snapshot take 3-4 s)
+            if (pausedAt > 0 && inPlay < pausedAt * 3 / 4 && game.getStack().isEmpty()) { pausedAt = 0; slowInARow = 0; }
+            if (pausedAt > 0) {
+                um.barrier(TOO_BIG);
+                steps.clear();
+                pendingLabel = null;
+                pendingNoop = false;
+                return;
+            }
+            long t0 = System.nanoTime();
+            String before = um.whyNot();
+            um.checkpoint(game, player);
+            keepTrueReason(before, um.whyNot());
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            slowInARow = ms > SLOW_MS ? slowInARow + 1 : 0;
+            if (ms > 100 && Boolean.getBoolean("mtgar.undo.timing")) System.err.println("[undo] checkpoint " + ms + " ms, " + inPlay + " cards in play");
+            if (slowInARow >= 2) {
+                pausedAt = inPlay;
+                System.err.println("[undo] paused: snapshots took " + ms + " ms with " + inPlay + " cards on the battlefield");
+            }
+            if (pendingLabel != null) steps.push(new Step(pendingLabel, pendingNoop));
+            pendingLabel = null;
+            pendingNoop = false;
+            int depth = um.depth();
+            while (steps.size() > depth) steps.removeLast();   // a barrier (or the size cap) dropped the oldest steps
+        } catch (RuntimeException e) {
+            System.err.println("[undo] checkpoint failed: " + e);
+            steps.clear();
+        }
+    }
+
+    /**
+     * R15 table-polish (LO-13): Forge's checkpoint sets "randomness used" when any random draw happened since the last
+     * prompt, and that overwrote the reason the bridge had already recorded. With AI opponents the draws are nearly
+     * always the AI deciding while it held priority over your spell, so Undo said "Something random happened" when the
+     * true reason was "another player had priority". Keep the earlier, more precise reason for the message (the refusal
+     * itself is unchanged); it is forgotten as soon as something becomes undoable again.
+     */
+    private String trueReason = null;
+
+    private void keepTrueReason(String before, String after) {
+        boolean randomNow = after != null && after.startsWith("randomness");
+        if (!randomNow) { trueReason = null; return; }
+        if (before != null && !before.startsWith("randomness")) trueReason = before;
+        // before also "randomness": nothing became undoable in between, keep the reason found earlier (if any)
+    }
+
+    /** R15 boards-b (perf): see checkpoint(). */
+    static final long SLOW_MS = Long.getLong("mtgar.undo.slowMs", 400);
+    static final String TOO_BIG = "Board too big for undo";
+    private int slowInARow = 0;
+    private int pausedAt = 0;   // battlefield size when undo paused (0 = not paused)
+
+    /** The player chose this at the priority prompt (it becomes undoable at the next checkpoint, if no barrier comes). */
+    void chose(SpellAbility sa) {
+        pendingLabel = sa == null ? "Pass priority" : describe(sa);
+        pendingNoop = false;
+    }
+
+    /** Forge played (true) or cancelled (false: Cancel while targeting / paying; Forge put everything back) the action. */
+    void played(SpellAbility sa, boolean ok) {
+        if (!ok && pendingLabel != null) pendingNoop = true;
+    }
+
+    /** "Cast Lightning Bolt", "Tap Forest for mana", "Play Forest", "Activate Sol Ring". */
+    static String describe(SpellAbility sa) {
+        Card c = sa.getHostCard();
+        String name = c == null ? "it" : c.getName();
+        if (sa.isManaAbility()) return "Tap " + name + " for mana";
+        if (sa.isLandAbility()) return "Play " + name;
+        if (sa.isSpell()) return "Cast " + name;
+        return "Activate " + name;
+    }
+
+    /** True when an undo would really change something now. Call after checkpoint(). */
+    boolean canUndo() {
+        if (!ENABLED || game == null) return false;
+        try {
+            if (!um().canUndo(player)) return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+        for (Step s : steps) if (!s.noop()) return true;
+        return false;
+    }
+
+    /**
+     * For the decision: {"can":true,"label":"Tap Forest for mana","steps":2} (label = what one undo takes back, steps =
+     * how many undos in a row are possible) or {"can":false,"why":"A card was drawn (hidden information)"}.
+     */
+    JsonObject info() {
+        JsonObject o = new JsonObject();
+        boolean can = canUndo();
+        o.addProperty("can", can);
+        if (can) {
+            int n = 0;
+            String label = null;
+            for (Step s : steps) if (!s.noop()) { if (label == null) label = s.label(); n++; }
+            o.addProperty("label", label);
+            o.addProperty("steps", n);
+        } else {
+            o.addProperty("why", whyNot());
+        }
+        return o;
+    }
+
+    /** Why Undo is off right now, in a player's words (Forge's barrier reason translated). */
+    String whyNot() {
+        if (!ENABLED || game == null) return "Undo is switched off on this server";
+        String r;
+        try {
+            r = um().whyNot();
+        } catch (RuntimeException e) {
+            r = null;
+        }
+        if (!steps.isEmpty() && r == null) return "Nothing to take back: your last cast was cancelled";
+        if (r != null && r.startsWith("randomness") && trueReason != null) r = trueReason;   // R15 table-polish (LO-13)
+        return friendly(r);
+    }
+
+    static String friendly(String r) {
+        if (r == null || r.isBlank()) return "Nothing to undo yet: you have not done anything since you got priority";
+        String t = r.toLowerCase();
+        if (t.startsWith("phase begin")) return "A new step began; undo only works within the step";
+        if (t.startsWith("turn ended")) return "The turn ended";
+        if (t.contains("another player had priority") || t.contains("opponent acted") || t.contains("another player")) return "An opponent has acted since";   // R15 table-polish (LO-13): plain words
+        if (t.contains("opponent declared")) return "An opponent declared attackers or blockers";
+        if (t.contains("card drawn")) return "A card was drawn (hidden information)";
+        if (t.contains("milled")) return "Cards were milled (hidden information)";
+        if (t.contains("left a library")) return "A card left a library (hidden information)";
+        if (t.contains("random")) return "Something random happened (shuffle, coin flip, die roll)";
+        if (t.contains("information revealed") || t.contains("reveal") || t.contains("scry") || t.contains("surveil")) return "You saw hidden cards since then";
+        if (t.contains("resolved")) return "Something on the stack resolved";
+        if (t.contains("low memory")) return "Not enough memory for undo right now";
+        if (t.contains("too big for undo")) return "Undo is paused: the board is so big that it would slow every action down";   // R15 boards-b
+        if (t.contains("undo is off")) return "Undo is switched off";
+        if (t.contains("taken back")) return "An action was taken back by the game";
+        return r;
+    }
+
+    /**
+     * Game thread: undo the newest real action (a cancelled cast in between is skipped). Returns what was undone, or null
+     * if Forge refused (nothing changed).
+     */
+    String undo() {
+        if (!canUndo()) return null;
+        UndoManager um = um();
+        String undone = null;
+        try {
+            while (!steps.isEmpty() && um.canUndo(player)) {
+                Step s = steps.pop();
+                if (!um.undo(game)) { steps.clear(); return undone; }
+                if (!s.noop()) { undone = s.label(); break; }
+            }
+        } catch (RuntimeException e) {
+            System.err.println("[undo] failed: " + e);
+            steps.clear();
+            return undone;
+        }
+        pendingLabel = null;
+        pendingNoop = false;
+        return undone;
+    }
+
+    /**
+     * R14 engine (perf: a finished game kept 250-300 MB of undo snapshots alive until the next game): the game is over,
+     * free its whole undo history and the recorder's registry now. Safe to call from any thread once the game thread
+     * has finished.
+     */
+    static void release(Game game) {
+        if (game == null) return;
+        try {
+            UndoManager um = game.getUndoManager();
+            um.setMode(UndoManager.Mode.OFF);
+            java.lang.reflect.Method drop = UndoManager.class.getDeclaredMethod("dropHistory", String.class);
+            drop.setAccessible(true);
+            drop.invoke(um, "Game over");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Forge changed: the history is still cleared by setMode(OFF); the registry goes with the game
+        }
+    }
+
+    /** A barrier from the bridge (Decider): nothing before this moment can be undone any more. */
+    static void barrier(Game game, String why) {
+        if (!ENABLED || game == null) return;
+        try {
+            game.getUndoManager().barrier(why);
+        } catch (RuntimeException e) {
+            // never let undo bookkeeping break the game
+        }
+    }
+}

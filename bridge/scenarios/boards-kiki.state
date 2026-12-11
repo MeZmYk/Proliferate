@@ -1,0 +1,12 @@
+# R15 boards-b: Kiki-Jiki + Zealous Conscripts, an optional loop the human repeats (1,000+ hasty tokens) and stops.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Kiki-Jiki, Mirror Breaker;Zealous Conscripts;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1battlefield=Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

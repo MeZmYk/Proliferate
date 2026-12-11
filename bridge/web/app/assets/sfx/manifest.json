@@ -1,0 +1,311 @@
+{
+ "note": "Sound effects built from real CC0 recordings by tools/audio/render_sfx_samples.py (R11 \"recorded\" palette: cards, blades, leather, water, wood, stone and tuned instruments - harp, glockenspiel, marimba, bells, singing bowls and glass - in D Dorian; sources and licences in tools/audio/SOURCES.md); each normalised to about -30 LUFS (UI quieter), decoded peaks <= -12.5 dBFS. gain = extra dB applied by the app.",
+ "sounds": {
+  "ability": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "attack": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "block": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_artifact": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_creature": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_enchantment": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_instant": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_planeswalker": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cast_sorcery": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_B": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_C": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_G": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_R": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_U": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_W": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "cmd_boom": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "coin": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "counter_add": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "counter_remove": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "defeat": {
+   "v": 2,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "destroy": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "dice": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "dies": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "discard": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "draw": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "enter_artifact": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "enter_creature": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "enter_enchantment": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "enter_planeswalker": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "equip": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "exile": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "heartbeat": {
+   "v": 2,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "hit_heavy": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "hit_light": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "hit_medium": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_B": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_C": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_G": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_R": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_U": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "land_W": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "life_gain": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "life_loss": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "loyalty": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "peek": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "priority": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "resolve": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "shuffle": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "tap": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "target_lock": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "token": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "treasure": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "turn_end": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "turn_start": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "ui_click": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "ui_confirm": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "ui_hover": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "ui_open": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "untap": {
+   "v": 4,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "victory": {
+   "v": 2,
+   "ext": "ogg",
+   "gain": 0
+  },
+  "warn": {
+   "v": 3,
+   "ext": "ogg",
+   "gain": 0
+  }
+ },
+ "rev": "20261210165000"
+}
