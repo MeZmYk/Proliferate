@@ -1,4 +1,4 @@
-// Table sound effects: turns state changes and server events into sounds (common/audio.js). GPL-3.0-or-later.
+// Table sound effects: turns state changes and server events into sounds (common/audio.js). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // R19 commander: the commander entrance (and its stinger) lives in commander-fx.js; here a commander's cast and arrival
 // stay silent while that entrance is on, so the two never sound together.
 // table.js calls: sfx.state(update) after each applied state, sfx.decision(m) when a question is really asked,

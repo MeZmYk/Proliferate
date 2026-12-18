@@ -1,4 +1,4 @@
-// Proliferate: server API helper. GPL-3.0-or-later.
+// Proliferate: server API helper. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Same-origin by default. For development from another port, open the app with ?api=http://127.0.0.1:7778
 // (the tester server sends no CORS headers, so a same-origin proxy is the reliable way to develop).
 
@@ -56,7 +56,7 @@ export const post = (path, body) => request(path, { method: 'POST', body: JSON.s
 export const api = {
   decks: () => get('/api/decks'),
   deckFile: name => get('/api/deckfile?name=' + encodeURIComponent(name)),
-  check: (text, format, commanders = [], name) => post('/api/check', { text, format, commanders, name }),
+  check: (text, format, commanders = [], name, extra = {}) => post('/api/check', { text, format, commanders, name, ...extra }),   // 2026-12-17: extra = {houseRules}
   run: body => post('/api/run', body),
   status: () => get('/api/status'),
   saveDeck: (name, text, overwrite = false) => post('/api/deck/save', { name, text, overwrite }),

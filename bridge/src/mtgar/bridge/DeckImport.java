@@ -106,6 +106,11 @@ public final class DeckImport {
         List<Object[]> loose = new ArrayList<>();   // {block, PaperCard, count}
         int block = 0;
         boolean blockHasCards = false;
+        // 2026-12-18 final QA (minor 1): cards under a "Companion" heading are kept apart, so a companion (Lurrus) is
+        // never taken as the commander by the MTGO sideboard rule below
+        boolean companionSec = false;
+        forge.deck.CardPool companions = new forge.deck.CardPool();
+        java.util.Set<JsonObject> companionLines = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         // R14 shell: a byte-order mark (Notepad), no-break and other odd spaces from web pages, zero-width characters
         text = text.replaceAll("[\\uFEFF\\u200B-\\u200D\\u2060]", "").replaceAll("[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]", " ");
         for (String raw : text.split("\\R", -1)) {
@@ -141,6 +146,7 @@ public final class DeckImport {
             if (h.matches()) {
                 sawHeader = true;
                 String w = h.group(1).toLowerCase();
+                companionSec = w.startsWith("companion");
                 section = w.startsWith("commander") ? DeckSection.Commander
                         : w.startsWith("side") || w.startsWith("companion") ? DeckSection.Sideboard   // R14 shell: a companion is outside the deck
                         : w.startsWith("maybe") || w.startsWith("consider") || w.startsWith("token") ? null
@@ -213,6 +219,7 @@ public final class DeckImport {
             } else {
                 deck.getOrCreate(target).add(card, count);
                 info.addProperty("section", target.name().toLowerCase());   // R15 screens-firstrun: see lines() in parse
+                if (companionSec && !sbLine && target == DeckSection.Sideboard) { companions.add(card, count); companionLines.add(info); }
             }
             sawCards = true;
         }
@@ -241,14 +248,21 @@ public final class DeckImport {
             }
         }
         // MTGO-style Commander export: no commander marked, the commander is the 1-2 card "sideboard"
+        // (2026-12-18 final QA, minor 1: not a companion; a companion stays in the sideboard, outside the deck)
         if (commander && !deck.has(DeckSection.Commander) && deck.has(DeckSection.Sideboard)
-                && deck.get(DeckSection.Sideboard).countAll() <= 2) {
-            deck.getOrCreate(DeckSection.Commander).addAll(deck.get(DeckSection.Sideboard));
+                && deck.get(DeckSection.Sideboard).countAll() - companions.countAll() <= 2
+                && (companions.isEmpty() || deck.get(DeckSection.Sideboard).countAll() > companions.countAll())) {
+            forge.deck.CardPool side = deck.get(DeckSection.Sideboard);
+            forge.deck.CardPool cmd = new forge.deck.CardPool();
+            cmd.addAll(side);
+            cmd.removeAll(companions);
+            deck.getOrCreate(DeckSection.Commander).addAll(cmd);
             for (var l : lines) {   // R15 screens-firstrun: those lines are the commander now
                 JsonObject o = l.getAsJsonObject();
-                if (o.has("section") && "sideboard".equals(o.get("section").getAsString())) o.addProperty("section", "commander");
+                if (o.has("section") && "sideboard".equals(o.get("section").getAsString()) && !companionLines.contains(o)) o.addProperty("section", "commander");
             }
-            deck.getOrCreate(DeckSection.Sideboard).clear();
+            side.clear();
+            side.addAll(companions);
         }
         // R14 shell: a Commander list checked as Constructed: the commander is simply one more card of the deck
         if (!commander && deck.has(DeckSection.Commander) && !deck.get(DeckSection.Commander).isEmpty()) {
@@ -288,10 +302,17 @@ public final class DeckImport {
         }
     }
 
-    /** Cards in the deck that may be a commander (legendary creatures etc.; Forge decides). */
+    /**
+     * Cards in the deck that may be a commander (legendary creatures etc.; Forge decides). 2026-12-18 final QA (minor 1):
+     * the commanders and the main deck only: a companion or sideboard card is outside the deck (chooseCommanders takes
+     * a pick from the main deck, so such a pick never became the commander anyway).
+     */
     static List<String> commanderOptions(Deck deck) {
         java.util.TreeSet<String> out = new java.util.TreeSet<>();
-        for (PaperCard pc : deck.getAllCardsInASinglePool().toFlatList()) if (pc.getRules().canBeCommander()) out.add(pc.getName());
+        for (DeckSection sec : List.of(DeckSection.Commander, DeckSection.Main)) {
+            if (!deck.has(sec)) continue;
+            for (PaperCard pc : deck.get(sec).toFlatList()) if (pc.getRules().canBeCommander()) out.add(pc.getName());
+        }
         return new ArrayList<>(out);
     }
 

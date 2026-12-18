@@ -1,4 +1,4 @@
-// Card elements: one keyed element per card id for the whole game. GPL-3.0-or-later.
+// Card elements: one keyed element per card id for the whole game. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // The image is never altered; every highlight is drawn around or over it (ring, corner ticks, badges).
 
 import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';

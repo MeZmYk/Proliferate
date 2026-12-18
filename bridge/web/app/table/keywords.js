@@ -1,4 +1,4 @@
-// Proliferate table: one-line keyword reminders for the card details panel (R15 newcomer). GPL-3.0-or-later.
+// Proliferate table: one-line keyword reminders for the card details panel (R15 newcomer). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // The texts are Forge's own (engine/forge/forge-game/src/main/java/forge/game/keyword/Keyword.java, the reminder text of
 // each keyword), not written by hand. Only keywords whose reminder needs no number, cost or type are listed (Ward {2},
 // Protection from red, Equip {1}... are filled in by Forge's own classes on the server and are left out here), plus

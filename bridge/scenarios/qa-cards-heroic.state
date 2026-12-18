@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 Heroic Intervention: the opponent casts Wrath of God; in response your permanents get hexproof + indestructible: yours survive, theirs die.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Heroic Intervention
+p0battlefield=Forest;Forest;Grizzly Bears;Centaur Courser
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=Wrath of God
+p1battlefield=Plains;Plains;Plains;Plains;Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

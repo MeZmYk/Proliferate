@@ -1,7 +1,7 @@
 // Round 10: player status markers (the monarch, the initiative, day / night, the Ring, the city's blessing, speed,
 // player counters). Small original line icons as chips beside a player's name and life, shown only while they apply,
 // each with a one-line tooltip that says the rule. Data: state.players[i].status and state.dayNight (PlayerStatus.java,
-// docs/PROTOCOL.md). GPL-3.0-or-later.
+// docs/PROTOCOL.md). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { esc } from './util.js';
 

@@ -462,7 +462,27 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, List<String> options, Card cardToShow, Map<String, Object> params) {
+        // Proliferate R33 rules: an exiled commander that is set to come back on its own (Norin the Wary, "return it at the
+        // next end step", "until ~ leaves the battlefield") stays in exile: the command zone would only cost commander tax
+        if (mode == PlayerActionConfirmMode.ChangeZoneToAltDestination && sa != null && commanderComesBack(sa.getHostCard())) return false;
         return getAi().confirmAction(sa, mode, message, params);
+    }
+
+    /** Proliferate R33 rules: is this exiled card remembered by a delayed trigger, or exiled by a permanent still in play? */
+    private static boolean commanderComesBack(Card c) {
+        try {
+            if (c == null || c.getGame() == null || !c.isInZone(forge.game.zone.ZoneType.Exile)) return false;
+            java.lang.reflect.Field f = forge.game.trigger.TriggerHandler.class.getDeclaredField("delayedTriggers");
+            f.setAccessible(true);
+            for (Object t : new ArrayList<>((Collection<?>) f.get(c.getGame().getTriggerHandler()))) {
+                if (!(t instanceof Trigger tr)) continue;
+                for (Object o : tr.getTriggerRemembered()) if (o instanceof Card r && r.getId() == c.getId()) return true;
+            }
+            Card by = c.getExiledWith();
+            return by != null && by.getId() != c.getId() && by.isInPlay();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
     }
 
     @Override

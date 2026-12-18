@@ -1,0 +1,14 @@
+# R33 rules sweep: Derevi's ability puts her onto the battlefield from the command zone: offered, works, no commander tax
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=Derevi, Empyrial Tactician|IsCommander
+p0battlefield=Plains;Plains;Island;Island;Forest;Forest;Swamp;Swamp;Swamp;Mountain
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

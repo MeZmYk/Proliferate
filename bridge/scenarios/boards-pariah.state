@@ -1,0 +1,14 @@
+# 2026-12-17 owner question: Pariah's Shield ("All damage that would be dealt to you is dealt to equipped creature
+# instead") on your only creature (Hulking Goblin, 2/2, can't block). The opponent's AI attacks with four creatures, no
+# first strike: combat damage is dealt at once, so ALL of it goes to the Goblin and you stay at 20.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Hulking Goblin|Id:801;Pariah's Shield|AttachedTo:801;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Grizzly Bears;Hill Giant;Craw Wurm;Gray Ogre;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

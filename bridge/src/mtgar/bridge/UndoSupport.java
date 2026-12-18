@@ -65,9 +65,9 @@ final class UndoSupport {
             // undo"), and comes back once it is a quarter smaller and the stack is empty.
             int inPlay = game.getCardsIn(forge.game.zone.ZoneType.Battlefield).size();
             // (resumes only with an empty stack: 300 end-step triggers on the stack made a snapshot take 3-4 s)
-            if (pausedAt > 0 && inPlay < pausedAt * 3 / 4 && game.getStack().isEmpty()) { pausedAt = 0; slowInARow = 0; }
+            if (pausedAt > 0 && inPlay < pausedAt * 3 / 4 && game.getStack().isEmpty()) { pausedAt = 0; slowInARow = 0; pausedForMemory = false; }
             if (pausedAt > 0) {
-                um.barrier(TOO_BIG);
+                um.barrier(pausedForMemory ? LOW_MEMORY : TOO_BIG);
                 steps.clear();
                 pendingLabel = null;
                 pendingNoop = false;
@@ -83,6 +83,21 @@ final class UndoSupport {
             if (slowInARow >= 2) {
                 pausedAt = inPlay;
                 System.err.println("[undo] paused: snapshots took " + ms + " ms with " + inPlay + " cards on the battlefield");
+            }
+            // R21 memory: on a small heap (a phone) the undo copy of a long game must leave room for the game itself. Over
+            // Memory.undoCapBytes() undo pauses like a too-big board (it comes back when the board is a quarter smaller),
+            // and its copy is freed at once. The PC (a big heap) never gets here.
+            long held = Memory.smallHeap() ? retained(um) : 0;
+            if (held > Memory.undoCapBytes()) {
+                pausedAt = Math.max(1, inPlay);
+                freeHistory(um);
+                um.barrier(LOW_MEMORY);
+                steps.clear();
+                pendingLabel = null;
+                pendingNoop = false;
+                System.err.println("[undo] paused: the undo history (" + (held >> 20) + " MB) is over this device's budget ("
+                        + (Memory.undoCapBytes() >> 20) + " MB), " + inPlay + " cards on the battlefield");
+                return;
             }
             if (pendingLabel != null) steps.push(new Step(pendingLabel, pendingNoop));
             pendingLabel = null;
@@ -109,6 +124,41 @@ final class UndoSupport {
         if (!randomNow) { trueReason = null; return; }
         if (before != null && !before.startsWith("randomness")) trueReason = before;
         // before also "randomness": nothing became undoable in between, keep the reason found earlier (if any)
+    }
+
+    /** R21 memory: the reason shown while undo is paused for memory (friendly(): "Not enough memory for undo right now"). */
+    static final String LOW_MEMORY = "Low memory: undo paused on this device";
+    private boolean pausedForMemory = false;
+
+    /** R21 memory: Forge's estimate of the heap its undo history pins (UndoManager.retainedBytes, private); 0 = unknown. */
+    private static long retained(UndoManager um) {
+        try {
+            java.lang.reflect.Method m = RETAINED;
+            return m == null ? 0 : (Long) m.invoke(um);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0;
+        }
+    }
+
+    private static final java.lang.reflect.Method RETAINED = retainedMethod();
+
+    private static java.lang.reflect.Method retainedMethod() {
+        try {
+            java.lang.reflect.Method m = UndoManager.class.getDeclaredMethod("retainedBytes");
+            m.setAccessible(true);
+            return m;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;   // Forge changed: no memory cap (Forge's own heap checks still apply)
+        }
+    }
+
+    /** R21 memory: game thread: frees the whole history and the recorder's copy of the game, keeps the undo mode. */
+    private void freeHistory(UndoManager um) {
+        UndoManager.Mode mode = um.mode();
+        um.setMode(UndoManager.Mode.OFF);
+        um.checkpoint(game, player);   // with the mode OFF this only empties the recorder (Forge: resetRecorder)
+        um.setMode(mode);
+        pausedForMemory = true;
     }
 
     /** R15 boards-b (perf): see checkpoint(). */

@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 Blasphemous Act: {8}{R} costs {1} less per creature (4 here: {4}{R}); 5 Mountains: castable, 13 damage to each creature.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Blasphemous Act
+p0battlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Grizzly Bears
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1battlefield=Forest;Hill Giant;Serra Angel;Llanowar Elves
+p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

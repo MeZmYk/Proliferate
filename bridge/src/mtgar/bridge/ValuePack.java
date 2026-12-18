@@ -4,9 +4,6 @@ package mtgar.bridge;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +23,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.deck.Deck;
 import forge.deck.io.DeckSerializer;
@@ -38,7 +34,10 @@ import forge.deck.io.DeckSerializer;
  *   GET  /api/bracket/decks      {"ok","ready","decks":{"<file>":{"bracket","name","gc","applies"}}} for my-decks
  *   GET  /api/bracket/precons    {"ok","ready","precons":{"<precon>":{...}}} (worked out once in the background, cached)
  *   POST /api/bracket/refresh    fetch the current Game Changers list from Scryfall (public JSON, no account; sends no
- *                                deck or personal data) into game-changers.json next to records.json
+ *                                deck or personal data) into game-changers.json next to records.json. Names only: the
+ *                                Permanent Fast Mana category always comes from the bundled commander-brackets.json.
+ * Cached answers (my decks in memory, precons in precon-brackets.json) are keyed by the list date and
+ * BracketAnalyzer.RULES_VERSION, so answers worked out under older bracket rules are redone.
  *   GET  /api/records            ?deck=<key>&limit=<n> -> {"ok","total","records":[newest first],"summary"}
  *   GET  /api/records/summary    {"ok","decks":{"file:x.txt":{"wins","losses","draws","games","lastAt"}},"total"}
  *   GET  /api/ai/styles          the AI personalities this Forge has (AiStyles)
@@ -70,7 +69,7 @@ final class ValuePack {
     }
 
     /** The routes; null = not one of ours. */
-    JsonObject api(HttpExchange ex, String path, String method) throws Exception {
+    JsonObject api(HttpCall ex, String path, String method) throws Exception {
         switch (path) {
             case "/api/bracket/data": return bracketData();
             case "/api/bracket/decks": return myDeckBrackets();
@@ -94,7 +93,7 @@ final class ValuePack {
             default: break;
         }
         if (path.equals("/api/bracket") && method.equals("POST")) return analyzeRequest(body(ex));
-        if (path.equals("/api/bracket/refresh") && method.equals("POST")) { ex.getRequestBody().readAllBytes(); return refreshList(); }
+        if (path.equals("/api/bracket/refresh") && method.equals("POST")) { IoCompat.readAll(ex.getRequestBody()); return refreshList(); }   // R21 android: IoCompat (Android 8-12)
         if (path.startsWith("/api/curve/optimize/")) return OptimizerApi.api(ex, path, method, myDecks, data(), dataDir);   // R12 optimizer: plan, prices, styles
         if (path.equals("/api/curve/optimize")) return Optimizer.api(ex, method, myDecks, data());   // R11 optimizer
         if (path.startsWith("/api/curve")) return CurveStats.api(ex, path, method, myDecks);   // R10 real curve
@@ -121,6 +120,7 @@ final class ValuePack {
                 List<String> names = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("gameChangers")) names.add(e.getAsString());
                 String date = o.has("listDate") ? o.get("listDate").getAsString() : "";
+                // a newer downloaded list replaces the names only: the fast-mana category stays the bundled file's
                 if (names.size() >= 20 && date.compareTo(d.listDate) > 0) {
                     d = d.withGameChangers(names, date, o.has("checked") ? o.get("checked").getAsString() : date, "downloaded");
                 }
@@ -128,7 +128,7 @@ final class ValuePack {
                 System.err.println("Brackets: ignoring " + dl + ": " + bad);
             }
         }
-        if (data != null && !d.listDate.equals(data.listDate)) { deckCache.clear(); precons = null; }
+        if (data != null && !answerKey(d).equals(answerKey(data))) { deckCache.clear(); precons = null; }
         data = d;
         dataStamp = stamp;
         return d;
@@ -161,7 +161,26 @@ final class ValuePack {
             return AppServer.error("send \"file\", \"precon\" or \"text\"");
         }
         if (deck == null) return AppServer.error("could not read that deck");
-        return BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(deck), data());
+        return withBanned(BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(deck), data()), deck);
+    }
+
+    /**
+     * 2026-12-17 house rules: "banned":[names] (the Commander banned list) and "legal":false when there are any. The Deck
+     * Lab then shows "Not Commander-legal (house rules)" instead of a bracket number, and the banned cards as their own
+     * checklist row; the other limits are worked out as before.
+     */
+    static JsonObject withBanned(JsonObject a, Deck deck) {
+        if (a == null || deck == null || !a.has("bracket")) return a;
+        try {
+            List<String> b = HouseRules.banned("commander", deck);
+            JsonArray arr = new JsonArray();
+            b.forEach(arr::add);
+            a.add("banned", arr);
+            a.addProperty("legal", b.isEmpty());
+        } catch (RuntimeException e) {
+            // only an extra
+        }
+        return a;
     }
 
     private static JsonObject loading() {
@@ -177,6 +196,9 @@ final class ValuePack {
     }
 
     private record Cached(long modified, long size, String listDate, JsonObject full) {}
+
+    /** Brackets 2026-12: the list date AND the rules the answer was worked out under (an older answer is redone). */
+    static String answerKey(BracketAnalyzer.Data d) { return d.listDate + "|" + BracketAnalyzer.RULES_VERSION + "|v" + d.version; }
     private final Map<String, Cached> deckCache = new ConcurrentHashMap<>();
 
     /** A deck file's analysis, cached per file time stamp, size and list date. */
@@ -184,12 +206,12 @@ final class ValuePack {
         BracketAnalyzer.Data d = data();
         String key = f.getCanonicalPath();
         Cached c = deckCache.get(key);
-        if (c == null || c.modified() != f.lastModified() || c.size() != f.length() || !c.listDate().equals(d.listDate)) {
+        if (c == null || c.modified() != f.lastModified() || c.size() != f.length() || !c.listDate().equals(answerKey(d))) {
             DeckImport.Result r = DeckImport.read(f, true);
             Deck deck = r.deck() != null ? r.deck() : r.parsed();
-            JsonObject a = deck == null ? AppServer.error("could not read " + f.getName()) : BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(deck), d);
+            JsonObject a = deck == null ? AppServer.error("could not read " + f.getName()) : withBanned(BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(deck), d), deck);
             if (deckCache.size() > 500) deckCache.clear();
-            c = new Cached(f.lastModified(), f.length(), d.listDate, a);
+            c = new Cached(f.lastModified(), f.length(), answerKey(d), a);
             deckCache.put(key, c);
         }
         return full ? c.full().deepCopy() : (c.full().has("bracket") ? BracketAnalyzer.brief(c.full()) : c.full());
@@ -274,8 +296,26 @@ final class ValuePack {
         }
     }
 
-    private static String cacheKey(BracketAnalyzer.Data d) {
-        return d.listDate + "|" + d.gameChangers.size() + "|" + d.massLandDenial.size() + "|" + d.combos.size() + "|" + LiveGame.preconNames().size();
+    /**
+     * The precon cache's key. Brackets 2026-12: it includes the rules version and the data file's version, so a cache
+     * written under the old brackets (names Core / Upgraded / Optimized / cEDH, old limits) is worked out again.
+     */
+    static String cacheKey(BracketAnalyzer.Data d, int precons) {
+        return "rules " + BracketAnalyzer.RULES_VERSION + "|v" + d.version + "|" + d.listDate + "|" + d.gameChangers.size() + "|" + d.fastMana.size()
+                + "|" + d.massLandDenial.size() + "|" + d.combos.size() + "|" + precons;
+    }
+
+    private static String cacheKey(BracketAnalyzer.Data d) { return cacheKey(d, LiveGame.preconNames().size()); }
+
+    /** Is this precon-brackets.json written for the data and rules in use? (Old caches: no.) */
+    static boolean cacheCurrent(JsonObject cache, BracketAnalyzer.Data d, int precons) {
+        if (cache == null || !cache.has("key") || !cache.get("key").isJsonPrimitive() || !cache.has("precons") || !cache.get("precons").isJsonObject()) return false;
+        if (!cacheKey(d, precons).equals(cache.get("key").getAsString())) return false;
+        for (Map.Entry<String, JsonElement> e : cache.getAsJsonObject("precons").entrySet()) {
+            JsonElement v = e.getValue();
+            if (!v.isJsonObject() || !v.getAsJsonObject().has("rules") || !BracketAnalyzer.RULES_VERSION.equals(v.getAsJsonObject().get("rules").getAsString())) return false;
+        }
+        return true;
     }
 
     private Map<String, JsonObject> readPreconCache(BracketAnalyzer.Data d) {
@@ -284,7 +324,7 @@ final class ValuePack {
         try {
             if (!Files.isRegularFile(f)) return null;
             JsonObject o = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (!cacheKey(d).equals(o.get("key").getAsString())) return null;
+            if (!cacheCurrent(o, d, LiveGame.preconNames().size())) return null;   // Brackets 2026-12: old rules = work it out again
             Map<String, JsonObject> m = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("precons").entrySet()) m.put(e.getKey(), e.getValue().getAsJsonObject());
             return m;
@@ -314,7 +354,14 @@ final class ValuePack {
      * "Match AI decks to my bracket": the precons of pool whose estimated bracket is closest to want (the same
      * bracket when there are any). The pool stays as it is when the precons are not worked out yet.
      */
-    List<String> nearBracket(List<String> pool, int want) {
+    List<String> nearBracket(List<String> pool, int want) { return nearBracket(pool, want, 1); }
+
+    /**
+     * 2026-12-18 final QA (P-7): the same, widened to the next-nearest brackets until at least {@code need} precons are
+     * in it (need = the "match my bracket" seats still to deal), so a bracket with fewer precons than seats does not
+     * always give the same ones first: every seat picks at random among them all.
+     */
+    List<String> nearBracket(List<String> pool, int want, int need) {
         try {
             Map<String, JsonObject> m = precons(true);
             if (m == null || pool.isEmpty()) return pool;
@@ -322,7 +369,11 @@ final class ValuePack {
             for (String n : pool) if (m.containsKey(n)) best = Math.min(best, Math.abs(m.get(n).get("bracket").getAsInt() - want));
             if (best == Integer.MAX_VALUE) return pool;
             List<String> out = new ArrayList<>();
-            for (String n : pool) if (m.containsKey(n) && Math.abs(m.get(n).get("bracket").getAsInt() - want) == best) out.add(n);
+            for (int dist = best; dist <= 5; dist++) {
+                out.clear();
+                for (String n : pool) if (m.containsKey(n) && Math.abs(m.get(n).get("bracket").getAsInt() - want) <= dist) out.add(n);
+                if (out.size() >= Math.max(1, need)) break;
+            }
             return out.isEmpty() ? pool : out;
         } catch (IOException e) {
             return pool;
@@ -333,15 +384,16 @@ final class ValuePack {
 
     private JsonObject refreshList() {
         try {
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
+            Net.Client http = Net.client(Duration.ofSeconds(10), true);   // R21 android: Net (was java.net.http)
             Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             String next = "https://api.scryfall.com/cards/search?q=is%3Agamechanger&unique=cards";
             for (int page = 0; next != null && page < 5; page++) {
-                HttpRequest rq = HttpRequest.newBuilder(URI.create(next)).timeout(Duration.ofSeconds(20))
-                        .header("User-Agent", OptimizerOnline.userAgent())   /* R14 lab: the shared app User-Agent */.header("Accept", "application/json").build();
-                HttpResponse<String> res = http.send(rq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                Net.Request rq = Net.Request.get(next).timeout(Duration.ofSeconds(20))
+                        .header("User-Agent", OptimizerOnline.userAgent())   /* R14 lab: the shared app User-Agent */.header("Accept", "application/json");
+                Net.Response res = http.send(rq);
+                String resBody = res.string();
                 if (res.statusCode() != 200) return AppServer.error("Scryfall answered " + res.statusCode());
-                JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
+                JsonObject o = JsonParser.parseString(resBody).getAsJsonObject();
                 for (JsonElement e : o.getAsJsonArray("data")) {
                     String n = e.getAsJsonObject().get("name").getAsString();
                     names.add(n.contains(" // ") ? n.substring(0, n.indexOf(" // ")) : n);
@@ -490,6 +542,9 @@ final class ValuePack {
         int life = setup == null ? 0 : setup.startingLife();
         rec.addProperty("startingLife", life > 0 ? life : result.has("startingLife") ? result.get("startingLife").getAsInt() : commander ? 40 : 20);   // R10 formats: the format's own life
         if (setup != null && !setup.aiMulligans()) rec.addProperty("aiMulligans", false);
+        // 2026-12-17: a house-rules game (banned cards allowed): listed with a "House rules" badge, kept out of the
+        // win-loss tallies (RecordsStore.count)
+        if ((setup != null && setup.houseRules()) || (result.has("houseRules") && result.get("houseRules").getAsBoolean())) rec.addProperty("houseRules", true);
         return rec;
     }
 
@@ -504,8 +559,8 @@ final class ValuePack {
         try { r.renameDeck(from, to); } catch (IOException e) { System.err.println("Records: rename " + from + " -> " + to + ": " + e); }
     }
 
-    private static JsonObject body(HttpExchange ex) throws IOException {
-        String text = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+    private static JsonObject body(HttpCall ex) throws IOException {
+        String text = new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
         if (text.isBlank()) return new JsonObject();
         JsonElement e = JsonParser.parseString(text);
         if (!e.isJsonObject()) throw new IllegalArgumentException("the body must be a JSON object");

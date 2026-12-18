@@ -1,13 +1,16 @@
-// Proliferate: About & Help (shortcuts, how stops work, credits, legal). GPL-3.0-or-later.
+// Proliferate: About & Help (shortcuts, how stops work, credits, legal). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { icon, esc } from '../common/ui.js';
 import { getUpdateStatus } from '../common/updates.js';
 import { LEGAL_HTML } from '../common/legal.js';
 import { TURN_HTML, BUTTONS_HTML, TABLE_KEYS_HTML } from '../common/howto.js';   // R15 newcomer: the same text as the table's "?" panel
+import { androidApp } from '../common/platform.js';   // R21 android
+import { onlineKnownOff } from '../common/features.js';   // 2026-12-17: public build (Play with friends: Coming soon)
 
 export function render(view) {
+  const droid = androidApp || document.documentElement.classList.contains('android');   // R29 screens (m05): no PC words in the phone app
   view.innerHTML = `
     <div class="page-head about-brand"><img src="assets/brand/proliferate-bloom-lockup-stacked-color.svg" alt="Proliferate"><div><div class="eyebrow">About &amp; Help</div><h1>How Proliferate works</h1>
-      <p>Proliferate is a desktop table for playing your decks against Forge's AI and testing them over many games. Forge runs every rule; Proliferate shows the game and asks you only when it matters.</p>
+      <p>Proliferate is ${droid ? 'a card table' : 'a desktop table'} for playing your decks against Forge's AI and testing them over many games. Forge runs every rule; Proliferate shows the game and asks you only when it matters.</p>
       <p class="dim small">Unofficial fan project, free to play.</p>
       <p style="margin-top:10px"><button type="button" class="btn sm" data-tour-replay title="A one-minute tour of the app's screens">${icon('info', 'sm')} Take the tour</button></p><!-- R19 tutorial: common/tour.js -->
       <p class="dim small" id="aboutVersion"></p></div></div>
@@ -41,9 +44,9 @@ export function render(view) {
       <div class="faq">
         <details open><summary>Play</summary><p>Commander against up to three AI rivals, or a Constructed duel. Setup also has Brawl, Brawl 100 and Oathbreaker, plus Planechase, Archenemy and Team battle. Use one of your decks, a precon, or paste a list.</p></details>
         <details><summary>Practice</summary><p>In Play setup, pick <b>Practice</b> to try your deck alone against a dummy that never acts: good for testing draws and combos. Practice games are not recorded.</p></details>
-        <details><summary>Play with friends</summary><p>One of you hosts and Forge runs the game on the host's PC. Friends join with a room code (or, on the same home network, the host's address) and bring their own deck. Empty seats get an AI.</p></details>
-        <details><summary>Your own decks</summary><p>In the Deck Library, <b>Import list</b> takes a list pasted from Moxfield, Archidekt, Arena, MTGO, TappedOut, Deckstats or plain text, and points out any name it does not know. Decks are saved as plain .txt files in your My decks folder (<b>Open folder</b> shows it), so you can also copy files in.</p></details><!-- R15 screens-firstrun -->
-        <details><summary>Card pictures and the internet</summary><p>Games, decks and tests run on your PC. Card pictures come from Scryfall (or Forge's image cache), so without internet a card may show as a text frame with its name, and online extras (prices, combos, Play with friends codes, updates) wait until you are back online.</p></details><!-- R15 screens-firstrun -->
+        ${onlineKnownOff() ? `<details><summary>Play with friends</summary><p>Coming soon: online play is being tested and will come in a free update.</p></details>` : `<details><summary>Play with friends</summary><p>One of you hosts and Forge runs the game on the host's ${droid ? 'phone or PC' : 'PC'}. Friends join with a room code (or, on the same home network, the host's address) and bring their own deck. Empty seats get an AI.</p></details>`}<!-- 2026-12-17: public build -->
+        <details><summary>Your own decks</summary><p>In the Deck Library, <b>Import list</b> takes a list pasted from Moxfield, Archidekt, Arena, MTGO, TappedOut, Deckstats or plain text, and points out any name it does not know. ${droid ? 'Decks are saved inside the app, in your Deck Library; a deck file shared to Proliferate from another app opens in Import list.' : 'Decks are saved as plain .txt files in your My decks folder (<b>Open folder</b> shows it), so you can also copy files in.'}</p></details><!-- R15 screens-firstrun -->
+        <details><summary>Card pictures and the internet</summary><p>Games, decks and tests run on your ${droid ? 'phone' : 'PC'}. Card pictures come from Scryfall (or Forge's image cache), so without internet a card may show as a text frame with its name, and online extras (prices, combos, Play with friends codes, updates) wait until you are back online.</p></details><!-- R15 screens-firstrun -->
         <details><summary>Deck Lab</summary><p>Edit a list with live checks, see the curve and colours, draw sample hands, test the deck over many AI games, and get suggestions in <b>Optimize</b>.</p></details>
         <details><summary>Undo a misclick</summary><p>During a game, the Undo button (or <kbd>Z</kbd>) takes back the land you tapped or played, or the spell you just started, as long as no other player has acted since.</p></details>
       </div>
@@ -66,8 +69,9 @@ export function render(view) {
     </section>
     <section class="panel">
       <h2>${icon('star')} Credits</h2>
+      <p><b>Original Proliferate by Smiles.</b> <span class="dim">Copyright © 2026 Smiles. Free software under the GNU GPL v3 or later; copies and changed versions must keep this line (see NOTICE.md in the source).</span></p>
       <p class="dim">Rules engine and AI by the Forge project and its contributors. Card images from Scryfall. Interface, icons and logo drawn for Proliferate. Fonts are your system's own.</p>
-      <p class="dim">Original music and sound effects made for this app: the tracks <i>Clash of Banners</i> (games), <i>Gathering Light</i> (menus) and <i>Last Stand</i> (low life), and every game and interface sound, are composed and synthesised from scratch by the app's own scripts (tools/audio). No samples or recordings from other projects are used.</p>
+      <p class="dim">Original music and sound effects made for this app: the tracks <i>Clash of Banners</i> (games), <i>Gathering Light</i> (menus) and <i>Last Stand</i> (low life), and every game and interface sound, are made for Proliferate by the app's own scripts (tools/audio): the music is composed and synthesised from scratch, and the sound effects are built from public-domain (CC0) recordings by Kenney, Freesound contributors and VSCO 2 CE.</p>
       <div class="divider"></div>
       <h3>Legal</h3>
       <div class="legal">${LEGAL_HTML}</div>

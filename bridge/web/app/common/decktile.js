@@ -1,13 +1,15 @@
-// Proliferate: deck tiles (Round 8) shared by Home, the Deck Library and the Play deck picker. GPL-3.0-or-later.
+// Proliferate: deck tiles (Round 8) shared by Home, the Deck Library and the Play deck picker. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // The tile's picture is the commander's FULL card (never an art crop): partner commanders are fanned, a deck without
 // a commander shows its most-played card, and a deck we know nothing about yet gets a framed placeholder. Name and
 // colour pips sit under the card. Deck files also get Rename / Delete: small icon buttons that appear on hover at the
 // top of the tile, a "..." menu (also right-click, Shift+F10 or the context-menu key) for the keyboard, and the keys
 // F2 (rename) and Delete on a focused tile.
 import { h, esc, pips, identityGradient, deckTitle, icon, glyph } from './ui.js';
-import { deckMeta, renameDeckFlow, deleteDeckFlow } from './decksave.js';
+import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
+import { removeRecent, recentSaved } from './store.js';
 import { cardImage } from './images.js';
 import { get } from './api.js';
+import { longPress } from './mobile.js';   // R21 mscreens: a long-press on a tile opens its menu (phones have no hover or right-click)
 
 // pictures load when a tile comes near the screen (Library and Play can list a hundred decks)
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
@@ -85,17 +87,27 @@ export function deckTile(input, opts = {}) {
   const name = d.name || 'Deck';
   const pic = tileCards(d);
   const manage = opts.manage ?? !!d.file;
+  // R33 screens: a recent deck that is not a file (a precon or a pasted list you played) had no buttons at all, so some
+  // Home tiles showed actions on hover and others did not: it gets its own (save a copy, remove from Recent decks)
+  const recentOnly = !manage && !!opts.recent;
+  // 2026-12-18 owner: a deck file known to have no commander says so plainly (it showed a bare letter and looked
+  // broken); on Home and in the Library a click opens it in the Deck Lab, where the Commander box picks one
+  const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top);
+  // 2026-12-18 final QA (6, P-4): such a tile shows the neutral letter placeholder (no card art: it was some random card,
+  // e.g. a sorcery) and says "No commander set" once, in the placeholder (a second chip used to sit on top of it)
+  // 2026-12-18 final QA (w10): ... and its line under the name shows the card count (it said "No commander set" again)
+  const fixHint = opts.option ? '' : 'Open it in the Deck Lab to pick one';
   const sub = pic.kind === 'commander' ? pic.names.join(' + ') + (pic.extra ? ` +${pic.extra}` : '')
     : d.cards ? `${d.cards} card${d.cards === 1 ? '' : 's'}` : d.precon ? 'Precon' : d.file ? 'Deck file' : 'Pasted list';
   // R17 screens: the commander's name under its own card (data-cmd) is hidden once the card picture shows (app.css);
   // it was cut off ("Firesong and Su…") and the card and the tile's tooltip already name it
   const el = h(`<div class="dtile${opts.selected ? ' sel' : ''}" style="${identityGradient(d.colors)}">
       <button type="button" class="dtile-main" ${opts.option ? `role="option" aria-selected="${!!opts.selected}"` : ''}>
-        <span class="dtile-art ${pic.names.length > 1 ? 'pair' : ''}" data-cards="${esc(JSON.stringify(pic.names))}">
+        <span class="dtile-art ${pic.names.length > 1 ? 'pair' : ''}" data-cards="${esc(JSON.stringify(noCmd ? [] : pic.names))}">
           <span class="dtile-ph"><span class="dtile-initial">${esc((name.trim()[0] || '?').toUpperCase())}</span>${d.colors != null ? pips(d.colors) : ''}
-            ${pic.names.length ? `<span class="dtile-phname">${esc(pic.names[0])}</span>` : ''}</span>
+            ${noCmd ? `<span class="dtile-nocmd"><b>No commander set</b>${fixHint ? `<small>${esc(fixHint)}</small>` : ''}</span>` : pic.names.length ? `<span class="dtile-phname">${esc(pic.names[0])}</span>` : ''}</span>
           ${pic.names.length === 1 && pic.kind === 'commander' && pic.extra ? `<span class="dtile-chip">+${pic.extra}</span>` : ''}
-          ${pic.kind === 'top' ? '<span class="dtile-chip" title="The card this deck plays most">Most played</span>' : ''}
+          ${!noCmd && pic.kind === 'top' ? (document.documentElement.classList.contains('phone') ? '<span class="dtile-chip" title="The card this deck has the most copies of">Most copies</span>' : '<span class="dtile-chip" title="The card this deck plays most">Most played</span>') : ''}<!-- R31 screens: on a phone it says what it is (no games are counted) -->
           <span class="dtile-badges" data-badges></span>
         </span>
         <span class="dtile-name">${esc(name)}</span>
@@ -105,6 +117,10 @@ export function deckTile(input, opts = {}) {
         <button type="button" class="dtile-act" data-act="rename" tabindex="-1" title="Rename" aria-label="Rename ${esc(name)}">${glyph('pencil', 'sm')}</button>
         <button type="button" class="dtile-act danger" data-act="delete" tabindex="-1" title="Delete (moves it to the trash)" aria-label="Delete ${esc(name)}">${icon('trash', 'sm')}</button>
         <button type="button" class="dtile-act" data-act="menu" title="More" aria-label="Actions for ${esc(name)}" aria-haspopup="menu" aria-expanded="false">${glyph('more', 'sm')}</button>
+      </div>` : recentOnly ? `<div class="dtile-acts">
+        ${d.text ? `<button type="button" class="dtile-act" data-act="save" tabindex="-1" title="Save to my decks" aria-label="Save ${esc(name)} to my decks">${icon('save', 'sm')}</button>` : ''}
+        <button type="button" class="dtile-act" data-act="forget" tabindex="-1" title="Remove from Recent decks (nothing is deleted)" aria-label="Remove ${esc(name)} from Recent decks">${icon('close', 'sm')}</button>
+        <button type="button" class="dtile-act" data-act="menu" title="More" aria-label="Actions for ${esc(name)}" aria-haspopup="menu" aria-expanded="false">${glyph('more', 'sm')}</button>
       </div>` : ''}
     </div>`);
   if (d.file) el.dataset.file = d.file;
@@ -112,7 +128,7 @@ export function deckTile(input, opts = {}) {
   if (key) { el.dataset.key = key; paintBadges(el); ensureExtras(); }
   el.dataset.sig = JSON.stringify([d.file, name, pic.names, d.colors, d.cards, !!opts.selected]);
   const main = el.querySelector('.dtile-main');
-  main.title = pic.kind === 'commander' ? `${name} · ${pic.names.join(' + ')}` : name;
+  main.title = pic.kind === 'commander' ? `${name} · ${pic.names.join(' + ')}` : noCmd ? `${name} · No commander set${fixHint ? `: ${fixHint.toLowerCase()}` : ''}` : name;
   main.setAttribute('aria-label', opts.label ? opts.label(d) : `Open ${name} in the Deck Lab`);
   let opening = false;   // a double click opens once
   main.onclick = async () => {
@@ -121,7 +137,7 @@ export function deckTile(input, opts = {}) {
     try { await opts.onOpen(d, el); } finally { setTimeout(() => { opening = false; }, 400); }
   };
   const art = el.querySelector('.dtile-art');
-  if (pic.names.length) { if (io) io.observe(art); else paint(art); }
+  if (pic.names.length && !noCmd) { if (io) io.observe(art); else paint(art); }
   else if (d.precon) {   // R15 shell-polish: see preconCommanders()
     preconCommanders(d.precon).then(names => {
       if (!names.length || art.dataset.painted) return;
@@ -134,7 +150,32 @@ export function deckTile(input, opts = {}) {
     });
   }
   if (manage) wireActions(el, main, d);
+  else if (recentOnly) wireRecent(el, d, opts);
   return el;
+}
+
+/** R33 screens: the buttons of a recent deck that is not a file. */
+function wireRecent(el, d, opts) {
+  const menuBtn = el.querySelector('[data-act="menu"]');
+  const save = el.querySelector('[data-act="save"]');
+  if (save) save.onclick = e => { e.stopPropagation(); recentRun(el, d, opts, 'save'); };
+  el.querySelector('[data-act="forget"]').onclick = e => { e.stopPropagation(); recentRun(el, d, opts, 'forget'); };
+  menuBtn.onclick = e => { e.stopPropagation(); openMenu(el, menuBtn, d, opts); };
+  let lpAt = 0;
+  const menuOpen = () => !!(openNow && openNow.btn === menuBtn);
+  longPress(el, () => { lpAt = Date.now(); if (!menuOpen()) openMenu(el, menuBtn, d, opts); });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); if (Date.now() - lpAt < 1200 && menuOpen()) return; openMenu(el, menuBtn, d, opts); });
+}
+
+async function recentRun(el, d, opts, m) {
+  if (m === 'save') {
+    const file = await saveDeckFlow(d.text, d.name || 'My deck');
+    if (file) { recentSaved(d, file); opts.onChange && opts.onChange(); }
+  } else if (m === 'forget') {
+    removeRecent(d);
+    el.remove();
+    opts.onChange && opts.onChange();
+  }
 }
 
 function wireActions(el, main, d) {
@@ -142,7 +183,12 @@ function wireActions(el, main, d) {
   el.querySelector('[data-act="rename"]').onclick = e => { e.stopPropagation(); renameDeckFlow(d.file); };
   el.querySelector('[data-act="delete"]').onclick = e => { e.stopPropagation(); del(el, d); };
   menuBtn.onclick = e => { e.stopPropagation(); openMenu(el, menuBtn, d); };
-  el.addEventListener('contextmenu', e => { e.preventDefault(); openMenu(el, menuBtn, d); });
+  // R21 mscreens: a finger's long-press opens the menu. Android also sends a contextmenu for the same press: whichever
+  // comes second must not toggle the menu shut again.
+  let lpAt = 0;
+  const menuOpen = () => !!(openNow && openNow.btn === menuBtn);
+  longPress(el, () => { lpAt = Date.now(); if (!menuOpen()) openMenu(el, menuBtn, d); });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); if (Date.now() - lpAt < 1200 && menuOpen()) return; openMenu(el, menuBtn, d); });
   main.addEventListener('keydown', e => {
     if (e.key === 'F2') { e.preventDefault(); renameDeckFlow(d.file); }
     else if (e.key === 'Delete') { e.preventDefault(); del(el, d); }
@@ -175,12 +221,17 @@ function closeMenu(focusBack = false) {
   if (focusBack && btn.isConnected) btn.focus();
 }
 
-function openMenu(el, btn, d) {
+function openMenu(el, btn, d, recent = null) {
   if (openNow && openNow.btn === btn) { closeMenu(true); return; }
   closeMenu();
   const name = d.name || deckTitle(d.file);
-  const menu = h(`<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
+  const menu = h(recent ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
+      ${d.text ? `<button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>` : ''}
+      <button type="button" role="menuitem" data-m="forget">${icon('close', 'sm')} Remove from Recent decks</button>
+    </div>` : `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
+      <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
+      <button type="button" role="menuitem" data-m="share">${icon('external', 'sm')} Share deck</button>
       <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>
       <button type="button" role="menuitem" data-m="delete" class="danger">${icon('trash', 'sm')} Delete… <kbd>Del</kbd></button>
     </div>`);
@@ -195,6 +246,8 @@ function openMenu(el, btn, d) {
   const run = m => {
     closeMenu(m === 'open' ? false : true);
     if (m === 'open') import('../views/home.js').then(x => x.openInLab(d));
+    else if (recent) recentRun(el, d, recent, m);
+    else if (m === 'share') import('./share.js').then(x => x.shareDeckFile(d.file, name));   // R21 connect
     else if (m === 'rename') renameDeckFlow(d.file);
     else del(el, d);
   };
@@ -205,7 +258,17 @@ function openMenu(el, btn, d) {
     else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
     else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
   });
-  const outside = e => { if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeMenu(); };
+  const outside = e => {
+    if (menu.contains(e.target) || e.target === btn || btn.contains(e.target)) return;
+    closeMenu();
+    // R21 mscreens: on a phone the menu is a sheet over a dimmed page: the tap that closes it must not also open the
+    // deck underneath
+    if (document.documentElement.classList.contains('phone')) {
+      const eat = ev => { ev.preventDefault(); ev.stopPropagation(); };
+      document.addEventListener('click', eat, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 600);
+    }
+  };
   const onHash = () => closeMenu();
   setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
   window.addEventListener('hashchange', onHash);
@@ -279,8 +342,13 @@ function paintBadges(el) {
   const key = el.dataset.key;
   const b = tileBracket(key), r = tileRecord(key);
   let html = '';
-  if (b && b.applies !== false && b.bracket) {
-    html += `<span class="dbadge br b${b.bracket}" title="Bracket ${b.bracket} · ${esc(b.name || '')} (estimated)${b.gc ? ` · ${b.gc} Game Changer${b.gc === 1 ? '' : 's'}` : ''}">B${b.bracket}</span>`;
+  if (b && b.banned) {   // 2026-12-17 review: a deck with banned cards has no bracket: it plays only with house rules
+    html += `<span class="dbadge br bx" title="Not Commander-legal: ${b.banned} banned card${b.banned === 1 ? '' : 's'}. It plays only with House rules > Allow banned cards.">Banned</span>`;
+  } else if (b && b.applies !== false && b.bracket) {
+    // Brackets 2026-12: an answer without "rules" was worked out under the old brackets (names Core / Upgraded /
+    // Optimized / cEDH): show the number only, never an old name (the server works it out again)
+    const bname = b.rules ? (b.name || '') : '';
+    html += `<span class="dbadge br b${b.bracket}" title="Bracket ${b.bracket}${bname ? ' · ' + esc(bname) : ''} (estimated)${b.gc ? ` · ${b.gc} Game Changer${b.gc === 1 ? '' : 's'}` : ''}${b.fast ? ` (${b.fast} fast mana)` : ''}">B${b.bracket}</span>`;
   }
   if (r && r.games) {
     const tip = `${r.wins} win${r.wins === 1 ? '' : 's'}, ${r.losses} loss${r.losses === 1 ? '' : 'es'}${r.draws ? `, ${r.draws} draw${r.draws === 1 ? '' : 's'}` : ''}`;

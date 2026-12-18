@@ -1,0 +1,20 @@
+# QA a6 (M2): 21 combat damage from one commander (CR 903.10a / 704.6c). 3 players. Your commander Ghalta (12/12 +9 counters
+# = 21/21) attacks Alice (40 life): she drops to 19 but has taken 21 commander damage, so she loses; the game goes on with Bob.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=
+p0battlefield=Ghalta, Primal Hunger|IsCommander|Counters:P1P1=9;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

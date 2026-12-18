@@ -53,8 +53,8 @@ final class LogWords {
             if (t.contains(", then shuffle")) t = searchToLibrary(t);
             if (t.contains("You ")) t = joinedVerbs(t);
             if (t.contains("'s ")) {
-                t = THE_ZONE.matcher(t).replaceAll(m -> Matcher.quoteReplacement(m.group(1) + "'s " + m.group(2).toLowerCase()));
-                t = POSS_ZONE.matcher(t).replaceAll(m -> m.group(1).toLowerCase());
+                t = replaceEach(THE_ZONE.matcher(t), m -> Matcher.quoteReplacement(m.group(1) + "'s " + m.group(2).toLowerCase()));
+                t = replaceEach(POSS_ZONE.matcher(t), m -> m.group(1).toLowerCase());
             }
             // "the top 3 cards of Your library": a capital "Your" inside a sentence
             if (t.contains("Your ")) t = MID_YOUR.matcher(t).replaceAll("your");
@@ -66,15 +66,23 @@ final class LogWords {
         }
     }
 
+    /** R22 artsweep: Matcher.replaceAll(Function) (API 34 on Android: NoSuchMethodError on Android 8-13), same result. */
+    static String replaceEach(Matcher m, java.util.function.Function<Matcher, String> f) {
+        StringBuffer b = new StringBuffer();
+        while (m.find()) m.appendReplacement(b, f.apply(m));
+        m.appendTail(b);
+        return b.toString();
+    }
+
     private static final Pattern CARDS_REVEALS = Pattern.compile("\\b(cards?) reveals? (it|them)\\b");
     private static final Pattern MID_YOUR = Pattern.compile("(?<=\\b(?:of|to|into|from|in|on|onto|at|under|with) )Your\\b");
 
     private static String joinedVerbs(String t) {
         Matcher s = YOU_SENTENCE.matcher(t);
-        StringBuilder out = new StringBuilder();
+        StringBuffer out = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
         while (s.find()) {
             Matcher v = JOINED_VERB.matcher(s.group());
-            StringBuilder b = new StringBuilder();
+            StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
             while (v.find()) v.appendReplacement(b, Matcher.quoteReplacement(v.group(1) + base(v.group(2))));
             v.appendTail(b);
             String y = CARDS_REVEALS.matcher(b.toString()).replaceAll("$1 and reveal $2");   // Intuition: "three cards reveals them"
@@ -93,7 +101,7 @@ final class LogWords {
 
     private static String yourZones(String sentence) {
         Matcher m = THEIR_ZONE.matcher(sentence);
-        StringBuilder b = new StringBuilder();
+        StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
         while (m.find()) {
             boolean other = OTHER_PLAYER.matcher(sentence.substring(0, m.start())).find();
             m.appendReplacement(b, Matcher.quoteReplacement(other ? m.group() : "your " + m.group(1)));

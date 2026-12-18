@@ -34,10 +34,13 @@ import forge.model.FModel;
  *           "price","why","gameChanger"}
  *
  * How cards are picked (all estimates, labelled in the app):
- *   - Cuts: bracket rules first (Game Changers above the target's allowance, mass land denial below Bracket 4, a piece
- *     of each two-card combo below Bracket 3 / early combos at Bracket 3, extra turns beyond two below Bracket 4), then
- *     the style-relative cuts from Optimizer, then (only to make room) the weakest off-plan cards of rings that are above
- *     their target. Commanders and lands are never cut.
+ *   - Cuts: bracket rules first (Wizards' Brackets Beta update of Dec 14 2026, BracketAnalyzer's limits): mass land
+ *     denial below Bracket 5; Permanent Fast Mana Game Changers past the target's allowance (none in Bracket 3, three in
+ *     Bracket 4); a piece of each two-card combo below Bracket 4; Game Changers past the allowance (none in Brackets
+ *     1-2, three in 3, six in 4); extra-turn cards past one below Bracket 4. A Game Changer LAND the rules ask to cut
+ *     (Ancient Tomb, Gaea's Cradle ...) goes out for a basic land of the deck's colours. Then the style-relative cuts
+ *     from Optimizer, then (only to make room) the weakest off-plan cards of rings that are above their target.
+ *     Commanders are never cut; other lands only by the bracket rules.
  *   - Adds: one per missing point of each ring below the style's target (draw, ramp, interaction, wipes, protection),
  *     then on-plan cards to fill the room the cuts made, then (moving up) Game Changers / fast mana / tutors / combos.
  *     R13 fit score (0-1, "Our estimate", docs/DECK-DATA-SOURCES.md 8.5), with conf = 0 below 3 sample decks for the
@@ -49,9 +52,9 @@ import forge.model.FModel;
  *       combo      = 1 when the card is the one missing piece of a combo (Commander Spellbook's cached "one card away",
  *                    or the app's curated two-card list)
  *       popularity = Scryfall's edhrec_rank as 1 - ln(rank)/ln(max rank) (shown as "popularity"), else from "usual"
- *     minus 0.03 per effective mana above 3. Never a Game Changer past the target's allowance, never mass land denial below Bracket 4, never
- *     a card that completes a known two-card combo below Bracket 4 unless the goal is to add one; never over the budget
- *     when the price is known.
+ *     minus 0.03 per effective mana above 3. Never a Game Changer or a Permanent Fast Mana Game Changer past the
+ *     target's allowance, never mass land denial below Bracket 5, never an extra-turn card or a card that completes a
+ *     known two-card combo below Bracket 4 unless the goal is to add one; never over the budget when the price is known.
  *   - At most 10 swaps, so the plan stays readable. The deck keeps its size (adds = cuts).
  */
 final class OptimizerPlan {
@@ -111,7 +114,8 @@ final class OptimizerPlan {
         int unknownPrices;
         Set<String> picked = new LinkedHashSet<>(), cut = new LinkedHashSet<>();
         JsonArray adds = new JsonArray(), cuts = new JsonArray();
-        int gcAfter;
+        int gcAfter, fastAfter;   // Brackets 2026-12: fast = Permanent Fast Mana Game Changers
+        List<String> basics = new ArrayList<>();   // basic lands that replace Game Changer lands the bracket rules cut
         Map<String, Double> scores = new HashMap<>();
         Map<String, Boolean> plans = new HashMap<>();
         Set<String> comboRel = new HashSet<>();   // R13: lower-case names one card away from a combo with this deck
@@ -159,7 +163,9 @@ final class OptimizerPlan {
         before.add("rings", c.base.get("rings"));
         before.add("bracket", brief(c.base.getAsJsonObject("bracket")));
         out.add("before", before);
-        Deck after = apply(deck, c.cut, c.picked);
+        List<String> in = new ArrayList<>(c.picked);
+        in.addAll(c.basics);   // Brackets 2026-12: basic lands in place of cut Game Changer lands
+        Deck after = apply(deck, c.cut, in);
         JsonObject a = Optimizer.optimize(after, data, c.style.id());
         JsonObject aft = new JsonObject();
         aft.add("rings", a.get("rings"));
@@ -173,7 +179,7 @@ final class OptimizerPlan {
         if (c.commanders.isEmpty()) out.addProperty("note", "No commander found: choose one (a \"Commander\" section or the picker under the list) to get suggestions in its colours.");
         else if (afterBracket > c.target) {
             List<String> gcLands = new ArrayList<>();
-            for (String n : c.gcInDeck) if (c.deckInfo.containsKey(n) && c.deckInfo.get(n).land()) gcLands.add(n);
+            for (String n : c.gcInDeck) if (c.deckInfo.containsKey(n) && c.deckInfo.get(n).land() && !c.cut.contains(n)) gcLands.add(n);
             out.addProperty("note", "Still Bracket " + afterBracket + " after these swaps: reaching Bracket " + c.target + " takes more changes"
                     + (gcLands.isEmpty() ? "" : " (" + String.join(", ", gcLands) + (gcLands.size() == 1 ? " is a Game Changer land" : " are Game Changer lands") + ": swap for basic lands yourself)")
                     + ". Save this version, then plan again from it.");
@@ -266,6 +272,7 @@ final class OptimizerPlan {
         c.target = bracket == null ? Math.max(2, c.bracketNow) : Math.max(2, Math.min(5, bracket));
         for (JsonElement e : b.getAsJsonArray("gameChangers")) c.gcInDeck.add(e.getAsString());
         c.gcAfter = c.gcInDeck.size();
+        if (b.has("fastMana")) c.fastAfter = b.getAsJsonArray("fastMana").size();
         c.budget = budget;
         comboRelevance(c);
         return c;
@@ -289,6 +296,8 @@ final class OptimizerPlan {
         d.deck = c.deck; d.data = c.data; d.base = c.base; d.style = c.style; d.sctx = c.sctx;
         d.commanders = c.commanders; d.mask = c.mask; d.deckInfo = c.deckInfo; d.deckRules = c.deckRules; d.onPlan = c.onPlan; d.engine = c.engine;
         d.bands = c.bands; d.bracketNow = c.bracketNow; d.target = target; d.gcInDeck = c.gcInDeck; d.gcAfter = c.gcInDeck.size();
+        JsonObject cb = c.base.getAsJsonObject("bracket");
+        d.fastAfter = cb.has("fastMana") ? cb.getAsJsonArray("fastMana").size() : 0;
         d.scores = c.scores; d.plans = c.plans; d.comboRel = c.comboRel; d.start = c.start; d.costs = c.costs;
         for (JsonElement e : c.base.getAsJsonArray("rings")) {
             JsonObject r = e.getAsJsonObject();
@@ -305,7 +314,8 @@ final class OptimizerPlan {
         return new double[] { a, b, cc };
     }
 
-    static int gcAllowed(int bracket) { return bracket <= 2 ? 0 : bracket == 3 ? 3 : Integer.MAX_VALUE; }
+    /** Brackets 2026-12: none in Brackets 1-2, three in 3, six in 4, any in 5 (BracketAnalyzer.gcLimit). */
+    static int gcAllowed(int bracket) { return BracketAnalyzer.gcLimit(bracket); }
 
     // ------------------------------------------------------------------ scoring
 
@@ -382,7 +392,8 @@ final class OptimizerPlan {
     private static boolean allowed(Ctx c, OptimizerPool.Cand x, boolean comboOk) {
         if (c.picked.contains(x.name()) || c.deckInfo.containsKey(x.name())) return false;
         if (x.gameChanger() && c.gcAfter + 1 > gcAllowed(c.target)) return false;
-        if (c.target < 4 && c.data.massLandDenial.containsKey(BracketAnalyzer.norm(x.name()))) return false;
+        if (c.data.isFastMana(x.name()) && c.fastAfter + 1 > BracketAnalyzer.fastLimit(c.target)) return false;   // Brackets 2026-12
+        if (c.target < 5 && c.data.massLandDenial.containsKey(BracketAnalyzer.norm(x.name()))) return false;
         if (c.target < 4 && BracketAnalyzer.isExtraTurn(Optimizer.oracle(x.card().getRules()))) return false;
         if (!comboOk && c.target < 4 && completes(c, x.name()) != null) return false;
         if (c.budget != null) {
@@ -396,42 +407,109 @@ final class OptimizerPlan {
 
     private static void bracketCuts(Ctx c, List<OptimizerPool.Cand> pool) {
         JsonObject b = c.base.getAsJsonObject("bracket");
-        int allowed = gcAllowed(c.target);
-        if (c.gcInDeck.size() > allowed) {
+        int t = c.target;
+        String tn = "Bracket " + t;
+        // Brackets 2026-12: 1. mass land denial (only Bracket 5)
+        if (BracketAnalyzer.mldLimit(t) == 0)
+            for (JsonElement e : b.getAsJsonArray("massLandDenial")) if (c.deckInfo.containsKey(e.getAsString())) bracketCut(c, e.getAsString(), "mass land denial: only Bracket 5 allows it");
+        // 2. Permanent Fast Mana Game Changers past the allowance (none in Bracket 3, three in Bracket 4); a land one is swapped for a basic land
+        int fastOver = c.fastAfter - BracketAnalyzer.fastLimit(t);
+        if (fastOver > 0) {
+            List<String> fast = new ArrayList<>();
+            for (JsonElement e : b.has("fastMana") ? b.getAsJsonArray("fastMana") : new JsonArray()) if (c.deckInfo.containsKey(e.getAsString()) && !c.cut.contains(e.getAsString())) fast.add(e.getAsString());
+            fast.sort(Comparator.comparingDouble((String n) -> (c.deckInfo.get(n).land() ? 10 : 0) + (c.onPlan.contains(n) || c.engine.contains(n) ? 1 : 0) + Math.max(0, OptimizerPool.with(c.commanders, n))));
+            for (String n : fast) {
+                if (fastOver <= 0) break;
+                if (bracketCut(c, n, "Permanent Fast Mana: " + tn + " allows " + (BracketAnalyzer.fastLimit(t) == 0 ? "none" : "up to " + words(BracketAnalyzer.fastLimit(t))))) fastOver--;
+            }
+        }
+        // 3. two-card combos: Brackets 1-3 allow none (one piece of each; a Game Changer piece first when Game Changers must go too)
+        if (BracketAnalyzer.comboLimit(t) == 0) {
+            for (JsonElement e : b.getAsJsonArray("combos")) {
+                JsonObject combo = e.getAsJsonObject();
+                List<String> pieces = toList(combo.getAsJsonArray("cards"));
+                boolean broken = false;
+                for (String p : pieces) if (c.cut.contains(p)) broken = true;
+                if (broken) continue;
+                String pick = null;
+                for (String n : pieces) {
+                    if (!c.deckInfo.containsKey(n)) continue;
+                    if (pick == null) { pick = n; continue; }
+                    boolean gcN = c.gcAfter > BracketAnalyzer.gcLimit(t) && c.gcInDeck.contains(n), gcP = c.gcAfter > BracketAnalyzer.gcLimit(t) && c.gcInDeck.contains(pick);
+                    if (gcN != gcP) { if (gcN) pick = n; continue; }
+                    if (c.deckInfo.get(pick).land() && !c.deckInfo.get(n).land() || !c.onPlan.contains(n) && c.onPlan.contains(pick)) pick = n;
+                }
+                if (pick != null) bracketCut(c, pick, "breaks the two-card combo " + String.join(" + ", pieces) + " (" + tn + " allows no two-card combos; Bracket 4 and up do)");
+            }
+        }
+        // 4. Game Changers past the allowance (spells before lands; a land is swapped for a basic land)
+        int allowed = gcAllowed(t);
+        if (c.gcAfter > allowed) {
             List<String> gcs = new ArrayList<>(c.gcInDeck);
-            gcs.removeIf(n -> !c.deckInfo.containsKey(n));   // a commander that is a Game Changer cannot be cut here
-            // R15 lab-advice: nor a Game Changer LAND (cutCard never cuts lands), but it used to use up the count: a cEDH list
-            // with Gaea's Cradle + Ancient Tomb, goal Bracket 3, kept 5 Game Changers and stayed Bracket 4
-            gcs.removeIf(n -> c.deckInfo.get(n).land());
-            gcs.sort(Comparator.comparingDouble((String n) -> (c.onPlan.contains(n) || c.engine.contains(n) ? 1 : 0) + Math.max(0, OptimizerPool.with(c.commanders, n))));
-            int k = c.gcInDeck.size() - allowed;
+            gcs.removeIf(n -> !c.deckInfo.containsKey(n) || c.cut.contains(n));   // a commander that is a Game Changer cannot be cut here
+            gcs.sort(Comparator.comparingDouble((String n) -> (c.deckInfo.get(n).land() ? 10 : 0) + (c.onPlan.contains(n) || c.engine.contains(n) ? 1 : 0) + Math.max(0, OptimizerPool.with(c.commanders, n))));
             for (String n : gcs) {
-                if (k-- <= 0) break;
-                cutCard(c, n, "a Game Changer: Bracket " + c.target + " allows " + (allowed == 0 ? "none" : "up to " + allowed));
-                c.gcAfter--;
+                if (c.gcAfter <= allowed) break;
+                bracketCut(c, n, "a Game Changer: " + tn + " allows " + (allowed == 0 ? "none" : "up to " + words(allowed)));
             }
         }
-        if (c.target < 4) {
-            for (JsonElement e : b.getAsJsonArray("massLandDenial")) if (c.deckInfo.containsKey(e.getAsString())) cutCard(c, e.getAsString(), "mass land denial: only Brackets 4 and 5");
+        // 5. extra turns: Brackets 1-3 allow one extra-turn card (two or more read as the intent to take several)
+        if (BracketAnalyzer.extraLimit(t) == 1) {
             List<String> extra = new ArrayList<>();
-            for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.deckInfo.containsKey(e.getAsString())) extra.add(e.getAsString());
-            for (int i = 2; i < extra.size(); i++) cutCard(c, extra.get(i), "a third extra-turn card can chain: Brackets 2 and 3 don't chain extra turns");
+            for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.deckInfo.containsKey(e.getAsString()) && !c.cut.contains(e.getAsString())) extra.add(e.getAsString());
+            int keep = 1;
+            for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.commanders.contains(e.getAsString())) keep = 0;   // the commander is the one
+            for (int i = keep; i < extra.size(); i++) bracketCut(c, extra.get(i), "a second extra-turn card: " + tn + " allows one (more reads as planning to take several extra turns)");
         }
-        for (JsonElement e : b.getAsJsonArray("combos")) {
-            JsonObject combo = e.getAsJsonObject();
-            boolean early = combo.get("early").getAsBoolean();
-            // R15 lab-advice: + a cEDH (Bracket 5) list stepping down to 4: BracketAnalyzer says 5 only with an early combo (plus
-            // many Game Changers and tutors), so breaking the early combos is what moves it down (it stayed 5 at goal 4)
-            boolean down5 = c.target == 4 && c.bracketNow >= 5 && early;
-            if (!down5 && (c.target >= 4 || c.target == 3 && !early)) continue;
-            String pick = null;
-            for (JsonElement p : combo.getAsJsonArray("cards")) {
-                String n = p.getAsString();
-                if (!c.deckInfo.containsKey(n) || c.cut.contains(n)) continue;
-                if (pick == null || !c.onPlan.contains(n) && c.onPlan.contains(pick)) pick = n;
-            }
-            if (pick != null) cutCard(c, pick, "breaks the two-card combo " + String.join(" + ", toList(combo.getAsJsonArray("cards"))) + (down5 ? " (an early combo with this many Game Changers and tutors reads as cEDH)" : c.target == 3 ? " (early combos are Bracket 4+)" : " (two-card combos are Bracket 3+)"));
+    }
+
+    /** A cut the bracket rules ask for; a land is swapped for a basic land. Keeps the Game Changer / fast-mana counts. */
+    private static boolean bracketCut(Ctx c, String name, String why) {
+        if (c.cut.contains(name) || !c.deckInfo.containsKey(name)) return false;
+        if (c.deckInfo.get(name).land()) cutLandForBasic(c, name, why); else cutCard(c, name, why);
+        if (!c.cut.contains(name)) return false;
+        if (c.gcInDeck.contains(name)) c.gcAfter--;
+        if (c.data.isFastMana(name)) c.fastAfter--;
+        return true;
+    }
+
+    /** Brackets 2026-12: a Game Changer land (Ancient Tomb, Gaea's Cradle ...) goes out for a basic land of the deck's colours. */
+    private static void cutLandForBasic(Ctx c, String name, String why) {
+        String basic = basicFor(c);
+        PaperCard pc = FModel.getMagicDb() == null ? null : FModel.getMagicDb().getCommonCards().getCard(basic);
+        RealCurve.Info bi = pc == null ? null : RealCurve.of(pc.getRules());
+        if (bi == null) return;
+        c.cut.add(name);
+        JsonObject o = card(c, c.deckRules.get(name), c.deckInfo.get(name), "cut", why, null, null);
+        o.addProperty("basic", basic);
+        c.cuts.add(o);
+        JsonObject a = card(c, pc.getRules(), bi, "add", "a basic land in place of " + name, null, null);
+        a.addProperty("basicFor", name);
+        c.adds.add(a);
+        c.basics.add(basic);
+    }
+
+    /** The basic land the deck already plays most of, else one of its colours (Wastes when colourless). */
+    static String basicFor(Ctx c) {
+        String best = null;
+        int most = 0;
+        for (Map.Entry<PaperCard, Integer> e : c.deck.getMain()) {
+            String n = e.getKey().getName();
+            if (!BASICS.contains(n)) continue;
+            if (e.getValue() > most) { most = e.getValue(); best = n; }
         }
+        if (best != null) return best;
+        String[] byColour = { "Plains", "Island", "Swamp", "Mountain", "Forest" };
+        int[] bits = { 1, 2, 4, 8, 16 };   // forge.card.MagicColor W U B R G
+        for (int i = 0; i < 5; i++) if ((c.mask & bits[i]) != 0) return byColour[i];
+        return c.mask == 0 ? "Wastes" : "Plains";
+    }
+
+    static final Set<String> BASICS = Set.of("Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes", "Snow-Covered Plains", "Snow-Covered Island",
+            "Snow-Covered Swamp", "Snow-Covered Mountain", "Snow-Covered Forest");
+
+    static String words(int n) {
+        return switch (n) { case 0 -> "none"; case 1 -> "one"; case 2 -> "two"; case 3 -> "three"; case 4 -> "four"; case 5 -> "five"; case 6 -> "six"; default -> String.valueOf(n); };
     }
 
     private static void styleCuts(Ctx c) {
@@ -549,7 +627,9 @@ final class OptimizerPlan {
         List<JsonObject> out = new ArrayList<>();
         Set<String> taken = new HashSet<>(c.picked);
         int gc = commit ? c.gcAfter : c.gcInDeck.size();
-        int wantGc = target == 3 ? Math.max(1, Math.min(3, gc + 2)) : target == 4 ? 4 : 6;
+        // Brackets 2026-12: Bracket 4 starts at four Game Changers (up to six), Bracket 5 at seven
+        int wantGc = target == 3 ? Math.max(1, Math.min(3, gc + 2)) : target == 4 ? Math.max(4, Math.min(6, gc)) : 7;
+        int fastNow = commit ? c.fastAfter : (c.base.getAsJsonObject("bracket").has("fastMana") ? c.base.getAsJsonObject("bracket").getAsJsonArray("fastMana").size() : 0);
         List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
         sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
         int saveTarget = c.target;
@@ -563,8 +643,10 @@ final class OptimizerPlan {
                 if (gc >= wantGc) break;
                 if (!x.gameChanger() || taken.contains(x.name()) || !allowedLoose(c, x, commit)) continue;
                 if (x.info().land() && !FAST_MANA.contains(x.name())) continue;   // R14 lab: no Field of the Dead / Glacial Chasm in place of a spell
+                if (c.data.isFastMana(x.name()) && fastNow >= BracketAnalyzer.fastLimit(target)) continue;   // Brackets 2026-12: none in 3, three in 4
                 if (pass == 0 && !evidence(c, x, 0.05)) continue;
-                out.add(addCard(c, x, "a Game Changer that fits this deck (" + (target == 3 ? "Bracket 3 allows up to three" : "Bracket " + target + " has no limit") + ")", commit));
+                out.add(addCard(c, x, "a Game Changer that fits this deck (" + (target == 3 ? "Bracket 3 allows up to three, none of them fast mana" : target == 4 ? "Bracket 4 allows up to six" : "Bracket " + target + " has no limit") + ")", commit));
+                if (c.data.isFastMana(x.name())) fastNow++;
                 taken.add(x.name());
                 gc++;
                 gcAdded++;
@@ -577,7 +659,10 @@ final class OptimizerPlan {
             for (OptimizerPool.Cand x : sorted) {
                 if (fast >= wantFast) break;
                 if (!FAST_MANA.contains(x.name()) || taken.contains(x.name()) || !allowedLoose(c, x, commit)) continue;
-                out.add(addCard(c, x, "fast mana: faster starts are what Bracket " + target + " decks do", commit));
+                boolean fastGc = c.data.isFastMana(x.name());
+                if (fastGc && (fastNow >= BracketAnalyzer.fastLimit(target) || gc >= gcAllowed(target))) continue;   // Brackets 2026-12: at most three in Bracket 4
+                out.add(addCard(c, x, "fast mana: faster starts are what Bracket " + target + " decks do" + (fastGc && target == 4 ? " (Bracket 4 allows up to three Permanent Fast Mana Game Changers)" : ""), commit));
+                if (fastGc) { fastNow++; gc++; }
                 taken.add(x.name());
                 fast++;
             }
@@ -787,10 +872,12 @@ final class OptimizerPlan {
 
     private static void unpick(Ctx c, JsonObject o) {
         String n = o.get("name").getAsString();
+        if (o.has("basicFor")) { c.basics.remove(n); return; }   // a basic land in place of a cut Game Changer land
         c.picked.remove(n);
         if (o.has("price") && !o.get("price").isJsonNull()) c.spent -= o.get("price").getAsDouble(); else c.unknownPrices--;
         if (o.has("ring") && !o.get("ring").isJsonNull()) c.ringCount.merge(o.get("ring").getAsString(), -1, Integer::sum);
         if (o.get("gameChanger").getAsBoolean()) c.gcAfter--;
+        if (c.data.isFastMana(n)) c.fastAfter--;
     }
 
     private static JsonObject addCard(Ctx c, OptimizerPool.Cand x, String why, boolean commit) { return addCard(c, x, why, commit, null); }
@@ -829,6 +916,7 @@ final class OptimizerPlan {
             c.picked.add(x.name());
             if (ring != null) c.ringCount.merge(ring, 1, Integer::sum);
             if (x.gameChanger()) c.gcAfter++;
+            if (c.data.isFastMana(x.name())) c.fastAfter++;
             Double p = OptimizerPrices.cached(x.name());
             if (p != null && !p.isNaN()) c.spent += p; else c.unknownPrices++;
         }
@@ -888,8 +976,11 @@ final class OptimizerPlan {
             JsonObject cut = ce.getAsJsonObject();
             String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
             int pick = -1;
-            for (int k = 0; k < c.adds.size(); k++) {
-                if (used.contains(k)) continue;
+            if (cut.has("basic"))   // Brackets 2026-12: a Game Changer land goes out for its basic land
+                for (int k = 0; k < c.adds.size(); k++) if (!used.contains(k) && c.adds.get(k).getAsJsonObject().has("basicFor")
+                        && c.adds.get(k).getAsJsonObject().get("basicFor").getAsString().equals(cut.get("name").getAsString())) { pick = k; break; }
+            for (int k = 0; pick < 0 && k < c.adds.size(); k++) {
+                if (used.contains(k) || c.adds.get(k).getAsJsonObject().has("basicFor")) continue;
                 JsonElement ar = c.adds.get(k).getAsJsonObject().get("ring");
                 String r2 = ar == null || ar.isJsonNull() ? null : ar.getAsString();
                 if (java.util.Objects.equals(ring, r2)) { pick = k; break; }
@@ -928,6 +1019,10 @@ final class OptimizerPlan {
                 for (JsonElement ce : cutList) {
                     JsonObject cut = ce.getAsJsonObject();
                     items.add(cut);
+                    if (cut.has("basic")) {   // Brackets 2026-12: a Game Changer land out, a basic land in
+                        for (JsonElement ae : d.adds) if (ae.getAsJsonObject().has("basicFor") && ae.getAsJsonObject().get("basicFor").getAsString().equals(cut.get("name").getAsString())) { items.add(ae); break; }
+                        continue;
+                    }
                     String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
                     for (OptimizerPool.Cand x : sorted) {
                         if (x.info().land() || !allowed(d, x, false) || ring != null && (!fills(x.info(), ring) || !fitsCost(x.info(), ring))) continue;
@@ -953,9 +1048,9 @@ final class OptimizerPlan {
                     items.add(u.cuts.get(u.cuts.size() - 1));
                 }
                 if (yourCut > 0) step.addProperty("cutYourself", yourCut);
-                step.addProperty("note", (t == 3 ? "Bracket 3: up to three Game Changers, no two-card combos before turn six."
-                        : t == 4 ? "Bracket 4: four or more Game Changers, fast mana, tutors and combos are all allowed."
-                        : "cEDH is built for a competitive table: many Game Changers, fast mana, tutors and an early combo.")
+                step.addProperty("note", (t == 3 ? "Bracket 3 (Clash): up to three Game Changers, none of them Permanent Fast Mana; no two-card combos; about seven turns."
+                        : t == 4 ? "Bracket 4 (High-Power): up to six Game Changers (at most three Permanent Fast Mana); two-card combos and extra turns allowed; about five turns."
+                        : "Bracket 5 (Unlimited): no limits beyond the banned list; it starts at seven Game Changers, four Permanent Fast Mana or mass land denial. cEDH decks are here, but not only them.")
                         + (yourCut > 0 ? " Every other card fits your plan, so choose " + yourCut + " card" + (yourCut == 1 ? "" : "s") + " to cut yourself to stay at 100." : ""));
             } else {
                 step.addProperty("direction", "here");
@@ -971,7 +1066,7 @@ final class OptimizerPlan {
 
     // ------------------------------------------------------------------ the upgraded deck
 
-    static Deck apply(Deck deck, Set<String> out, Set<String> in) {
+    static Deck apply(Deck deck, Set<String> out, java.util.Collection<String> in) {
         Deck d = new Deck(deck, deck.getName() + " (upgraded)");
         forge.deck.CardPool main = d.getMain();
         for (String n : out) {
@@ -1004,6 +1099,8 @@ final class OptimizerPlan {
         o.add("name", b.get("name"));
         o.add("label", b.get("label"));
         o.addProperty("gameChangers", b.getAsJsonArray("gameChangers").size());
+        o.addProperty("fastMana", b.has("fastMana") ? b.getAsJsonArray("fastMana").size() : 0);
+        o.add("turnsText", b.get("turnsText"));
         o.addProperty("combos", b.getAsJsonArray("combos").size());
         o.addProperty("tutors", b.getAsJsonArray("tutors").size());
         return o;

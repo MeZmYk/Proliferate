@@ -1,4 +1,4 @@
-// Proliferate relay. GPL-3.0-or-later (see bridge/LICENSE). Single file, JDK 17+ only, no other dependencies.
+// Proliferate relay. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later (see bridge/LICENSE). Single file, JDK 17+ only, no other dependencies.
 //
 //   java Relay.java [--port 7874] [--bind 0.0.0.0] [--trust-proxy false] [--client-ip-header Fly-Client-IP]
 //                   [--room-mb 3072] [--ip-mb-day 6144] [--rooms-per-ip 3] [--tls-keystore relay.p12 --tls-password-env RELAY_TLS_PASS]

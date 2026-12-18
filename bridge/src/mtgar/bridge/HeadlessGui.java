@@ -222,7 +222,7 @@ public final class HeadlessGui implements InvocationHandler {
             // --- things we record or pass on, no answer needed
             case "showPromptMessage":
                 if (a.length == 3) prompt = String.valueOf(a[1]);
-                else return InvocationHandler.invokeDefault(proxy, m, a);
+                else return GuiDefaults.call(proxy, m, a);
                 return null;
             case "updateButtons":
                 if (a.length == 6) {
@@ -230,11 +230,11 @@ public final class HeadlessGui implements InvocationHandler {
                     button1On = (Boolean) a[3]; button2On = (Boolean) a[4];
                     return null;
                 }
-                return InvocationHandler.invokeDefault(proxy, m, a);
+                return GuiDefaults.call(proxy, m, a);
             case "message":
             case "showErrorDialog":
                 if (a.length == 2) { decider.note("message", Decider.cleanText(String.valueOf(a[0]), null)); return null; }
-                return InvocationHandler.invokeDefault(proxy, m, a);
+                return GuiDefaults.call(proxy, m, a);
             case "awaitInput":
                 awaitInput((CountDownLatch) a[0]);
                 return null;
@@ -262,7 +262,7 @@ public final class HeadlessGui implements InvocationHandler {
                 break;
         }
         if (m.isDefault()) {
-            return InvocationHandler.invokeDefault(proxy, m, a);   // Forge's default implementation
+            return GuiDefaults.call(proxy, m, a);   // Forge's default implementation (R22 artsweep: also on Android, GuiDefaults)
         }
         if (m.getReturnType() == void.class) {
             return null;   // a screen refresh: nothing to do without a screen
@@ -1105,16 +1105,21 @@ public final class HeadlessGui implements InvocationHandler {
                 if (auto) {   // Round 10: auto-pay preview ("plannedTaps"); SmartPay's plan when it is better (see SmartPay)
                     InputPayMana pay = (InputPayMana) input;
                     List<Card> forgePlan = AutoPay.forgePlan(pay);
-                    List<SmartPay.Pick> smart = SmartPay.plan(pay);
+                    // R26 mana: the seat's "Auto-pay plan" (smart / Forge's) and the hand cards pinned "keep mana open"
+                    SmartPay.Payment payment = SmartPay.prepare(pay, decider.stops.holdUp(), decider.stops.smartPay());
+                    List<SmartPay.Pick> smart = payment == null ? null : payment.plan;
                     boolean firstIsAuto = options.size() > 0 && options.json.get(0).getAsJsonObject().has("button")
                             && "ok".equals(options.json.get(0).getAsJsonObject().get("button").getAsString());
-                    if (firstIsAuto && SmartPay.better(smart, forgePlan)) {
-                        AutoPay.describe(SmartPay.cards(smart), me(), extra);
+                    List<Card> used = forgePlan;
+                    if (firstIsAuto && (SmartPay.better(smart, forgePlan) || SmartPay.savesHold(payment, forgePlan))) {
+                        used = SmartPay.cards(smart);
+                        AutoPay.describe(used, me(), extra);
                         extra.addProperty("smartPay", true);
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
                     } else {
                         AutoPay.describe(forgePlan, me(), extra);
                     }
+                    SmartPay.report(payment, used, forgePlan, extra);   // R26 mana: "Keeps open: ...", "holdWarning"
                 }
                 if (!auto) {
                     boolean cancel = false;
@@ -1231,6 +1236,10 @@ public final class HeadlessGui implements InvocationHandler {
             String msg = str(field(ic, "message"));
             if (!msg.contains("may put it into the command zone")) return prompt;
             Card c = field(ic, "sa") instanceof SpellAbility sa ? sa.getHostCard() : null;
+            if (c != null && !c.isCommander()) {   // R33 rules: hand / library is a replacement asked by the "Commander Effect" card
+                String into = tuckPrompt(c, msg, extra);
+                return into != null ? into : prompt;
+            }
             if (c == null || c.getZone() == null) return prompt;
             ZoneType z = c.getZone().getZoneType();
             String where = z == ZoneType.Graveyard ? "your graveyard" : z == ZoneType.Exile ? "exile" : "your " + z.name().toLowerCase(java.util.Locale.ROOT);
@@ -1239,13 +1248,116 @@ public final class HeadlessGui implements InvocationHandler {
             extra.addProperty("commanderMove", true);
             extra.addProperty("from", z.name());
             extra.add("card", ViewJson.card(c, me()));
+            String back = z == ZoneType.Exile ? comesBack(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...
             String ifNot = castable ? "It stays in exile" + how + ", and you may still cast it from there (no commander tax)."
+                    : back != null ? "It stays in exile and " + back + " (no commander tax)."
                     : "It stays in " + where + ".";
             extra.addProperty("ifNot", ifNot);
-            if (castable) extra.addProperty("important", true);
+            if (castable || back != null) extra.addProperty("important", true);
             return "Put your commander " + c.getName() + " into the command zone? It is in " + where + how + " now. No: " + ifNot;
         } catch (RuntimeException e) {
             return prompt;   // only a clearer question
+        }
+    }
+
+    /**
+     * R33 rules: "If a commander would be put into its owner's hand or library, its owner may put it into the command zone
+     * instead" is asked with the rules helper card ("Commander Effect") as its source, so the question read "Put your
+     * commander Commander Effect into the command zone? It is in your command now". Find the commander the question is
+     * about (its name is in Forge's text) and where it is going (the resolving spell's destination: Unsummon -> hand,
+     * Chaos Warp -> library). Returns the new prompt, or null when no commander matches.
+     */
+    private String tuckPrompt(Card helper, String msg, JsonObject extra) {
+        PlayerView mv = me();
+        if (mv == null || helper.getGame() == null) return null;
+        Player me = null;
+        for (Player p : helper.getGame().getPlayers()) if (p.getId() == mv.getId()) me = p;
+        if (me == null) return null;
+        Card c = null;
+        for (Card k : me.getCommanders()) if (msg.contains(k.getName()) && (c == null || k.getName().length() > c.getName().length())) c = k;
+        String dest = null;
+        SpellAbility top = null;
+        try {
+            top = helper.getGame().getStack().peekAbility();
+            if (top != null && top.hasParam("Destination")) dest = top.getParam("Destination");
+        } catch (RuntimeException e) {
+            // unknown destination: say "hand or library"
+        }
+        // Forge's text names no card ("Apply replacement effect of Commander Effect?"): the commander the resolving spell
+        // targets, else the only commander of yours outside the command zone
+        if (c == null && top != null) {
+            try {
+                for (Card t : top.getTargets().getTargetCards()) for (Card k : me.getCommanders()) if (k.getId() == t.getId()) c = k;
+            } catch (RuntimeException e) {
+                // no targets
+            }
+        }
+        if (c == null) {
+            for (Card k : me.getCommanders()) {
+                if (k.getZone() != null && k.getZone().getZoneType() == ZoneType.Command) continue;
+                if (c != null) return null;   // two candidates: keep Forge's own words
+                c = k;
+            }
+        }
+        if (c == null) return null;
+        String to = "Hand".equalsIgnoreCase(dest) ? "your hand" : "Library".equalsIgnoreCase(dest) ? "your library" : "your hand or library";
+        extra.addProperty("commanderMove", true);
+        extra.addProperty("from", "Library".equalsIgnoreCase(dest) ? "Library" : "Hand".equalsIgnoreCase(dest) ? "Hand" : "Battlefield");
+        extra.add("card", ViewJson.card(c, mv));
+        extra.addProperty("ifNot", "It goes to " + to + ".");
+        return "Your commander " + c.getName() + " is being put into " + to + ". Put it into the command zone instead? No: It goes to " + to + ".";
+    }
+
+    /**
+     * R33 rules: will this exiled card come back on its own? A delayed trigger that remembers it (Norin the Wary,
+     * Otherworldly Journey, Flicker of Fate-style "return at the next end step") or a permanent that exiled it and is
+     * still on the battlefield ("until ~ leaves the battlefield": Banisher Priest, Oblivion Ring). Sending a commander to
+     * the command zone then loses that free return, so the question must never be answered for the player.
+     * Returns a few words ("comes back to the battlefield at the next end step") or null.
+     */
+    private static String comesBack(Card c) {
+        try {
+            Game g = c.getGame();
+            if (g == null) return null;
+            Object list = field(g.getTriggerHandler(), "delayedTriggers");
+            if (list instanceof Collection<?> trigs) {
+                for (Object t : new ArrayList<>(trigs)) {
+                    if (!(t instanceof forge.game.trigger.Trigger tr)) continue;
+                    for (Object o : tr.getTriggerRemembered()) {
+                        if (o instanceof Card r && r.getId() == c.getId() && returnsToBattlefield(tr)) {
+                            String ph = tr.getMode() == forge.game.trigger.TriggerType.Phase ? String.valueOf(tr.getParam("Phase")).toLowerCase(java.util.Locale.ROOT) : "";
+                            boolean yours = "You".equals(tr.getParam("ValidPlayer"));
+                            return "comes back to the battlefield " + (ph.equals("end of turn") ? "at the next end step"
+                                    : ph.equals("endcombat") ? "at end of combat"
+                                    : ph.equals("upkeep") ? (yours ? "at your next upkeep" : "at the next upkeep")
+                                    : ph.equals("cleanup") ? "at the end of the turn"
+                                    : "later");
+                        }
+                    }
+                }
+            }
+            Card by = c.getExiledWith();   // Oblivion Ring, Banisher Priest; never Rest in Peace (it exiles, nothing returns)
+            if (by != null && by.getId() != c.getId() && by.isInPlay()
+                    && String.valueOf(by.getOracleText()).toLowerCase(java.util.Locale.ROOT).contains("leaves the battlefield"))
+                return "may come back if " + by.getName() + " leaves the battlefield";
+        } catch (RuntimeException e) {
+            // only a clearer question
+        }
+        return null;
+    }
+
+    /** R33 rules: does this delayed trigger put a card onto the battlefield (not "sacrifice it", "exile it at end step")? */
+    private static boolean returnsToBattlefield(forge.game.trigger.Trigger tr) {
+        try {
+            SpellAbility sa = tr.getOverridingAbility();
+            for (SpellAbility x = sa; x != null; x = x.getSubAbility())
+                if (x.getApi() == forge.game.ability.ApiType.ChangeZone && "Battlefield".equals(x.getParam("Destination"))) return true;
+            if (sa != null) return false;
+            String ex = tr.getParam("Execute");
+            String sv = ex == null || tr.getHostCard() == null ? "" : String.valueOf(tr.getHostCard().getSVar(ex));
+            return sv.contains("ChangeZone") && sv.contains("Destination$ Battlefield");
+        } catch (RuntimeException e) {
+            return true;   // unsure: asking is the safe side
         }
     }
 

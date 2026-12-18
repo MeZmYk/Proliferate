@@ -24,6 +24,9 @@ public class LiveTests {
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
         List<String> only = List.of(args).subList(1, args.length);
+        // 2026-12-17: the project's release.properties says online=off (the public build). The online / network tests run
+        // with online play forced on (Release.onlineEnabled); HouseRulesTests.onlineOff sets "off" for its own duration.
+        if (System.getProperty("proliferate.online") == null) System.setProperty("proliferate.online", "on");
         LiveGame.initForge();
         run("liveDemoVsAi", only, LiveTests::liveDemoVsAi);
         run("opponentRespondsToAttack", only, LiveTests::opponentRespondsToAttack);
@@ -55,6 +58,8 @@ public class LiveTests {
         run("testerServer", only, LiveTests::testerServer);
         run("speedShortcuts", only, LiveTests::speedShortcuts);
         run("valuePackBrackets", only, ValuePackTests::brackets);   // R10 value pack: ValuePackTests
+        run("bracketsDec2026", only, ValuePackTests::bracketsDec2026);   // Brackets Beta update of Dec 14 2026: new limits, checklist, step down, caches
+        run("bracketsPlanDec2026", only, LabAdviceTests::bracketsPlanDec2026);   // the optimizer's bracket goals under the Dec 2026 rules
         run("valuePackRecords", only, ValuePackTests::records);
         run("valuePackAiSetup", only, ValuePackTests::aiSetup);
         // Round 10 table pack (TablePackTests.java): status markers, undo, auto-pay preview, choose a pile
@@ -63,6 +68,10 @@ public class LiveTests {
         run("undoBarrier", only, TablePackTests::undoBarrier);
         run("choosePile", only, TablePackTests::choosePile);
         run("autoPaySmart", only, TablePackTests::autoPaySmart);
+        // R26 mana (HoldUpTests.java): auto-pay keeps instant-speed cards / pinned cards castable, and says when it can't
+        run("holdUpCounterspell", only, HoldUpTests::counterspell);
+        run("holdUpSwords", only, HoldUpTests::swords);
+        run("holdUpWarning", only, HoldUpTests::warning);
         // R11 play from other zones (PlayZoneTests.java): exile (Jeska's Will, Gonti), graveyard (flashback), library top
         run("playJeskasWill", only, PlayZoneTests::jeskasWill);
         run("playFlashback", only, PlayZoneTests::flashback);
@@ -84,9 +93,19 @@ public class LiveTests {
         run("onlineRelay", only, OnlineTests::relay);
         run("onlineHostAndGuests", only, OnlineTests::hostAndGuests);
         run("onlineRelayLimits", only, OnlineTests::relayLimits);   // R15 live-friends: relay traffic budget, addresses
+        run("lanDiscovery", only, DiscoveryTests::lanDiscovery);    // R22 p2p: "Games on your Wi-Fi" answers only while hosting (DiscoveryTests.java)
         run("upnpRouter", only, UpnpTests::router);                   // R16 upnp: router client against a mock router (UpnpTests.java)
         run("upnpListenerLimits", only, UpnpTests::listenerLimits);   // R16 upnp: the friends' port exposed to the internet
         run("upnpEndToEnd", only, UpnpTests::endToEnd);               // R16 upnp: 3-seat game joined by the internet invite
+        // 2026-12-17 (HouseRulesTests.java): "Allow banned cards" house rule, the public build (online off), the updater
+        // keeping the build flavour, Lutri not a companion in Commander (engine/patches)
+        run("houseRulesChecks", only, HouseRulesTests::checks);
+        run("houseRulesRivalPrecons", only, HouseRulesTests::rivalPrecons);
+        run("houseRulesRecords", only, HouseRulesTests::records);
+        run("houseRulesGame", only, HouseRulesTests::game);
+        run("onlineOffPublicBuild", only, HouseRulesTests::onlineOff);
+        run("updaterKeepsFlavour", only, HouseRulesTests::updaterFlavour);
+        run("lutriNotCompanionInCommander", only, HouseRulesTests::lutriNotCompanion);
         // R10 formats (FormatTests.java): Brawl, Oathbreaker, Planechase, Archenemy, Team battle
         run("formatDecks", only, FormatTests::decks);
         run("formatBrawl", only, FormatTests::brawl);
@@ -145,6 +164,9 @@ public class LiveTests {
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)
+        run("platformSeams", only, PlatformTests::seams);     // R21 arch: Platform + ForgeHeadlessGui (docs/ANDROID-PLAN.md)
+        run("platformGuiDefaults", only, PlatformTests::guiDefaults);   // R22 artsweep: IGuiGame defaults without invokeDefault (Android)
+        run("netFacade", only, NetTests::facade);             // R21 android: Net (JdkNet / PortableNet), IoCompat, stackHas
         run("reconstructHistoryThree", only, EngineQaTests::reconstructThree);   // R14: owner report, multi-group "up to one" targets
         run("reconstructHistoryAll", only, EngineQaTests::reconstructAll);
         run("reconstructHistoryNone", only, EngineQaTests::reconstructNone);
@@ -167,6 +189,16 @@ public class LiveTests {
         run("mechNameACard", only, MechanicsQaTests::nameACard);               // R15 boards-c: G-5 name a card, chosen type/colour
         run("mechCommanderPartners", only, MechanicsQaTests::commanderPartners);
         run("mechCommanderAdventureMdfc", only, MechanicsQaTests::commanderAdventureMdfc);
+        run("mechCommanderNorinReturns", only, MechanicsQaTests::commanderNorinReturns);
+        run("mechCommanderNorinOpponentSpell", only, MechanicsQaTests::commanderNorinOpponentSpell);
+        run("rulesFlicker", only, MechanicsQaTests::rulesFlicker);
+        run("rulesOblivionRing", only, MechanicsQaTests::rulesOblivionRing);
+        run("rulesTuck", only, MechanicsQaTests::rulesTuck);
+        run("rulesBounce", only, MechanicsQaTests::rulesBounce);
+        run("rulesRestInPeace", only, MechanicsQaTests::rulesRestInPeace);
+        run("rulesCloneLegend", only, MechanicsQaTests::rulesCloneLegend);
+        run("rulesDereviFromCommand", only, MechanicsQaTests::rulesDereviFromCommand);
+        run("rulesEdgarEminence", only, MechanicsQaTests::rulesEdgarEminence);
         run("mechCopiesAndRetargets", only, MechanicsQaTests::copiesAndRetargets);   // R15 boards-c
         run("mechMindslaverControl", only, MechanicsQaTests::mindslaverControl);   // R15 boards-c
         run("mechFaceDownAndMutate", only, MechanicsQaTests::faceDownAndMutate);   // R15 boards-c
@@ -181,6 +213,13 @@ public class LiveTests {
         if (!only.isEmpty()) run("cardSweep", only, CardSweep::smoke);   // R14 sweep: card-interaction sweep (CardSweep.java), only when named
         // R15 boards-b (BoardsQaTests.java): combo / extreme-board scenarios, only when named (long runs)
         if (!only.isEmpty()) for (String[] t : BoardsQaTests.TESTS) run(t[0], only, () -> BoardsQaTests.run(t[0]));
+        // 0.2.1 QA (QaCmdTests / QaRulesTests / QaCardsTests, each also has its own main): only when named
+        if (!only.isEmpty()) for (String t : QaCmdTests.TESTS) run(t, only, () -> QaCmdTests.run(t));
+        if (!only.isEmpty()) run("qaCmdAiPods", only, QaCmdTests::aiPods);   // slow: 4-player AI pods
+        if (!only.isEmpty()) for (String t : QaRulesTests.TESTS) run(t, only, () -> QaRulesTests.run(t));
+        if (!only.isEmpty()) for (String t : QaCardsTests.TESTS) if (!t.equals("qaCardsProbe")) run(t, only, () -> QaCardsTests.run(t));
+        // R26 loops (LoopTests.java): "This looks like a loop. Keep repeating?" (Vito + Exquisite Blood vs three opponents)
+        for (String[] t : LoopTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LoopTests.run(t[0]));
         run("wireDeflateSocket", only, WireTests::deflateSocket);   // R15 wire: permessage-deflate on the game WebSocket (WireTests.java)
         run("wireLanFriends", only, WireTests::lanFriends);         // R15 wire: and on the friends' home-network listener
         run("wireRelayFit", only, WireTests::relayFit);             // R15 wire: nothing over the relay's 2 MB frame limit
@@ -199,6 +238,9 @@ public class LiveTests {
         run("manaUntapMidPayment", only, ManaUntapTests::untapMidPayment);   // R17 mana: click a tapped source again to untap it
         run("watchGameVsTwo", only, WatchTests::watchGameVsTwo);     // R18 watch: watch the AI play seat 1 vs 2 AIs (WatchTests.java)
         run("watchPauseLeave", only, WatchTests::watchPauseLeave);   // R18 watch: Pause holds the game, Leave ends it cleanly
+        if (!only.isEmpty()) run("memoryPod4", only, MemoryTests::memoryPod4);   // R21 memory: 4-player pod + Watch the AI fit a phone heap (run with -Xmx448m), only when named
+        if (!only.isEmpty()) run("memoryBatch", only, MemoryTests::memoryBatch);   // R21 memory: Test vs AI batch on a small heap: 1 thread, games freed (run with -Xmx448m), only when named
+        run("memoryUndoCap", only, MemoryTests::memoryUndoCap);   // R21 memory: phone rules keep undo + cast Back working; over the undo memory cap undo pauses with a reason
         run("pauseVsAi", only, PauseTests::pauseVsAi);   // R19 pause: fix #3, Pause / Play in a normal game vs the AI
         run("pauseHostOnly", only, PauseTests::pauseHostOnly);   // R19 pause: fix #3, only the host pauses a game with friends
         run("pauseOwnSpellNoWait", only, PauseTests::ownSpellNoWait);   // R19 pause: fix #13, no wait after your own spell resolves

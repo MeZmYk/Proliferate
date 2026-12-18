@@ -1,0 +1,15 @@
+# QA 0.2.1 a8 (QaCardsTests): M8/M10 commander tax + Swords to Plowshares: Isamaru (W, 1) from the command zone, Swords it (you gain 2), back to the command zone, recast for {2}{W}: exactly 5 of 6 Plains tapped.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Swords to Plowshares
+p0command=Isamaru, Hound of Konda|IsCommander
+p0battlefield=Plains;Plains;Plains;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Forest
+p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

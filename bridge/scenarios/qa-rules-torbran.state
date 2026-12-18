@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Torbran (+2) and Furnace of Rath (x2) both apply to Shock dealt to the Opponent: the affected player (the Opponent) chooses the order (CR 616.1): Furnace first 2*2+2 = 6, Torbran first (2+2)*2 = 8.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock
+p0battlefield=Torbran, Thane of Red Fell;Furnace of Rath;Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

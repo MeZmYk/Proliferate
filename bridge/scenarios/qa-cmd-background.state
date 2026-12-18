@@ -1,0 +1,16 @@
+# QA a6 (M2): a commander with "Choose a Background" + a Background (CR 702.124 / 903.3). Cast Raised by Giants and Wilson from
+# the command zone (Wilson becomes 10/10), Beast Within Wilson twice (Yes: command zone each time), recast him for {3}{G} then
+# {5}{G}: the tax counts each commander separately.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Beast Within;Beast Within
+p0command=Wilson, Refined Grizzly|IsCommander;Raised by Giants|IsCommander
+p0battlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

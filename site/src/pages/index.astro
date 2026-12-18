@@ -1,0 +1,62 @@
+---
+import Layout from '../components/Layout.astro'
+import Gallery from '../components/Gallery.astro'
+import Icon from '../components/Icon.astro'
+import Shot from '../components/Shot.astro'
+import Demo from '../components/Demo/Demo.astro'
+import Downloads from '../components/Downloads.astro'
+import Feedback from '../components/Feedback.astro'
+import FAQ from '../components/FAQ.astro'
+import data from '../generated.json'
+const proof=[['decks',data.precons,'Prebuilt decks'],['swords',data.formats.length,'Formats'],['heart','100%','Free to play'],['users','1–3','AI opponents']]
+const chapters=[
+['The table','Four seats. Your turn.','Follow each attack across the table. Set your own priority stops and hold up a response until the moment is right.','Commander tax and damage|Attack arrows and stack|Undo and end turn','split'],
+['The rules','Keep your options.','Forge handles the triggers, payments and combat math. You decide which optional abilities to use and how to order competing effects.','Plain-English prompts|Automatic mana payment|Manual payment controls','table'],
+['Deck Lab','Test your theory.','Paste your deck list and see what your opening hand might look like. Run hundreds of AI games and compare win rates with the range of uncertainty in view.','Mana curve, colour sources and sample hands|Bracket check for the December 2026 rules|Card suggestions and AI tests','lab'],
+['Formats','Choose your game.','Start a duel, put together a full Commander pod or pick a deck from your library. Try a different format or add a variant to change the table. ',data.formats.join(' · ')+'|'+data.variants.join(' · ')+'|'+data.precons+' ready-to-play Commander decks','setup'],
+['Coming soon','Play with friends.','Online lobbies are in private testing with a small group right now. They will arrive in a free update once they are ready for everyone.','Host and join a pod|Spectator seats|Reconnect mid-game','online'],
+['Sound','Hear the table.','Listen to Gathering Light, the original menu theme. Try six of the '+data.sounds+' sounds that carry a match from the first shuffle to the final spell.','Original score|Individual spell and combat cues|Silent until you press play','audio']]
+---
+<Layout title="Free Commander simulator for Windows">
+<section class="hero" data-section="hero">
+<div class="dial" aria-hidden="true"></div><div class="dust" aria-hidden="true"></div>
+<div class="wrap hero-grid">
+<div class="intro">
+<div class="kicker">Free Commander simulator</div>
+<h1>Your Commander<br/>pod, <em>any time.</em></h1>
+<p class="lead">Play four-player Commander against smart AI rivals, and test your decks over hundreds of games. Free on Windows. No ads. No account.</p>
+<div class="actions"><a href="/download/#platforms" class="btn primary" data-install data-cta="hero"><Icon name="windows"/><span>Download for Windows</span></a>
+<a class="btn secondary" href="#demo" data-cta="watch"><Icon name="play" size={16}/>Watch it play</a></div>
+<p class="micro">Free forever <span>·</span> Optional tips never unlock anything</p>
+</div>
+<Gallery hero items={[['gameplay','Real gameplay, recorded in the app'],['combat','Combat replay'],['lab','Inside Deck Lab'],['table','Four-player Commander']]}/>
+</div></section>
+<div class="proof"><div class="wrap">{proof.map(([icon,stat,label])=><div><Icon name={icon} size={28}/><div><strong data-count={typeof stat==='number'?stat:undefined}>{stat}</strong><span>{label}</span></div></div>)}</div></div>
+<section id="demo" class="block wrap center" data-section="demo"><div class="kicker">Interactive preview</div><h2>Try the table</h2>
+<p>One spell. One opponent. See how a turn unfolds.</p>
+<Demo/>
+<p>The full game handles priority, the stack, triggers, combat damage, commander damage and tax.</p>
+<div class="actions center"><a class="btn primary" href="/download/#platforms" data-cta="demo"><Icon name="download"/>Download free</a><button class="btn secondary" data-video data-cta="combat"><Icon name="play" size={16}/>Watch a combat clip</button></div>
+</section>
+<section class="chapters" id="features" aria-label="Features">
+{chapters.map(([label,title,body,list,media],i)=><article class="wrap chapter" data-section={media}>
+<div class="words"><div class="kicker">0{i+1} &nbsp; / &nbsp; {label}</div><h2>{title}</h2><p>{body}</p>
+<ul class="ticks">{list.split('|').map(item=><li>{item}</li>)}</ul>
+{i===2&&<a class="textlink" href="/features/">Explore every feature <Icon name="arrow" size={17}/></a>}</div>
+<div class="visual">{media==='lab'?<Gallery items={[['lab','Deck overview'],['curve','Real mana curve'],['hand','Sample hand'],['optimize','Suggestions'],['test','Test vs AI']]}/>:
+media==='audio'?<div class="panel player-panel"><div class="wave" aria-hidden="true">{Array.from({length:55},(_,k)=><i class={'wave'+Math.round(Math.abs(Math.sin(k*5.22)*Math.cos(k/8))*8)}></i>)}</div>
+<button class="btn secondary" data-theme><Icon name="music"/><span>Hear the menu theme</span></button><div class="pads">{['cast_instant','attack','resolve','draw','shuffle','victory'].map((sound,k)=><button data-sample={sound}><Icon name="play" size={13}/>{['Cast','Attack','Resolve','Draw','Shuffle','Victory'][k]}</button>)}</div></div>:
+<div class={media==='online'?'frame soon-frame':'frame'}><Shot name={media} alt={['Two attackers and their targets','Game table and stack','','Format and opponent selection','Online lobby, coming soon'][i]}/>{media==='online'&&<div class="soon-ribbon" aria-hidden="true"><span class="soon-title">Coming soon</span><span class="soon-sub">In private testing</span></div>}</div>}</div>
+</article>)}
+</section>
+<section class="wrap block narrow" data-section="comparison"><div class="kicker">At a glance</div><h2>Why Proliferate?</h2>
+<table><thead><tr><th>Feature</th><th>Proliferate</th><th>Solo paper play</th><th>Other free simulators</th></tr></thead>
+<tbody>{[['Opponents','Up to 3 AI','Play each seat'],['Deck tests','Batch AI games','By hand'],['Account','None','None'],['Cost','Free','Your own cards']].map(([feature,us,paper])=><tr><th scope="row">{feature}</th><td>{us}</td><td>{paper}</td><td>{feature==='Cost'?'Free':'Varies'}</td></tr>)}</tbody></table></section>
+<section class="wash" data-section="get"><div class="wrap block narrow"><div class="kicker">Windows 10 & 11</div><h2>Get Proliferate</h2><Downloads/><a class="textlink" href="/download/">Installation guide <Icon name="arrow" size={17}/></a></div></section>
+<section class="wrap block split" data-section="feedback"><div><div class="kicker">Feedback</div><h2>Tell us what to build next.</h2><p>What would make you deal another hand?</p><a class="textlink" href="/feedback/">Suggest a feature or report a bug <Icon name="arrow" size={17}/></a></div><Feedback/></section>
+<section class="wrap block split" data-section="support" id="support"><div><div class="kicker">Support</div><h2>Free for the community. Kept going by it.</h2><p>Every feature is free and always will be. Proliferate is an independent project built in spare hours, and keeping the site and downloads online is not free. If it earns a place in your rotation, a tip helps it keep growing.</p></div>
+<div class="panel support-panel"><h3>Where a tip goes</h3><ul class="ticks"><li>Keeping this website and the downloads online</li><li>The time behind each update: rules fixes, new cards and new features</li></ul>
+{data.tip&&<a class="btn secondary" href={data.tip} data-outbound rel="noopener"><Icon name="heart"/><span>Leave a tip on Ko-fi</span></a>}
+<p class="support-note">Tips are optional and never unlock anything. No budget? Reporting a bug, <a href="/feedback/">sharing feedback</a> or telling your pod helps just as much.</p></div></section>
+<section class="wrap block split" data-section="questions"><div><div class="kicker">FAQ</div><h2>Common questions</h2><a class="textlink" href="/guide/">Read the guide <Icon name="arrow" size={17}/></a></div><FAQ/></section>
+</Layout>

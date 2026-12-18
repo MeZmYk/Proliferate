@@ -1,0 +1,25 @@
+# Home page combat clip (site/captures/combat): a 4-player Commander pod, your turn, main phase before combat.
+# Forge GameState (puzzle format), applied after mulligans. Seat 1 "You" = the app's table (WebSocket);
+# seats 2-4 = Forge AI. Recorded with site/captures/gameplay/record.mjs-style tooling (captures/combat/record.mjs).
+# You go to combat and attack Rowan with Serra Angel, Baneslayer Angel and Gigantosaurus (19 damage, Rowan has 17),
+# so the AI has to block; Baneslayer's lifelink raises your life.
+turn=7
+activeplayer=p0
+activephase=MAIN1
+p0life=34
+p0hand=Forest;Swords to Plowshares;Cultivate;Counterspell|Set:DMR;Giant Growth
+p0battlefield=Atraxa, Praetors' Voice|IsCommander;Serra Angel|Set:DMR;Baneslayer Angel|Set:M21;Gigantosaurus|Set:M19;Forest;Forest;Forest;Plains;Plains;Island;Swamp;Command Tower
+p0graveyard=Rampant Growth;Cultivate
+p0library=Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains
+p1life=17
+p1hand=Plains
+p1battlefield=Giada, Font of Hope|IsCommander;Savannah Lions|Set:A25;Llanowar Elves|Set:M19;Plains;Plains;Plains;Forest;Forest
+p1library=Plains;Forest;Plains;Forest;Plains;Forest;Plains;Forest;Plains;Forest;Plains;Forest
+p2life=27
+p2hand=
+p2battlefield=Dr. Madison Li|IsCommander;Inferno Titan|Set:M11;Island;Island;Mountain;Mountain;Plains;Plains
+p2library=Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain
+p3life=38
+p3hand=
+p3battlefield=Captain America, Team Leader|IsCommander;Goblin Rabblemaster|Set:M15;Plains;Plains;Island;Mountain;Mountain
+p3library=Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain

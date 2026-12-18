@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M8 cost increaser: the opponent's Thalia, Guardian of Thraben (noncreature spells cost {1} more). Mountain + Island + Island: Lightning Bolt costs {1}{R} (affordable), kills Thalia; then Opt costs {U} again.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Lightning Bolt;Opt;Shock
+p0battlefield=Mountain;Island;Island
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=
+p1battlefield=Plains;Thalia, Guardian of Thraben
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

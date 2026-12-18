@@ -1,0 +1,13 @@
+# Variant: one attacker (Youthful Knight, 2/1) has FIRST STRIKE: its damage comes in its own step first, kills the Goblin,
+# the Shield falls off, then the other attackers' regular damage hits you (expected: you take the rest).
+turn=2
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Hulking Goblin|Id:801;Pariah's Shield|AttachedTo:801;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Grizzly Bears;Hill Giant;Craw Wurm;Youthful Knight;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

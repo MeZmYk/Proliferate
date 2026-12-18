@@ -1,10 +1,12 @@
-// Proliferate app shell: hash router, preferences applied to the page, server status, shortcuts. GPL-3.0-or-later.
+// Proliferate app shell: hash router, preferences applied to the page, server status, shortcuts. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api } from './common/api.js';
 import { loadAppSettings, countSession } from './common/store.js';
-import { installCardPreview, toast, esc, icon } from './common/ui.js';
+import { installCardPreview, toast, esc, icon, dialog } from './common/ui.js';
 import { gameMounted, unmountGame, gameState, mountGame, lastWs } from './common/game.js';
 import { scene as musicScene } from './common/audio.js';   // R6 audio: menu music (starts after the first click/key)
 import { startUpdateNotices } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
+import { markPlatform } from './common/platform.js';   // R21 android: <html class="android"> in the Android app
+import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in the public build (Coming soon)
 
 const ROUTES = {
   home: () => import('./views/home.js'),
@@ -46,6 +48,41 @@ function parseHash() {
   return { name: ROUTES[name] ? name : 'home', params: Object.fromEntries(new URLSearchParams(query)), raw, known: !!ROUTES[name] };
 }
 
+// R24 final: a view module that failed to load (a busy or stalled loopback: "Failed to fetch dynamically imported
+// module", e.g. play.js on a phone) stayed failed until a reload: the browser keeps a failed module's error for its URL.
+// After the plain URL fails, up to 3 fresh URLs are tried (after 0.8 / 2 / 4 s); a module that came in through a fresh
+// URL is kept for the next visits (its plain URL keeps failing). The plain import always goes first, so a normal
+// navigation keeps its timing. Throws the last error (also when the user went elsewhere meanwhile).
+const retriedViews = {};
+async function loadView(name, token) {
+  let last;
+  try { return await ROUTES[name](); } catch (e) { console.warn(e); last = e; }
+  if (retriedViews[name]) return retriedViews[name];
+  if (await serverGone()) throw last;   // 2026-12-18 QA m2: no point waiting ~7 s for a server that has stopped
+  for (const wait of [800, 2000, 4000]) {
+    await new Promise(r => setTimeout(r, wait));
+    if (token !== navToken) throw last;
+    try { return (retriedViews[name] = await import(`./views/${name === 'decks' ? 'library' : name}.js?retry=${Date.now()}`)); } catch (e) { console.warn(e); last = e; }
+  }
+  throw last;
+}
+
+// 2026-12-18 QA m2: has the server stopped (not just busy)? A status call that fails without waiting for its 2.5 s
+// limit (refused: nothing listens) means gone; a slow answer counts as busy. Not on the phone (its server is the app).
+async function serverGone() {
+  if (document.documentElement.classList.contains('android')) return false;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 2500);
+  try {
+    await fetch('/api/status', { cache: 'no-store', signal: ctl.signal });
+    return false;
+  } catch {
+    if (ctl.signal.aborted) return false;
+    dot.className = 'server-dot down'; dot.textContent = 'Server offline';
+    return true;
+  } finally { clearTimeout(timer); }
+}
+
 let reloadChecked = false;
 async function route() {
   // QA #38: "#/game" = the table is open. Any other address while it is open closes the table (the game keeps
@@ -76,27 +113,27 @@ async function route() {
   });
   let mod;
   try {
-    mod = await ROUTES[name]();
+    mod = await loadView(name, token);
   } catch (e) {
     console.error(e);
-    // R15 shell-polish: on a busy PC the module fetch can fail once; the browser keeps that failure for the same URL,
-    // so retry once with a fresh URL, then offer a Reload button (a reload starts a new module map).
-    try {
-      await new Promise(r => setTimeout(r, 800));
+    if (token !== navToken) return;
+    if (await serverGone()) {   // 2026-12-18 QA m2: "busy for a moment" and "Reload the app" were wrong: nothing answers any more
       if (token !== navToken) return;
-      mod = await import(`./views/${name === 'decks' ? 'library' : name}.js?retry=${Date.now()}`);
-    } catch (e2) {
-      console.error(e2);
-      if (token !== navToken) return;
-      main.innerHTML = `<div class="view"><div class="notice bad">${icon('warn')}<div>This screen failed to load: ${esc(e.message)}<div style="margin-top:10px"><button type="button" class="btn sm" data-reload>Reload</button></div></div></div></div>`;
-      main.querySelector('[data-reload]').addEventListener('click', () => location.reload());
+      main.innerHTML = `<div class="view"><div class="notice bad" role="alert">${icon('warn')}<div><b>Proliferate's server has stopped.</b> Close this window and start Proliferate again.</div></div></div>`;
       return;
     }
+    if (token !== navToken) return;
+    // R24 final: a friendly state with Retry (the same screen again, fresh URLs) instead of a dead end until a reload
+    main.innerHTML = `<div class="view"><div class="notice warn" role="alert">${icon('warn')}<div><b>Couldn't load this screen.</b> The app was busy for a moment; try again.<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" id="viewRetry" data-retry>Retry</button><button type="button" class="btn sm" data-reload>Reload the app</button></div><div class="small dim" style="margin-top:8px">${esc(e && e.message || String(e))}</div></div></div></div>`;
+    main.querySelector('[data-retry]').addEventListener('click', () => { if (token === navToken) route(); });
+    main.querySelector('[data-reload]').addEventListener('click', () => location.reload());
+    return;
   }
   if (token !== navToken) return;
   const fromNav = noteHistory();
   const view = document.createElement('div');
   view.className = 'view';
+  view.dataset.route = name;   // R29 screens (m12): the phone's app bar names the screen that is shown (common/mobile.js)
   main.replaceChildren(view);
   main.scrollTop = 0;
   current = name;
@@ -173,6 +210,8 @@ function backHint() {
   setTimeout(() => el.remove(), 5000);
 }
 document.querySelector('.nav').addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) navClicked = a.getAttribute('href'); });
+// R21 mscreens: the phone's "More" sheet (common/mobile.js) is part of the main menu too: its screens get no Back button
+document.addEventListener('click', e => { const a = e.target instanceof Element && e.target.closest('.more-sheet a[href^="#"]'); if (a) navClicked = a.getAttribute('href'); }, true);
 
 // Right-click on EMPTY background of a shell screen = Back. Never on controls, text, deck tiles, dialogs, or the table.
 const NOT_EMPTY = 'input, textarea, select, option, button, a, label, summary, details, img, svg, canvas, video, dialog, [contenteditable=""], [contenteditable="true"], [role="button"], [role="tab"], [role="option"], [role="listbox"], [role="menu"], [role="slider"], .dtile, .cmd-tile, .deck-card, .card-img, .mode, .tile, .chip, .seg, .pip, .list-item, .hbar, .chart, .tbl, .dmenu, .preview, [data-no-back]';
@@ -207,6 +246,8 @@ async function pollServer() {
   try {
     const s = await api.status();
     pollFails = 0;
+    markPlatform(s.platform);   // R21 android: "android" hides the PC-only items (mobile.css)
+    markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
     else { dot.className = 'server-dot loading'; dot.textContent = 'Loading cards…'; }
   } catch {
@@ -246,6 +287,27 @@ applyAppSettings();
 countSession();
 musicScene('menu');   // R6 audio: the table switches to battle music while it is open, and back
 installCardPreview();
+
+// 2026-12-18: the maker's mark. Seven quick clicks on the sidebar logo show who made Proliferate (NOTICE.md).
+(() => {
+  let clicks = 0, timer = 0, open = false;
+  document.addEventListener('click', e => {
+    if (!e.target.closest?.('.brand')) return;
+    clicks++;
+    clearTimeout(timer);
+    timer = setTimeout(() => { clicks = 0; }, 2500);
+    if (clicks < 7 || open) return;
+    clicks = 0;
+    open = true;
+    dialog({
+      title: 'Proliferate',
+      body: `<p data-maker><b>Original Proliferate by Smiles.</b></p>
+        <p class="dim">Grown from a single seed in December 2026, one counter at a time.</p>
+        <p class="dim small">If you got this app from anywhere else, the original lives at github.com/cmiles7888/Proliferate.</p>`,
+      buttons: [{ label: 'Nice', value: true, kind: 'primary' }],
+    }).finally(() => { open = false; });
+  });
+})();
 window.addEventListener('hashchange', route);
 document.getElementById('skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 window.addEventListener('storage', e => { if (e.key === 'app.settings') applyAppSettings(); });
@@ -257,5 +319,67 @@ if (!location.hash) history.replaceState(null, '', '#/home');
 route();
 pollServer();
 setInterval(pollServer, 5000);
+// R33: tell the PC server the window is closing (not on the phone: its server is the app itself). It ends ~20 s later
+// even with a game left open, so the files are free for an update; a reload calls /api/status again at once and cancels it.
+window.addEventListener('pagehide', e => {
+  if (e.persisted || document.documentElement.classList.contains('android')) return;
+  try { navigator.sendBeacon('/api/app/closed', ''); } catch { /* the server may already be gone */ }
+});
 startUpdateNotices();
-import('./common/tour.js').then(m => m.initTour()).catch(e => console.warn(e));   // R19 tutorial: the first-run tour question + "Take the tour" buttons (common/tour.js)
+// 2026-12-18 QA m4: outside links (Ko-fi, GitHub, Scryfall, EDHREC, stores...) open in the default browser. They opened
+// inside the app window's own browser profile, and a window left open that way also kept the server running after the
+// app closed. The server opens only https links to the sites the app links to (TesterServer.outsideUrl); anything else,
+// or a failure, falls back to the browser's own handling. Not on the phone (its own browser handles links).
+export async function openExternal(url, target = '_blank', features = 'noopener') {
+  let ok = false;
+  if (!document.documentElement.classList.contains('android')) {
+    try {
+      const r = await fetch('/api/app/open-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      ok = !!(r.ok && (await r.json()).ok);
+    } catch { /* fall back */ }
+  }
+  if (!ok) nativeOpen(url, target, features);
+}
+// window.open of an outside link (the Ko-fi / GitHub Sponsors buttons, views/home.js openDonate) goes the same way
+const nativeOpen = window.open.bind(window);
+window.open = (url, target, features) => {
+  if (typeof url === 'string' && /^https:\/\//i.test(url) && !document.documentElement.classList.contains('android')) {
+    openExternal(url, target || '_blank', features || 'noopener');
+    return null;   // what window.open gives with "noopener" anyway
+  }
+  return nativeOpen(url, target, features);
+};
+document.addEventListener('click', e => {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+  if (document.documentElement.classList.contains('android')) return;
+  const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+  if (!a || a.hasAttribute('download') || !/^https:\/\//i.test(a.href)) return;
+  e.preventDefault();
+  openExternal(a.href, a.target || '_blank', 'noopener');
+});
+// R23 shell2: one failed fetch of these (a busy or stalled loopback) left a phone with no app bar, no "More" sheet and
+// no tour for the whole session: try again a few times, each with a fresh URL (the browser keeps a failed module's error)
+const lateModule = (path, run, n = 0) => import(n ? `${path}?retry=${n}` : path).then(
+  m => { try { run(m); } catch (e) { console.warn(e); } },
+  e => { console.warn(e); if (n < 4) setTimeout(() => lateModule(path, run, n + 1), 1500 * (n + 1)); });
+lateModule('./common/tour.js', m => m.initTour());   // R19 tutorial: the first-run tour question + "Take the tour" buttons (common/tour.js)
+lateModule('./common/mobile.js', m => m.initMobile());   // R21 mscreens: phone tab bar "More" sheet, touch card previews (common/mobile.js)
+
+/**
+ * R21 android: the phone's Back button (MainActivity asks this first). Closes what is open (a dialog, the More sheet, a
+ * table panel: the same as Esc), else goes back one screen (goBack). During a game Back never leaves the table (it has
+ * its own Leave). False = nothing to do here: the app goes to the background.
+ */
+window.proliferateBack = () => {
+  const esc = target => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+  const dlg = document.querySelector('dialog[open]');
+  if (dlg) {
+    esc(dlg);
+    if (dlg.open) dlg.close();
+    return true;
+  }
+  const sheet = document.querySelector('.more-sheet.open, .m-sheet.open');
+  if (sheet) { esc(document.activeElement || document.body); document.getElementById('navMore')?.click(); return true; }
+  if (gameMounted()) { esc(document.activeElement || document.body); return true; }
+  return goBack();
+};

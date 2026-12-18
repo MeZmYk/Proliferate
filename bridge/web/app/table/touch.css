@@ -1,0 +1,80 @@
+/* R27 touch: the lifted card (touch.js). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+   Only ever shown after a finger's tap, so nothing here changes the desktop. Sizes come from touch.js (--lift-w, --lift-img):
+   the card as big as the room between the top bar and your hand allows, the buttons at least 48 px tall. */
+
+.tw-lift {
+  position: absolute; z-index: 74; left: 0; top: 0;
+  width: var(--lift-w, 320px); max-width: calc(100% - 12px);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 8px; box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain;
+  border-radius: 16px; background: var(--t-bg1, #141a23); border: 1px solid var(--t-line, #2a3442);   /* R29 (p4): opaque (a tip showed through) */
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .9), 0 0 0 1px rgba(0, 0, 0, .4);
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
+}
+.tw-lift[hidden] { display: none; }
+.tw-lift.tw-in { animation: tw-lift-in .16s cubic-bezier(.2, .8, .2, 1); }
+@keyframes tw-lift-in { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+
+.tw-lift-img { width: var(--lift-img, 240px); aspect-ratio: 63 / 88; flex: none; border-radius: 4.5% / 3.3%; overflow: hidden; background: var(--t-bg2, #18202a); box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .9); cursor: pointer; }
+.tw-lift-img img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tw-lift-frame { display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; padding: 10px; font-size: 13px; color: var(--t-ink, #e8ecf1); border: 2px solid var(--t-line, #2a3442); border-radius: inherit; overflow: hidden; }
+.tw-lift-frame b { font-size: 14px; }
+.tw-lift-frame i { color: var(--t-dim, #9aa5b4); font-style: normal; font-size: 12px; border-top: 1px solid var(--t-line, #2a3442); padding-top: 6px; }
+.tw-lift-frame p { margin: 0; white-space: pre-line; overflow: hidden; }
+
+.tw-lift-side { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.tw-lift-why { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: 14px; line-height: 1.3; color: #ffd9a3; background: rgba(232, 150, 60, .12); border: 1px solid rgba(232, 150, 60, .35); }
+.tw-lift-why .tw-ic { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.tw-lift-hint { text-align: center; font-size: 12.5px; color: var(--t-dim, #9aa5b4); }
+
+.tw-lift-acts { display: flex; flex-direction: column; gap: 6px; }
+.tw-lift-act {
+  display: grid; grid-template-columns: auto 1fr; grid-template-areas: "cost what" "cost det"; align-items: center; column-gap: 10px;
+  min-height: 52px; padding: 6px 14px; border-radius: 12px; text-align: left; font: inherit; color: var(--t-ink, #e8ecf1);
+  border: 1px solid var(--t-accent, #e8b54d); background: color-mix(in srgb, var(--t-accent, #e8b54d) 16%, transparent);
+}
+.tw-lift-act.tw-lift-go:first-child { background: var(--t-accent, #e8b54d); color: #1a1408; }
+.tw-lift-act.tw-lift-go:first-child .tw-lift-det { color: rgba(26, 20, 8, .75); }
+.tw-lift-act.tw-unaff { border-color: var(--t-line, #2a3442); background: transparent; color: var(--t-dim, #9aa5b4); }
+.tw-lift-cost { grid-area: cost; display: flex; gap: 2px; }
+.tw-lift-cost:empty { display: none; }
+.tw-lift-act b { grid-area: what; font-size: 16px; }
+.tw-lift-det { grid-area: det; font-size: 12.5px; color: var(--t-dim, #9aa5b4); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tw-lift-act:active { transform: scale(.98); }
+.tw-lift-acts.tw-lift-nudge { animation: tw-lift-nudge .5s ease; }
+@keyframes tw-lift-nudge { 0%, 100% { transform: none; } 25% { transform: translateY(-4px); } 60% { transform: translateY(2px); } }
+
+/* Details / Keep mana open / Back: one baseline, equal heights */
+.tw-lift-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tw-lift-row > .tw-lift-hold { flex-basis: 100%; }   /* its own line: Details and Back stay an equal pair under it */
+.tw-lift-row > button {
+  flex: 1 1 0; min-width: 0; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 8px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap;
+  color: var(--t-ink, #e8ecf1); background: var(--t-bg2, #18202a); border: 1px solid var(--t-line, #2a3442);
+}
+.tw-lift-row > button span { overflow: hidden; text-overflow: ellipsis; }
+.tw-lift-row .tw-ic { width: 18px; height: 18px; flex: none; }
+.tw-lift-hold.tw-on { border-color: var(--t-info, #5fb4ff); color: var(--t-info, #5fb4ff); }
+
+/* a phone on its side: the card on the left, the reason and buttons on the right */
+.tw-lift.tw-lift-row2 { flex-direction: row; align-items: stretch; }
+.tw-lift.tw-lift-row2 .tw-lift-side { width: auto; flex: 1 1 0; justify-content: safe flex-end; }
+/* R29 (B2): a permanent with several abilities: the buttons scroll inside the sheet (the first one was above the screen,
+   out of reach: flex-end pushed the overflow upwards) */
+.tw-lift.tw-lift-row2 { overflow: hidden; }
+.tw-lift.tw-lift-row2 .tw-lift-side { min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.tw-lift.tw-lift-row2 .tw-lift-img { align-self: center; }
+
+/* R29 (B1b): while an arrow is out, a finger's drag moves the arrow (the browser took it for a scroll: the drag was
+   cancelled half way and never reached its target). Touch only: a mouse never has the tw-touch class */
+.tw-table.tw-touch.tw-aiming, .tw-table.tw-touch.tw-aiming * { touch-action: none; }
+.tw-table.tw-touch.tw-aiming :is(.tw-modal, .tw-stack-list, .tw-drawer, .tw-pin), .tw-table.tw-touch.tw-aiming :is(.tw-modal, .tw-stack-list, .tw-drawer, .tw-pin) * { touch-action: auto; }   /* (their lists still scroll) */
+
+/* R26 loop offer ("Looks like a loop: keep repeating?"): its buttons were 26 px tall, too small for a finger and one of them
+   repeats a loop; on a touch screen they are full finger size (touch only: the desktop dock is unchanged) */
+.tw-table.tw-touch .tw-loop-offer .tw-btn { min-height: 44px; padding: 4px 12px; font-size: 13.5px; }
+
+/* the lifted card itself: a gold ring (it stays in its place in the hand: nothing moves sideways) */
+.tw-card.tw-lifted > .tw-face { box-shadow: 0 0 0 3px var(--t-accent, #e8b54d), 0 0 18px 2px color-mix(in srgb, var(--t-accent, #e8b54d) 55%, transparent); }
+.tw-hand > .tw-card.tw-lifted { z-index: 200 !important; }
+.tw-hand > .tw-card.tw-lifted > .tw-face, .tw-hand > .tw-card.tw-lifted > .tw-ov { transform: translateY(-4px); }

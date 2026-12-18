@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Bolrac-Clan Basher (3/2 double strike, trample) blocked by Llanowar Elves: first-strike step 1 to the Elves + 2 trample; regular step the blocker is gone, all 3 to the player (CR 702.19e): Opponent 15.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Bolrac-Clan Basher
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Llanowar Elves
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

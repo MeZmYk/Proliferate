@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proliferate: cleartext is needed for the app's own server on 127.0.0.1 and for "Play with friends" on a home
+     network (http://192.168.x.y:port, ws://). Everything on the internet (Scryfall, GitHub, the relay) is https/wss. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -335,7 +335,7 @@ final class LabAdviceTests {
         // R14 code on these four precons: 69 of 90 adds said "you choose the cut"; R15: about 22, all in Bracket 4-5 steps of
         // decks that are almost all plan / commander engine / staples (auras, enchantments)
         LiveTests.check(yours * 3 <= adds, "'you choose the cut' is the exception (at most 1 in 3 adds, all in cEDH-size steps): " + yours + " of " + adds);
-        // a down goal: Game Changer LANDS are never cut, and must not use up the count (it stayed Bracket 4 at goal 3)
+        // a down goal: Game Changer LANDS the rules ask to cut (Brackets 2026-12: fast-mana lands at Bracket 3) go out for a basic land
         String cedh = "// Commander\n1 Kinnan, Bonder Prodigy\n\n// Mainboard\n" + String.join("\n", "1 Sol Ring", "1 Mana Vault", "1 Chrome Mox", "1 Mox Diamond",
                 "1 Grim Monolith", "1 Basalt Monolith", "1 Thassa's Oracle", "1 Demonic Consultation", "1 Mystical Tutor", "1 Vampiric Tutor", "1 Demonic Tutor",
                 "1 Worldly Tutor", "1 Enlightened Tutor", "1 Imperial Seal", "1 Gamble", "1 Force of Will", "1 Fierce Guardianship", "1 Rhystic Study",
@@ -352,7 +352,9 @@ final class LabAdviceTests {
         LiveTests.check(after3 <= 3, "a cEDH-like list with two Game Changer lands reaches Bracket 3 in one plan: " + after3);
         com.google.gson.JsonObject p4 = OptimizerPlan.plan(cd, OptimizerTests.data(), null, 4, null);
         int after4 = p4.getAsJsonObject("after").getAsJsonObject("bracket").get("bracket").getAsInt();
-        LiveTests.check(after4 == 4, "the cEDH-like list steps down to Bracket 4 by breaking its early combos: " + after4 + " " + p4.get("cuts"));
+        // Brackets 2026-12: Bracket 4 = at most six Game Changers, at most three of them Permanent Fast Mana (combos are fine)
+        LiveTests.check(after4 == 4, "the cEDH-like list steps down to Bracket 4 by cutting Game Changers and fast mana: " + after4 + " " + p4.get("cuts"));
+        LiveTests.check(p4.getAsJsonObject("after").getAsJsonObject("bracket").get("fastMana").getAsInt() <= 3, "Bracket 4 goal: at most three fast mana after: " + p4.getAsJsonObject("after").get("bracket"));
 
         // the commander's engine (cards sharing a mechanic in its text) is never cut, whatever style is chosen
         String irulan = "// Commander\n1 Princess Irulan Corrino\n\n// Mainboard\n" + String.join("\n", "1 Psychosis Crawler", "1 Fate Unraveler",
@@ -729,5 +731,92 @@ final class LabAdviceTests {
             for (com.google.gson.JsonElement e : o.getAsJsonArray("styles")) l.add(e.getAsJsonObject().get("id").getAsString());
             return l;
         }
+    }
+
+    /**
+     * Brackets Beta update of Dec 14 2026 through the optimizer: a "make this Bracket 3" plan removes fast-mana Game
+     * Changers (a land one for a basic land), breaks the built-in two-card combo and keeps one extra-turn card; a
+     * Bracket 4 plan keeps at most three fast mana and six Game Changers; no step adds what the goal does not allow.
+     */
+    static void bracketsPlanDec2026() throws Exception {
+        if (CurveStats.appDir == null) CurveStats.appDir = LiveTests.bridge.resolve("web").resolve("app");
+        OptimizerTests.restoreNetwork();
+        OptimizerTests.stubAllNetwork();
+        try {
+            BracketAnalyzer.Data data = OptimizerTests.data();
+            String list = "// Commander\n1 Atraxa, Praetors' Voice\n\n// Mainboard\n" + String.join("\n", "1 Sol Ring", "1 Rhystic Study", "1 Mana Vault", "1 Ancient Tomb",
+                    "1 Thassa's Oracle", "1 Demonic Consultation", "1 Time Warp", "1 Temporal Manipulation", "1 Arcane Signet", "1 Cultivate", "1 Swords to Plowshares",
+                    "1 Counterspell", "1 Beast Within", "1 Kodama's Reach", "1 Lightning Greaves", "1 Command Tower", "21 Island", "21 Forest", "21 Plains", "20 Swamp") + "\n";
+            com.google.gson.JsonObject req = new com.google.gson.JsonObject();
+            req.addProperty("text", list);
+            req.addProperty("name", "dec2026");
+            DeckImport.Result dr = TesterServer.parsePasted(req, true);
+            forge.deck.Deck deck = dr.deck() != null ? dr.deck() : dr.parsed();
+            com.google.gson.JsonObject a = BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(deck), data);
+            System.out.println("  test deck: " + a.get("label") + " fast " + a.get("fastMana") + " combos " + a.getAsJsonArray("combos").size() + " extra " + a.get("extraTurns"));
+            LiveTests.check(a.get("bracket").getAsInt() == 4, "the test deck is Bracket 4 (fast mana, a combo, two extra turns): " + a.get("label"));
+            com.google.gson.JsonObject p3 = OptimizerPlan.plan(deck, data, null, 3, null);
+            com.google.gson.JsonObject after3 = p3.getAsJsonObject("after").getAsJsonObject("bracket");
+            System.out.println("  goal 3: after " + after3 + " cuts " + names(p3.getAsJsonArray("cuts")) + " adds " + names(p3.getAsJsonArray("adds")) + (p3.has("note") ? " note " + p3.get("note") : ""));
+            LiveTests.check(after3.get("bracket").getAsInt() <= 3, "a Bracket 3 plan reaches Bracket 3: " + after3);
+            LiveTests.check(after3.get("fastMana").getAsInt() == 0 && after3.get("combos").getAsInt() == 0, "Bracket 3 plan: no fast mana, no two-card combo left: " + after3);
+            List<String> cuts3 = names(p3.getAsJsonArray("cuts")), adds3 = names(p3.getAsJsonArray("adds"));
+            LiveTests.check(cuts3.contains("Mana Vault") && cuts3.contains("Ancient Tomb"), "Mana Vault and Ancient Tomb are cut: " + cuts3);
+            LiveTests.check(cuts3.contains("Thassa's Oracle") || cuts3.contains("Demonic Consultation"), "the combo is broken: " + cuts3);
+            LiveTests.check(cuts3.contains("Time Warp") || cuts3.contains("Temporal Manipulation"), "an extra-turn card is cut (one may stay): " + cuts3);
+            LiveTests.check(adds3.stream().anyMatch(n -> List.of("Island", "Forest", "Plains", "Swamp").contains(n)), "a basic land replaces Ancient Tomb: " + adds3);
+            LiveTests.check(!cuts3.contains("Sol Ring"), "Sol Ring stays");
+            for (com.google.gson.JsonElement e : p3.getAsJsonArray("adds")) LiveTests.check(!data.isFastMana(e.getAsJsonObject().get("name").getAsString()), "no fast-mana Game Changer added at Bracket 3: " + e.getAsJsonObject().get("name"));
+            com.google.gson.JsonObject ck = TesterServer.check(withText(p3.get("text").getAsString()));
+            LiveTests.check(ck.get("legality").isJsonNull() && ck.get("cards").getAsInt() == 100, "the Bracket 3 list is a legal 100: " + ck.get("legality") + " " + ck.get("cards"));
+            // the ladder's down step to 3 says the same in its items (a cut for each add)
+            for (com.google.gson.JsonElement se : OptimizerPlan.plan(deck, data, null, null, null).getAsJsonArray("ladder")) {
+                com.google.gson.JsonObject st = se.getAsJsonObject();
+                int ad = 0, cu = 0;
+                for (com.google.gson.JsonElement ie : st.getAsJsonArray("items")) if (ie.getAsJsonObject().get("action").getAsString().equals("add")) ad++; else cu++;
+                if (st.get("direction").getAsString().equals("down")) LiveTests.check(ad == cu, "ladder B" + st.get("bracket") + " down: adds " + ad + " = cuts " + cu);
+                if (st.get("bracket").getAsInt() == 3) LiveTests.check(st.toString().contains("Mana Vault"), "ladder B3 cuts Mana Vault");
+                if (st.get("bracket").getAsInt() == 5) LiveTests.check(st.get("name").getAsString().equals("Unlimited"), "ladder B5 is Unlimited: " + st.get("name"));
+            }
+            // Bracket 5 -> 4: four fast mana is one too many
+            String five = list.replace("1 Arcane Signet", "1 Chrome Mox").replace("1 Cultivate", "1 Mox Diamond").replace("1 Kodama's Reach", "1 Grim Monolith");
+            req.addProperty("text", five);
+            dr = TesterServer.parsePasted(req, true);
+            forge.deck.Deck d5 = dr.deck() != null ? dr.deck() : dr.parsed();
+            com.google.gson.JsonObject a5 = BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(d5), data);
+            LiveTests.check(a5.get("bracket").getAsInt() == 5 && a5.getAsJsonArray("fastMana").size() == 5, "five fast mana = Bracket 5: " + a5.get("label") + " " + a5.get("fastMana"));
+            com.google.gson.JsonObject p4 = OptimizerPlan.plan(d5, data, null, 4, null);
+            com.google.gson.JsonObject after4 = p4.getAsJsonObject("after").getAsJsonObject("bracket");
+            System.out.println("  5 -> 4: after " + after4 + " cuts " + names(p4.getAsJsonArray("cuts")));
+            LiveTests.check(after4.get("bracket").getAsInt() == 4 && after4.get("fastMana").getAsInt() <= 3 && after4.get("gameChangers").getAsInt() <= 6,
+                    "a Bracket 4 plan keeps at most three fast mana and six Game Changers: " + after4);
+            LiveTests.check(names(p4.getAsJsonArray("cuts")).stream().noneMatch(n -> n.equals("Thassa's Oracle") || n.equals("Demonic Consultation"))
+                    || !p4.toString().contains("breaks the two-card combo"), "a Bracket 4 plan does not break combos for the bracket's sake");
+            // stepping up to 4 never adds a fourth fast mana; stepping up to 3 never adds fast mana
+            com.google.gson.JsonObject plain = withText("// Commander\n1 Atraxa, Praetors' Voice\n\n// Mainboard\n1 Sol Ring\n1 Arcane Signet\n1 Cultivate\n1 Counterspell\n1 Swords to Plowshares\n24 Island\n24 Forest\n24 Plains\n22 Swamp\n");
+            dr = TesterServer.parsePasted(plain, true);
+            forge.deck.Deck dp = dr.deck() != null ? dr.deck() : dr.parsed();
+            for (int g : new int[] { 3, 4 }) {
+                com.google.gson.JsonObject pu = OptimizerPlan.plan(dp, data, null, g, null);
+                com.google.gson.JsonObject au = pu.getAsJsonObject("after").getAsJsonObject("bracket");
+                LiveTests.check(au.get("fastMana").getAsInt() <= BracketAnalyzer.fastLimit(g) && au.get("gameChangers").getAsInt() <= BracketAnalyzer.gcLimit(g),
+                        "step up to " + g + " stays within the fast-mana / Game Changer limits: " + au);
+            }
+        } finally {
+            OptimizerTests.restoreNetwork();
+        }
+    }
+
+    private static com.google.gson.JsonObject withText(String text) {
+        com.google.gson.JsonObject r = new com.google.gson.JsonObject();
+        r.addProperty("text", text);
+        r.addProperty("name", "dec2026");
+        return r;
+    }
+
+    private static List<String> names(com.google.gson.JsonArray a) {
+        List<String> out = new ArrayList<>();
+        for (com.google.gson.JsonElement e : a) out.add(e.getAsJsonObject().get("name").getAsString());
+        return out;
     }
 }

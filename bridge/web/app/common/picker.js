@@ -1,4 +1,4 @@
-// Proliferate: searchable pick list (decks, precons). GPL-3.0-or-later.
+// Proliferate: searchable pick list (decks, precons). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { esc, icon, pips } from './ui.js';
 
 /**
@@ -49,10 +49,59 @@ export function makePicker(root, items, opts = {}) {
     const s = list.querySelector('[aria-selected="true"]');
     if (s) requestAnimationFrame(() => { list.scrollTop = s.offsetTop - list.offsetTop - 60; });
   }
+  // R29 screens: on a phone the inline search + list (184 precons: a 14,000 px page, or a small box that trapped swipes)
+  // is replaced by one row showing the choice; a tap opens a full-screen picker (search on top, the list fills the
+  // screen). The row is hidden everywhere else (mobile.css), so the desktop keeps its inline list.
+  const field = document.createElement('button');
+  field.type = 'button';
+  field.className = 'm-pick-field';
+  field.setAttribute('aria-haspopup', 'dialog');
+  const paintField = () => {
+    const it = all.find(i => i.value === selected);
+    field.innerHTML = it ? `${it.colors != null ? pips(it.colors) : ''}<span class="name">${esc(it.label)}</span><span class="m-pick-go" aria-hidden="true">Change</span>`
+      : `<span class="name dim">${esc(opts.choose || `Choose… (${all.length})`)}</span><span class="m-pick-go" aria-hidden="true">${icon('search', 'sm')}</span>`;
+    field.setAttribute('aria-label', `${opts.label || 'Choice'}: ${it ? it.label : 'none chosen'}. Tap to choose.`);
+  };
+  paintField();
+  root.prepend(field);
+  field.addEventListener('click', () => openFull());
+  function openFull() {
+    const d = document.createElement('dialog');
+    d.className = 'modal wide m-full m-picker';
+    d.setAttribute('aria-label', opts.label || 'Choose');
+    d.innerHTML = `<form method="dialog"><div class="m-body"><h2>${esc(opts.label || 'Choose')}</h2>
+      <div class="search">${icon('search', 'sm')}<input type="search" placeholder="${esc(opts.placeholder || 'Search…')}" aria-label="${esc(opts.label || 'Search')}" autocomplete="off" spellcheck="false"></div>
+      <div class="list" role="listbox" aria-label="${esc(opts.label || 'Choices')}"></div></div></form>`;
+    const q = d.querySelector('input'), box = d.querySelector('.list');
+    const paint = () => {
+      const t = q.value.trim().toLowerCase();
+      const shown = t ? all.filter(i => i.label.toLowerCase().includes(t) || (i.sub || '').toLowerCase().includes(t)) : all;
+      box.innerHTML = shown.length ? shown.map(i => `<button type="button" class="list-item" role="option" data-v="${esc(i.value)}" aria-selected="${i.value === selected}">
+          ${i.colors != null ? pips(i.colors) : ''}<span class="name">${esc(i.label)}</span>${i.sub ? `<span class="dim tiny nowrap">${esc(i.sub)}</span>` : ''}</button>`).join('')
+        : `<div class="empty small" style="padding:20px">${esc(t ? `Nothing matches “${q.value}”.` : (opts.empty || 'Nothing here yet.'))}</div>`;
+    };
+    q.addEventListener('input', paint);
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); box.querySelector('.list-item')?.click(); } });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.list-item');
+      if (!b) return;
+      selected = b.dataset.v;
+      draw(); paintField();
+      d.close();
+      opts.onPick && opts.onPick(selected, all.find(i => i.value === selected));
+    });
+    d.addEventListener('close', () => setTimeout(() => d.remove(), 50));
+    paint();
+    document.body.append(d);
+    d.showModal();
+    d.tabIndex = -1; d.focus();   // no keyboard pop-up until the search box is tapped
+    const s = box.querySelector('[aria-selected="true"]');
+    if (s) requestAnimationFrame(() => s.scrollIntoView({ block: 'center' }));
+  }
   return {
     value: () => selected,
-    set: v => { selected = v; draw(); },
-    setItems: it => { all = it; draw(); },
+    set: v => { selected = v; draw(); paintField(); },
+    setItems: it => { all = it; draw(); paintField(); },
     input,
   };
 }

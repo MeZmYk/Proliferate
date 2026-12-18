@@ -16,7 +16,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.card.CardRules;
 import forge.deck.Deck;
@@ -71,9 +70,9 @@ final class Optimizer {
 
     // ------------------------------------------------------------------ route (R11 optimizer, from ValuePack)
 
-    static JsonObject api(HttpExchange ex, String method, File myDecks, BracketAnalyzer.Data data) throws Exception {
+    static JsonObject api(HttpCall ex, String method, File myDecks, BracketAnalyzer.Data data) throws Exception {
         if (!method.equals("POST")) return AppServer.error("POST a deck");
-        String text = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        String text = new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
         JsonObject req = text.isBlank() ? new JsonObject() : JsonParser.parseString(text).getAsJsonObject();
         if (!LiveGame.forgeReady()) {
             JsonObject o = AppServer.error("the card database is still loading; try again in a few seconds");

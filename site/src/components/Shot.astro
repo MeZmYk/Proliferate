@@ -1,0 +1,8 @@
+---
+import Icon from './Icon.astro'
+const {name,alt,hero=false}=Astro.props
+const src=(w:number,type:string)=>'/media/'+name+'-'+w+'.'+type
+const set=(type:string)=>[640,960,1440,1920].map(w=>src(w,type)+' '+w+'w').join(', ')
+const sizes='(max-width: 960px) 94vw, (max-width: 1580px) 54vw, 840px'
+---
+<button type="button" class="shot" aria-label={'Enlarge '+alt} data-image={src(1920,'webp')}><picture><source type="image/avif" srcset={set('avif')} sizes={sizes}/><img src={src(960,'webp')} srcset={set('webp')} sizes={sizes} loading={hero?'eager':'lazy'} fetchpriority={hero?'high':'auto'} alt={alt}/></picture><span class="zoom"><Icon name="expand" size={17}/></span></button>

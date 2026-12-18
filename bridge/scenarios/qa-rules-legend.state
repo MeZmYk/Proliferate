@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): A second Isamaru, Hound of Konda: the legend rule puts one in the graveyard (CR 704.5j).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Isamaru, Hound of Konda
+p0battlefield=Isamaru, Hound of Konda|Id:501;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

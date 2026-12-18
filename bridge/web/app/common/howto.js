@@ -1,5 +1,5 @@
 // Proliferate: short plain-English help, shared by About & Help and the table's "?" panel (R15 newcomer).
-// GPL-3.0-or-later. Plain HTML strings: no imports, so both the shell and the table can use them.
+// Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. Plain HTML strings: no imports, so both the shell and the table can use them.
 
 /** "How a turn works": the steps of the top bar, one line each, then priority and the stack in two sentences. */
 export const TURN_HTML = `

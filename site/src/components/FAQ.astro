@@ -1,0 +1,15 @@
+---
+const entries=[
+['Is it really free?','Yes. You get the full game without ads or a subscription. Tips are optional and unlock nothing.'],
+['How can I support it?','Play it, share it and report bugs. If you want to chip in, optional tips on Ko-fi help cover the website and the time behind each update. Tips never unlock anything.'],
+['Is it official?','No. Proliferate is an independent fan project. Wizards of the Coast has not approved or endorsed it.'],
+['Do I need an account?','No. You can start a game against the AI without signing in.'],
+['Does it work offline?','Yes, for local play against the AI. New card images, prices and updates need a connection.'],
+['Which cards are supported?','Proliferate uses Forge’s card scripts. Coverage varies by set and some interactions may be incomplete. Check your imported list before playing.'],
+['Does it know the new Commander brackets?','Yes. Deck Lab estimates your bracket under the rules of December 14, 2026 and shows which cards put a deck over each limit. It is an estimate, not an official rating.'],
+['Can I play my own decks?','Yes. Open the Deck Library, choose Import a list and paste the deck as text.'],
+['Is my data collected?','This site has optional usage measurement. The privacy page explains what is active and how to switch it off.'],
+['What do I need to run it?','A 64-bit PC running Windows 10 or 11. We recommend 8 GB of RAM. Java comes with the download.'],
+['How do I report a rules bug?','Include the app version, card names, turn step, what happened and what you expected. Leave personal details out of screenshots.']]
+---
+<div class="faq">{entries.map(([q,a],i)=><details data-faq={q}><summary>{q}</summary><p>{a} {i===6&&<a href="/privacy/">Privacy settings</a>} {i===8&&<a href="/feedback/">Prepare feedback</a>}</p></details>)}</div>

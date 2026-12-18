@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): History of Benalia: chapter I makes a 2/2 Knight with vigilance; the saga has one lore counter (CR 714.3a); on turn 3 a second lore counter triggers chapter II: a second Knight (714.3b).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=History of Benalia
+p0battlefield=Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

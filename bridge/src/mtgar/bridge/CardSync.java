@@ -7,9 +7,6 @@ import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -55,7 +52,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.card.CardEdition;
 import forge.card.CardRarity;
@@ -114,8 +110,7 @@ public final class CardSync {
 
     final Path run;   // engine/forge/forge-run (Forge's working folder: res/ is in it)
     final Consumer<String> log;
-    private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(20)).build();
+    private final Net.Client http = Net.client(Duration.ofSeconds(20), true);   // R21 android: Net (was java.net.http)
     // last GitHub API rate-limit headers
     volatile int rateLimit = -1, rateRemaining = -1;
     volatile long rateReset = 0;
@@ -221,7 +216,7 @@ public final class CardSync {
             for (ZipEntry e : Collections.list(z.entries())) {
                 if (e.isDirectory() || !e.getName().endsWith(".txt")) continue;
                 byte[] b;
-                try (InputStream in = z.getInputStream(e)) { b = in.readAllBytes(); }
+                try (InputStream in = z.getInputStream(e)) { b = IoCompat.readAll(in); }   // R21 android: IoCompat (Android 8-12)
                 String text = new String(b, StandardCharsets.UTF_8);
                 if (vocab != null) words(text, vocab);
                 if (keepBytes != null) keepBytes.put(kind.key + e.getName(), b);
@@ -308,17 +303,17 @@ public final class CardSync {
         RateLimitException(String m) { super(m); }
     }
 
-    private HttpResponse<InputStream> api(String url) throws IOException, InterruptedException {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(180))
+    private Net.Response api(String url) throws IOException, InterruptedException {
+        Net.Request req = Net.Request.get(url).timeout(Duration.ofSeconds(180))
                 .header("User-Agent", USER_AGENT).header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28").GET().build();
-        HttpResponse<InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
-        r.headers().firstValue("x-ratelimit-limit").ifPresent(v -> rateLimit = Integer.parseInt(v));
-        r.headers().firstValue("x-ratelimit-remaining").ifPresent(v -> rateRemaining = Integer.parseInt(v));
-        r.headers().firstValue("x-ratelimit-reset").ifPresent(v -> rateReset = Long.parseLong(v));
+                .header("X-GitHub-Api-Version", "2022-11-28");
+        Net.Response r = http.send(req);
+        r.header("x-ratelimit-limit").ifPresent(v -> rateLimit = Integer.parseInt(v));
+        r.header("x-ratelimit-remaining").ifPresent(v -> rateRemaining = Integer.parseInt(v));
+        r.header("x-ratelimit-reset").ifPresent(v -> rateReset = Long.parseLong(v));
         if (r.statusCode() == 200) return r;
         String body;
-        try (InputStream in = r.body()) { body = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        try (InputStream in = r.body()) { body = new String(IoCompat.readAll(in), StandardCharsets.UTF_8); }   // R21 android: IoCompat (Android 8-12)
         if ((r.statusCode() == 403 || r.statusCode() == 429) && (rateRemaining == 0 || body.contains("rate limit"))) {
             throw new RateLimitException("GitHub's limit for this computer is used up (" + (rateLimit > 0 ? rateLimit : 60)
                     + " requests per hour without signing in). Try again after " + resetTime() + ".");
@@ -622,10 +617,10 @@ public final class CardSync {
                     String err = null;
                     for (int attempt = 0; attempt < 4; attempt++) {
                         try {
-                            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60))
-                                    .header("User-Agent", USER_AGENT).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                            Net.Response r = http.send(Net.Request.get(url).timeout(Duration.ofSeconds(60)).header("User-Agent", USER_AGENT));
+                            byte[] rb = r.bytes();   // R21 android: read whole, as ofByteArray did
                             if (r.statusCode() == 200) {
-                                byte[] b = r.body();
+                                byte[] b = rb;
                                 if (blobSha(b).equals(want)) {
                                     Path f = staging.resolve(key).normalize();
                                     if (f.startsWith(staging)) {
@@ -642,7 +637,7 @@ public final class CardSync {
                                 break;
                             } else {
                                 err = "HTTP " + r.statusCode();
-                                long wait = r.headers().firstValue("retry-after").map(Long::parseLong).orElse(2L << attempt);
+                                long wait = r.header("retry-after").map(Long::parseLong).orElse(2L << attempt);
                                 Thread.sleep(Math.min(60, wait) * 1000);
                                 continue;
                             }
@@ -1078,7 +1073,7 @@ public final class CardSync {
                 if (b == null) {
                     ne.setTime(e.getTime());
                     zo.putNextEntry(ne);
-                    try (InputStream in = src.getInputStream(e)) { in.transferTo(zo); }
+                    try (InputStream in = src.getInputStream(e)) { IoCompat.copy(in, zo); }   // R21 android: IoCompat (Android 8-12)
                 } else {
                     zo.putNextEntry(ne);
                     zo.write(b);
@@ -1185,11 +1180,11 @@ public final class CardSync {
                 for (ZipEntry e2 : Collections.list(next.entries())) {
                     if (e2.isDirectory() || !e2.getName().endsWith(".txt")) continue;
                     byte[] b;
-                    try (InputStream in = next.getInputStream(e2)) { b = in.readAllBytes(); }
+                    try (InputStream in = next.getInputStream(e2)) { b = IoCompat.readAll(in); }   // R21 android: IoCompat (Android 8-12)
                     ZipEntry old = now.getEntry(e2.getName());
                     if (old != null) {
                         try (InputStream in = now.getInputStream(old)) {
-                            if (java.util.Arrays.equals(in.readAllBytes(), b)) continue;
+                            if (java.util.Arrays.equals(IoCompat.readAll(in), b)) continue;   // R21 android: IoCompat (Android 8-12)
                         }
                     }
                     Files.write(overlayDir.resolve(base(e2.getName()) + ".txt"), b);
@@ -1408,12 +1403,12 @@ public final class CardSync {
     }
 
     static synchronized CardSync shared() {
-        if (shared == null) shared = new CardSync(Path.of("").toAbsolutePath(), s -> System.out.println("[cards] " + s));
+        if (shared == null) shared = new CardSync(Platform.forgeRun(), s -> System.out.println("[cards] " + s));   // R21 android: Forge's folder (was Path.of(""): the same on the desktop)
         return shared;
     }
 
     /** GET /api/cards/status, POST /api/cards/check | update | rollback. null = not one of ours. */
-    static JsonObject api(HttpExchange ex, String path, String method) {
+    static JsonObject api(HttpCall ex, String path, String method) {
         CardSync cs = shared();
         try {
             if (path.equals("/api/cards/status")) {
@@ -1424,7 +1419,7 @@ public final class CardSync {
                 return o;
             }
             if (!method.equals("POST")) return null;
-            ex.getRequestBody().readAllBytes();
+            IoCompat.readAll(ex.getRequestBody());   // R21 android: IoCompat (Android 8-12)
             switch (path) {
                 case "/api/cards/check" -> { return start(cs, "check"); }
                 case "/api/cards/update" -> { return start(cs, "update"); }

@@ -1,4 +1,4 @@
-// Proliferate: settings and small persistent state (localStorage). GPL-3.0-or-later.
+// Proliferate: settings and small persistent state (localStorage). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //   "app.settings"   shell preferences (donation links, display, accessibility)
 //   "play.settings"  table preferences, same shape as bridge/web/play/play.js DEFAULTS (the table reads it)
 //   "stackwise.*"    small state (recent decks, drafts, lobby, ...). The app was called Stackwise before 0.2.0;
@@ -142,6 +142,17 @@ export function restoreDeckRefs(s) {
 }
 
 /** Recent decks whose file is gone (deleted outside the app) are dropped; mine = the files that exist. */
+/** R33 screens: take one unsaved deck (a precon or a pasted list you played) off Home's Recent decks; nothing is deleted. */
+export function removeRecent(entry) {
+  const same = d => !d.file && (d.precon || null) === (entry.precon || null) && d.name === entry.name;
+  write('stackwise.recent', recentDecks().filter(d => !same(d)));
+}
+
+/** R33 screens: a recent unsaved deck was just saved as a file: the entry points at the file from now on. */
+export function recentSaved(entry, file) {
+  write('stackwise.recent', recentDecks().map(d => (!d.file && d.name === entry.name && (d.precon || null) === (entry.precon || null) ? Object.assign({}, d, { file, text: undefined }) : d)));
+}
+
 export function pruneRecent(mine) {
   const have = new Set(mine);
   const list = recentDecks();

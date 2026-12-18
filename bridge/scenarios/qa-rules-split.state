@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Fire // Ice: cast Fire, 2 damage divided between the Opponent and their Llanowar Elves (1 each) (CR 709.3, 601.2d).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fire // Ice
+p0battlefield=Mountain;Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Llanowar Elves
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

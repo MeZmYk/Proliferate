@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.astro/
+.scratch/
+public/media/
+src/release.json
+src/generated.json
+test-results/
+.env*
+*.log
+captures/*.png
+captures/gameplay/raw.mp4
+captures/gameplay/master.mp4
+captures/combat/raw.mp4
+captures/combat/master.mp4

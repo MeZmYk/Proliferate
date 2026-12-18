@@ -1,0 +1,44 @@
+---
+import '../styles/tokens.css'
+import '../styles/site.css'
+import '../styles/adaptive.css'
+import Icon from './Icon.astro'
+import info from '../generated.json'
+import release from '../release.json'
+const {title,description='Play Commander with AI rivals, and explore your deck in Deck Lab. A free fan-made simulator for Windows.'}=Astro.props
+const path=Astro.url.pathname
+const canonical=Astro.site && new URL(path,Astro.site).href
+const links=[['Features','/features/'],['Download','/download/'],['Guide','/guide/'],['Feedback','/feedback/'],['Support','/#support']]
+const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'Proliferate',applicationCategory:'GameApplication',operatingSystem:'Windows',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},softwareVersion:release.version,url:Astro.site?.href}
+---
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{title} · Proliferate</title><meta name="description" content={description}/><meta name="theme-color" content="#080c16"/>
+<link rel="icon" href="/media/icon-small.svg" type="image/svg+xml"/>
+{canonical?<link rel="canonical" href={canonical}/>:<meta name="robots" content="noindex"/>}
+<meta property="og:title" content={title+' · Proliferate'}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/>
+{canonical&&<meta property="og:url" content={canonical}/>}<meta property="og:image" content={Astro.site?new URL('/media/share.jpg',Astro.site).href:'/media/share.jpg'}/><meta name="twitter:card" content="summary_large_image"/>
+<meta name="ph-key" content={import.meta.env.PUBLIC_POSTHOG_KEY||''}/><meta name="feedback-url" content={import.meta.env.PUBLIC_FEEDBACK_URL||''}/>
+{path==='/'&&<script is:inline type="application/ld+json" set:html={JSON.stringify(ld)} />}
+<script is:inline defer src="/measure.js"></script><script is:inline defer src="/site.js"></script>
+</head>
+<body><a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap nav">
+<a href="/" class="brand"><img src="/media/lockup-h-gold.svg" width="215" height="38" alt="Proliferate home"/></a>
+<nav id="nav" aria-label="Main">{links.map(([label,url])=><a href={url} aria-current={path===url?'page':undefined}>{label}</a>)}</nav>
+<div class="sound-area"><button id="sound" class="circle" aria-pressed="true" aria-label="Music and sounds" title="Music and sounds are on. They start with your first click"><Icon name="mute"/><Icon name="sound"/></button>
+<div class="pop" hidden><button data-theme><Icon name="music"/> <span>Play the menu theme</span></button></div></div>
+<a class="btn primary compact" href="/download/#platforms" data-cta="header"><Icon name="download" size={17}/>Download free</a>
+<button class="circle hamburger" aria-controls="nav" aria-expanded="false" aria-label="Navigation menu"><Icon name="menu"/></button>
+</div></header>
+<main id="main"><slot/></main>
+<footer><div class="wrap">
+<div class="foot"><a class="brand" href="/"><img src="/media/lockup-h-gold.svg" width="215" height="38" loading="lazy" alt="Proliferate home"/></a>
+<div>{[...links,['Changelog','/changelog/'],['Privacy','/privacy/'],['Press kit','/press/'],['Source & licence','/download/#source']].map(([label,url])=><a href={url}>{label}</a>)}</div></div>
+<p>Powered by <a data-outbound href="https://github.com/Card-Forge/forge">Forge</a> · GPL-3.0 · Card images via <a href="https://scryfall.com/" data-outbound>Scryfall</a> · <a href="/#support">Support the project (optional)</a></p>
+<p>Proliferate is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" data-outbound>Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+</div></footer>
+{path==='/'&&<a class="sticky-cta btn primary" href="/download/#platforms" data-cta="sticky-windows" hidden><Icon name="windows"/>Get it for Windows</a>}
+<dialog aria-label="Table gallery"><div class="lightbox"><button class="circle" aria-label="Close gallery" autofocus><Icon name="close"/></button><div id="enlarged"></div><p id="caption"></p></div></dialog>
+</body></html>

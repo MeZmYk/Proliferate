@@ -32,7 +32,7 @@ final class BoardsQaTests {
         {"boardsTriggers"}, {"boardsBigBoard"}, {"boardsStorm"}, {"boardsExtraTurns"}, {"boardsMill"},
         {"boardsEliminatedMidStack"}, {"boardsSimultaneous"}, {"boardsDrawnGame"}, {"boardsConcedeMidStack"},
         {"boardsReplacementScales"}, {"boardsReplacementCorpsejack"}, {"boardsRedirectHarm"}, {"boardsRedirectSalve"},
-        {"boardsAdNauseamStop"}, {"boardsAdNauseamAll"},
+        {"boardsAdNauseamStop"}, {"boardsAdNauseamAll"}, {"boardsPariah"}, {"boardsPariahFirstStrike"},
     };
 
     static void run(String name) throws Exception {
@@ -58,6 +58,8 @@ final class BoardsQaTests {
             case "boardsRedirectSalve" -> redirect("Salve", 20, 20);
             case "boardsAdNauseamStop" -> adNauseamStop();
             case "boardsAdNauseamAll" -> adNauseamAll();
+            case "boardsPariah" -> pariah("boards-pariah.state", false);
+            case "boardsPariahFirstStrike" -> pariah("boards-pariah-fs.state", true);
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -804,6 +806,22 @@ final class BoardsQaTests {
         check(harm[0] && salve[0], "both responses cast");
         check(!asked.isEmpty(), "the order of prevention / redirection was asked");
         check(life.get("You") == youLife && life.get("Opponent") == oppLife, first + " first: You " + youLife + ", Opponent " + oppLife + ": " + life);
+    }
+
+    // ------------------------------------------------------------------ 2026-12-17: Pariah's Shield (owner question)
+
+    /** Four attackers at once: all their damage goes to the equipped creature; with a first striker, the rest gets through. */
+    static void pariah(String file, boolean firstStrike) throws Exception {
+        List<String> sc = scenarioFile(file);
+        Bot you = new Bot(d -> turn(d) >= 3 && is(d, "priority") ? concede() : null);
+        play(sc, 180, new S("You", you), new S("Opponent", null));
+        JsonObject me = player(you.lastState, "You");
+        int life = me.get("life").getAsInt();
+        String grave = String.valueOf(me.get("graveyard"));
+        System.out.println("  life=" + life + " goblinDied=" + grave.contains("Hulking Goblin"));
+        check(grave.contains("Hulking Goblin"), "the equipped creature took the damage and died");
+        if (firstStrike) check(life < 20, "the first striker killed it first, so the regular damage hit you: life " + life);
+        else check(life == 20, "every attacker's damage went to the equipped creature, you stay at 20: life " + life);
     }
 
     // ------------------------------------------------------------------ 11. "repeat this?" (Ad Nauseam)

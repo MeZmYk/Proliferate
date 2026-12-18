@@ -1,5 +1,5 @@
 # Renders Proliferate's original music (procedural composition + synthesis, no samples) into
-# bridge/web/app/assets/music/. GPL-3.0-or-later.
+# bridge/web/app/assets/music/. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 #   python tools/audio/render_music.py [battle] [menu] [tension]
 # battle  : D Dorian/Phrygian, 96 BPM, taiko groove, low string drone + ostinato, formant "choir" pads,
 #           a chanted motif; sections intro / A / B / breakdown / A' ; loops seamlessly (60 bars, 2:30).

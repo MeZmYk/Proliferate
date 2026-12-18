@@ -1,4 +1,4 @@
-// Proliferate: card data lookups through /api/card (CardLookup on the server). GPL-3.0-or-later.
+// Proliferate: card data lookups through /api/card (CardLookup on the server). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Cached in memory and localStorage; up to 8 requests at a time (local server, answers in milliseconds).
 import { api } from './api.js';
 
@@ -25,7 +25,9 @@ export const peekCard = name => cache.get(key(name));
 
 // ------------------------------------------------------------------ throttled queue
 const RATE_MS = 0;        // /api/card is our own local server (Forge database): no need to pace it
-const PARALLEL = 8;
+// 2026-12-17 speed: 8 at once used every one of the browser's 6 connections to this server, so a click on another
+// screen waited behind card lookups; 4 leaves 2 free for navigation
+const PARALLEL = 4;
 const queue = [];
 const pending = new Map();
 let active = 0, lastStart = 0, routeMissing = null;

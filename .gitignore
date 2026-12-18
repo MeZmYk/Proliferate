@@ -76,3 +76,24 @@ docs/edhrec-pitch/README - how to send.md
 # absolute paths (Windows user folder, scratch folders, the assistant's memory files). Nothing in them is needed to
 # build or run Proliferate. (bridge/build-qa-*/ is already covered by bridge/build-*/, backups/ by backups/.)
 docs/QA-R14/
+
+# ---- 2026-12-18 pre-publish scan --------------------------------------------------------------------
+# Mobile / desktop audit screenshots: about 3,700 files, 2.2 GB, and some reports name this PC's user folder. Only the
+# few images the website build reads (site/scripts/copy-assets.mjs) are kept.
+docs/mobile-audit-r29/
+docs/mobile-audit-r30/
+docs/mobile-audit-r31/*
+!docs/mobile-audit-r31/desktop/
+docs/mobile-audit-r31/desktop/*
+!docs/mobile-audit-r31/desktop/lab-hand-1280.png
+!docs/mobile-audit-r31/desktop/lab-test-1280.png
+!docs/mobile-audit-r31/desktop/live-29.png
+!docs/mobile-audit-r31/desktop/live-3[0-4]*.png
+!docs/mobile-audit-r31/desktop/screens/
+docs/mobile-audit-r31/desktop/screens/*
+!docs/mobile-audit-r31/desktop/screens/home-1920-after.png
+!docs/mobile-audit-r31/desktop/screens/play-1920-after.png
+!docs/mobile-audit-r31/desktop/screens/online-1920-after.png
+# QA working notes that contain this PC's absolute paths (same rule as docs/QA-R14/ above). The results file has none.
+docs/QA-PLAN-0.2.1.md
+docs/QA-HANDOFF-2026-12-17.md

@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Fiend Hunter exiles the Opponent's Hill Giant; Lightning Bolt kills Fiend Hunter: the Giant returns (leaves-the-battlefield trigger).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Fiend Hunter;Lightning Bolt
+p0battlefield=Plains;Plains;Plains;Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

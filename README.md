@@ -59,6 +59,7 @@ don't want to share). Security problems: see
 
 ## Credits
 
+- **Original Proliferate by Smiles.** Copyright (C) 2026 Smiles; credits and the attribution term in [NOTICE.md](NOTICE.md).
 - [Forge](https://github.com/Card-Forge/forge): the rules engine and AI (GPL-3.0).
 - [Scryfall](https://scryfall.com): card images and data (loaded at runtime, never bundled). Proliferate is not
   produced by or endorsed by Scryfall.
@@ -70,7 +71,8 @@ don't want to share). Security problems: see
 ## License
 GPL-3.0-or-later (see `LICENSE`). Forge is GPL-3.0 and the bridge links Forge's Java classes directly, so the whole
 app is GPL-3.0; this repository is its complete source (the Forge engine is fetched at the commit in
-`engine/FORGE_COMMIT`).
+`engine/FORGE_COMMIT`). One additional term (GPL section 7(b), in [NOTICE.md](NOTICE.md)): copies and modified
+versions keep the attribution "Original Proliferate by Smiles".
 
 ## For developers
 Architecture: **Forge** (open-source rules engine) → thin **bridge server** (`bridge/`) → the app's web pages

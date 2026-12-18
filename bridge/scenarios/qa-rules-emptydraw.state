@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Drawing from an empty library (Opt) without Laboratory Maniac: you lose at the next state-based check (CR 704.5b).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Opt
+p0battlefield=Island
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=

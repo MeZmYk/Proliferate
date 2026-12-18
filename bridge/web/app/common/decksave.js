@@ -1,11 +1,18 @@
 // Proliferate: save a deck list to my-decks through /api/deck/save (asks for a name, offers overwrite).
-// Also a small per-file metadata cache (commander, colors, card count) for nicer library tiles. GPL-3.0-or-later.
+// Also a small per-file metadata cache (commander, colors, card count) for nicer library tiles. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks } from './api.js';
 import { promptDialog, confirmDialog, toast, dialog, esc, deckTitle } from './ui.js';
 import { readJson, writeJson, moveDeckRefs, dropDeckRefs, restoreDeckRefs } from './store.js';
 import { lookupCard } from './cards.js';
 
-const safeName = n => String(n || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').slice(0, 80);
+// 2026-12-18 QA F5: the same rules as the server (cleanDeckName below = AppServer.cleanDeckName); this used to turn
+// each character Windows can't have into "-" ("Faldorn- -Wolves- - -Exile-")
+const safeName = n => {
+  const raw = String(n || '').trim();
+  const clean = cleanDeckName(raw);
+  if (raw && !clean) toast('Give the deck a name with at least one letter or digit.', 'bad');
+  return clean;
+};
 
 /**
  * Ask for a name and save. Returns the saved file name, or null if cancelled / failed.
@@ -14,7 +21,7 @@ const safeName = n => String(n || '').trim().replace(/[\\/:*?"<>|]+/g, '-').repl
 export async function saveDeckFlow(text, suggested = 'My deck', existingFile = null, { askName = true } = {}) {
   if (!String(text || '').trim()) { toast('The list is empty — nothing to save.', 'bad'); return null; }
   // R14 final: askName false = the name was just typed elsewhere (Import's own name field): don't ask a second time
-  const name = safeName(askName ? await promptDialog('Save deck', 'Deck name', suggested, 'Save', 'Saved as a .txt file in your My decks folder.') : suggested);
+  const name = safeName(askName ? await promptDialog('Save deck', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'Saved in your Deck Library.' : 'Saved as a .txt file in your My decks folder.') : suggested);   // R23 shell2: no decks folder in the phone app
   if (!name) return null;
   let overwrite = false;
   const asFile = /\.(txt|dck)$/i.test(name) ? name : name + '.txt';
@@ -37,7 +44,7 @@ export async function saveDeckFlow(text, suggested = 'My deck', existingFile = n
     const msg = (r && r.error) || 'Saving failed.';
     if (!overwrite && (r.exists || /exist/i.test(msg))) {
       const shown = deckTitle(await listedName(r.file || asFile, false));   // R15 screens-firstrun: the existing deck's own name
-      if (!await confirmDialog('Replace the existing deck?', `A deck called “${shown}” already exists in your My decks folder. Replace it with this list?`, 'Replace', 'danger')) return null;
+      if (!await confirmDialog('Replace the existing deck?', `A deck called “${shown}” already exists in your ${document.documentElement.classList.contains('android') ? 'Deck Library' : 'My decks folder'}. Replace it with this list?`, 'Replace', 'danger')) return null;   // R23 shell2
       overwrite = true;
       continue;
     }
@@ -67,9 +74,11 @@ const busy = new Set();   // one rename/delete at a time per file (double clicks
 /** The name rules of /api/deck/save and /api/deck/rename (AppServer.cleanDeckName), for a live preview. */
 export function cleanDeckName(raw) {
   // R14 shell: accented letters stay, emoji go, Windows device names (CON, NUL...) get " deck" (as AppServer does)
+  // 2026-12-18 QA F5: characters a file name can't have become spaces and runs of spaces / dashes / underscores collapse,
+  // so `Faldorn: "Wolves" / <Exile>?*` reads "Faldorn Wolves Exile" (it was "Faldorn_ _Wolves_ _ _Exile___")
   let n = String(raw || '').replace(/\.(txt|dck|dec)$/i, '').replace(/[\p{So}\p{Sk}️‍]/gu, '')
-    .replace(/[^\p{L}\p{N}\p{M} _.,()'&+\-]/gu, '_').replace(/ {2,}/g, ' ')
-    .replace(/\.{2,}/g, '.').replace(/^[ .]+|[ .]+$/g, '').trim();
+    .replace(/[^\p{L}\p{N}\p{M} _.,()'&+\-]/gu, ' ').replace(/( *- *){2,}/g, ' - ').replace(/_{2,}/g, '_').replace(/ {2,}/g, ' ')
+    .replace(/\.{2,}/g, '.').replace(/^[ ._-]+|[ ._-]+$/g, '').trim();
   if (n.length > 80) n = n.slice(0, 80).trim();
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(n)) n = n.replace(/^([^.]*)/, '$1 deck');
   return n;
@@ -127,7 +136,8 @@ export async function deleteDeckFlow(file) {
   try {
     const name = deckTitle(file);
     if (!await confirmDialog(`Delete “${name}”?`,
-      'The deck file moves to the .trash folder inside your decks folder, so nothing is lost: you can undo right after this, or bring it back from that folder later.',
+      document.documentElement.classList.contains('android') || document.documentElement.classList.contains('phone') ? 'Nothing is lost: you can undo right after this.'   // R23 shell: the phone app has no decks folder to look in (R29 screens: nor does a phone's browser)
+        : 'The deck file moves to the .trash folder inside your decks folder, so nothing is lost: you can undo right after this, or bring it back from that folder later.',
       'Delete', 'danger')) return false;
     let res;
     try { res = await api.deleteDeck(file); } catch (e) { toast(e.message, 'bad', 7000); return false; }
@@ -154,7 +164,14 @@ function moveMeta(from, to) {
 
 // ------------------------------------------------------------------ deck metadata cache (per file)
 const META_KEY = 'stackwise.deckmeta.v1';
-export const deckMeta = file => (readJson(META_KEY, {})[file] || null);
+// 2026-12-17 speed: parsed once per change, not once per tile (a 120-deck library parsed the whole key ~250 times a draw)
+let metaRaw, metaAll = {};
+export const deckMeta = file => {
+  let raw = null;
+  try { raw = localStorage.getItem(META_KEY); } catch { /* blocked */ }
+  if (raw !== metaRaw) { metaRaw = raw; try { metaAll = (raw && JSON.parse(raw)) || {}; } catch { metaAll = {}; } }
+  return metaAll[file] || null;
+};
 export function setDeckMeta(file, meta) {
   if (!file) return;
   const all = readJson(META_KEY, {});

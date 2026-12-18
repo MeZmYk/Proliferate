@@ -1,0 +1,12 @@
+---
+import Shot from './Shot.astro'
+import Icon from './Icon.astro'
+import HeroReel from './HeroReel.astro'
+interface Props {items:string[][];hero?:boolean}
+const {items,hero=false}=Astro.props
+---
+<div class:list={['gallery',{showcase:hero}]} data-gallery>
+<div class="frame">{items.map(([name,caption],i)=><div hidden={i!==0} data-caption={caption}>{hero&&name==='gameplay'?<HeroReel/>:<Shot {name} alt={caption} hero={hero&&i===0}/>}</div>)}{hero&&<div class="sequence" hidden><video playsinline muted loop preload="none" aria-label="Combat recorded in Proliferate: three creatures attack Rowan, who blocks Gigantosaurus with Savannah Lions" poster="/media/combat-960.webp"></video><span>Your main phase</span><button class="circle" aria-label="Pause replay"><Icon name="pause"/><Icon name="play"/></button></div>}</div>
+<div class="gallerybar"><div class="dots">{items.map(([,caption],i)=><button aria-label={caption} data-slide={i} aria-pressed={i===0}></button>)}</div><span data-current aria-live="polite">{items[0][1]}</span>
+<button aria-label="Previous image" data-prev><Icon name="arrow" size={18}/></button><button aria-label="Next image" data-next><Icon name="arrow" size={18}/></button>
+</div></div>

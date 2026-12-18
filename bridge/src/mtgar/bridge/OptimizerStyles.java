@@ -102,8 +102,9 @@ final class OptimizerStyles {
             p("sacrifice (?:a|an|another|x|any number)(?! (?:basic )?lands?\\b)|whenever [^.]*\\bdies\\b|when [^.]*\\bdies\\b|each opponent loses"),
             Set.of(), sc(b(5, 7, 9), DRAW_SCALE), sc(b(7, 9, 11), RAMP_SCALE), sc(b(5, 7, 9), INTERACTION_SCALE), b(1, 2, 3), b(1, 2, 4), 35, 37, 3.4, 0.4),
         new Style("counters", "+1/+1 counters", "Grow creatures with +1/+1 counters and proliferate them.", "GW",
-            p("\\+1/\\+1 counters?|proliferate"),
-            p("\\+1/\\+1 counters?|proliferate"),
+            // 2026-12-18 QA F22: + the counter doublers (Doubling Season, Vorinclex, Deepglow Skate), not "double strike"
+            p("\\+1/\\+1 counters?|proliferate|(?:twice|double(?! strike))[^.\\n]*\\b(?:each kind of counter|(?:those|these) (?:kinds of )?counters)"),
+            p("\\+1/\\+1 counters?|proliferate|(?:twice|double(?! strike))[^.\\n]*\\b(?:each kind of counter|(?:those|these) (?:kinds of )?counters)"),
             Set.of(), sc(b(5, 7, 9), DRAW_SCALE), sc(b(7, 9, 11), RAMP_SCALE), sc(b(5, 7, 9), INTERACTION_SCALE), b(0, 1, 2), b(3, 5, 7), 35, 37, 3.4, 0.4),
         new Style("reanimator", "Reanimator", "Fill the graveyard, then bring big creatures back cheaply.", "B",
             // R15 lab-advice: creature / permanent cards (Lord Windgrace's LAND cards and a looter's "discard" read as reanimator)

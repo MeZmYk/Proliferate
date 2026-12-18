@@ -1,10 +1,16 @@
-// Proliferate: Deck Lab "Test vs AI": the small "Watch a game" button (R18 watch). GPL-3.0-or-later.
+// Proliferate: Deck Lab "Test vs AI": the small "Watch a game" button (R18 watch). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Starts ONE live game in which Forge's AI plays the deck being tested against the same opponents as the test (1-3,
 // chosen precons or random ones), and opens the table to watch it from behind the AI's seat (table/watch.js). The test
 // form itself (views/labtest.js) is untouched: this only reads its deck and opponent choices.
 import { startGame } from '../common/game.js';
 
 const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];   // the same rival names as Play setup
+
+/** 2026-12-18 owner: what to say when the list has no commander in a Commander-style format (null otherwise). */
+export function noCommanderText(r, format) {
+  if (format === 'constructed' || !r || !(r.problems || []).some(p => /^no commander/i.test(String(p)))) return null;
+  return 'No commander chosen: a Commander game needs one. Pick it in the Commander box under the list (or mark it *CMDR*), then try again.';
+}
 
 /**
  * btn = the button; ctx = renderTest's ctx ({editor, name(), format(), deck?}); opts = () => {oppCount, opps[], strongAi}.
@@ -20,7 +26,7 @@ export function bindWatchButton(btn, ctx, opts, err) {
     if (!picked) {
       if (!ed || !ed.text().trim()) { err.textContent = 'Paste a deck list first.'; return; }
       const r = ed.ok() ? ed.result : await ed.check();
-      if (!r || !r.ok) { err.textContent = 'Fix the problems in the list first (left side).'; ed.focus(); return; }
+      if (!r || !r.ok) { err.textContent = noCommanderText(r, ctx.format()) || 'Fix the problems in the list first (left side).'; ed.focus(); return; }
     }
     const o = opts();
     const n = Math.min(3, o.oppCount || (ctx.format() === 'commander' ? 3 : 1));
@@ -29,11 +35,14 @@ export function bindWatchButton(btn, ctx, opts, err) {
       you: { name: 'Your AI', deck: picked || ed.payload(ctx.name()) },
       opponents: Array.from({ length: n }, (_, i) => ({ name: AI_NAMES[i], deck: (o.opps || [])[i] || 'random' })),
     };
+    if (o.houseRules) body.houseRules = true;   // 2026-12-17: Test vs AI's "House rules: allow banned cards" switch
     const label = btn.innerHTML;
     btn.disabled = true;
     btn.textContent = 'Starting…';
     try {
-      try { sessionStorage.setItem('stackwise.watchBack', location.hash || '#/lab'); } catch { /* blocked */ }
+      // 2026-12-18 final QA (minor 3): the Lab's address is plain #/lab on every tab, so Back opened Overview: name Test vs AI
+      const back = location.hash && location.hash !== '#/lab' ? location.hash : '#/lab?tab=test';
+      try { sessionStorage.setItem('stackwise.watchBack', back); } catch { /* blocked */ }
       await startGame(body);
     } catch (e) {
       err.textContent = e.message;

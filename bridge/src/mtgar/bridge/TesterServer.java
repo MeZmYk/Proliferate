@@ -14,7 +14,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 /**
@@ -68,25 +67,11 @@ public final class TesterServer {
         }
         CardSync.applyPending(java.nio.file.Path.of("").toAbsolutePath(), System.out::println);   // a staged card update goes in before Forge opens the zips
         boolean appMode = t.app != null;
-        Thread loader = new Thread(() -> {   // load cards while the page opens
-            LiveGame.initForge();
-            if (appMode) {
-                // QA3 N2: warm up what the first "Start game" needs (precon list + colors for random opponents, the card
-                // name index), so the first game after launch starts as fast as later ones
-                long t0 = System.currentTimeMillis();
-                try {
-                    DeckTester.preconColors();
-                    JsonObject probe = new JsonObject();
-                    probe.addProperty("name", "Sol Ring");
-                    CardLookup.answer(probe);
-                } catch (RuntimeException e) {
-                    System.err.println("App warm-up skipped: " + e);
-                }
-                System.err.println("App warm-up done in " + (System.currentTimeMillis() - t0) + " ms");
-            }
-        }, "forge-loader");
+        Thread loader = new Thread(() -> loadForge(appMode), "forge-loader");   // load cards while the page opens
         loader.start();
         t.start(port);
+        // 2026-12-17 evening: the app window's profile lockfile (ProliferateMain passes it): held while that browser runs
+        if (opt.containsKey("window-lock")) t.windowLock = java.nio.file.Path.of(opt.get("window-lock"));
         t.startIdleExit(Integer.parseInt(opt.getOrDefault("idle-exit-seconds", "0")));
         t.quiet = Boolean.parseBoolean(opt.getOrDefault("quiet", "false"));   // --quiet true: automated tests, no sound in the page
         if (appMode) AppUpdate.startBackground(port);   // automatic card + app update checks (background, after a pause)
@@ -94,6 +79,69 @@ public final class TesterServer {
         System.out.println("Deck tester: " + url + "   (your decks: " + t.myDecks + ")");
         if (t.app != null) System.out.println("Proliferate app: http://127.0.0.1:" + port + "/app/");
         if (Boolean.parseBoolean(opt.getOrDefault("open-window", "false"))) LiveGame.openUrl(url);
+    }
+
+    /** Loads Forge's cards (main's "forge-loader" thread; the Android app calls it on its own thread). */
+    public static void loadForge(boolean appMode) {
+        LiveGame.initForge();
+        if (appMode) {
+            // QA3 N2: warm up what the first "Start game" needs (precon list + colors for random opponents, the card
+            // name index), so the first game after launch starts as fast as later ones
+            long t0 = System.currentTimeMillis();
+            try {
+                DeckTester.preconColors();
+                JsonObject probe = new JsonObject();
+                probe.addProperty("name", "Sol Ring");
+                CardLookup.answer(probe);
+            } catch (RuntimeException e) {
+                System.err.println("App warm-up skipped: " + e);
+            }
+            System.err.println("App warm-up done in " + (System.currentTimeMillis() - t0) + " ms");
+            // 2026-12-17 speed: Deck Lab's first Optimize took 6-9 s (Forge's Commander deck data loads on first use, under
+            // a class lock); load it now in the background, at low priority, so the first Optimize answers in a blink
+            Thread opt = new Thread(() -> {
+                try { Thread.sleep(5000); OptimizerPool.source(); }
+                catch (Throwable e) { System.err.println("Optimizer warm-up skipped: " + e); }
+            }, "optimizer-warmup");
+            opt.setDaemon(true);
+            opt.setPriority(Thread.MIN_PRIORITY);
+            if (!Platform.ANDROID) opt.start();   // a phone keeps its memory for the game
+        }
+    }
+
+    /**
+     * R21 android (docs/ANDROID-PLAN.md 3.2): the app server for a host that serves HTTP itself (the Android app's Netty
+     * front): the same routes as "java bridge/Launcher.java app", with the app's own folders. The host passes every
+     * request to dispatch(). wsPort = the game WebSocket's port; prefs / records = the settings mirror and the records
+     * file (null = off). Call loadForge(true) on a background thread afterwards.
+     */
+    public static TesterServer forHost(File myDecks, File results, File page, int wsPort, File prefs, File records) {
+        TesterServer t = new TesterServer(myDecks.getAbsoluteFile(), results.getAbsoluteFile(), page.getAbsoluteFile());
+        t.enableApp(wsPort);
+        t.app.configureOnline(-1, null, null);
+        t.app.prefs = prefs == null ? null : new AppServer.Prefs(prefs.toPath());
+        t.app.value.setRecords(records == null ? null : records.toPath());
+        t.myDecks.mkdirs();
+        t.results.mkdirs();
+        return t;
+    }
+
+    /** R21 android: one request from a host's own HTTP server: the same routes and slow-route split as start(). */
+    public void dispatch(HttpCall ex) {
+        if (slow(ex.getRequestURI().getPath())) {
+            try {
+                SLOW.execute(() -> serve(ex));
+                return;
+            } catch (java.util.concurrent.RejectedExecutionException full) {
+                // queue full: answer on this thread
+            }
+        }
+        serve(ex);
+    }
+
+    /** R21 android: ends a host's app server: stops a running game and the friends' room. */
+    public void shutdown() {
+        if (app != null) app.stop("The app was closed.");
     }
 
     /** Add the desktop app's routes (bridge/web/app/, games over WebSocket); see AppServer and docs/APP-API.md. */
@@ -112,7 +160,8 @@ public final class TesterServer {
         // analysis) run on their own small pool, so a burst of them never takes the threads that serve pages, pictures
         // and /api/status.
         server.setExecutor(pool("tester-http", 48));
-        server.createContext("/", ex -> {
+        server.createContext("/", jdk -> {
+            HttpCall ex = new JdkHttpCall(jdk);   // R21 arch: the routes see an HttpCall (Android serves them over Netty)
             if (slow(ex.getRequestURI().getPath())) {
                 try {
                     SLOW.execute(() -> serve(ex));
@@ -159,7 +208,7 @@ public final class TesterServer {
         };
     }
 
-    private void serve(HttpExchange ex) {
+    private void serve(HttpCall ex) {
         try {
             handle(ex);
         } catch (Exception e) {
@@ -175,6 +224,14 @@ public final class TesterServer {
 
     /** When a page last called /api/... (the app shell polls /api/status every 5 s); 0 = no page yet. */
     private volatile long lastPageCall = 0;
+    /** R33: the app window said it is closing (pagehide beacon): end soon, even with a game left open. Any page call clears it. */
+    private volatile boolean pageClosed = false;
+    private volatile long pageClosedAt = 0;
+    /** How long after that the server ends: 10 s (2026-12-17 evening: also after the launcher's signal, which was 2 s; a
+     *  window Edge reopens after relaunching itself calls /api/status within that and cancels it). */
+    private volatile long closeGraceMs = 10_000;
+    /** The app window profile's lockfile (--window-lock), or null. While a browser holds it the window is not closed. */
+    volatile java.nio.file.Path windowLock;
     /** --quiet true: the page plays no sound (automated test games; the owner hears test audio otherwise). */
     volatile boolean quiet = false;
 
@@ -199,7 +256,7 @@ public final class TesterServer {
                 long seen = lastPageCall;
                 if (seen == 0) continue;
                 long idle = (System.currentTimeMillis() - seen) / 1000;
-                if (idle < seconds) continue;
+                if (idle < seconds && !pageClosed) continue;
                 boolean testing = progress.status.equals("running") || progress.status.equals("starting");
                 boolean playing = false;
                 try {
@@ -208,7 +265,24 @@ public final class TesterServer {
                     // can't tell: count it as playing (the longer limit applies)
                     playing = true;
                 }
-                if (testing || (playing && idle < 6L * seconds)) continue;
+                // R33: a window that said it closed ends the server closeGraceMs later (10 s; the launcher's signal comes once the browser
+                // has let go of the app profile for 3 s), a game left open or not: the old 15 minute
+                // wait kept the files locked, so unzipping an update over the folder failed ("being used by another process")
+                if (pageClosed) {
+                    if (System.currentTimeMillis() - pageClosedAt < closeGraceMs) continue;
+                    // 2026-12-17 evening (owner: Watch AI stuck on "Connecting...", the server had exited 13 s after the
+                    // game started): Edge can restart itself mid-session; the old page says goodbye, the reopened
+                    // window can take longer than the grace. While its browser still holds the app profile, stay.
+                    if (windowLock != null && ProliferateMain.profileInUse(windowLock)) continue;
+                    // 2026-12-18 QA S-M1: a deck test used to keep the server (and the folder's files) alive with no
+                    // window until the last game, up to 10000 games. Only the explicit closed / window-gone signals get
+                    // here (a minimised window never sends them): stop the test like its Cancel button (the finished
+                    // games keep their report), then exit. A page that called meanwhile (a reload) keeps the server.
+                    if (testing || "cancelling".equals(progress.status)) {
+                        stopTestForExit();
+                        if (!pageClosed) continue;
+                    }
+                } else if (idle < seconds || testing || (playing && idle < 6L * seconds)) continue;
                 System.out.println("No app window for " + idle + " s" + (playing ? " (a game was left waiting)" : "")
                         + ": the server is exiting.");
                 System.exit(0);
@@ -218,14 +292,104 @@ public final class TesterServer {
         watch.start();
     }
 
-    private void handle(HttpExchange ex) throws Exception {
+    /** 2026-12-18 QA m4: the sites the app links to (and their subdomains); only these open through /api/app/open-url. */
+    static final List<String> OUTSIDE_HOSTS = List.of("scryfall.com", "github.com", "ko-fi.com", "commanderspellbook.com",
+            "edhrec.com", "tcgplayer.com", "cardkingdom.com", "cardmarket.com");
+
+    /** The link to open in the default browser, or null: https only, an OUTSIDE_HOSTS site, default port, no user
+     *  name, and nothing that could split or quote the command-line argument it becomes. */
+    static String outsideUrl(String s) {
+        if (s == null || s.isEmpty() || s.length() > 2000) return null;
+        // 2026-12-18 final QA (P-9): the link as sent must already be plain printable ASCII (the app encodes its links):
+        // no space, control or non-ASCII character (scryfall.com/ with an accented letter was accepted once encoded), no double quote,
+        // backslash or encoded NUL. (An apostrophe stays allowed: encodeURIComponent keeps it, as in card names.)
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c <= ' ' || c > '~' || c == '"' || c == '\\') return null;
+        }
+        if (s.toLowerCase(java.util.Locale.ROOT).contains("%00")) return null;
+        try {
+            java.net.URI u = new java.net.URI(s);
+            String host = u.getHost();
+            if (!"https".equalsIgnoreCase(u.getScheme()) || host == null || u.getRawUserInfo() != null
+                    || (u.getPort() != -1 && u.getPort() != 443)) return null;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            boolean known = false;
+            for (String h : OUTSIDE_HOSTS) if (host.equals(h) || host.endsWith("." + h)) known = true;
+            if (!known) return null;
+            String out = u.toASCIIString();
+            for (int i = 0; i < out.length(); i++) {
+                char c = out.charAt(i);
+                if (c <= ' ' || c > '~' || c == '"' || c == '\\') return null;
+            }
+            return out;
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+    }
+
+    /** POST /api/app/open-url {"url"} (2026-12-18 QA m4): open one of the app's outside links in the default browser
+     *  (not the app window's own browser profile). {"ok":true} or {"ok":false,"error"}: the page then opens it itself. */
+    static JsonObject openOutside(JsonObject req) {
+        JsonObject out = new JsonObject();
+        String url = outsideUrl(req != null && req.has("url") && req.get("url").isJsonPrimitive() ? req.get("url").getAsString() : null);
+        String why = url == null ? "not a link this app opens"
+                : Platform.ANDROID || !System.getProperty("os.name", "").toLowerCase().contains("win") ? "not on this system" : null;
+        if (why == null) {
+            try {
+                new ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", url).redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            } catch (IOException | RuntimeException e) {
+                why = "could not start the browser";
+            }
+        }
+        out.addProperty("ok", why == null);
+        if (why != null) out.addProperty("error", why);
+        return out;
+    }
+
+    /** QA S-M1: the app window is gone during a deck test: cancel it (same path as POST /api/run/cancel, so the games
+     *  that finished are saved as a partial report) and wait up to 20 s for it to stop. */
+    private void stopTestForExit() {
+        DeckTester.Progress p = progress;
+        System.out.println("The app window was closed during a deck test (" + p.done + "/" + p.total
+                + " games): stopping it; the finished games are saved.");
+        cancel();
+        long until = System.currentTimeMillis() + 20_000;
+        while (System.currentTimeMillis() < until) {
+            String s = p.status;
+            if (!"cancelling".equals(s) && !"running".equals(s) && !"starting".equals(s)) break;
+            try { Thread.sleep(200); } catch (InterruptedException e) { return; }
+        }
+        System.out.println("Deck test " + p.status + (p.resultsDir != null ? " (results: " + p.resultsDir + ")" : "") + ".");
+    }
+
+    private void handle(HttpCall ex) throws Exception {
         String path = ex.getRequestURI().getPath();
         if (!sameComputer(ex)) {   // R10 security (docs/MULTIPLAYER.md): only pages of this server on this computer
             send(ex, 403, "text/plain", "forbidden".getBytes());
             return;
         }
         if (!capBody(ex)) return;   // R15 release (D20)
-        if (path.startsWith("/api/")) lastPageCall = System.currentTimeMillis();
+        if (path.equals("/api/app/closed")) {   // R33: navigator.sendBeacon from the app window's pagehide
+            closeGraceMs = 10_000;   // a reload calls /api/status again at once and cancels it
+            pageClosed = true;
+            pageClosedAt = System.currentTimeMillis();
+            send(ex, 204, "text/plain", new byte[0]);
+            return;
+        }
+        if (path.equals("/api/app/window-gone")) {   // 2026-12-17: the launcher saw the app window's browser let go of its profile
+            closeGraceMs = 10_000;   // was 2 s; a window Edge reopens after relaunching itself calls /api/status within this
+            pageClosed = true;
+            pageClosedAt = System.currentTimeMillis();
+            send(ex, 204, "text/plain", new byte[0]);
+            return;
+        }
+        if (path.startsWith("/api/")) { lastPageCall = System.currentTimeMillis(); pageClosed = false; }
+        if (path.equals("/api/app/open-url") && ex.getRequestMethod().equals("POST")) {   // 2026-12-18 QA m4
+            json(ex, openOutside(body(ex)));
+            return;
+        }
         if (app != null && app.handle(ex)) return;
         if (path.equals("/") || path.equals("/tester")) {
             send(ex, 200, "text/html; charset=utf-8", Files.readAllBytes(page.toPath()));
@@ -234,12 +398,23 @@ public final class TesterServer {
         } else if (path.equals("/api/status")) {
             JsonObject st = status();
             if (quiet) st.addProperty("quiet", true);   // --quiet: test servers; the page plays no sound at all
+            st.addProperty("platform", Platform.name());   // R21 android: the web app hides desktop-only items on "android"
+            st.addProperty("online", Release.onlineEnabled());   // 2026-12-17: false = public build, Play with friends says "Coming soon"
+            st.addProperty("flavour", Release.flavour());        // "public" | "friends" (release.properties online=)
+            if (Platform.ANDROID) {   // R21 android: what a phone allows (docs/ANDROID-PLAN.md 3.9)
+                JsonObject lim = new JsonObject();
+                lim.addProperty("maxGames", Platform.ANDROID_MAX_GAMES);
+                lim.addProperty("gameThreads", maxGameThreads());
+                lim.addProperty("maxSeatsByMemory", Memory.maxSeats());   // R21 coordinator (r21-memory proposal)
+                st.add("limits", lim);
+            }
             json(ex, st);
         } else if (path.equals("/api/check") && ex.getRequestMethod().equals("POST")) {
             json(ex, check(body(ex)));
         } else if (path.equals("/api/deckfile")) {
-            String q = ex.getRequestURI().getQuery();
-            json(ex, deckFile(q == null ? "" : java.net.URLDecoder.decode(q.replaceFirst("^name=", ""), StandardCharsets.UTF_8)));
+            // 2026-12-18 final QA (B): the raw query, decoded once (getQuery() is decoded already, so a second decode
+            // turned the '+' of "Tymna + Thrasios.txt" into a space: "No such deck file")
+            json(ex, deckFile(AppServer.query(ex, "name")));
         } else if (path.equals("/api/run") && ex.getRequestMethod().equals("POST")) {
             json(ex, run(body(ex)));
         } else if (path.equals("/api/run/cancel") && ex.getRequestMethod().equals("POST")) {
@@ -265,7 +440,7 @@ public final class TesterServer {
      * Origin must come from such an origin too (stops other sites from posting /api/deck/delete or /api/app/quit).
      * Requests without these headers (Java's own clients, curl, the launcher) are not affected.
      */
-    static boolean sameComputer(HttpExchange ex) {
+    static boolean sameComputer(HttpCall ex) {
         String host = ex.getRequestHeaders().getFirst("Host");
         if (host != null && !loopbackHost(host)) return false;
         String m = ex.getRequestMethod();
@@ -292,7 +467,7 @@ public final class TesterServer {
      * R15 release (D20): answers 413 when Content-Length is over MAX_REQUEST_BODY (false = answered, stop), and caps
      * the body stream for requests without a length (chunked): reading past the cap throws, which serve() answers 500.
      */
-    static boolean capBody(HttpExchange ex) throws IOException {
+    static boolean capBody(HttpCall ex) throws IOException {
         String len = ex.getRequestHeaders().getFirst("Content-Length");
         if (len != null) {
             long n;
@@ -429,8 +604,28 @@ public final class TesterServer {
         out.add("commanderOptions", options);
         // R10 formats: Brawl (60 / 100) and Oathbreaker use their own Forge checks and commander choices (Formats)
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
+        // 2026-12-17 house rules: "banned" (the format's banned list, always), "bannedWarning"; with "houseRules":true
+        // the legality check leaves the banned list out (card pool, colour identity, size, singleton still count)
+        boolean houseRules = HouseRules.flag(req);
+        try {
+            HouseRules.describe(out, fmt, d, houseRules);
+            // Forge's Commander check never tests the banned list: without house rules the banned cards make it illegal
+            if (!houseRules && fmt.equals("commander") && r.legality() == null && d.getMain().countAll() > 0) {
+                String p = HouseRules.problem("commander", d);
+                if (p != null) out.addProperty("legality", p);
+            }
+            if (houseRules) out.addProperty("houseRules", true);
+        } catch (RuntimeException e) {
+            // Forge still loading: no banned list yet
+        }
+        // 2026-12-18 QA F1: every problem of the deck at once ("legality" keeps Forge's first one, for older callers)
+        try {
+            out.add("issues", issues(fmt, d, r.problems(), houseRules, r.legality()));
+        } catch (RuntimeException e) {
+            out.add("issues", new JsonArray());   // Forge still loading
+        }
         if (fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker")) {
-            String problem = d.getMain().countAll() > 0 ? Formats.legality(fmt, d) : null;
+            String problem = d.getMain().countAll() > 0 ? Formats.legality(fmt, d, houseRules) : null;
             out.addProperty("legality", problem);
             out.addProperty("formatNote", Formats.formatNote(fmt, problem));
             out.addProperty("formatLegal", problem == null && r.ok());
@@ -454,6 +649,73 @@ public final class TesterServer {
             }
         }
         return out;
+    }
+
+    /**
+     * 2026-12-18 QA F1: all of a deck's rule problems for the chosen format, each {"kind","text","cards":[...],"blocks"}.
+     * kind: commander | size | identity | copies | banned | legality. blocks = a game cannot start with it today
+     * (AppServer.start refuses a deck with no commander, and banned cards without the house rule); the rest Forge still
+     * plays as a casual game. Commander is checked rule by rule; the other formats keep their one Forge / Formats answer
+     * (still shown in "formatNote"). Unrecognized names are reported per line, not here.
+     */
+    static JsonArray issues(String fmt, forge.deck.Deck d, List<String> problems, boolean houseRules, String legality) {
+        JsonArray out = new JsonArray();
+        boolean cmdFormat = fmt.equals("commander") || fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker");
+        if (!cmdFormat || d == null) {
+            if (legality != null && d != null && d.getMain().countAll() > 0) out.add(issue("legality", legality, List.of(), false));
+            return out;
+        }
+        List<forge.item.PaperCard> cmds = d.getCommanders();
+        if (cmds.isEmpty() && problems.stream().anyMatch(p -> p.startsWith("no commander")))
+            out.add(issue("commander", "No commander yet: pick it in the Commander box, or put it under a \"Commander\" line in the list. A game cannot start without one.", List.of(), true));
+        if (!fmt.equals("commander")) {   // Brawl / Oathbreaker: Formats.legality (its banned lists included)
+            String p = d.getMain().countAll() > 0 ? Formats.legality(fmt, d, houseRules) : null;
+            if (p != null && !cmds.isEmpty()) out.add(issue("legality", p.replace("\n", ", ").replace(":, ", ": "), List.of(), false));
+            return out;
+        }
+        if (d.getMain().countAll() == 0) return out;   // an empty list: the problems already say so
+        if (!cmds.isEmpty()) {
+            String pair = forge.deck.DeckFormat.Commander.getCommanderConformanceProblem(d);
+            // colour identity is its own issue below
+            if (pair != null && !pair.contains("color identity")) out.add(issue("commander", "Commander: " + pair + ".", List.of(), false));
+        }
+        int total = d.getMain().countAll() + cmds.size();
+        if (total != 100) out.add(issue("size", "A Commander deck has exactly 100 cards, commander included; this one has " + total + ".", List.of(), false));
+        if (!cmds.isEmpty()) {
+            int mask = 0;
+            for (forge.item.PaperCard c : cmds) mask |= c.getRules().getColorIdentity().getColor();
+            List<String> off = new java.util.ArrayList<>();
+            for (Map.Entry<forge.item.PaperCard, Integer> e : d.getMain()) {
+                int ci = e.getKey().getRules().getColorIdentity().getColor();
+                if ((ci & ~mask) != 0 && !off.contains(e.getKey().getName())) off.add(e.getKey().getName());
+            }
+            if (!off.isEmpty()) out.add(issue("identity", (off.size() == 1 ? "Outside the commander's colour identity: " : off.size() + " cards outside the commander's colour identity: ")
+                    + String.join(", ", off) + ".", off, false));
+        }
+        Map<String, Integer> copies = new LinkedHashMap<>();
+        List<forge.item.PaperCard> all = new java.util.ArrayList<>(d.getMain().toFlatList());
+        all.addAll(cmds);
+        for (forge.item.PaperCard pc : all) if (!forge.deck.DeckFormat.canHaveAnyNumberOf(pc)) copies.merge(pc.getName(), 1, Integer::sum);
+        List<String> dup = new java.util.ArrayList<>(), dupText = new java.util.ArrayList<>();
+        for (Map.Entry<String, Integer> e : copies.entrySet()) if (e.getValue() > 1) { dup.add(e.getKey()); dupText.add(e.getKey() + " (" + e.getValue() + ")"); }
+        if (!dup.isEmpty()) out.add(issue("copies", "Commander allows one copy of each card (basic lands aside): " + String.join(", ", dupText) + ".", dup, false));
+        List<String> banned = HouseRules.banned("commander", d);
+        if (!banned.isEmpty()) out.add(issue("banned", "Banned in Commander: " + String.join(", ", banned) + (houseRules
+                ? ". Allowed in this game by the Allow banned cards house rule." : ". Needs the Allow banned cards house rule to play."), banned, !houseRules));
+        // anything else Forge objects to (e.g. a companion or sideboard rule) that the checks above do not name
+        if (out.isEmpty() && legality != null && !legality.contains("banned list")) out.add(issue("legality", legality.replace("\n", ", "), List.of(), false));
+        return out;
+    }
+
+    private static JsonObject issue(String kind, String text, List<String> cards, boolean blocks) {
+        JsonObject o = new JsonObject();
+        o.addProperty("kind", kind);
+        o.addProperty("text", text);
+        JsonArray a = new JsonArray();
+        cards.forEach(a::add);
+        o.add("cards", a);
+        o.addProperty("blocks", blocks);
+        return o;
     }
 
     static DeckImport.Result parsePasted(JsonObject req, boolean commander) {
@@ -492,7 +754,7 @@ public final class TesterServer {
             cfg.inline.put(key, r.deck());
             cfg.seats.add(key);
         }
-        if (req.has("games")) cfg.games = Math.max(1, Math.min(10000, req.get("games").getAsInt()));
+        if (req.has("games")) cfg.games = Math.max(1, Math.min(Platform.ANDROID ? Platform.ANDROID_MAX_GAMES : 10000, req.get("games").getAsInt()));   // R21 android: phone cap
         if (req.has("maxMinutes")) cfg.maxSeconds = 60 * Math.max(1, req.get("maxMinutes").getAsInt());
         if (req.has("maxRounds")) cfg.maxRounds = req.get("maxRounds").getAsInt();
         if (req.has("seed")) cfg.seed = req.get("seed").getAsLong();
@@ -502,6 +764,41 @@ public final class TesterServer {
         if (req.has("aiThinkSeconds")) cfg.aiThinkSeconds = Math.max(0, req.get("aiThinkSeconds").getAsInt());
         if (req.has("strongAi")) cfg.strongAi = req.get("strongAi").getAsBoolean();
         if (req.has("quiet")) cfg.quiet = req.get("quiet").getAsBoolean();
+        // 2026-12-17 house rules: the tested deck (seat 1) may hold cards from the format's banned list only with
+        // "houseRules":true (the run is then tagged and kept out of the deck's measured games); rivals are unchanged
+        cfg.houseRules = HouseRules.flag(req);
+        String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
+        String first = cfg.seats.isEmpty() ? "random" : cfg.seats.get(0);
+        // 2026-12-18 owner: a Commander-format test never runs your deck without its commander: say so at once (a deck
+        // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is)
+        if (cfg.commander && !first.trim().toLowerCase().startsWith("random") && LiveGame.forgeReady()) {
+            String why = null;
+            try {
+                forge.deck.Deck d = new DeckTester(cfg, new DeckTester.Progress()).resolve(first, new java.util.Random(0));
+                if (d != null && d.getCommanders().isEmpty()) why = "Your deck has no commander";
+            } catch (RuntimeException e) {
+                if (e.getMessage() != null && e.getMessage().contains("no commander")) why = "Your deck (" + e.getMessage().replaceFirst(":.*$", "") + ") has no commander";
+            }
+            if (why != null) {
+                out.addProperty("error", why + ", so a Commander test cannot run. Pick one in the Commander box under the list"
+                        + " (or mark it *CMDR* in the list), then try again.");
+                out.addProperty("noCommander", true);
+                return out;
+            }
+        }
+        if (!cfg.houseRules && !first.trim().toLowerCase().startsWith("random") && LiveGame.forgeReady()) {
+            try {
+                forge.deck.Deck d = new DeckTester(cfg, new DeckTester.Progress()).resolve(first, new java.util.Random(0));
+                List<String> banned = HouseRules.banned(fmt, d);
+                if (!banned.isEmpty()) {
+                    out.addProperty("error", HouseRules.refusal("Your deck", banned));
+                    out.addProperty("banned", true);
+                    return out;
+                }
+            } catch (RuntimeException e) {
+                // a deck problem: DeckTester reports it as before
+            }
+        }
         DeckTester.Progress p = new DeckTester.Progress();
         p.status = "starting";
         p.total = cfg.games;
@@ -543,6 +840,7 @@ public final class TesterServer {
      * heap came close to the out-of-memory exit (1.3 GB live on a 2 GB heap, measured).
      */
     static int maxGameThreads() {
+        if (Platform.ANDROID || Memory.smallHeap()) return 1;   // R21 android: one game at a time on a phone (heap, docs/ANDROID-PLAN.md 3.8); R21 memory: any small heap
         return Math.max(1, Math.min(16, Runtime.getRuntime().availableProcessors() - 2));
     }
 
@@ -582,15 +880,15 @@ public final class TesterServer {
         return o;
     }
 
-    private static JsonObject body(HttpExchange ex) throws IOException {
-        return JsonParser.parseString(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+    private static JsonObject body(HttpCall ex) throws IOException {
+        return JsonParser.parseString(new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8)).getAsJsonObject();   // R21 android: IoCompat (Android 8-12)
     }
 
-    private static void json(HttpExchange ex, JsonObject o) throws IOException {
+    private static void json(HttpCall ex, JsonObject o) throws IOException {
         send(ex, 200, "application/json", DeckTester.GSON.toJson(o).getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void send(HttpExchange ex, int code, String type, byte[] body) throws IOException {
+    private static void send(HttpCall ex, int code, String type, byte[] body) throws IOException {
         ex.getResponseHeaders().set("Content-Type", type);
         ex.sendResponseHeaders(code, body.length);
         ex.getResponseBody().write(body);

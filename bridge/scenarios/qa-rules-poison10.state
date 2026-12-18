@@ -1,0 +1,13 @@
+# QA 0.2.1 a7 (QaRulesTests): The Opponent has 9 poison counters; Plague Stinger (infect) connects: the 10th poison counter, they lose (CR 104.3d, 704.5c).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Plague Stinger
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1counters=POISON=9

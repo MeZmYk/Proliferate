@@ -41,8 +41,14 @@ final class AiStyles {
      * the starting life for every player (0 = the format's own: 40 Commander, 20 Constructed) and whether the AI
      * may mulligan. NONE = everything as before.
      */
-    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) {
+    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans, boolean houseRules) {
         static final Setup NONE = new Setup(Map.of(), 0, true);
+
+        /** Without house rules (2026-12-17: houseRules = "Allow banned cards" for this game, see HouseRules). */
+        Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) { this(styles, startingLife, aiMulligans, false); }
+
+        /** The same setup with the house rule on or off. */
+        Setup withHouseRules(boolean on) { return new Setup(styles, startingLife, aiMulligans, on); }
 
         Setup {
             Map<String, String> clean = new LinkedHashMap<>();
@@ -59,8 +65,8 @@ final class AiStyles {
     /** The profiles this Forge has (res/ai/<name>.ai, relative to Forge's working folder), in KNOWN order. */
     static List<String> available() {
         List<String> out = new ArrayList<>();
-        for (String name : KNOWN.keySet()) if (new File("res/ai/" + name + ".ai").isFile()) out.add(name);
-        File[] extra = new File("res/ai").listFiles((d, n) -> n.endsWith(".ai"));
+        for (String name : KNOWN.keySet()) if (new File(Platform.forgeRes("ai/" + name + ".ai")).isFile()) out.add(name);   // R21 android: Platform.forgeRes
+        File[] extra = new File(Platform.forgeRes("ai")).listFiles((d, n) -> n.endsWith(".ai"));
         if (extra != null) {
             for (File f : extra) {
                 String n = f.getName().substring(0, f.getName().length() - 3);

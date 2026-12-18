@@ -41,6 +41,10 @@ public class Decider {
     private int seq = 0;
     private int logSent = 0;
     private boolean conceded = false;
+    private volatile int concededTurn = 0;   // 2026-12-18 final QA (8): the turn of the concession (0 = none)
+
+    /** 2026-12-18 final QA (8): the turn this player conceded on, 0 if they did not (LiveGame.Watcher). */
+    public int concededTurn() { return concededTurn; }
     private Runnable onConcede = () -> {};
 
     /**
@@ -139,6 +143,10 @@ public class Decider {
 
     /** "Smart stops" (see SmartStops): off until a client turns them on with "smartStops":{"enabled":true,...}. */
     public final SmartStops stops = new SmartStops();
+    /** R26 loops: "This looks like a loop. Keep repeating?" (see LoopRepeat). */
+    final LoopRepeat loop = new LoopRepeat(this);
+    /** R26 loops: stop a repeating loop at its next question (the table's Stop; tests). Any thread. */
+    public void stopLoop() { loop.requestStop(); }
     /** How many priorities were passed without asking (shown to the client, for measuring). */
     public int autoPassCount = 0;
     public Game game() { return game; }
@@ -259,8 +267,6 @@ public class Decider {
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
         if (hasConceded()) return null;  // out of the game (conceded or lost): never ask, the caller uses its default
         cancelOwedPause();   // Round 8: never delay a question; the question itself shows the opponent's action
-        seq++;
-        decisionsAsked++;
         // The card the question is about (the spell being cast or resolved, the ability's host), unless the caller
         // already set one. {"source":{card json}}; old clients ignore it.
         java.util.function.Supplier<JsonObject> sp = sourceProvider;
@@ -279,6 +285,31 @@ public class Decider {
             } catch (RuntimeException e) {
                 // only a hint: never let it break the question
             }
+        }
+        // R26 loops (LoopRepeat): a loop the player chose to repeat is answered here, with no round trip
+        if (stops.takeLoopStop()) loop.requestStop();
+        JsonObject auto = null;
+        try {
+            auto = loop.autoReply(kind, question, game, player);
+        } catch (RuntimeException e) {
+            loop.abort("Stopped: " + e);   // only a convenience: the player is asked instead
+        }
+        if (auto != null) {
+            String err;
+            try {
+                err = check.apply(auto);
+            } catch (RuntimeException e) {
+                err = String.valueOf(e.getMessage());
+            }
+            if (err == null) return auto;
+            loop.abort("The loop's answer was refused (" + err + ")");   // never a bad answer for the player: ask them
+        }
+        seq++;
+        decisionsAsked++;
+        try {
+            question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
+        } catch (RuntimeException e) {
+            // only a hint
         }
         loopHint(kind, question);   // R15 engine-leftovers
         String lastError = null;
@@ -321,7 +352,11 @@ public class Decider {
             }
             if (reply == null || (reply.has("concede") && reply.get("concede").getAsBoolean())) {
                 if (reply == null) disconnected = true;   // Round 8: nobody to pace for
-                concede(reply == null ? "Client disconnected" : "Client conceded");
+                // 2026-12-18 final QA (w10): the table sends the turn it showed when you conceded ("turn"): a concession made
+                // while no decision was open is only read here, at this seat's next decision, possibly turns later
+                int shownTurn = 0;
+                try { if (reply != null && reply.has("turn") && reply.get("turn").isJsonPrimitive()) shownTurn = reply.get("turn").getAsInt(); } catch (RuntimeException e) { /* not a number: ignore */ }
+                concede(reply == null ? "Client disconnected" : "Client conceded", shownTurn);
                 return null;
             }
             if (reply.has("autoPass") && reply.get("autoPass").isJsonArray()) {
@@ -339,7 +374,14 @@ public class Decider {
             } catch (RuntimeException e) {
                 lastError = "Could not read the reply: " + e.getMessage();
             }
-            if (lastError == null) return reply;
+            if (lastError == null) {
+                try {
+                    loop.answered(kind, question, reply, game, player);   // R26 loops
+                } catch (RuntimeException e) {
+                    System.err.println("[decider] loop bookkeeping failed: " + e);   // only a convenience: never break the answer
+                }
+                return reply;
+            }
             JsonObject err = new JsonObject();
             err.addProperty("type", "error");
             err.addProperty("seq", seq);
@@ -584,7 +626,7 @@ public class Decider {
         }
         if (t.contains("You")) {
             java.util.regex.Matcher m = YOU_NOUN.matcher(t);
-            StringBuilder b = new StringBuilder();
+            StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
             while (m.find()) {
                 int st = m.start();
                 String before = t.substring(0, st).replaceAll("\\s+$", "");
@@ -612,7 +654,7 @@ public class Decider {
         t = TYPE_LINE_END.matcher(t).replaceAll("");
         if (t.contains("(s)")) {
             java.util.regex.Matcher m = CARDS_S.matcher(t);
-            StringBuilder b = new StringBuilder();
+            StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
             while (m.find()) m.appendReplacement(b, java.util.regex.Matcher.quoteReplacement(m.group(1) + " " + m.group(2) + ("1".equals(m.group(1)) ? "" : "s")));
             m.appendTail(b);
             t = ANY_S.matcher(b.toString()).replaceAll("$1s");
@@ -620,7 +662,7 @@ public class Decider {
         t = YOU_ACTIVATED.matcher(t).replaceFirst("$1 - ");
         if (t.contains("You ")) {
             java.util.regex.Matcher m = YOU_VERB.matcher(t);
-            StringBuilder b = new StringBuilder();
+            StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
             while (m.find()) {
                 String v = m.group(1);
                 String base = YOU_FORMS.getOrDefault(v, v.endsWith("ies") ? v.substring(0, v.length() - 3) + "y"
@@ -651,7 +693,7 @@ public class Decider {
 
     static String youTheir(String t) {
         java.util.regex.Matcher m = YOU_THEIR.matcher(t);
-        StringBuilder b = new StringBuilder();
+        StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
         while (m.find()) {
             String head = m.group(1);
             String rep = OTHER_PLAYER.matcher(head).find() ? m.group() : head + "your " + m.group(2);
@@ -760,9 +802,13 @@ public class Decider {
         return ids;
     }
 
-    private void concede(String why) {
+    private void concede(String why, int shownTurn) {
         if (conceded) return;
         conceded = true;
+        // 2026-12-18 final QA (8): the turn it happened on; Forge applies a concession made during another player's turn
+        // later, so the game-over list used to file it under the conceding player's next turn
+        try { if (game != null) concededTurn = game.getPhaseHandler().getTurn(); } catch (RuntimeException e) { /* no turn yet */ }
+        if (shownTurn > 0 && shownTurn <= concededTurn) concededTurn = shownTurn;   // w10: the table's turn (1..now)
         note("concede", why);
         onConcede.run();
     }
@@ -857,6 +903,11 @@ public class Decider {
     @Subscribe
     public void onGameEvent(GameEvent event) {
         if (player == null) return;
+        try {
+            loop.onEvent(event, game, player);   // R26 loops: resolutions counted; a running loop stops on an opponent's spell / game end
+        } catch (RuntimeException e) {
+            // only a convenience
+        }
         if (watch != null) watch.gate(this, game);   // R18 watch: Pause / Leave (game thread)
         else if (pause != null) pause.gate(this, game);   // R19 pause: Pause / Play in a normal game (game thread)
         undoBarriers(event);   // Round 10: what makes an undo unfair from here on (UndoSupport)
@@ -891,7 +942,7 @@ public class Decider {
                 pending.add(msg);
                 // Round 6 (b): one game view per COALESCE_MS during a burst; at once before a pause and at game end.
                 // Round 8: a paced action is sent at once, so the client shows it while the pause runs.
-                if (COALESCE_MS <= 0 || pace > 0 || event instanceof GameEventGameOutcome || now - lastStateAt >= COALESCE_MS) {
+                if (COALESCE_MS <= 0 || pace > 0 || event instanceof GameEventGameOutcome || now - lastStateAt >= coalesceMs()) {
                     flushPendingLocked(null);
                 }
             }
@@ -899,7 +950,7 @@ public class Decider {
             // Forge fires many other events (stats, zones, mana...): each is a chance to send held-back updates once
             // the window has passed, on the game thread, so a quiet spell after a burst doesn't leave the board stale
             synchronized (out) {
-                if (!pending.isEmpty() && System.currentTimeMillis() - lastStateAt >= COALESCE_MS) flushPendingLocked(null);
+                if (!pending.isEmpty() && System.currentTimeMillis() - lastStateAt >= coalesceMs()) flushPendingLocked(null);
             }
         }
         if (watch != null) watch.onEvent(this, game, event);   // R18 watch: what the watched AI decided (a caption)
@@ -992,6 +1043,7 @@ public class Decider {
         if (game == null || player == null) return;
         JsonObject state = ViewJson.view(game, player);
         SandboxSupport.decorate(game, player, state);   // R10 goldfish: state.practice (practice games only)
+        HouseRules.decorate(game, state);   // 2026-12-17: state.houseRules (the table's "House rules" chip)
         if (watch != null) watch.decorate(game, player, state);   // R18 watch: state.watch (+ every hand with Show all hands)
         if (pause != null) pause.decorate(state);   // R19 pause: state.pause while paused
         flushPendingLocked(state);
@@ -1021,6 +1073,9 @@ public class Decider {
      * its own event, details, log and a state (possibly a few ms newer than the event). -Dmtgar.coalesceMs=0 = old way.
      */
     static final long COALESCE_MS = Long.getLong("mtgar.coalesceMs", 80L);
+    /** R26 loops: while a loop repeats for the player, one board update per LOOP_COALESCE_MS (not one per drain). */
+    static final long LOOP_COALESCE_MS = 400L;
+    private long coalesceMs() { return loop.running() ? Math.max(COALESCE_MS, LOOP_COALESCE_MS) : COALESCE_MS; }
     /** Guards pending, logSent, lastStateAt and the order of everything this seat sends. Never held while waiting. */
     private final Object out = new Object();
     private final List<JsonObject> pending = new ArrayList<>();
@@ -1032,6 +1087,7 @@ public class Decider {
         if (state == null) {
             state = ViewJson.view(game, player);
             SandboxSupport.decorate(game, player, state);   // R10 goldfish
+            HouseRules.decorate(game, state);   // 2026-12-17
             if (watch != null) watch.decorate(game, player, state);   // R18 watch
             if (pause != null) pause.decorate(state);   // R19 pause
         }

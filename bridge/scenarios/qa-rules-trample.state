@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Colossal Dreadmaw (6/6 trample) chump-blocked by Llanowar Elves (1/1): 1 to the Elves, 5 to the player (CR 702.19b).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Colossal Dreadmaw
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Llanowar Elves
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

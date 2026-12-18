@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Colossal Dreadmaw wearing Basilisk Collar (deathtouch, lifelink, trample) double-blocked by Hill Giant and Grizzly Bears: Auto assigns 1 to each (lethal with deathtouch), 4 trample over; lifelink 6 (CR 702.2c, 702.19b, 510.1c).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Colossal Dreadmaw|Id:301;Basilisk Collar|AttachedTo:301
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant;Grizzly Bears
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

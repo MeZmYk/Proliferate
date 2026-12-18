@@ -1,15 +1,15 @@
-// Sound settings controls, shared by the Settings screen and the table's settings drawer. GPL-3.0-or-later.
+// Sound settings controls, shared by the Settings screen and the table's settings drawer. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { getAudio, setAudio, resetAudio, musicTracks, play, isUnlocked } from './audio.js';
 
 const CSS = `
-.sw-audio{display:grid;gap:10px;max-width:560px}
-.sw-audio .sw-row{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:10px}
+.sw-audio{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:560px;min-width:0}
+.sw-audio .sw-row{display:grid;grid-template-columns:110px minmax(0,1fr) 44px;align-items:center;gap:10px}
 .sw-audio .sw-row span{font-size:.92em}
 .sw-audio .sw-row output{text-align:right;font-variant-numeric:tabular-nums;opacity:.8;font-size:.9em}
-.sw-audio input[type=range]{width:100%;accent-color:var(--accent,#7aa7ff)}
+.sw-audio input[type=range]{width:100%;min-width:0;accent-color:var(--accent,#7aa7ff)}
 .sw-audio .sw-line{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .sw-audio label.sw-chk{display:flex;align-items:center;gap:8px;cursor:pointer}
-.sw-audio select{min-width:220px}
+.sw-audio select{min-width:min(220px,100%);max-width:100%}
 .sw-audio .sw-note{opacity:.7;font-size:.85em;margin:0}
 .sw-audio.sw-muted .sw-row{opacity:.5}
 `;
@@ -39,7 +39,7 @@ export function mountAudioControls(host, opts = {}) {
     box.innerHTML = `
       ${SLIDERS.map(([k, label]) => `<label class="sw-row"><span>${label}</span><input type="range" min="0" max="100" step="1" value="${Math.round(a[k] * 100)}" data-vol="${k}" aria-label="${label} volume"><output>${Math.round(a[k] * 100)}%</output></label>`).join('')}
       <div class="sw-line">
-        <label class="sw-chk"><input type="checkbox" data-mute ${a.muted ? 'checked' : ''}> Mute all sound <small style="opacity:.7">(Shift+M)</small></label>
+        <label class="sw-chk"><input type="checkbox" data-mute ${a.muted ? 'checked' : ''}> Mute all sound${document.documentElement.classList.contains('touch') ? '' : ' <small style="opacity:.7">(Shift+M)</small>'}</label><!-- R23 shell2: no keyboard hint on a touch screen -->
         <button type="button" class="${opts.btnClass || 'btn'}" data-test>Test sound</button>
       </div>
       <div class="sw-line">
@@ -52,7 +52,7 @@ export function mountAudioControls(host, opts = {}) {
         <label class="sw-chk"><input type="checkbox" data-heart ${a.heartbeat ? 'checked' : ''}> Heartbeat when my life is low</label>
         <label class="sw-chk"><input type="checkbox" data-bgmute ${a.muteInBackground !== false ? 'checked' : ''}> Silent when Proliferate is in the background</label>
       </div>
-      <p class="sw-note">${isUnlocked() ? '' : 'Sound starts after your first click or key press (browser rule). '}Original music and sound effects made for this app.
+      <p class="sw-note">${isUnlocked() ? '' : document.documentElement.classList.contains('touch') ? 'Sound starts after your first tap. ' : 'Sound starts after your first click or key press (browser rule). '}Above 50% is a boost. Original music and sound effects made for this app.
         <button type="button" class="${opts.linkClass || 'linklike'}" data-reset style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0">Reset sound settings</button></p>`;
     box.querySelectorAll('[data-vol]').forEach(inp => {
       inp.oninput = () => {

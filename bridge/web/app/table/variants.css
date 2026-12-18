@@ -1,4 +1,4 @@
-/* R10 formats: Planechase planes + planar die, Archenemy schemes, Team battle teams (table/variants.js). GPL-3.0-or-later. */
+/* R10 formats: Planechase planes + planar die, Archenemy schemes, Team battle teams (table/variants.js). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. */
 .tw-variants {
   position: absolute; left: calc((100% - clamp(170px, 17vw, 270px)) / 2); top: 4px; translate: -50% 0; z-index: 15;
   display: flex; align-items: flex-start; gap: 10px; padding: 6px 30px 6px 10px; max-width: calc(100% - clamp(170px, 17vw, 270px) - 16px);

@@ -1,4 +1,4 @@
-/* Commander entrance (R19 commander, fix #4): see commander-fx.js. GPL-3.0-or-later.
+/* Commander entrance (R19 commander, fix #4): see commander-fx.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
    Above the board, the panels and the decision area; below the game-over card (95). Never takes a click. */
 .tw-cfx { position: absolute; inset: 0; z-index: 92; pointer-events: none; overflow: hidden; contain: strict; }
 .tw-cfx * { pointer-events: none; }

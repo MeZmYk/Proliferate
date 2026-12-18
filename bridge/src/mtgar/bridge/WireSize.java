@@ -50,8 +50,24 @@ import io.netty.handler.codec.http.websocketx.extensions.compression.PerMessageD
 final class WireSize {
     private WireSize() {}
 
-    /** permessage-deflate on our WebSocket servers (default on). */
-    static final boolean DEFLATE = !"false".equals(System.getProperty("mtgar.wsDeflate"));
+    /**
+     * permessage-deflate on our WebSocket servers (default on). R22 gamestart: only where Netty can compress. Netty's
+     * encoder takes the JDK's zlib on Java 7+, but on Android (PlatformDependent.javaVersion() is 6 there) it takes JZlib
+     * (com.jcraft.jzlib), which the APK does not carry: every message to the table failed with NoClassDefFoundError
+     * (the phone's table never got its first message, and the game never started). Off there; nothing else changes.
+     */
+    static final boolean DEFLATE = !"false".equals(System.getProperty("mtgar.wsDeflate")) && nettyCanDeflate();
+
+    /** R22 gamestart: true when Netty's permessage-deflate encoder will find its zlib (JDK zlib, or JZlib if present). */
+    static boolean nettyCanDeflate() {
+        if (io.netty.util.internal.PlatformDependent.javaVersion() >= 7) return true;
+        try {
+            Class.forName("com.jcraft.jzlib.Deflater", false, WireSize.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
     /** Messages bigger than this are logged (they still go out). */
     static final int WARN_BYTES = Integer.getInteger("mtgar.wsWarnBytes", 4 << 20);
     /** Largest host->relay frame the relay accepts is 2 MB (Relay.HOST_FRAME); keep room for the "M<id>:" prefix. */

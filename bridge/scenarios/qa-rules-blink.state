@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Cloudshift your Elvish Visionary (two +1/+1 counters): it returns as a new object without counters and its enters trigger draws again (CR 400.7).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Cloudshift
+p0battlefield=Elvish Visionary|Id:601|Counters:P1P1=2;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,13 @@
+# R26 mana (HoldUpTests.counterspell): U/B, Island x2 + Swamp x3. Casting Phyrexian Rager ({2}{B}) must leave UU open
+# for Counterspell, although Sign in Blood and Gray Merchant (sorcery speed) want more black than the hand wants blue.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Phyrexian Rager;Counterspell;Sign in Blood;Gray Merchant of Asphodel
+p0battlefield=Island;Island;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

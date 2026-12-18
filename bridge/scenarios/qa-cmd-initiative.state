@@ -1,0 +1,20 @@
+# QA a6 (M7): the initiative (CR 725). T1 you cast White Plume Adventurer: you take the initiative (venture into Undercity).
+# T2 Alice's Hill Giant deals you combat damage: she takes it. T3 Bob Bolts Alice (3 life): the active player (Bob) takes it.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=White Plume Adventurer
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=3
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Hill Giant;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=40
+p2hand=Lightning Bolt
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

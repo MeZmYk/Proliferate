@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 equipment: Lightning Greaves (equip {0}: haste, shroud), Swiftfoot Boots (equip {1}: haste, hexproof), Skullclamp (equip {1} on Llanowar Elves: it dies, draw 2). Cast Grizzly Bears and Centaur Courser, equip, attack for 5; the opponent's Lightning Bolt can't target them.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Grizzly Bears;Centaur Courser
+p0battlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Lightning Greaves;Swiftfoot Boots;Skullclamp;Llanowar Elves
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=Lightning Bolt
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

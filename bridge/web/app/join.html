@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Proliferate: join a friend's room from a plain browser on the home network (docs/MULTIPLAYER.md). Served by the
-     host's OnlineHost at http://<host>:7780/r/<CODE>; only static table files come with it. GPL-3.0-or-later. -->
+     host's OnlineHost at http://<host>:7780/r/<CODE>; only static table files come with it. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -15,10 +15,11 @@
 <body>
 <main class="ol-join-page" id="page">
   <div class="page-head"><div><div class="eyebrow">Proliferate</div><h1>Join the game</h1>
-    <p>Your friend's PC runs the game. Paste your deck list (or let the host pick a precon for you), then press Ready.</p></div></div>
+    <p>Your friend's Proliferate runs the game. Paste your deck list (or let the host pick a precon for you), then press Ready.</p>
+    <p id="appLink" hidden><a class="btn" id="appLinkA" href="#">Open in the Proliferate app</a> <span class="small dim">if it is on this phone: your own decks, no pasting.</span></p></div></div>
   <section class="panel">
     <div class="panel-title"><h2>Room <span class="ol-code sm" id="code"></span></h2><span class="small dim" id="status">Connecting…</span></div>
-    <div class="row" id="nameRow"><label class="field" style="flex:1">Your name<input id="name" maxlength="24" placeholder="Friend"></label>
+    <div class="row" id="nameRow"><label class="field" style="flex:1">Your name<input type="text" id="name" maxlength="24" placeholder="Friend"></label>
       <button type="button" class="btn primary" id="go" style="align-self:flex-end">Join</button></div>
     <div id="lobby" hidden>
       <div class="ol-list" id="seats"></div>
@@ -28,6 +29,7 @@
       <div class="row" style="margin-top:10px"><button type="button" class="btn" id="sendDeck">Use this list</button>
         <button type="button" class="btn ghost" id="randomDeck">Let the host pick a random precon</button></div>
       <div id="deckNote" style="margin-top:10px"></div>
+      <div id="house" style="margin-top:10px"></div><!-- 2026-12-17: the host's house rules, seen before ready -->
       <div class="row" style="margin-top:14px"><button type="button" class="btn primary" id="ready" disabled>I'm ready</button></div>
       <div class="divider"></div>
       <div class="ol-chat-log" id="chat"></div>
@@ -45,6 +47,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const code = (location.pathname.split('/')[2] || '').toUpperCase();
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/r/${code}`;
 $('#code').textContent = code;
+// R22 p2p: on an Android phone's browser, offer the Proliferate app (MainActivity opens Join with this invite filled in);
+// if the app is not installed the browser stays on this page (browser_fallback_url)
+if (/Android/i.test(navigator.userAgent) && !/Proliferate-Android/.test(navigator.userAgent) && /^[A-Z2-9]{6}$/.test(code)) {
+  $('#appLinkA').href = `intent://join/${location.host}/${code}#Intent;scheme=proliferate;package=app.proliferate;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
+  $('#appLink').hidden = false;
+}
 $('#name').value = localStorage.getItem('join.name') || '';
 let lobby = null, me = null;
 const note = (el, kind, text) => { $(el).innerHTML = text ? `<div class="notice ${kind}"><div>${esc(text)}</div></div>` : ''; };
@@ -55,6 +63,7 @@ function paint(m) {
   $('#seats').innerHTML = m.seats.map(s => { const { who, deck } = seatLine(s);
     return `<div class="ol-row ${s.kind === 'open' ? 'ol-open' : ''} ${s.you ? 'ol-you' : ''}"><span class="ol-num">${s.seat}</span><div class="ol-main"><div class="ol-who">${esc(who)}${s.you ? ' (you)' : ''}</div><div class="dim small">${esc(deck || (s.kind === 'ai' ? 'AI' : ''))}</div></div><div class="ol-badges">${s.kind === 'friend' ? (s.ready ? '<span class="chip ol-good">Ready</span>' : '<span class="chip ol-wait">Not ready</span>') : `<span class="chip">${s.kind === 'host' ? 'Host' : s.kind === 'ai' ? 'AI' : 'Open'}</span>`}</div></div>`; }).join('');
   $('#ready').disabled = !me || !me.deck;
+  note('#house', 'warn', m.houseRules ? "House rules: banned cards allowed. The host allows cards from the banned list in everyone's own deck for this game. Ready up only if that is fine with you." : '');   // 2026-12-17
   $('#ready').textContent = me && me.ready ? 'Not ready' : "I'm ready";
   $('#chat').innerHTML = (m.chat || []).map(c => `<div><b>${esc(c.from)}</b> ${esc(c.text)}</div>`).join('') || '<div class="dim small">No messages yet.</div>';
 }
@@ -65,7 +74,7 @@ $('#go').onclick = () => {
   lobby = connectLobby(url, { room: code, name, key: sessionStorage.getItem('join.key.' + code) || '',
     onStatus: (st, t) => { $('#status').textContent = st === 'open' ? 'Connected' : t || (st === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'); },
     onLobby: m => { sessionStorage.setItem('join.key.' + code, m.key); paint(m); },
-    onDeckOk: m => note('#deckNote', 'good', `${m.name}${m.commander ? ' · ' + m.commander : ''} · ${m.cards} cards${m.legality ? ' (not format-legal: ' + m.legality + ')' : ''}`),
+    onDeckOk: m => note('#deckNote', 'good', `${m.name}${m.commander ? ' · ' + m.commander : ''} · ${m.cards} cards${m.legality ? ' (not format-legal: ' + m.legality + ')' : ''}${m.banned ? '. ' + m.banned : ''}`),
     onDeckError: t => note('#deckNote', 'bad', t),
     onChat: m => { const d = document.createElement('div'); d.innerHTML = `<b>${esc(m.from)}</b> ${esc(m.text)}`; $('#chat').append(d); },
     onNotice: t => note('#err', '', t),

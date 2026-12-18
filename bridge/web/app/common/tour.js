@@ -1,4 +1,4 @@
-// Proliferate: the first-run tour (R19 tutorial). GPL-3.0-or-later.
+// Proliferate: the first-run tour (R19 tutorial). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // On the first start of a profile the app asks once: "Would you like to take a quick tour of how Proliferate works?"
 // Yes = ten short coach-mark steps over the real screens (Home, Deck Library, the Deck Lab tabs, Play setup, Play with
@@ -19,6 +19,7 @@
 import { api, decks } from './api.js';
 import { dialog, isDeckFile, deckTitle, esc } from './ui.js';
 import { gameMounted } from './game.js';
+import { device } from './device.js';   // R21 mscreens: phone wording and card placement
 import { loadDraft, saveDraft } from './store.js';
 
 const SEEN_KEY = 'app.tourSeen';
@@ -43,15 +44,23 @@ function labTab(tab) {
   };
 }
 
+// 2026-12-17: <html class="online-off"> = the public build (common/features.js): Play with friends is "Coming soon"
+const onlineOff = () => document.documentElement.classList.contains('online-off');
+const SOON = 'Coming soon: playing with friends online is being tested and will come in a free update. Until then, every seat but yours is Forge\'s AI.';
 const STEPS = [
   { route: 'home', hash: '#/home', title: 'Home',
     text: 'Your starting point: start a game, run a test or open a deck in one click. The menu on the left reaches every screen.',
-    targets: () => [$('#modes'), $('.nav')] },
+    phoneText: 'Your starting point: start a game, run a test or open a deck in one tap. The bar at the bottom reaches every screen (a deck opens in the Deck Lab; Settings and Help are under More).',
+    landText: 'Your starting point: start a game, run a test or open a deck in one tap. The icons on the left reach every screen (Settings and Help are under More, the last icon).',   // R29 screens (m13): a phone on its side has the rail, not the bottom bar   // R21 mscreens; R22 mobileux: the Lab is no longer a tab on a phone
+    // R21 mscreens: on a phone the six game modes fill the screen: ring the Play buttons and the tab bar instead
+    targets: () => device.phone ? [$('.hero .cta'), $('.nav')] : [$('#modes'), $('.nav')] },
   { route: 'decks', hash: '#/decks', title: 'Bring in your decks',
     text: '<b>Import list</b> takes a deck pasted from Moxfield, Archidekt, Arena, MTGO or plain text and saves it in your My decks folder. Your decks show up here; click one to open it in the Deck Lab.',
-    targets: () => { const a = $('#import'); return [a && a.closest('.actions'), a && $('#grid')]; } },
+    phoneText: '<b>Import list</b> takes a deck pasted from Moxfield, Archidekt, Arena, MTGO or plain text and saves it in your library. Your decks show up here; tap one to open it in the Deck Lab.',   // R23 shell2: no decks folder on a phone
+    targets: () => { const a = $('#import'); return device.phone ? [a && a.closest('.actions')] : [a && a.closest('.actions'), a && $('#grid')]; } },   // R21 mscreens: phone = the buttons only (the grid fills the screen)
   { ...labTab('overview'), title: 'Deck Lab: Overview', exampleNote: true,
-    text: 'Analyses the deck at a glance: curve, colours, card types and an estimated power bracket. The list on the left checks every card as you type.' },
+    text: 'Analyses the deck at a glance: curve, colours, card types and an estimated power bracket. The list on the left checks every card as you type.',
+    phoneText: 'Analyses the deck at a glance: curve, colours, card types and an estimated power bracket. The deck list above checks every card as you type (Edit list opens it).' },   // R21 mscreens
   { ...labTab('curve'), title: 'Real curve',
     text: 'How your mana really behaves: the printed curve next to the effective one, what each card does, and how the deck did in test games.' },
   { ...labTab('optimize'), title: 'Optimize',
@@ -67,10 +76,13 @@ const STEPS = [
     ready: () => { const s = $('#startBar'); return !!s && !s.hidden; },
     targets: () => [$('#startBar'), $('section[aria-labelledby="h-you"] .panel-title'), $('section[aria-labelledby="h-opp"] .panel-title')] },
   { route: null, title: 'Play with friends',
-    text: 'Host a table and share a room code. Friends join from their own PC with their own decks, and empty seats get an AI.',
+    // 2026-12-17: the public build (online off) has no Host / Join: the step says it is coming instead
+    get text() { return onlineOff() ? SOON : 'Host a table and share a room code. Friends join from their own PC with their own decks, and empty seats get an AI.'; },
+    get phoneText() { return onlineOff() ? SOON : 'Host a table and share a room code. Friends join from their own phone or PC with their own decks, and empty seats get an AI.'; },   // R23 shell
     targets: () => [$('.nav-item[data-route="online"]')] },
   { route: 'settings', hash: '#/settings', title: 'Settings',
     text: 'Stops, display, sound, card updates and more. You can take this tour again from here any time.',
+    phoneText: 'Stops, display, sound and more. You can take this tour again from here any time.',   // R23 shell: no card updates in the phone app
     targets: () => [$('.main [data-tour-replay]'), $('.settings > nav')] },
 ];
 
@@ -180,7 +192,7 @@ function build() {
   for (const t of ['mousedown', 'mouseup', 'click', 'contextmenu', 'auxclick', 'dblclick', 'wheel']) {
     layer.addEventListener(t, e => {
       e.stopPropagation();
-      if (!card.contains(e.target) || t === 'contextmenu' || e.button === 3 || e.button === 4) e.preventDefault();
+      if (!card || !card.contains(e.target) || t === 'contextmenu' || e.button === 3 || e.button === 4) e.preventDefault();   // R22 mobileux: a finger's late mouse events after the last step (card already gone) threw
     }, { passive: false });
   }
   document.body.append(layer);
@@ -190,7 +202,7 @@ function drawCard(s, loading) {
   if (!card) return;
   card.querySelector('#tourCount').textContent = `${idx + 1} of ${STEPS.length}`;
   card.querySelector('#tourTitle').textContent = s.title;
-  card.querySelector('#tourText').innerHTML = s.text;
+  card.querySelector('#tourText').innerHTML = (device.phone && device.landscape && s.landText) || (device.phone && s.phoneText) || s.text;   // R21 mscreens; R29 screens: + on its side
   const extra = card.querySelector('.tour-extra');
   const note = s.exampleNote && labNote ? `<p class="tour-note">${esc(labNote)}</p>` : '';
   extra.innerHTML = note + (loading ? '<div class="tour-wait"><span class="spinner"></span>Opening the screen…</div>' : '');
@@ -331,6 +343,7 @@ function onResize() { lastSig = ''; }
 
 /** The spot for the card that covers none of the rings (or the least of them), as close to the first ring as it can. */
 function placeCard(rs, cw, ch) {
+  if (device.phone) return placeCardPhone(rs, cw, ch);   // R21 mscreens
   const W = innerWidth, H = innerHeight, m = 16, gap = 16;
   const clampX = x => Math.max(m, Math.min(W - cw - m, x)), clampY = y => Math.max(m, Math.min(H - ch - m, y));
   if (!rs.length) return { x: clampX((W - cw) / 2), y: clampY((H - ch) / 2), over: 0 };
@@ -350,6 +363,35 @@ function placeCard(rs, cw, ch) {
     }
     const dx = Math.max(a.left - (x + cw), 0, x - a.right), dy = Math.max(a.top - (y + ch), 0, y - a.bottom);
     const score = over * 1000 + Math.hypot(dx, dy) + (x0 !== x || y0 !== y ? 2 : 0);
+    if (!best || score < best.score) best = { x, y, score, over };
+  }
+  return best;
+}
+
+/**
+ * R21 mscreens: on a phone the card is as wide as the screen (tour.css), so it can only sit above or below the rings:
+ * try the top edge, the bottom edge (above the tab bar when the tab bar is not what the step shows), and right above /
+ * below the first ring; keep the spot that covers the least of the rings, then the nearest one.
+ */
+function placeCardPhone(rs, cw, ch) {
+  const W = innerWidth, H = innerHeight, m = 8;
+  const x = Math.max(m, Math.round((W - cw) / 2));
+  const bar = document.querySelector('html.phone.portrait .nav');
+  const barTop = bar ? bar.getBoundingClientRect().top : H;
+  const clampY = y => Math.max(m, Math.min(H - ch - m, y));
+  if (!rs.length) return { x, y: clampY((H - ch) / 2), over: 0 };
+  const a = rs[0];
+  const ys = [m, barTop - ch - m, H - ch - m, a.bottom + 12, a.top - 12 - ch];
+  let best = null;
+  for (const y0 of ys) {
+    const y = clampY(y0);
+    let over = 0;
+    for (const r of rs) {
+      const ox = Math.min(x + cw, r.right) - Math.max(x, r.left), oy = Math.min(y + ch, r.bottom + 4) - Math.max(y, r.top - 4);
+      if (ox > 0 && oy > 0) over += ox * oy;
+    }
+    const dist = Math.max(a.top - (y + ch), 0, y - a.bottom);
+    const score = over * 1000 + dist;
     if (!best || score < best.score) best = { x, y, score, over };
   }
   return best;

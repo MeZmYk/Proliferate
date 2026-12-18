@@ -1,0 +1,15 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 board wipes: your Grizzly Bears; the opponent's Hill Giant, Serra Angel (4/4), Llanowar Elves, Sol Ring, Pacifism on Hill Giant; cards in both graveyards. One sweeper per test (Wrath of God, Toxic Deluge X=3, Farewell).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Wrath of God;Toxic Deluge;Farewell
+p0battlefield=Plains;Plains;Plains;Plains;Plains;Plains;Swamp;Swamp;Swamp;Grizzly Bears
+p0graveyard=Lightning Bolt;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1battlefield=Forest;Hill Giant|Id:901;Serra Angel;Llanowar Elves;Sol Ring;Pacifism|AttachedTo:901
+p1graveyard=Opt;Divination
+p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

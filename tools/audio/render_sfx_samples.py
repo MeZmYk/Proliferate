@@ -1,5 +1,5 @@
 # Renders Proliferate's sound effects from REAL RECORDINGS (CC0 / public domain) into bridge/web/app/assets/sfx/.
-# GPL-3.0-or-later (this script). The source recordings are CC0 - see tools/audio/SOURCES.md.
+# Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later (this script). The source recordings are CC0 - see tools/audio/SOURCES.md.
 #   python -I tools/audio/render_sfx_samples.py [name ...]        (all sounds if no names; writes manifest.json)
 #   python -I tools/audio/render_sfx_samples.py --list-used       (prints every source file the renders use)
 # Needs: numpy, scipy (not required), soxr (high-quality resampling for pitch/tape shifts), ffmpeg on PATH (or $FFMPEG).

@@ -66,7 +66,7 @@ public class LiveGame {
     public static synchronized void initForge() {
         if (forgeLoaded) return;
         System.setProperty("java.awt.headless", "true");
-        GuiBase.setInterface(new GuiDesktop());
+        GuiBase.setInterface(Platform.forgeGui(GuiDesktop::new));   // R21 arch: GuiDesktop unless a host (Android) set its own
         FModel.initialize(null, null);
         forgeLoaded = true;
     }
@@ -192,12 +192,15 @@ public class LiveGame {
         Game game = match.createGame();
         if (spec != null) Formats.watch(game);   // R10 formats: planar die / planeswalk / scheme log lines (before the seats)
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
+        if (setup.houseRules()) HouseRules.attach(game);   // 2026-12-17: "Allow banned cards": log line, state.houseRules (table chip)
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         pause.bind(game);   // R19 pause
         GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
         game.subscribeToEvents(watchdog);
         Watcher watcher = new Watcher(game, maxTurns);
+        watcher.seats = deciders;   // 2026-12-18 final QA (8): the turn a seat conceded on
         game.subscribeToEvents(watcher);
+        if (Memory.trimLki()) game.subscribeToEvents(new Memory.LkiTrim(game));   // R21 memory: phones (small heaps) only, see Memory
         // Lands/mana per turn, opening hands, draws: only the deck tester reads these (result "stats"), and its games are
         // all-AI. Round 6 (c): games with a bridge seat (the app, tests, network play) no longer run it on every event;
         // their "stats" is {} (callers already drop it). -Dmtgar.manaStats=true turns it on for every game.
@@ -295,6 +298,10 @@ public class LiveGame {
         pause.finish();   // R19 pause: a game that ended while paused is not paused any more (every seat is told)
         if (watchdog.endedBecause != null) System.err.println("[watchdog] game ended: " + watchdog.endedBecause);
         if (!timedOut) UndoSupport.release(game);   // R14 engine (perf): free the finished game's undo snapshots now
+        // R21 memory: Forge's AI keeps its last decision's results in a static cache (forge.ai.AiCache, cleared only when an AI
+        // next decides), and those hold this game's Players and Cards: the whole finished game (~110 MB live in a 4-player pod)
+        // stayed in memory until the next game's first AI decision. Clearing it costs nothing (it is a per-decision cache).
+        try { forge.ai.AiCache.clear(); } catch (RuntimeException | LinkageError ignored) { /* only memory */ }
 
         JsonObject result = new JsonObject();
         result.addProperty("type", "gameOver");
@@ -342,6 +349,7 @@ public class LiveGame {
         }
         result.add("playerStats", playerStats);
         Formats.decorateResult(result, game, spec);   // R10 formats: "format", "winners" (teams win together), "startingLife"
+        if (HouseRules.isOn(game)) result.addProperty("houseRules", true);   // 2026-12-17: records / test results are tagged
         SandboxSupport.finish(game, result);   // R10 goldfish: "practice" summary, "practiceReset" (practice games only)
         SandboxSupport.forget(game);   // R14 engine (leak): weak-keyed maps whose values hold the game never cleared by themselves
         Formats.forget(game);
@@ -350,13 +358,15 @@ public class LiveGame {
             msg.remove("stats");   // only the deck tester uses these
             Player p = e.getValue().player();
             if (p != null) msg.add("state", ViewJson.view(game, p));
+            if (msg.has("houseRules") && msg.get("state") != null && msg.get("state").isJsonObject()) msg.getAsJsonObject("state").addProperty("houseRules", true);   // 2026-12-17: the chip stays on the final board
             e.getValue().send(msg);
         }
+        HouseRules.forget(game);   // 2026-12-17
         return result;
     }
 
     /** Where Forge keeps the official Commander precon decklists (relative to engine/forge/forge-gui). */
-    public static final String PRECONS = "res/quest/commanderprecons";
+    public static final String PRECONS = Platform.forgeRes("quest/commanderprecons");   // R21 android: "res/..." unless a host sets proliferate.forgeAssets
 
     /**
      * Find a deck: first in our deck folder (engine/decks), then as a file path from Forge's folder,
@@ -380,6 +390,7 @@ public class LiveGame {
         final JsonObject cast = new JsonObject();   // player -> names of spells they cast (for per-card stats)
         // the last damage each player took: {turn, combat} - to tell combat deaths from other life loss
         private final Map<String, int[]> lastDamage = new HashMap<>();
+        Map<String, Decider> seats = Map.of();   // 2026-12-18 final QA (8): bridge seats by player name
 
         Watcher(Game game, int maxTurns) {
             this.game = game;
@@ -397,8 +408,14 @@ public class LiveGame {
                     JsonObject e = new JsonObject();
                     e.addProperty("player", p.getName());
                     e.addProperty("reason", ViewJson.lossReason(p));
-                    e.addProperty("how", how(p));
-                    e.addProperty("turn", game.getPhaseHandler().getTurn());
+                    String how = how(p);
+                    e.addProperty("how", how);
+                    // 2026-12-18 final QA (8): a concession made in another player's turn is applied by Forge later
+                    // (the conceding player's next turn): file it under the turn it was made on
+                    Decider d = seats.get(p.getName());
+                    int turn = game.getPhaseHandler().getTurn();
+                    if ("conceded".equals(how) && d != null && d.concededTurn() > 0) turn = d.concededTurn();
+                    e.addProperty("turn", turn);
                     eliminated.add(e);
                 }
             }

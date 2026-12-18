@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 opponent-tax cards: your Rhystic Study, Esper Sentinel, Mystic Remora, Smothering Tithe; the opponent casts Divination (pays Rhystic, not Sentinel / Remora, can't pay Tithe for its 2 draws), then Opt (can't pay anything).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0battlefield=Island;Rhystic Study;Esper Sentinel;Mystic Remora;Smothering Tithe
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=Divination;Opt
+p1battlefield=Island;Island;Island;Island;Island
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

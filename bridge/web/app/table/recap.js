@@ -1,6 +1,6 @@
 // Round 10: the game-over recap. A line chart of every player's life over the turns, recorded from the states the
 // table received during the game, and the biggest hits / damage by source, from the "DamageDealt" update events.
-// Kept per game in sessionStorage (like the log), so a reload or rejoin keeps the history. GPL-3.0-or-later.
+// Kept per game in sessionStorage (like the log), so a reload or rejoin keeps the history. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { esc } from './util.js';
 

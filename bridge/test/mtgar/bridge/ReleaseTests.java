@@ -58,7 +58,7 @@ final class ReleaseTests {
                 "the own window profile caps its cache");
     }
 
-    /** WebSocketServer.originAllowed and a real handshake on 127.0.0.1:7975. */
+    /** WebSocketServer.originAllowed and a real handshake on 127.0.0.1 (a free port). */
     static void wsOriginGuard() throws Exception {
         check(WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", null), "no Origin (Java client) allowed");
         check(WebSocketServer.originAllowed("127.0.0.1", "127.0.0.1:7779", "http://127.0.0.1:7778"), "the app page allowed");
@@ -71,13 +71,15 @@ final class ReleaseTests {
         check(WebSocketServer.originAllowed("0.0.0.0", "192.168.1.5:7777", "http://192.168.1.5:7777"), "dev live mode: own page allowed");
         check(!WebSocketServer.originAllowed("0.0.0.0", "192.168.1.5:7777", "https://evil.example"), "dev live mode: other site refused");
 
-        WebSocketServer ws = new WebSocketServer("127.0.0.1", 7975);
+        int port;   // 0.2.1 QA: a free port, not a fixed 7975 (another run or app may hold it)
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) { port = free.getLocalPort(); }
+        WebSocketServer ws = new WebSocketServer("127.0.0.1", port);
         ws.start();
         try {
             ws.seat(1, "You");
-            check(handshake(7975, "https://evil.example").startsWith("HTTP/1.1 403"), "handshake from another site -> 403");
-            check(handshake(7975, "http://127.0.0.1:7778").startsWith("HTTP/1.1 101"), "handshake from the app page -> 101");
-            check(handshake(7975, null).startsWith("HTTP/1.1 101"), "handshake without Origin -> 101");
+            check(handshake(port, "https://evil.example").startsWith("HTTP/1.1 403"), "handshake from another site -> 403");
+            check(handshake(port, "http://127.0.0.1:7778").startsWith("HTTP/1.1 101"), "handshake from the app page -> 101");
+            check(handshake(port, null).startsWith("HTTP/1.1 101"), "handshake without Origin -> 101");
         } finally {
             ws.stop();
         }

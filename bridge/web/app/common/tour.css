@@ -1,4 +1,4 @@
-/* Proliferate: the first-run tour (R19 tutorial; common/tour.js). GPL-3.0-or-later.
+/* Proliferate: the first-run tour (R19 tutorial; common/tour.js). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
    A dimmed page with holes over the real elements, a gold ring around each, and one small framed card (same metal rule
    and corner ornaments as the panels and dialogs in app.css). Loaded by tour.js; never on the game table. */
 
@@ -53,3 +53,9 @@ html[data-text-size] .tour-card { zoom: var(--a11y-zoom-sm); }
 html.high-contrast .tour-card { background: #0b1020; }
 html.high-contrast .tour-dim .tour-shade { fill: rgba(0, 0, 0, 0.78); }
 @media (forced-colors: active) { .tour-card { border: 1px solid CanvasText; } .tour-ring { outline: 2px solid Highlight; } }
+/* R21 mscreens: a phone gets a card as wide as the screen (tour.js placeCardPhone puts it above or below the rings) */
+html.phone .tour-card { width: calc(100vw - 16px); padding: 14px 16px 12px; }
+html.phone .tour-card h2 { font-size: 18px; }
+html.phone .tour-card p { font-size: 13.5px; }
+html.phone .tour-foot { margin-top: 12px; }
+html.phone.landscape .tour-card { width: min(560px, calc(100vw - 16px)); }

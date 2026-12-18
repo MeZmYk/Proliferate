@@ -73,6 +73,11 @@ public final class DeckTester {
         public String forgeLog;
         /** Decks pasted on the /tester page: spec "pasted:1" -> deck. */
         public final Map<String, Deck> inline = new HashMap<>();
+        /**
+         * 2026-12-17: a Test vs AI run with the "Allow banned cards" house rule (seat 1's deck may hold banned cards).
+         * Its summary says "houseRules":true and its games are not stored as the deck's measured games (CurveStats).
+         */
+        public boolean houseRules = false;
     }
 
     /** Live progress, read by the /tester page. */
@@ -190,7 +195,7 @@ public final class DeckTester {
         LiveGame.initForge();
         java.io.PrintStream out = System.out, err = System.err;
         if (cfg.quiet) {   // batch mode: Forge's per-game console messages go nowhere (or to forgeLog)
-            java.io.PrintStream sink = cfg.forgeLog == null ? new java.io.PrintStream(java.io.OutputStream.nullOutputStream())
+            java.io.PrintStream sink = cfg.forgeLog == null ? new java.io.PrintStream(new java.io.OutputStream() { @Override public void write(int b) { } @Override public void write(byte[] b, int o, int n) { } })   /* R22 artsweep: OutputStream.nullOutputStream is API 33 */
                     : new java.io.PrintStream(new java.io.FileOutputStream(cfg.forgeLog, true), true);
             System.setOut(sink);
             System.setErr(sink);
@@ -217,7 +222,8 @@ public final class DeckTester {
         List<GameRecord> records = Collections.synchronizedList(new ArrayList<>());
         // R15 stalls: the test's games run below normal priority (Windows honours Java thread priorities; the game thread
         // LiveGame starts from here inherits it), so on a busy PC the threads that serve the page and the table win.
-        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, cfg.threads), r -> {
+        // R21 memory: one game at a time on a small heap (a phone): every parallel game holds its own game state
+        ExecutorService pool = Executors.newFixedThreadPool(Memory.gameThreads(cfg.threads), r -> {
             Thread t = new Thread(r, "deck-test-game");
             t.setDaemon(true);
             t.setPriority(Thread.NORM_PRIORITY - 2);
@@ -230,6 +236,13 @@ public final class DeckTester {
             final long seed = cfg.seed + g;
             futures.add(pool.submit(() -> {
                 if (progress.cancelled) return null;
+                // R21 memory: on a small heap (a phone) a game only starts when there is room for it; otherwise the run
+                // stops like a cancel (the finished games keep their report) instead of the app running out of memory
+                if (!Memory.roomForGame(names.length)) {
+                    progress.error = Memory.lowMemoryNote(progress.done, cfg.games);
+                    progress.cancel();
+                    return null;
+                }
                 GameRecord rec = playOne(game, seed, names);
                 if (progress.cancelled) return null;
                 records.add(rec);
@@ -258,6 +271,7 @@ public final class DeckTester {
                 JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs);
                 summary.addProperty("partial", true);
                 summary.addProperty("gamesPlanned", cfg.games);
+                if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17
                 storeCurve(finished);   // R10 real curve
                 progress.summary = summary;
                 progress.resultsDir = summary.get("resultsDir").getAsString();
@@ -270,6 +284,7 @@ public final class DeckTester {
         records.sort((a, b) -> Integer.compare(a.game(), b.game()));
         long ms = System.currentTimeMillis() - progress.startedMs;
         JsonObject summary = Report.write(cfg, records, ms);
+        if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17: shown with a "House rules" badge
         storeCurve(records);   // R10 real curve: before "done", so the Deck Lab finds the games when it asks
         progress.summary = summary;
         progress.resultsDir = summary.get("resultsDir").getAsString();
@@ -279,6 +294,7 @@ public final class DeckTester {
 
     /** R10 real curve: your deck's per-game counters go to the per-deck store (CurveStats; a "random" seat is skipped). */
     private void storeCurve(List<GameRecord> recs) {
+        if (cfg.houseRules) return;   // 2026-12-17: house-rules games stay out of the deck's measured games and win rate
         try {
             String spec = cfg.seats.get(0).trim();
             if (!spec.toLowerCase().startsWith("random")) CurveStats.recordRun(resolve(spec, null), recs);
@@ -294,6 +310,8 @@ public final class DeckTester {
         try {
             for (int i = 0; i < names.length; i++) {
                 Deck d = resolve(cfg.seats.get(i), random);
+                // R35 review: opponents never play a card banned since their precon was printed (house rules: as printed)
+                if (i > 0 && cfg.commander && !cfg.houseRules) d = HouseRules.legalForRival("commander", d);
                 decks.add(d.getName());
                 seats.add(LiveGame.Seat.ai(names[i], d));
             }

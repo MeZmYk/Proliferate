@@ -5,9 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +26,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 /**
  * Automatic updates, run inside the app server (TesterServer --app true):
@@ -60,8 +56,7 @@ final class AppUpdate {
     static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
 
     static volatile int port = 7778;
-    private static final HttpClient HTTP = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
-            .connectTimeout(Duration.ofSeconds(15)).build();
+    private static final Net.Client HTTP = Net.client(Duration.ofSeconds(15), true);   // R21 android: Net (was java.net.http)
 
     // ------------------------------------------------------------------ files
 
@@ -104,8 +99,15 @@ final class AppUpdate {
 
     // ------------------------------------------------------------------ manifest
 
-    /** latest.json: what a release says about itself. */
-    record Manifest(String version, String date, String notes, String url, long size, String sha256, String signature) {
+    /**
+     * latest.json: what a release says about itself. friends = this entry is the friends build's zip (2026-12-17: the
+     * build flavour, see parseManifest); the stored copy (update-state.json) keeps it as "flavour":"friends".
+     */
+    record Manifest(String version, String date, String notes, String url, long size, String sha256, String signature, boolean friends) {
+        Manifest(String version, String date, String notes, String url, long size, String sha256, String signature) {
+            this(version, date, notes, url, size, sha256, signature, false);
+        }
+
         JsonObject json() {
             JsonObject o = new JsonObject();
             o.addProperty("version", version);
@@ -115,12 +117,36 @@ final class AppUpdate {
             o.addProperty("size", size);
             o.addProperty("sha256", sha256);
             o.addProperty("signature", signature);
+            if (friends) o.addProperty("flavour", "friends");
             return o;
         }
     }
 
-    /** Parses and sanity-checks latest.json (not the signature: see Release.verify). Throws with a plain reason. */
+    /**
+     * 2026-12-17: the release has no friends build (latest.json without a "friends" entry) and this app is the friends
+     * build: it is never swapped for the public build (that would switch online play off without a word).
+     */
+    static final class NoFriendsBuild extends NotAvailable {
+        NoFriendsBuild(String version) { super("latest.json for " + version + " has no friends build"); }
+    }
+
+    /** This app's flavour: true = the friends build (release.properties online=on in bridge.jar). */
+    static boolean friendsBuild() { return "friends".equals(Release.flavour()); }
+
+    /** Parses latest.json for this app's own flavour (see the two-argument form). */
     static Manifest parseManifest(String text) throws IOException {
+        return parseManifest(text, friendsBuild());
+    }
+
+    /**
+     * Parses and sanity-checks latest.json (not the signature: see Release.verify). Throws with a plain reason.
+     * 2026-12-17 build flavour: the updater keeps the build's flavour. The public build takes the top-level
+     * url / size / sha256 / signature (the public zip) and refuses an entry marked "flavour":"friends". The friends
+     * build (friends = true) takes the optional "friends":{"url","size","sha256","signature"} entry (the friends zip,
+     * signed the same way: version + its own SHA-256), or a stored entry marked "flavour":"friends"; a latest.json
+     * without one throws NoFriendsBuild (Settings then says to get the new friends build from whoever shared it).
+     */
+    static Manifest parseManifest(String text, boolean friends) throws IOException {
         JsonObject o;
         try {
             JsonElement e = JsonParser.parseString(text);
@@ -129,9 +155,18 @@ final class AppUpdate {
         } catch (RuntimeException e) {
             throw new IOException("latest.json is not valid JSON");
         }
-        String version = str(o, "version"), url = str(o, "url"), sha = str(o, "sha256"), sig = str(o, "signature");
+        String version = str(o, "version");
         if (version != null && (version.startsWith("v") || version.startsWith("V"))) version = version.substring(1);
         if (!Release.validVersion(version)) throw new IOException("latest.json has no valid version");
+        JsonObject src = o;   // 2026-12-17: where this flavour's zip is described
+        boolean storedFriends = "friends".equals(str(o, "flavour"));
+        if (friends) {
+            if (o.has("friends") && o.get("friends").isJsonObject()) src = o.getAsJsonObject("friends");
+            else if (!storedFriends) throw new NoFriendsBuild(version);
+        } else if (storedFriends) {
+            throw new IOException("latest.json describes a friends build, not this public build");
+        }
+        String url = str(src, "url"), sha = str(src, "sha256"), sig = str(src, "signature");
         // https only (plain http just for a test server on this computer; the signature protects the file either way)
         if (url == null || !(url.startsWith("https://") || url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:"))) {
             throw new IOException("latest.json has no https download url");
@@ -140,13 +175,13 @@ final class AppUpdate {
         if (sig == null || sig.isBlank()) throw new IOException("latest.json is not signed");
         long size;
         try {
-            size = o.get("size").getAsLong();
+            size = src.get("size").getAsLong();
         } catch (RuntimeException e) {
             throw new IOException("latest.json has no size");
         }
         if (size <= 0 || size > MAX_ZIP) throw new IOException("latest.json has an impossible size: " + size);
         String notes = str(o, "notes");
-        return new Manifest(version, str(o, "date"), notes == null ? "" : notes, url, size, sha.toLowerCase(Locale.ROOT), sig.trim());
+        return new Manifest(version, str(o, "date"), notes == null ? "" : notes, url, size, sha.toLowerCase(Locale.ROOT), sig.trim(), friends);
     }
 
     static String str(JsonObject o, String k) {
@@ -198,6 +233,7 @@ final class AppUpdate {
         return switch (st) {
             case "notConfigured" -> "Updates not set up yet.";
             case "notAvailable" -> "Updates not available yet.";
+            case "friendsManual" -> "This is the friends build (online play on). A new version is installed by hand: get the new friends build from whoever shared it with you. Automatic updates install only a friends build.";
             case "offline" -> "Could not reach the update server; Proliferate tries again at the next start.";
             case "untrusted" -> "The update information did not pass the signature check, so it was ignored.";
             case "upToDate" -> "You have the latest version.";
@@ -232,6 +268,9 @@ final class AppUpdate {
             Manifest m;
             try {
                 m = fetchManifest(c);
+            } catch (NoFriendsBuild e) {   // 2026-12-17: the friends build never turns into the public one by itself
+                finishCheck("friendsManual", null, e.getMessage());
+                return;
             } catch (NotAvailable e) {
                 finishCheck("notAvailable", null, e.getMessage());
                 return;
@@ -278,19 +317,19 @@ final class AppUpdate {
     }
 
     /** "No release that everyone can download": private repository, no release yet, or no latest.json in it. */
-    static final class NotAvailable extends IOException {
+    static class NotAvailable extends IOException {   // 2026-12-17: not final (NoFriendsBuild)
         NotAvailable(String m) { super(m); }
     }
 
     static Manifest fetchManifest(Release.Config c) throws IOException, InterruptedException {
-        HttpResponse<byte[]> r = get(c.latestJsonUrl());
+        Got r = get(c.latestJsonUrl());
         if (r.statusCode() == 200) return parseManifest(new String(r.body(), StandardCharsets.UTF_8));
         if (c.manifestUrl() != null || (r.statusCode() != 404 && r.statusCode() != 403)) {
             if (r.statusCode() == 404) throw new NotAvailable("no latest.json at " + c.latestJsonUrl());
             throw new IOException("HTTP " + r.statusCode() + " for " + c.latestJsonUrl());
         }
         // fallback: the GitHub API's latest release, then its latest.json asset
-        HttpResponse<byte[]> api = get(c.apiLatestUrl());
+        Got api = get(c.apiLatestUrl());
         if (api.statusCode() == 404) throw new NotAvailable("no public release in " + c.repo() + " (private repository or nothing released yet)");
         if (api.statusCode() != 200) throw new IOException("GitHub API answered " + api.statusCode());
         JsonObject rel = JsonParser.parseString(new String(api.body(), StandardCharsets.UTF_8)).getAsJsonObject();
@@ -299,29 +338,20 @@ final class AppUpdate {
             if (!"latest.json".equals(str(asset, "name"))) continue;
             String u = str(asset, "browser_download_url");
             if (u == null || !u.startsWith("https://")) break;
-            HttpResponse<byte[]> m = get(u);
+            Got m = get(u);
             if (m.statusCode() == 200) return parseManifest(new String(m.body(), StandardCharsets.UTF_8));
             throw new NotAvailable("latest.json asset answered " + m.statusCode());
         }
         throw new NotAvailable("the latest release of " + c.repo() + " has no latest.json");
     }
 
-    private static HttpResponse<byte[]> get(String url) throws IOException, InterruptedException {
-        HttpResponse<InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30))
-                .header("User-Agent", USER_AGENT).header("Accept", "application/json, application/octet-stream").GET().build(),
-                HttpResponse.BodyHandlers.ofInputStream());
-        byte[] body;
-        try (InputStream in = r.body()) { body = in.readNBytes(1 << 20); }   // manifests are small: 1 MB is plenty
-        return new HttpResponse<>() {
-            public int statusCode() { return r.statusCode(); }
-            public HttpRequest request() { return r.request(); }
-            public java.util.Optional<HttpResponse<byte[]>> previousResponse() { return java.util.Optional.empty(); }
-            public java.net.http.HttpHeaders headers() { return r.headers(); }
-            public byte[] body() { return body; }
-            public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return r.sslSession(); }
-            public URI uri() { return r.uri(); }
-            public HttpClient.Version version() { return r.version(); }
-        };
+    /** R21 android: a small answer read whole (status + body). */
+    private record Got(int statusCode, byte[] body) { }
+
+    private static Got get(String url) throws IOException, InterruptedException {
+        Net.Response r = HTTP.send(Net.Request.get(url).timeout(Duration.ofSeconds(30))
+                .header("User-Agent", USER_AGENT).header("Accept", "application/json, application/octet-stream"));
+        return new Got(r.statusCode(), r.bytes(1 << 20));   // manifests are small: 1 MB is plenty
     }
 
     // ------------------------------------------------------------------ download, verify, extract
@@ -335,8 +365,7 @@ final class AppUpdate {
         Files.deleteIfExists(part);
         downloadDone = 0;
         downloadTotal = m.size;
-        HttpResponse<InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(m.url)).timeout(Duration.ofMinutes(60))
-                .header("User-Agent", USER_AGENT).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        Net.Response r = HTTP.send(Net.Request.get(m.url).timeout(Duration.ofMinutes(60)).header("User-Agent", USER_AGENT));
         if (r.statusCode() != 200) {
             r.body().close();
             throw new IOException("the download answered HTTP " + r.statusCode());
@@ -590,7 +619,6 @@ final class AppUpdate {
         JsonObject st = cs.status();
         JsonObject o = new JsonObject();
         o.addProperty("autoInstall", autoInstallCards());
-        o.addProperty("state", cardsState);
         String commit = str(auto, "upstreamCommit");
         int fresh = auto.has("newCards") ? auto.get("newCards").getAsInt() : 0, changed = auto.has("changedCards") ? auto.get("changedCards").getAsInt() : 0;
         o.addProperty("checkedAt", str(auto, "checkedAt"));
@@ -612,6 +640,9 @@ final class AppUpdate {
             o.add("job", job);
         }
         o.addProperty("installing", jobRunning && job != null && "update".equals(str(job, "kind")));
+        // 2026-12-18 QA m1: "installing" stayed after the install had finished (Settings said so until a restart)
+        if ("installing".equals(cardsState) && !jobRunning) cardsState = "done";
+        o.addProperty("state", cardsState);
         o.addProperty("available", commit != null && fresh + changed > 0 && !installed && !pending && !jobRunning);
         o.addProperty("pendingRestart", pending);
         if (pending && staged != null && staged.has("lastUpdate")) {
@@ -675,6 +706,7 @@ final class AppUpdate {
         JsonObject o = new JsonObject();
         o.addProperty("ok", true);
         o.addProperty("version", Release.current());
+        o.addProperty("flavour", Release.flavour());   // 2026-12-17: "public" | "friends"; an update keeps it
         o.addProperty("channel", c.channel());
         o.addProperty("repo", c.placeholder() ? null : c.repo());
         o.addProperty("releasesPage", c.releasesPage());
@@ -721,11 +753,11 @@ final class AppUpdate {
     }
 
     /** GET /api/update/status, POST /api/update/check | download | apply | settings. null = not ours. */
-    static JsonObject api(HttpExchange ex, String path, String method, Runnable quit) {
+    static JsonObject api(HttpCall ex, String path, String method, Runnable quit) {
         try {
             if (path.equals("/api/update/status")) return status();
             if (!method.equals("POST")) return null;
-            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String body = new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
             JsonObject req = body.isBlank() ? new JsonObject() : JsonParser.parseString(body).getAsJsonObject();
             switch (path) {
                 case "/api/update/check" -> {

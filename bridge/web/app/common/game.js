@@ -1,4 +1,4 @@
-// Proliferate: start a live game and mount the game table (table/table.js, built separately). GPL-3.0-or-later.
+// Proliferate: start a live game and mount the game table (table/table.js, built separately). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api } from './api.js';
 import { h, icon, esc, toast, confirmDialog } from './ui.js';
 

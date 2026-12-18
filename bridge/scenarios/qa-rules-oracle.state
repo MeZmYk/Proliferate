@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Thassa's Oracle with devotion to blue 2 and one card left in your library: you win (Oracle text).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Thassa's Oracle
+p0battlefield=Island;Island
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=Island

@@ -33,3 +33,7 @@
 .tw-pc-in span { color: var(--t-dim); font-size: 12.5px; }
 @keyframes tw-pause-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tw-pc-in { animation: none; } }
+/* R23 table: on a touch screen the chip says "Tap to play" and a tap on it plays (pace.js) */
+.tw-table.tw-touch .tw-pausedchip .tw-pc-in { pointer-events: auto; min-height: 36px; }
+.tw-table.tw-touch.tw-paused .tw-top:hover .tw-pausedchip:not([hidden]) { display: flex; }   /* a finger leaves a sticky :hover: never swap the chip away */
+.tw-table.tw-touch.tw-paused .tw-top:hover .tw-rail { display: none; }

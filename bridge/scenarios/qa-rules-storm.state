@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Opt, Opt, then Grapeshot: storm count 2, three instances, 3 damage (CR 702.40a).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Opt;Opt;Grapeshot
+p0battlefield=Island;Island;Mountain;Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

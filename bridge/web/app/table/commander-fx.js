@@ -1,4 +1,4 @@
-// Commander entrance (R19 commander, owner fix #4). GPL-3.0-or-later.
+// Commander entrance (R19 commander, owner fix #4). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // When ANY player's commander is cast (or put onto the battlefield without being cast), its full card is shown large in
 // the middle of the table for about 2 seconds, wrapped in a swirl themed by its colour identity, then it shrinks back to
@@ -244,7 +244,8 @@ export function playEntrance(host, card, opts = {}) {
 
   // ---- geometry (layer coordinates)
   const lw = host.clientWidth || innerWidth, lh = host.clientHeight || innerHeight;
-  const Hc = Math.round(Math.max(240, Math.min(lh * .54, 620, lw * .4 * 88 / 63)));
+  // R21 mtable: an upright phone / tablet gives the card 62% of its width (40% of a wide screen read as a stamp at 390 px)
+  const Hc = Math.round(Math.max(lw < lh ? 0 : 240, Math.min(lh * .54, 620, lw * (lw < lh ? .62 : .4) * 88 / 63)));
   const Wc = Math.round(Hc * 63 / 88);
   const cx = lw / 2, cy = lh * .47;
   Object.assign(cardEl.style, { width: Wc + 'px', height: Hc + 'px', left: (cx - Wc / 2) + 'px', top: (cy - Hc / 2) + 'px' });

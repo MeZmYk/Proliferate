@@ -187,7 +187,7 @@ final class ScryfallBulk {
         try {
             JsonObject list;
             try (InputStream in = getter.get(LIST)) {
-                list = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                list = JsonParser.parseString(new String(IoCompat.readAll(in), StandardCharsets.UTF_8)).getAsJsonObject();   // R21 android: IoCompat (Android 8-12)
             }
             String cardsUri = null, tagsUri = null;
             for (JsonElement e : list.getAsJsonArray("data")) {
@@ -368,21 +368,21 @@ final class ScryfallBulk {
 
     private static JsonObject readGz(Path f) throws Exception {
         try (InputStream in = new GZIPInputStream(Files.newInputStream(f))) {
-            return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            return JsonParser.parseString(new String(IoCompat.readAll(in), StandardCharsets.UTF_8)).getAsJsonObject();   // R21 android: IoCompat (Android 8-12)
         }
     }
 
     // ------------------------------------------------------------------ HTTP
 
     private static InputStream httpGet(String url) throws Exception {
-        java.net.http.HttpRequest rq = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofMinutes(5))
+        Net.Request rq = Net.Request.get(url).timeout(java.time.Duration.ofMinutes(5))   // R21 android: Net (was java.net.http)
                 .header("User-Agent", OptimizerOnline.userAgent()).header("Accept", "application/json;q=0.9,*/*;q=0.8")
-                .header("Accept-Encoding", "gzip").GET().build();
-        java.net.http.HttpResponse<InputStream> res = OptimizerOnline.HTTP.send(rq, java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+                .header("Accept-Encoding", "gzip");
+        Net.Response res = OptimizerOnline.HTTP.send(rq);
         if (res.statusCode() == 429) { res.body().close(); throw new java.io.IOException("Scryfall asked us to slow down (HTTP 429); trying again later"); }
         if (res.statusCode() / 100 != 2) { res.body().close(); throw new java.io.IOException("HTTP " + res.statusCode() + " for " + url); }
         InputStream in = res.body();
-        boolean gz = res.headers().firstValue("Content-Encoding").map(v -> v.toLowerCase().contains("gzip")).orElse(false) || url.endsWith(".gz");
+        boolean gz = res.header("Content-Encoding").map(v -> v.toLowerCase().contains("gzip")).orElse(false) || url.endsWith(".gz");
         return gz ? new GZIPInputStream(in, 1 << 16) : in;
     }
 

@@ -540,10 +540,15 @@ words. A game whose AI is still stuck 60 s after the time limit now ends as a ti
 | Route | What it does |
 |---|---|
 | `GET /api/bracket/data` | the bracket rules and the dated Game Changers list in use (`bridge/web/app/data/commander-brackets.json`) |
-| `POST /api/bracket` | `{"file"}` \| `{"precon"}` \| `{"text","commanders"}` -> the estimated bracket with reasons (BracketAnalyzer) |
-| `GET /api/bracket/decks` | `{"ok","ready","decks":{"<file>":{"bracket","name","gc","applies"}}}` for your decks |
+| `POST /api/bracket` | `{"file"}` \| `{"precon"}` \| `{"text","commanders"}` -> the estimated bracket with reasons (BracketAnalyzer); since the Dec 14 2026 Brackets update also `rules`, `turns`, `turnsText`, `fastMana`, `checklist` (every bracket, every limit: have / limit / pass / cards), `toReach` and `stepDown` (the fewest cuts to reach a lower bracket: `cuts[{name,why,land,replaceWith?,kinds}]`, `blocked`, `reaches`) and `list.nextReview` |
+| `GET /api/bracket/decks` | `{"ok","ready","decks":{"<file>":{"bracket","name","gc","fast","applies","rules"}}}` for your decks |
 | `GET /api/bracket/precons` | the same for Forge's precons (worked out once in the background, cached in precon-brackets.json) |
-| `POST /api/bracket/refresh` | fetch the current Game Changers list from Scryfall's public JSON (no account, sends no deck data) into game-changers.json |
+| `POST /api/bracket/refresh` | fetch the current Game Changers list from Scryfall's public JSON (no account, sends no deck data) into game-changers.json (names only: the Permanent Fast Mana category always comes from the bundled file) |
+
+Brackets (Wizards' Commander Brackets Beta update, Dec 14 2026): 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power,
+5 Unlimited. Limits B1/B2/B3/B4: Game Changers 0/0/3/6, Permanent Fast Mana 0/0/0/3, extra-turn cards 1/1/1/any,
+two-card combos 0/0/0/any, mass land denial 0/0/0/0; Bracket 5 none. Cached answers (precon-brackets.json, the in-memory
+deck cache) carry the rules version and are worked out again under new rules.
 | `GET /api/records` | `?deck=<key>&limit=<n>` -> `{"ok","total","records":[newest first],"summary"}` |
 | `GET /api/records/summary` | `{"ok","decks":{"file:x.txt":{"wins","losses","draws","games","lastAt"}},"total"}` |
 | `GET /api/ai/styles` | the AI personalities this Forge has (Default, Cautious, Reckless, Hard, Hardest, Experimental) |
@@ -623,11 +628,12 @@ synergy?{with,lift,label,onPlan} (adds)}`.
   seen in Forge's bundled deck data `res/deckgendecks/Commander.dat`. `with` = share of Forge's sample decks with this
   commander that run the card; `lift` = with minus the card's usual share across commanders that could run it.
   Labelled "Forge deck data", never EDHREC (EDHREC's Terms forbid automated queries: docs/NEXT-UP section 0.1).
-- Picks (OptimizerPlan): bracket cuts (Game Changers past the target's allowance, MLD below 4, a piece of each combo
-  below 3 / early combos at 3, a third extra-turn card), the style cuts, then one add per missing point of each ring
+- Picks (OptimizerPlan): bracket cuts (Dec 2026 rules: MLD below 5, Permanent Fast Mana Game Changers past the target's
+  allowance, a piece of each two-card combo below 4, Game Changers past the allowance, a second extra-turn card below 4;
+  a Game Changer land goes out for a basic land), the style cuts, then one add per missing point of each ring
   below the style's target, then on-plan cards to fill the room; adds = cuts, at most 10 swaps. Score = 0.5 with +
-  0.3 lift + 0.2 on plan + 0.15 usual - 0.03 per effective mana above 3. Never past the bracket's Game Changer
-  allowance, no MLD / extra turns / combo-completing cards below Bracket 4, never over a known-price budget. Game
+  0.3 lift + 0.2 on plan + 0.15 usual - 0.03 per effective mana above 3. Never past the bracket's Game Changer or
+  fast-mana allowance, no MLD below Bracket 5, no extra turns / combo-completing cards below Bracket 4, never over a known-price budget. Game
   Changers and cards most decks with this commander run are never cut "to make room".
 - Prices (OptimizerPrices): `POST https://api.scryfall.com/cards/collection`, 75 names a request, 550 ms apart,
   User-Agent `Proliferate-DeckLab/1.0 (...)` + Accept, back-off on 429; 24 h cache `optimizer-prices.json` next to

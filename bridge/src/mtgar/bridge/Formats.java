@@ -402,6 +402,11 @@ public final class Formats {
 
     private static GameFormat standard() { return FModel.getFormats().getStandard(); }
 
+    /** 2026-12-17 house rules: Standard's card pool only (Standard's and Brawl's banned lists ignored). */
+    private static boolean standardLegal(PaperCard pc, boolean houseRules) {
+        return houseRules ? HouseRules.noBan("Standard").test(pc) : standardLegal(pc);
+    }
+
     private static boolean standardLegal(PaperCard pc) {
         GameFormat st = standard();
         return st.getFilterRules().test(pc) && !st.getBannedCardNames().contains(pc.getName()) && !brawlBanned(pc.getName());
@@ -454,11 +459,23 @@ public final class Formats {
      * Forge's Brawl check, every card Standard-legal (Forge's Standard format) and not on the Brawl banned list.
      */
     static String legality(String format, Deck deck) {
+        return legality(format, deck, false);
+    }
+
+    /**
+     * 2026-12-17 house rules: houseRules = the format's banned list does not count; its card pool, colour identity, size,
+     * singleton and commander rules still do. The banned cards themselves are reported apart (HouseRules.banned / warning).
+     * Without house rules a Commander deck with banned cards is now reported here too (Forge's own check never was).
+     */
+    static String legality(String format, Deck deck, boolean houseRules) {
         switch (format) {
-            case "brawl100": { String p = DeckFormat.Brawl.getDeckConformanceProblem(deck); return p != null ? p : poolProblem(deck, "Brawl"); }
-            case "oathbreaker": { String p = DeckFormat.Oathbreaker.getDeckConformanceProblem(deck); return p != null ? p : poolProblem(deck, "Oathbreaker"); }
+            case "brawl100": { String p = DeckFormat.Brawl.getDeckConformanceProblem(deck); return p != null ? p : poolProblem(deck, "Brawl", houseRules); }
+            case "oathbreaker": { String p = DeckFormat.Oathbreaker.getDeckConformanceProblem(deck); return p != null ? p : poolProblem(deck, "Oathbreaker", houseRules); }
             case "brawl": break;
-            case "commander": return DeckFormat.Commander.getDeckConformanceProblem(deck);
+            case "commander": {   // 2026-12-17: Forge's check does not test the banned list: HouseRules.problem does (unless house rules)
+                String p = DeckFormat.Commander.getDeckConformanceProblem(deck);
+                return p != null || houseRules ? p : HouseRules.problem("commander", deck);
+            }
             default: return DeckFormat.Constructed.getDeckConformanceProblem(deck);
         }
         String cmd = DeckFormat.Brawl.getCommanderConformanceProblem(deck);
@@ -471,7 +488,7 @@ public final class Formats {
         all.addAll(deck.getCommanders());
         for (PaperCard pc : all) {
             if (!DeckFormat.canHaveAnyNumberOf(pc)) copies.merge(pc.getName(), 1, Integer::sum);
-            if (!standardLegal(pc) && !illegal.contains(pc.getName())) illegal.add(pc.getName());
+            if (!standardLegal(pc, houseRules) && !illegal.contains(pc.getName())) illegal.add(pc.getName());
         }
         for (Map.Entry<String, Integer> e : copies.entrySet()) {
             if (e.getValue() > 1) return "must not contain more than 1 copy of the card " + e.getKey();
@@ -485,7 +502,7 @@ public final class Formats {
      * Cards outside the format's card pool or on its banned list (Forge's res/formats/Casual/<name>.txt, the same rules
      * Forge's deck editor filters by). DeckFormat's conformance check alone does not apply these lists.
      */
-    private static String poolProblem(Deck deck, String formatName) {
+    private static String poolProblem(Deck deck, String formatName, boolean houseRules) {
         GameFormat f = FModel.getFormats().get(formatName);
         if (f == null) return null;
         List<String> bad = new ArrayList<>();
@@ -493,9 +510,13 @@ public final class Formats {
         all.addAll(deck.getCommanders());
         for (PaperCard pc : all) {
             if (bad.contains(pc.getName())) continue;
-            if (f.getBannedCardNames().contains(pc.getName()) || !f.getFilterRules().test(pc)) bad.add(pc.getName());
+            if (houseRules) {   // 2026-12-17: only the card pool counts (banned cards are reported apart)
+                if (!HouseRules.noBan(formatName).test(pc)) bad.add(pc.getName());
+            } else if (f.getBannedCardNames().contains(pc.getName()) || !f.getFilterRules().test(pc)) bad.add(pc.getName());
         }
-        return bad.isEmpty() ? null : "contains cards that are banned or not in the " + formatName + " card pool:\n" + String.join("\n", bad);
+        if (bad.isEmpty()) return null;
+        return houseRules ? "contains cards that are not in the " + formatName + " card pool:\n" + String.join("\n", bad)
+                : "contains cards that are banned or not in the " + formatName + " card pool:\n" + String.join("\n", bad);
     }
 
     /** One line about what the format asks, shown under the legality result in the Lab. */

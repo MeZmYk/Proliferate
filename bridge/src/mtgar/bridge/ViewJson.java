@@ -509,7 +509,12 @@ public final class ViewJson {
     /** Mana colors (W U B R G, C = colorless) the card's mana abilities can make; Forge decides. */
     static List<String> produces(Card c) {
         List<String> out = new ArrayList<>();
+        List<String> reflected = reflectedColors(c);
         for (String color : List.of("W", "U", "B", "R", "G", "C")) {
+            if (reflected.contains(color)) {
+                out.add(color);
+                continue;
+            }
             for (forge.game.spellability.SpellAbility sa : c.getManaAbilities()) {
                 try {
                     if (sa.getManaPart() != null && sa.getManaPart().canProduce(color, sa)) {
@@ -519,6 +524,23 @@ public final class ViewJson {
                 } catch (RuntimeException e) {
                     // some special mana abilities can't answer without a game context; skip them
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 0.2.1 QA: mana that mirrors other lands (Exotic Orchard, Fellwar Stone, Reflecting Pool) can't answer canProduce;
+     * Forge's own payment asks CardUtil.getReflectableManaColors for what it can make right now (W U B R G C).
+     */
+    private static List<String> reflectedColors(Card c) {
+        List<String> out = new ArrayList<>();
+        for (forge.game.spellability.SpellAbility sa : c.getManaAbilities()) {
+            if (sa.getApi() != forge.game.ability.ApiType.ManaReflected) continue;
+            try {
+                for (String col : forge.game.card.CardUtil.getReflectableManaColors(sa)) out.add(forge.card.MagicColor.toShortString(col));
+            } catch (RuntimeException e) {
+                // no game context: leave it out, as before
             }
         }
         return out;

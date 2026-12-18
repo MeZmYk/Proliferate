@@ -10,9 +10,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -118,8 +115,7 @@ final class Upnp {
     /** Read-only probe mode: never sends AddPortMapping/DeletePortMapping (see main --probe). */
     volatile boolean readOnly = false;
 
-    private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();
+    private final Net.Client http = Net.http11(Duration.ofSeconds(3), false);   // R21 android: Net (was java.net.http)
     private final Random random = new Random();
 
     Upnp() {
@@ -131,6 +127,7 @@ final class Upnp {
 
     /** Ask the router to forward internalPort to this PC. Takes 0.1 to ~6 s; call it off the UI/HTTP thread. */
     Result open(int internalPort) {
+        if (!Release.onlineEnabled()) return Result.of("refused", "online play is off in this build");   // 2026-12-17 public build: no router requests
         List<InetAddress> ssdpPeers = new ArrayList<>();
         Gateway gw = null;
         String why = "";
@@ -446,10 +443,11 @@ final class Upnp {
 
     private String get(URI u) throws IOException {
         try {
-            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(u).timeout(Duration.ofSeconds(4)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            Net.Response r = http.send(Net.Request.get(u).timeout(Duration.ofSeconds(4)));
+            byte[] rb = r.bytes();
             if (r.statusCode() != 200) throw new IOException("HTTP " + r.statusCode());
-            if (r.body().length > MAX_BODY) throw new IOException("description too big");
-            return new String(r.body(), StandardCharsets.UTF_8);
+            if (rb.length > MAX_BODY) throw new IOException("description too big");
+            return new String(rb, StandardCharsets.UTF_8);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted");
@@ -480,18 +478,20 @@ final class Upnp {
                 + "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + action + " xmlns:u=\"" + g.serviceType() + "\">");
         for (int i = 0; i + 1 < args.length; i += 2) body.append('<').append(args[i]).append('>').append(xmlEscape(args[i + 1])).append("</").append(args[i]).append('>');
         body.append("</u:").append(action).append("></s:Body></s:Envelope>\r\n");
-        HttpResponse<byte[]> r;
+        Net.Response r;
+        byte[] rb;
         try {
-            r = http.send(HttpRequest.newBuilder(URI.create(g.controlUrl())).timeout(Duration.ofSeconds(5))
+            r = http.send(Net.Request.get(g.controlUrl()).timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "text/xml; charset=\"utf-8\"")
                     .header("SOAPAction", "\"" + g.serviceType() + "#" + action + "\"")
-                    .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofByteArray());
+                    .post(body.toString()));
+            rb = r.bytes();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted");
         }
-        if (r.body().length > MAX_BODY) throw new IOException("answer too big");
-        String text = new String(r.body(), StandardCharsets.UTF_8);
+        if (rb.length > MAX_BODY) throw new IOException("answer too big");
+        String text = new String(rb, StandardCharsets.UTF_8);
         if (r.statusCode() != 200) {
             int code = -1;
             String desc = "";

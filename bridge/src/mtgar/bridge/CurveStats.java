@@ -19,7 +19,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.deck.Deck;
 import forge.game.Game;
@@ -554,7 +553,7 @@ final class CurveStats {
     }
 
     /** The routes (ValuePack hands /api/curve... here); null = not ours. */
-    static JsonObject api(HttpExchange ex, String path, String method, File myDecks) throws Exception {
+    static JsonObject api(HttpCall ex, String path, String method, File myDecks) throws Exception {
         if (path.equals("/api/curve/baseline")) {
             JsonObject b = baseline();
             JsonObject o = b == null ? AppServer.error("no baseline file") : b.deepCopy();
@@ -563,7 +562,7 @@ final class CurveStats {
         }
         if (!path.equals("/api/curve") || !method.equals("POST")) return null;
         JsonObject req;
-        String text = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        String text = new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
         req = text.isBlank() ? new JsonObject() : JsonParser.parseString(text).getAsJsonObject();
         if (!LiveGame.forgeReady()) {
             JsonObject o = AppServer.error("the card database is still loading; try again in a few seconds");

@@ -83,6 +83,10 @@ public final class SmartStops {
     // -1 = not sent (old clients): Normal (1.0) unless their aiPaceMs is 0 ("None"), which turns the pauses off.
     private double oppPace = -1;
     private String oppPaceName = null;
+    // R26 mana: the auto-pay plan ("payMode": "smart" = SmartPay, keeps instant-speed cards castable; "forge" = Forge's own
+    // planner) and "holdUp": ids of hand cards the player pinned "keep mana open for this" (see SmartPay)
+    private String payMode = "smart";
+    private Set<Integer> holdUp = Set.of();
     static final java.util.Map<String, Double> PACES = java.util.Map.of("off", 0.0, "fast", 0.5, "normal", 1.0, "relaxed", 1.6);
 
     /** Milliseconds to pause the game after an opponent casts a spell (0 = no pause). Round 8: only read through paceFactor. */
@@ -106,6 +110,11 @@ public final class SmartStops {
         return endTurnUntil >= 0 && game != null && game.getPhaseHandler().getTurn() == endTurnUntil;
     }
 
+    private volatile boolean loopStop = false;
+
+    /** R26 loops: true once after the client asked to stop a repeating loop ({"loopStop":true}); clears it. */
+    public boolean takeLoopStop() { boolean s = loopStop; loopStop = false; return s; }
+
     /** Round 8: the player always lets this card's spells and abilities resolve. */
     public synchronized boolean yields(String cardName) { return yieldTo.contains(cardName); }
 
@@ -126,6 +135,9 @@ public final class SmartStops {
         if (s.has("resolveAll")) resolveAll = s.get("resolveAll").getAsBoolean();
         if (s.has("yieldTo")) yieldTo = strings(s.get("yieldTo"));
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
+        // R26 loops: the table's Stop for a loop repeating for the player (one-shot; LiveGame's settings sink delivers it while
+        // the game runs on its own; Decider.askRaw reads it before the next question)
+        if (s.has("loopStop") && s.get("loopStop").isJsonPrimitive() && s.get("loopStop").getAsBoolean()) loopStop = true;
         if (s.has("aiPaceMs")) aiPaceMs = Math.max(0, Math.min(3000, s.get("aiPaceMs").getAsInt()));
         if (s.has("oppPace") && s.get("oppPace").isJsonPrimitive()) {   // "fast" | "normal" | "relaxed" | "off" | a number
             try {
@@ -139,7 +151,24 @@ public final class SmartStops {
         if (s.has("endTurn") && game != null) {
             endTurnUntil = s.get("endTurn").getAsBoolean() ? game.getPhaseHandler().getTurn() : -1;
         }
+        if (s.has("payMode") && s.get("payMode").isJsonPrimitive()) {   // R26 mana; "pick" is the client's (it never auto-accepts)
+            String m = s.get("payMode").getAsString().trim().toLowerCase();
+            payMode = "forge".equals(m) ? "forge" : "smart";
+        }
+        if (s.has("holdUp") && s.get("holdUp").isJsonArray()) {   // R26 mana: hand card ids pinned "keep mana open"
+            Set<Integer> ids = new HashSet<>();
+            for (JsonElement x : s.getAsJsonArray("holdUp")) {
+                try { ids.add(x.getAsInt()); } catch (RuntimeException e) { /* not an id: ignored */ }
+            }
+            holdUp = Set.copyOf(ids);
+        }
     }
+
+    /** R26 mana: true = SmartPay may replace Forge's auto-pay plan (the default); false = always Forge's plan. */
+    public synchronized boolean smartPay() { return !"forge".equals(payMode); }
+
+    /** R26 mana: the hand cards (ids) the player asked to keep mana open for. */
+    public synchronized Set<Integer> holdUp() { return holdUp; }
 
     private static Set<String> strings(JsonElement e) {
         Set<String> out = new HashSet<>();

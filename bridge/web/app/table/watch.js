@@ -1,4 +1,4 @@
-// R18 watch: "Watch the AI" on the game table. GPL-3.0-or-later.
+// R18 watch: "Watch the AI" on the game table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // A watch game is a normal game whose seat 1 is Forge's AI too (server: WatchMode). The table shows it from seat 1's
 // point of view: that seat's hand face up, a caption of what the AI decides (with a short reason), and controls in place
 // of the decision area: Show all hands, Leave. R19 pause: Pause / Play and the speed (Slow / Normal / Fast) moved to the
@@ -140,16 +140,15 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     send({ type: 'settings', smartStops: { watch: { leave: true } } });
     try { await fetch('/api/game/stop', { method: 'POST', body: '{}' }); } catch { /* no app server (fixtures) */ }
   }
-  async function leave() {
-    await stopGame();
-    exit();
-  }
+  // 2026-12-18 (QA F18): Leave and the result's Back both go back to where the watch started (Deck Lab or Play), Home
+  // when that is not known (Leave went Home, Back to Play)
+  async function leave() { await back(); }
   async function back() {
     await stopGame();
-    let to = '#/play';
-    try { to = sessionStorage.getItem(BACK_KEY) || to; } catch { /* blocked */ }
+    let to = null;
+    try { to = sessionStorage.getItem(BACK_KEY) || null; } catch { /* blocked */ }
     exit();
-    if (location.hash !== to) location.hash = to;
+    if (to && location.hash !== to) location.hash = to;
   }
 
   // ---------------------------------------------------------------- results
@@ -174,12 +173,12 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
         <div><b>${n}</b><span>Players</span></div>
       </div>
       ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player)}</b> — ${esc(e.how || e.reason || 'out')}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
-      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} Look at the board</button><button class="tw-btn tw-wback">${icon('exit')} Back</button><button class="tw-primary-btn tw-ready tw-wagain">Rematch</button></div>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-wback">${icon('exit')} Back</button><button class="tw-primary-btn tw-ready tw-wagain">Rematch</button></div>
     </div>`;
     over.hidden = false;
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
-      over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show the result` : `${icon('eye')} Look at the board`;
+      over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show result` : `${icon('eye')} View board`;
     };
     over.querySelector('.tw-wback').onclick = () => back();
     const again = over.querySelector('.tw-wagain');

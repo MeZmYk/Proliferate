@@ -1,0 +1,25 @@
+# Home page hero clip (site/captures/gameplay): a 4-player Commander pod, mid-game, your main phase.
+# Forge GameState (puzzle format), applied after mulligans. Seat 1 "You" = the app's table (WebSocket);
+# seats 2-4 = Forge AI. Recorded with scripts in site/captures/gameplay (see README there).
+# You: land drop (Forest), then Sheoldred, the Apocalypse (2BB), then Putrefy (1BG) on Mira's Inferno Titan.
+# Rowan (next player) has a Plains and Baneslayer Angel in hand, so the AI's turn visibly does something.
+turn=6
+activeplayer=p0
+activephase=MAIN1
+p0life=36
+p0hand=Forest;Sheoldred, the Apocalypse;Putrefy|Set:DGM;Counterspell|Set:DMR;Cultivate
+p0battlefield=The Wise Mothman|IsCommander;Feral Ghoul;Swamp;Swamp;Swamp;Forest;Forest;Island;Command Tower
+p0graveyard=Glowing One;Cultivate
+p0library=Island;Swamp;Forest;Rampant Growth;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp
+p1life=31
+p1hand=Plains;Baneslayer Angel|Set:M21
+p1battlefield=Mister Fantastic|IsCommander;Serra Angel|Set:DMR;Island;Island;Island;Plains;Plains
+p1library=Island;Plains;Island;Plains;Island;Plains;Island;Plains;Island;Plains;Island;Plains
+p2life=27
+p2hand=
+p2battlefield=Dr. Madison Li|IsCommander;Inferno Titan|Set:M11;Island;Island;Mountain;Mountain;Plains;Plains
+p2library=Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain;Island;Plains;Mountain
+p3life=38
+p3hand=
+p3battlefield=Captain America, Team Leader|IsCommander;Goblin Rabblemaster|Set:M15;Plains;Plains;Island;Mountain;Mountain
+p3library=Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain;Plains;Island;Mountain

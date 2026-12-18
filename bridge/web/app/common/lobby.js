@@ -1,6 +1,6 @@
 // Proliferate: "Play with friends" guest side (docs/MULTIPLAYER.md). The lobby protocol to a host's room, over the home
 // network (ws://<host>:7780/r/<CODE>) or the relay (wss://<relay>/g/<CODE>). Used by views/online.js and join.html
-// (a plain browser on the home network). No app server calls here, so a plain browser can use it too. GPL-3.0-or-later.
+// (a plain browser on the home network). No app server calls here, so a plain browser can use it too. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 export const QUICK_CHAT = ['Good game', 'One sec', 'Your turn', 'Good luck, have fun', 'Nice play!', 'Be right back'];
 export const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;

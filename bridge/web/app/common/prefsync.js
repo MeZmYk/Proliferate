@@ -1,11 +1,11 @@
-// Proliferate: settings mirror (Round 9). GPL-3.0-or-later.
+// Proliferate: settings mirror (Round 9). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // The app keeps its settings in this page's localStorage, which belongs to ONE browser profile. The desktop app window
 // now opens in its own profile (so the browser's autoplay switch applies and the music starts without a click; see
 // ProliferateMain.Launcherless), whose localStorage starts empty. So the server keeps a copy of the app's keys on disk
 // (Documents\Proliferate\prefs.json, GET/POST /api/prefs, AppServer.Prefs) and this script:
-//   1. at load, BEFORE any app module reads localStorage (a classic script with a synchronous request, fine on
-//      localhost): copies the saved settings in when this profile has none of the app's keys; sends this profile's
+//   1. at load, BEFORE any app module reads localStorage: copies the saved settings in when this profile has none of
+//      the app's keys; sends this profile's
 //      keys when the server has none (this also creates prefs.json, which tells the launcher the own profile is safe);
 //      when both have keys, the newer side wins per key (the server copy when it changed since this profile last
 //      synced, else this profile) and keys only one side has are kept.
@@ -13,10 +13,15 @@
 // Only the app's own keys (app.* play.* stackwise.* tw.* updates.*) and never caches or per-game session data.
 // window.__prefsync = {state, restored, pushed, ...} for tests. A server without /api/prefs (or a --quiet test server
 // without --prefs): nothing happens.
+// R24 final: the request at load is no longer synchronous (a stalled loopback, e.g. a busy phone, showed a blank page
+// until it returned). index.html starts the app (shell.js) once window.__prefsReady settles: when the answer is in and
+// merged, or after WAIT ms at most; then the app starts with this profile's own settings (or the defaults), and a late
+// answer is still merged into localStorage (seen at the next start) before mirroring begins.
 (function () {
   'use strict';
-  var API;
-  try { API = new URL('../../api/prefs', document.currentScript && document.currentScript.src || location.href).href; } catch (e) { return; }
+  var API, WAIT = 1500, ready;
+  window.__prefsReady = new Promise(function (r) { ready = r; });
+  try { API = new URL('../../api/prefs', document.currentScript && document.currentScript.src || location.href).href; } catch (e) { ready('off'); return; }
   var KEY_OK = /^(app|play|stackwise|tw|updates)\.[A-Za-z0-9_.\-]{1,100}$/;
   // caches and per-game / per-tab data: rebuilt by the app, never mirrored
   var SKIP = /^(stackwise\.(cards|img)\.|tw\.(img|picmiss|log|outTurn)\.|play\.token\.|stackwise\.(lastWs|sessionCounted|prefsync)(\.|$))/;
@@ -46,16 +51,27 @@
   }
   function mark(savedAt) { if (savedAt) try { localStorage.setItem(MARK, String(savedAt)); } catch (e) { /* ignore */ } }
 
-  // ---------------------------------------------------------------- 1. at load (synchronous)
-  var server = null;
+  // ---------------------------------------------------------------- 1. at load (asynchronous, R24 final)
+  var done = false;
+  var timer = setTimeout(function () { info.late = true; ready('timeout'); }, WAIT);
+  function answered(server) {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    if (!server || !server.ok) { info.state = 'off'; ready('off'); return; }
+    start(server);
+    ready(info.state);
+  }
   try {
     var x = new XMLHttpRequest();
-    x.open('GET', API, false);
+    x.open('GET', API, true);
+    x.timeout = 20000;   // a late answer is still used (see above); after 20 s: no mirroring this session
+    x.onload = function () { var s = null; try { if (x.status === 200) s = JSON.parse(x.responseText); } catch (e) { /* not JSON */ } answered(s); };
+    x.onerror = x.ontimeout = x.onabort = function () { answered(null); };
     x.send();
-    if (x.status === 200) server = JSON.parse(x.responseText);
-  } catch (e) { /* no server / old server */ }
-  if (!server || !server.ok) { info.state = 'off'; return; }
+  } catch (e) { answered(null); }
 
+  function start(server) {
   var remote = {};
   for (var rk in server.keys || {}) if (appKey(rk) && typeof server.keys[rk] === 'string') remote[rk] = server.keys[rk];
   var local = snapshot();
@@ -112,4 +128,5 @@
   setInterval(function () { sync(false); }, 3000);
   addEventListener('pagehide', function () { sync(true); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') sync(true); });
+  }
 })();

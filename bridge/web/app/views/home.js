@@ -1,9 +1,11 @@
-// Proliferate: Home screen. GPL-3.0-or-later.
+// Proliferate: Home screen. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, decksSnapshot } from '../common/api.js';
-import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft } from '../common/store.js';
-import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile } from '../common/ui.js';
-import { fillDeckMeta } from '../common/decksave.js';
+import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby } from '../common/store.js';
+import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
+import { fillDeckMeta, deckMeta, saveDeckFlow } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
+import { markCommanders } from '../common/deckeditor.js';   // 2026-12-18 QA F19
 import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
+import { likelyFormat } from './formats.js';   // 2026-12-18 final QA (P-1)
 import { startGame, mountGame, lastWs, gameState } from '../common/game.js';
 import * as nudge from '../common/supportnudge.js';   // R10: when (not) to mention tipping
 
@@ -14,7 +16,7 @@ export const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];
 // Round 6: the mode grid. Only modes we can run, plus at most one "Coming soon".
 const MODES = [
   { key: 'commander', href: '#/play?format=commander', icon: 'crown', title: 'Commander', desc: 'A four-player pod: your deck against three AI rivals.', status: 'Loading decks…' },
-  { key: 'duel', href: '#/play?format=constructed', icon: 'swords', title: 'Duel', desc: 'One on one, 20 life, no commander rules: any of your decks or a precon.', status: 'Loading decks…' },   // R15 shell-polish: every deck and precon here is a 100-card Commander deck (it said "60-card")
+  { key: 'duel', href: '#/play?format=commander&duel=1', icon: 'swords', title: 'Duel', desc: 'One on one: your Commander deck against one AI, 20 life.', status: 'Loading decks…' },   // R30b: Duel Commander (it opened Constructed for a Commander deck)   // R15 shell-polish: every deck and precon here is a 100-card Commander deck (it said "60-card")
   { key: 'test', href: '#/lab?tab=test&pick=1', icon: 'flask', title: 'Test vs AI', desc: 'Hundreds of games, win rates with honest ranges.', status: '' },
   { key: 'library', href: '#/decks', icon: 'decks', title: 'Deck Library', desc: 'Your deck files, imports and new lists.', status: 'Loading decks…' },
   { key: 'lab', href: '#/lab', icon: 'lab', title: 'Deck Lab', desc: 'Curve, colours, sample hands and live checks.', status: '' },
@@ -80,6 +82,12 @@ export async function render(view) {
   // mode tiles: live status lines (deck counts, the Deck Lab's current draft)
   const draft = loadDraft();
   setStatus(view, 'lab', draft && draft.text && draft.text.trim() ? `Continue “${draft.name || 'Untitled deck'}”` : 'Start a new one');
+  // R31 screens (m16): on a phone the Deck Lab tile never cuts the deck's name: "Continue editing", then the full name
+  if (document.documentElement.classList.contains('phone') && draft && draft.text && draft.text.trim()) {
+    setStatus(view, 'lab', 'Continue editing');
+    view.querySelector('[data-status="lab"]').insertAdjacentHTML('afterend', `<span class="mode-deck">${esc(draft.name || 'Untitled deck')}</span>`);
+  }
+  if (document.documentElement.classList.contains('phone')) setStatus(view, 'team', '2 v 2 with an AI ally');   // R30b: every phone tile has a status line
   // the last deck (quick start, Test status): redrawn when a deck is renamed or deleted
   const drawLast = () => {
     last = recentDecks()[0];
@@ -90,9 +98,11 @@ export async function render(view) {
   };
   const drawCounts = d => {
     const mine = (d.mine || []).filter(isDeckFile).length, pre = (d.precons || []).length;
+    // R31 (N3): Duel is Duel Commander: count only your decks with a commander (a deck not looked at yet counts)
+    const duel = (d.mine || []).filter(isDeckFile).filter(f => { const m = deckMeta(f); return !m || m.cards == null && !m.top || !!m.commander || (m.commanders || []).length > 0; }).length;
     setStatus(view, 'commander', `${mine} deck${mine === 1 ? '' : 's'} · ${pre} precons`);
     // R15 screens-firstrun: with no deck yet, Duel still plays (a precon or a pasted list); "Start a new one" read as "build a deck first"
-    setStatus(view, 'duel', mine ? `${mine} deck${mine === 1 ? '' : 's'} ready` : 'Use a precon or paste a list');
+    setStatus(view, 'duel', duel ? `${duel} deck${duel === 1 ? '' : 's'} ready` : 'Use a precon or paste a list');
     setStatus(view, 'library', mine ? `${mine} deck${mine === 1 ? '' : 's'}` : 'Import your first deck');
   };
   setStatus(view, 'test', last ? `Last deck: ${last.name}` : 'Pick a deck to test');
@@ -114,9 +124,20 @@ export async function render(view) {
     quick.disabled = true;
     quick.innerHTML = `<span class="spinner"></span> Starting…`;
     try {
+      // 2026-12-18 owner: always a Commander game (the deck's last format is not remembered). A deck file with no
+      // commander cannot start one: Play setup opens with that deck and its Commander box (views/play.js ?pickcmd=1).
+      const m = last.file ? deckMeta(last.file) : null;
+      if (m && (m.cards != null || m.top) && !m.commander && !(m.commanders || []).length) { noCommander(last); return; }
+      // 2026-12-18 final QA (P-1): an Oathbreaker or Brawl deck is not started as Commander straight away: Play setup
+      // opens on it and its Start asks which format (views/play.js otherFormatOk)
+      if (last.file || last.text) {
+        let r = null;
+        try { const text = last.file ? (await api.deckFile(last.file)).text : last.text; r = text ? await api.check(text, 'commander', []) : null; } catch { r = null; }
+        if (likelyFormat(r)) { openSetup(last); return; }
+      }
       const deck = last.file ? { file: last.file } : last.precon ? { precon: last.precon } : { text: last.text };
       const r = await startGame({
-        format: last.format || 'commander',
+        format: 'commander',
         you: { name: 'You', deck },
         // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
         opponents: AI_NAMES.slice(0, quickRivals(last)).map(name => ({ name, deck: { random: true } })),
@@ -124,7 +145,8 @@ export async function render(view) {
       });
       if (r) pushRecent(last);
     } catch (e) {
-      toast(e.message, 'bad', 7000);
+      if (/no commander/i.test(e.message || '')) noCommander(last);   // 2026-12-18: the server refused it (no commander)
+      else toast(e.message, 'bad', 7000);
     } finally {
       quick.disabled = false;
       quick.innerHTML = `${icon('bolt')} ${quickLabel(last)}`;
@@ -152,19 +174,30 @@ export async function render(view) {
     const more = (mine || []).filter(f => !have.has(f)).slice(0, Math.max(0, MAX_TILES - rec.length)).map(f => ({ file: f }));
     const list = [...rec, ...more];
     view.querySelector('#recentTitle').textContent = rec.length ? 'Recent decks' : 'Your decks';
-    keepTiles(grid, list, d => deckTile(d, { onOpen: openInLab }),
+    keepTiles(grid, list, d => deckTile(d, { onOpen: openInLab, recent: true, onChange: () => draw(true) }),   // R33 screens: unsaved recent decks get buttons too
       [newDeckTile(list.length ? 'Import a list' : 'Import your first deck', 'Paste any export', null, '#/decks?new=1')]);   // R19 screens: the same words as the Library's tile (it opens the same import)
     if (err) grid.insertAdjacentHTML('afterbegin', `<div class="notice warn" style="grid-column:1/-1">${icon('warn')}<div>${esc(err.message)}</div></div>`);
     const files = list.map(d => d.file).filter(Boolean);
     fillDeckMeta(files, f => {
       const old = [...grid.children].find(c => c.dataset && c.dataset.file === f);
       if (old) old.replaceWith(deckTile(rec.find(r => r.file === f) || { file: f }, { onOpen: openInLab }));
+      if (data) drawCounts(data);   // R31 (N3): the Duel count follows what each deck turns out to be
     }, () => alive && view.isConnected);
   };
   // R9: one row of tiles. Tiles that would start a second row are hidden (the "new deck" tile always stays).
   const fitRow = () => {
     const kids = [...grid.children];
-    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || kids.length;
+    // R31 screens (M7): an upright phone shows a 2-column grid: up to 4 decks, then "Import a list" (a full-width row
+    // when the decks fill their rows), so no slot is left empty
+    if (document.documentElement.classList.contains('phone') && document.documentElement.classList.contains('portrait')) {
+      const last = kids.length && kids[kids.length - 1].classList.contains('new') ? kids[kids.length - 1] : null;
+      let shown = 0;
+      kids.forEach(c => { if (c === last) return; const room = shown < 4; if (room) shown++; if (c.hidden === room) c.hidden = !room; });
+      if (last) { last.hidden = false; last.classList.toggle('m-wide', shown % 2 === 0); }
+      return;
+    }
+    const cs = getComputedStyle(grid);   // R21 mscreens: not a grid = a phone's sideways-scrolling row (mobile.css): every tile
+    const cols = cs.display !== 'grid' ? kids.length : cs.gridTemplateColumns.split(' ').filter(Boolean).length || kids.length;
     const keepLast = kids.length && kids[kids.length - 1].classList.contains('new');
     kids.forEach((c, i) => {
       const room = keepLast ? (i === kids.length - 1 || i < cols - 1) : i < cols;
@@ -186,8 +219,29 @@ export async function render(view) {
   return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); };
 }
 
-/** R15 screens-firstrun: the quick start plays a Constructed deck as a duel, everything else against three AIs. */
-const quickRivals = d => (d && d.format === 'constructed' ? 1 : 3);
+/** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18 owner: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
+const quickRivals = () => 3;
+
+/** 2026-12-18 final QA (P-1): open Play setup (Commander, as always) on the last deck; its Start asks about the format. */
+function openSetup(last) {
+  const lobby = loadLobby() || {};
+  if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text });
+  lobby.practice = false;
+  saveLobby(lobby);
+  location.hash = '#/play';
+}
+
+/** 2026-12-18 owner: the last deck has no commander: say so and open Play setup on it with the Commander box. */
+function noCommander(last) {
+  toast(`${last.name || 'This deck'} has no commander, so it cannot start a Commander game. Pick its commander in Play setup.`, 'bad', 8000);
+  const lobby = loadLobby() || {};
+  if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text });
+  lobby.practice = false;
+  saveLobby(lobby);
+  location.hash = '#/play?pickcmd=1';
+}
 const quickLabel = d => `Play my last deck vs ${quickRivals(d)} AI`;
 
 /**
@@ -201,14 +255,45 @@ export function resumeButton(g, size = '') {
   return b;
 }
 
+/**
+ * 2026-12-18 QA F19: before the Deck Lab's draft is replaced (open another deck, New deck, Import), ask when it holds
+ * unsaved work: its text (or a commander picked in the box) differs from its saved file, or it is a list never saved.
+ * Save / Discard / Cancel. Returns true when the draft may be replaced (saved, discarded or nothing to lose).
+ */
+export async function confirmReplaceDraft() {
+  const draft = loadDraft();
+  if (!draft || !String(draft.text || '').trim()) return true;
+  const picks = ['commander', 'brawl', 'brawl100'].includes(draft.format) && (draft.commanders || []).length;
+  const text = picks ? markCommanders(draft.text, draft.commanders) : draft.text;
+  const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
+  if (draft.file) {
+    try {
+      const r = await api.deckFile(draft.file);
+      if (r && !r.error && norm(r.text) === norm(text)) return true;
+    } catch { /* the file is gone or unreadable: the draft is the only copy, so ask */ }
+  }
+  const name = String(draft.name || '').trim() || (draft.file ? deckTitle(draft.file) : 'this list');
+  const r = await dialog({
+    title: `Discard changes to “${name}”?`,
+    body: `<p>${draft.file ? `Your changes to <b>${esc(name)}</b> in the Deck Lab are not saved yet.` : `The list in the Deck Lab (<b>${esc(name)}</b>) is not saved yet.`} Save ${draft.file ? 'them' : 'it'} first, or discard ${draft.file ? 'them' : 'it'}?</p>`,
+    buttons: [{ label: 'Cancel', value: null }, { label: 'Discard', value: 'discard', kind: 'danger' }, { label: 'Save', value: 'save', kind: 'primary' }],
+    wide: true,   // 2026-12-18 final QA (P-3)
+  });
+  if (!r || !r.value) return false;
+  if (r.value === 'discard') return true;
+  const file = await saveDeckFlow(text, draft.file ? deckTitle(draft.file) : name, draft.file || null, { askName: !draft.file });
+  return !!file;
+}
+
 export async function openInLab(d) {
   try {
+    if (!await confirmReplaceDraft()) return;   // 2026-12-18 QA F19
     if (d.file) {
       const r = await api.deckFile(d.file);
       if (r.error) throw new Error(r.error);
-      saveDraft({ name: r.name || deckTitle(d.file), file: d.file, text: r.text, format: d.format || 'commander', commanders: [] });
+      saveDraft({ name: r.name || deckTitle(d.file), file: d.file, text: r.text, format: 'commander', commanders: [] });   // 2026-12-18: the Lab opens on Commander anyway
     } else {
-      saveDraft({ name: d.name, text: d.text || '', format: d.format || 'commander', commanders: [] });
+      saveDraft({ name: d.name, text: d.text || '', format: 'commander', commanders: [] });
     }
     location.hash = '#/lab';
   } catch (e) {

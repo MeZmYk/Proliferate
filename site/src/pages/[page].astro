@@ -1,0 +1,72 @@
+---
+import Layout from '../components/Layout.astro'
+import Icon from '../components/Icon.astro'
+import Downloads from '../components/Downloads.astro'
+import Feedback from '../components/Feedback.astro'
+import FAQ from '../components/FAQ.astro'
+import Shot from '../components/Shot.astro'
+import release from '../release.json'
+import data from '../generated.json'
+import { marked } from 'marked'
+import fs from 'node:fs'
+export function getStaticPaths(){
+return [
+['features','Explore the features','Find a tool, a format or a way to play.'],
+['guide','How to play in Proliferate','From choosing your deck to passing priority, here’s how to play your first game.'],
+['download','Download for Windows','Free on Windows. No account, subscription or paid features.'],
+['changelog','Release notes','What changed in each version of Proliferate.'],
+['feedback','Suggest a feature','Tell us what you’d change, how you’d use it and what it would improve.'],
+['privacy','Privacy & controls','What this site records, what stays on your device and what happens when you leave.'],
+['press','Press kit','Project descriptions, original logos and full screenshots for coverage of Proliferate.']
+].map(([page,title,description])=>({params:{page},props:{title,description}}))
+}
+const {page}=Astro.params
+const {title,description}=Astro.props
+const features=[
+['Table','swords',['Play against one to three AI opponents or watch the AI pilot your deck.','Pause a match or change the pace between slow, normal and fast.','See each attacker’s target, the command zone, tax and commander damage.','Inspect cards, pin details and follow each response on the stack.']],
+['Rules & automation','bolt',['Forge handles triggers, priority, combat damage and state changes.','Hold priority, set stops for individual steps or pass to the end of turn.','Choose optional effects and targets when prompted.','Use automatic mana payment, pay manually or back out during casting.']],
+['Deck Lab','lab',['Paste a deck list into your library and check colour sources.','Compare the mana curve and real curve. Draw sample hands and practise mulligans.','Estimate your Commander bracket under the December 2026 rules, with a checklist of every limit and the cards behind it.','See the fewest swaps to reach a lower bracket. Review suggested changes, prices and card links.','Run Test vs AI in batches and read win rates with uncertainty ranges.']],
+['Formats','decks',[data.formats.join(', ')+'.','Play Commander as a duel or a multiplayer pod.','Variants include '+data.variants.join(', ')+'.','Choose from '+data.precons+' precons or bring your own list.','House rules: allow banned cards for your own deck by agreement, kept apart from your record.']],
+['Online (coming soon)','users',['Play with friends is in private testing and is not in the public download yet.','Planned: host or join a lobby, spectate, and reconnect to your seat.','It will arrive in a free update.']],
+['Accessibility','keyboard',['Keyboard shortcuts cover priority, resolving the stack and targeting.','Card previews can be pinned for a closer look.','Pause the table to read or slow down the AI.']],
+['Sound','music',['Original menu and battle music, including Gathering Light.',data.sounds+' types of effects for the interface, spells, combat and more.','Preview the sounds from the home page.']]
+] as [string,string,string[]][]
+const steps=[['Pick a deck','Start with a bundled Commander precon or open Deck Library → Import a list and paste a deck list.'],['Set the table','Choose Play, select Commander and add up to three AI opponents. Pick a deck for each seat.'],['Keep or mulligan','Check your opening hand for lands, colours and an early play. Keep it or take a mulligan.'],['Make your play','Select a land to play it. Choose a spell and follow the prompts for targets and mana.'],['Pass priority','Check the stack before passing. When you have no further plays, use End turn. You can pause or slow the table while you read.']]
+const shortcuts=[['Space','Pass priority'],['E','End turn'],['H','Hold priority'],['R','Resolve all'],['Esc','Cancel the current action'],['Tab','Cycle targets'],['Right-click','Pin card details']]
+const notes='../docs/release-notes'
+const live=import.meta.env.PUBLIC_REPO_LIVE==='1'
+const photos=[['table','Four-player table'],['split','Split attack'],['setup','Play setup'],['online','Online lobby (coming soon)'],['lab','Deck Lab overview'],['curve','Real curve']]
+---
+<Layout {title} {description}>
+<div class="subhero"><div class="dial"></div><div class="dust"></div><div class="wrap narrow"><div class="kicker">Proliferate &nbsp; / &nbsp; {page}</div><h1>{title}</h1><p class="lead">{description}</p></div></div>
+<div class="wrap narrow subbody">
+{page==='features'&&<>
+<label class="search"><Icon name="search"/><input type="search" placeholder="Search features, e.g. mulligan" aria-label="Search features"/></label>
+<p role="status" data-results></p><div class="duo">{features.map(([name,icon,items])=><article class="panel feature"><div class="row"><Icon name={icon} size={26}/><h2>{name}</h2></div><ul class="ticks">{items.map(item=><li>{item}</li>)}</ul></article>)}</div>
+</>}
+{page==='guide'&&<>
+<div class="steps">{steps.map(([name,body],i)=><article><span>0{i+1}</span><div><h2>{name}</h2><p>{body}</p></div></article>)}</div>
+<h2>Desktop controls</h2><dl>{shortcuts.map(([key,value])=><div><dt><kbd>{key}</kbd></dt><dd>{value}</dd></div>)}</dl><h2>Common questions</h2><FAQ/></>}
+{page==='download'&&<><Downloads/><div class="prose"><p class="support-note">Proliferate is free, with nothing to unlock. If you end up enjoying it, you can <a href="/#support">support the project</a> whenever you like.</p><h2>Installation</h2>
+<p>Verify the ZIP, extract the whole archive into its own folder and open <code>Proliferate.exe</code>. The runtime is included. Take the optional tour or <a href="/guide/">start a game</a>.</p>
+<h2 id="source">Source & licence</h2><p>Proliferate builds on <a href="https://github.com/Card-Forge/forge" data-outbound>Forge</a>. Read the <a href="/media/LICENSE.txt">GNU GPL licence</a> or the <a href="/changelog/">release notes</a>.</p>
+{live?<a href={'https://github.com/'+release.repo} class="textlink" data-outbound>View project source</a>:<p>The public source link is pending release verification.</p>}</div></>}
+{page==='changelog'&&<div class="prose"><p>These are the original release notes. Check <a href="/download/">current availability and verification instructions</a> before installing. Play with friends, mentioned in the 0.2.0 notes, is not in the public download yet: it is coming in a later update.</p>{fs.readdirSync(notes).filter(f=>/^\d[\w.-]+\.md$/.test(f)).sort((a,b)=>b.localeCompare(a,'en',{numeric:true})).map(f=><article set:html={marked.parse(fs.readFileSync(notes+'/'+f,'utf8'))}/>)}</div>}
+{page==='feedback'&&<div class="duo"><Feedback/><aside class="panel"><h2>Public ideas</h2><p>{import.meta.env.PUBLIC_DISCUSSIONS_LIVE==='1'?'Browse existing suggestions, vote and discuss ideas with other players on GitHub.':'Public discussions aren’t open yet. Use the form to prepare a suggestion. Nothing from the form is posted publicly.'}</p>{import.meta.env.PUBLIC_DISCUSSIONS_LIVE==='1'&&<a class="textlink" href={'https://github.com/'+release.repo+'/discussions'} data-outbound>Browse GitHub Discussions</a>}<hr/><h2>Reporting a rules bug?</h2><p>Include your platform, version, card names and the turn step. Describe what you expected and what happened instead.</p><p>Leave names, email addresses and other private details out of your report.</p>{import.meta.env.PUBLIC_ISSUES_LIVE==='1'&&<a class="textlink" data-outbound href={'https://github.com/'+release.repo+'/issues'}>Open an issue</a>}</aside></div>}
+{page==='privacy'&&<div class="prose">
+<h2>Site analytics</h2><p>{import.meta.env.PUBLIC_POSTHOG_KEY?'This build uses PostHog’s US service for optional usage measurement.':'Analytics are off in this build. No usage events are sent to PostHog.'}</p>
+<button class="btn secondary" data-analytics-toggle>Analytics off</button>
+<p>When enabled, we measure page views, active time, scroll depth, sections seen, demo progress, sound and video use, FAQ opens and clicks. Campaign tags tell us where visitors came from. Download clicks include the platform, version and file size. Feedback events include ratings and chosen topics only.</p>
+<p>We use a random identifier that changes on each page load. There are no analytics cookies or session recordings. Do Not Track and Global Privacy Control disable measurement. The site remembers your analytics opt-out and sound preference in local storage. Clearing site data removes these choices.</p>
+<h2>Feedback</h2><p>{import.meta.env.PUBLIC_FEEDBACK_URL?'Your rating, topics and optional comment go to Formspree when you send the form.':'The form copies answers to your clipboard only when you ask. It does not send them to an inbox.'} Your written comment is never included in analytics.</p>
+<h2>Hosting and downloads</h2><p>Web servers receive connection details such as IP address and browser information when you request a page or file. External sites, including GitHub and Ko-fi, have their own privacy practices. GitHub counts requests for release assets separately from our site.</p>
+<h2>Inside the app</h2><p>Your local decks, results and settings stay on your device. The app can contact external services for updates, card images and prices. Online play is not part of the public download yet. This page’s analytics controls apply to this website only.</p>
+</div>}
+{page==='press'&&<div class="prose"><h2>Short description</h2>
+<p>Proliferate is a free, fan-made Commander simulator for Windows. Play against up to three AI opponents and test your decks over many games. Play with friends is coming soon.</p>
+<h2>About Proliferate</h2><p>Proliferate brings a four-player Commander table to Windows. Built on the Forge rules engine, it handles priority, combat damage and commander tax while players make the choices. Start with one of {data.precons} bundled decks or import a list, practise mulligans in Deck Lab and run batches of games against AI opponents. The game is free to play with no ads or account required.</p>
+<h2>Logos & icons</h2><div class="logos">{['h','stacked'].flatMap(type=>['gold','color','light','mono'].map(color=><a class:list={['logo',color]} download href={'/media/lockup-'+type+'-'+color+'.svg'}><img src={'/media/lockup-'+type+'-'+color+'.svg'} loading="lazy" alt={'Download '+type+' '+color+' SVG'}/><span>{type==='h'?'Horizontal':'Stacked'} · {color} ↓</span></a>))}</div>
+{['icon','symbol-transparent'].map(n=><a class="textlink" download href={'/media/proliferate-'+n+'-1024.png'}>Download {n} · 1024 px PNG</a>)}
+<h2>Game screenshots</h2><p>Keep each frame intact, including the card credits. The project’s logo and the card artwork have separate rights holders.</p>
+<div class="duo">{photos.map(([name,alt])=><div><Shot {name} {alt}/><a class="textlink" href={'/media/'+name+'.png'} download>{alt} · PNG ↓</a></div>)}</div></div>}
+</div></Layout>

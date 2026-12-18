@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Boggart Brute (3/2 menace): one blocker is refused (CR 702.111b); two blockers are legal and kill it.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Boggart Brute
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Grizzly Bears;Runeclaw Bear
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

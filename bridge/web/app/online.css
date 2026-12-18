@@ -1,4 +1,4 @@
-/* Proliferate: "Play with friends" screen (views/online.js) and the plain-browser join page (join.html). GPL-3.0-or-later. */
+/* Proliferate: "Play with friends" screen (views/online.js) and the plain-browser join page (join.html). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. */
 /* R17 finish: the two panels side by side end on one line (equal heights), so the gap above "Online rooms" is the same */
 .ol-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
 .ol-grid > .panel + .panel { margin-top: 0; }
@@ -57,3 +57,44 @@
 /* join.html (a friend's plain browser) */
 .ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
 .ol-join-page textarea { width: 100%; min-height: 160px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+
+/* R21 connect: the home-network invite as a QR code (common/qr.js), beside the address; light square so cameras read it */
+.ol-qr { float: right; display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 8px 14px; }
+.ol-qr svg.qr { display: block; width: 132px; height: 132px; border-radius: 6px; }
+.ol-where:has(.ol-qr)::after { content: ''; display: block; clear: both; }
+@media (max-width: 520px) { .ol-qr { float: none; margin: 0 0 10px; } }
+/* R22 p2p: Join > "Games on your Wi-Fi" (LanDiscovery): one row per open room, Join on the right */
+.ol-lan { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.ol-lan h3 { margin: 0 0 8px; font-size: 14px; }
+.ol-lan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ol-lan-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ol-lan-who { display: flex; flex-direction: column; min-width: 0; }
+.ol-lan-who .small { overflow-wrap: anywhere; }
+/* R27 screens: the join page (a friend's phone browser; it has no device classes or mobile.css): finger-sized buttons
+   (quick chat was 30 px, Join / Ready 38 px) and a full-height name box */
+@media (pointer: coarse) {
+  .ol-join-page .btn { min-height: 44px; }
+  .ol-join-page .btn.sm { min-height: 40px; padding: 7px 12px; }
+  .ol-join-page input[type="text"], .ol-join-page textarea { font-size: 16px; }
+}
+/* a narrow phone: "Use this list" and "Let the host pick a random precon" were two widths on two ragged lines */
+@media (pointer: coarse) and (max-width: 520px) {
+  .ol-join-page #sendDeck, .ol-join-page #randomDeck { flex: 1 1 100%; }
+}
+
+/* 2026-12-17: the public build (release.properties online=off): Play with friends is "Coming soon" (common/features.js
+   comingSoonHtml, and the server's join page). No Host / Join anywhere; .online-only bits hide once the server said so. */
+html.online-off .online-only { display: none !important; }
+.coming-soon { max-width: 640px; }
+.coming-soon h1, .coming-soon h2 { margin: 6px 0 8px; }
+.coming-soon p { color: var(--ink-dim); line-height: 1.55; }
+.cs-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.cs-list { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; color: var(--ink); }
+/* 2026-12-17: the menu item still opens Play with friends (the Coming soon page) and says so */
+html.online-off .nav-item[data-route="online"] { position: relative; }
+html.online-off .nav-item[data-route="online"] .label { white-space: nowrap; }
+/* 2026-12-17 review: a corner badge (inline it pushed "friends" onto a second line in the 232 px menu) */
+html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; position: absolute; top: -7px; right: 8px; padding: 1px 7px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); background: var(--bg1);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }

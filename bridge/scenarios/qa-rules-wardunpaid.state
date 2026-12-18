@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Cackling Prowler (ward 2): Shock with only one Mountain: the ward tax can't be paid, Shock is countered (CR 702.21a).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock
+p0battlefield=Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Cackling Prowler
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

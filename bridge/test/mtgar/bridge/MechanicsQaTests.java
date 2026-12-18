@@ -430,6 +430,168 @@ final class MechanicsQaTests {
     }
 
     /**
+     * R33 rules (mech-commander-norin.state): Norin the Wary is the commander. Casting Shock exiles Norin with its own
+     * trigger and a "return at the next end step" delayed trigger. The "command zone?" question must be important (a table
+     * set to "always send my commander home" must not answer it) and say it comes back; No -> Norin is back on the
+     * battlefield after the end step, and was never put in the command zone (no commander tax).
+     */
+    static void commanderNorinReturns() throws Exception {
+        Recorder you = rec("{'kind':'priority','if':{'turn':1,'stack':'empty'},'pick':'Cast Shock'}", "{'kind':'target','pick':'Opponent'}",
+                "{'kind':'confirm','pick':'No'}", "{'concede':true,'if':{'turn':3}}");
+        Recorder opp = rec("{'concede':true,'if':{'turn':4}}");
+        play("mech-commander-norin.state", true, null, null, you, opp, 200);
+        dump("You", you);
+        JsonObject move = null;
+        for (JsonObject d : qs(you)) if (d.has("commanderMove")) { move = d; break; }
+        check(move != null, "Norin's exile asked the command-zone question");
+        check(move != null && move.has("important"), "the question is important (never answered for the player)");
+        check(move != null && ScriptPolicy.str(move, "ifNot").contains("comes back to the battlefield"),
+                "No says it comes back: " + (move == null ? null : move.get("ifNot")));
+        JsonObject fin = last(you);
+        board(fin);
+        check(count(fin, "You", "battlefield", "Norin the Wary") == 1, "Norin returned to the battlefield at the end step");
+        noSilentAnswers(you);
+    }
+
+    /**
+     * R33 rules (mech-commander-norin-opp.state): the opponent casts Shock on their turn; Norin (your commander) is exiled by
+     * his own trigger. The question is important; No -> Norin is back on the battlefield on your turn, never cast again
+     * (commander tax 0).
+     */
+    static void commanderNorinOpponentSpell() throws Exception {
+        Recorder you = rec("{'kind':'confirm','pick':'No'}", "{'concede':true,'if':{'turn':3}}");
+        Recorder opp = rec("{'kind':'priority','if':{'turn':1,'stack':'empty'},'pick':'Cast Shock'}", "{'kind':'target','pick':'You'}",
+                "{'concede':true,'if':{'turn':4}}");
+        play("mech-commander-norin-opp.state", true, null, null, you, opp, 200);
+        dump("You", you);
+        JsonObject move = null;
+        for (JsonObject d : qs(you)) if (d.has("commanderMove")) { move = d; break; }
+        check(move != null && move.has("important"), "the opponent's spell exiled Norin and the question is important: " + move);
+        JsonObject fin = last(you);
+        board(fin);
+        check(count(fin, "You", "battlefield", "Norin the Wary") == 1, "Norin is back on the battlefield");
+        JsonObject me = LiveTests.playerIn(fin, "You");
+        int tax = -1;
+        for (JsonElement e : me.getAsJsonArray("commanders")) if ("Norin the Wary".equals(ScriptPolicy.str(e.getAsJsonObject(), "name"))) tax = e.getAsJsonObject().get("tax").getAsInt();
+        check(tax == 0, "no commander tax: " + tax);
+        noSilentAnswers(you);
+    }
+
+    /** R33 rules sweep: Derevi's "{1}{G}{W}{U}: Put Derevi onto the battlefield from the command zone" is offered and is no cast (tax 0). */
+    static void rulesDereviFromCommand() throws Exception {
+        Recorder you = rec("{'kind':'priority','if':{'turn':1,'stack':'empty'},'pick':'Put Derevi'}", "{'concede':true,'if':{'turn':3}}");
+        Recorder opp = rec("{'concede':true,'if':{'turn':4}}");
+        play("rules-derevi.state", true, null, null, you, opp, 200);
+        dump("You", you);
+        JsonObject fin = last(you);
+        board(fin);
+        check(count(fin, "You", "battlefield", "Derevi, Empyrial Tactician") == 1, "Derevi was put onto the battlefield from the command zone");
+        int tax = -1;
+        for (JsonElement e : LiveTests.playerIn(fin, "You").getAsJsonArray("commanders")) tax = e.getAsJsonObject().get("tax").getAsInt();
+        check(tax == 0, "putting Derevi onto the battlefield is no cast: tax " + tax);
+        noSilentAnswers(you);
+    }
+
+    /** R33 rules sweep: Edgar Markov's Eminence works from the command zone: cast a Vampire -> a 1/1 Vampire token. */
+    static void rulesEdgarEminence() throws Exception {
+        Recorder you = rec("{'kind':'priority','if':{'turn':1,'stack':'empty'},'pick':'Cast Vampire Interloper'}", "{'concede':true,'if':{'turn':3}}");
+        Recorder opp = rec("{'concede':true,'if':{'turn':4}}");
+        play("rules-edgar.state", true, null, null, you, opp, 200);
+        dump("You", you);
+        JsonObject fin = last(you);
+        board(fin);
+        int vamps = 0;
+        for (JsonElement e : LiveTests.playerIn(fin, "You").getAsJsonArray("battlefield")) {
+            JsonObject c = e.getAsJsonObject();
+            if (!"Vampire Interloper".equals(ScriptPolicy.str(c, "name")) && c.has("subtypes") && c.get("subtypes").toString().contains("Vampire")) vamps++;
+        }
+        check(count(fin, "You", "battlefield", "Vampire Interloper") == 1 && vamps == 1, "Eminence made one Vampire token: " + vamps);
+        noSilentAnswers(you);
+    }
+
+    /** R33 rules sweep: one commander zone case (rules-NAME.state, Krenko, Mob Boss is the commander). */
+    static JsonObject rulesCase(String name, String... picks) throws Exception {
+        String[] all = java.util.Arrays.copyOf(picks, picks.length + 1);
+        all[picks.length] = "{'concede':true,'if':{'turn':3}}";
+        Recorder you = rec(all);
+        Recorder opp = rec("{'concede':true,'if':{'turn':4}}");
+        play("rules-" + name + ".state", true, null, null, you, opp, 200);
+        dump("You", you);
+        JsonObject fin = last(you);
+        board(fin);
+        noSilentAnswers(you);
+        JsonObject out = new JsonObject();
+        out.add("fin", fin);
+        com.google.gson.JsonArray moves = new com.google.gson.JsonArray();
+        for (JsonObject d : qs(you)) if (d.has("commanderMove") || ScriptPolicy.str(d, "prompt").toLowerCase().contains("command zone")) moves.add(d);
+        out.add("moves", moves);
+        out.addProperty("left", you.intentsLeft());
+        return out;
+    }
+
+    static int cz(JsonObject fin, String name) {
+        JsonObject p = LiveTests.playerIn(fin, "You");
+        for (String k : new String[] { "command", "commandZone", "commanders" })
+            if (p.has(k) && p.get(k).isJsonArray()) return count(fin, "You", k, name);
+        return -1;
+    }
+
+    static final String KRENKO = "Krenko, Mob Boss";
+    static final String MAIN = "{'kind':'priority','if':{'turn':1,'stack':'empty'},'pick':'";
+
+    /** R33 rules sweep: Ephemerate flickers your commander: back at once, never a command-zone question. */
+    static void rulesFlicker() throws Exception {
+        JsonObject r = rulesCase("flicker", MAIN + "Cast Ephemerate'}", "{'kind':'target','pick':'Krenko'}");
+        check(r.getAsJsonArray("moves").isEmpty(), "no command-zone question for a flicker: " + r.get("moves"));
+        check(count(r.getAsJsonObject("fin"), "You", "battlefield", KRENKO) == 1, "Krenko is back on the battlefield");
+    }
+
+    /** R33 rules sweep: Oblivion Ring exiles your commander -> important question naming the Ring; No; Disenchant the Ring -> it returns. */
+    static void rulesOblivionRing() throws Exception {
+        JsonObject r = rulesCase("oring", MAIN + "Cast Oblivion Ring'}", "{'kind':'confirm','pick':'No'}",
+                MAIN + "Cast Disenchant'}", "{'kind':'target','pick':'Oblivion Ring'}");
+        JsonObject m = r.getAsJsonArray("moves").isEmpty() ? null : r.getAsJsonArray("moves").get(0).getAsJsonObject();
+        check(m != null && m.has("important") && ScriptPolicy.str(m, "ifNot").contains("Oblivion Ring"),
+                "the question is important and names Oblivion Ring: " + m);
+        check(count(r.getAsJsonObject("fin"), "You", "battlefield", KRENKO) == 1, "Krenko returned when the Ring left");
+    }
+
+    /** R33 rules sweep: Chaos Warp tucks your commander -> asked; Yes -> command zone, not the library. */
+    static void rulesTuck() throws Exception {
+        JsonObject r = rulesCase("tuck", MAIN + "Cast Chaos Warp'}", "{'kind':'target','pick':'Krenko'}", "{'kind':'confirm','pick':'Yes'}");
+        check(!r.getAsJsonArray("moves").isEmpty() && ScriptPolicy.str(r.getAsJsonArray("moves").get(0).getAsJsonObject(), "prompt")
+                .startsWith("Your commander Krenko, Mob Boss is being put into your library"), "a plain tuck question: " + r.get("moves"));
+        JsonObject fin = r.getAsJsonObject("fin");
+        check(count(fin, "You", "battlefield", KRENKO) == 0 && cz(fin, KRENKO) != 0, "Krenko went to the command zone (cmd=" + cz(fin, KRENKO) + ")");
+    }
+
+    /** R33 rules sweep: Unsummon your commander -> asked; No keeps it in your hand. */
+    static void rulesBounce() throws Exception {
+        JsonObject r = rulesCase("bounce", MAIN + "Cast Unsummon'}", "{'kind':'target','pick':'Krenko'}", "{'kind':'confirm','pick':'No'}");
+        check(!r.getAsJsonArray("moves").isEmpty() && ScriptPolicy.str(r.getAsJsonArray("moves").get(0).getAsJsonObject(), "prompt")
+                .startsWith("Your commander Krenko, Mob Boss is being put into your hand"), "a plain bounce question: " + r.get("moves"));
+        check(count(r.getAsJsonObject("fin"), "You", "hand", KRENKO) == 1, "No kept Krenko in your hand");
+    }
+
+    /** R33 rules sweep: Rest in Peace + Murder your commander -> exiled instead; asked; Yes -> command zone. */
+    static void rulesRestInPeace() throws Exception {
+        JsonObject r = rulesCase("rip", MAIN + "Cast Murder'}", "{'kind':'target','pick':'Krenko'}", "{'kind':'confirm','pick':'Yes'}");
+        check(!r.getAsJsonArray("moves").isEmpty() && !r.getAsJsonArray("moves").get(0).getAsJsonObject().has("important")
+                && !ScriptPolicy.str(r.getAsJsonArray("moves").get(0).getAsJsonObject(), "prompt").contains("come back"),
+                "Rest in Peace: asked, no false 'may come back': " + r.get("moves"));
+        JsonObject fin = r.getAsJsonObject("fin");
+        check(count(fin, "You", "graveyard", KRENKO) == 0 && count(fin, "You", "exile", KRENKO) == 0 && cz(fin, KRENKO) != 0,
+                "Krenko is in the command zone, not the graveyard or exile");
+    }
+
+    /** R33 rules sweep: Clone copies your legendary commander -> the legend rule leaves one Krenko, chosen by you. */
+    static void rulesCloneLegend() throws Exception {
+        JsonObject r = rulesCase("clone", MAIN + "Cast Clone'}");
+        JsonObject fin = r.getAsJsonObject("fin");
+        check(count(fin, "You", "battlefield", KRENKO) == 1, "the legend rule left exactly one Krenko: " + count(fin, "You", "battlefield", KRENKO));
+    }
+
+    /**
      * Unusual commanders (mech-commander2.state): the adventure of Kellan cast from the command zone -> the "command zone?"
      * question is marked important (No keeps it castable from exile; a table set to "always send home" must not answer it),
      * then Kellan is cast from exile; the MDFC's back face (The Prismatic Bridge) keeps its face name in the label even when

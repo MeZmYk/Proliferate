@@ -1,0 +1,20 @@
+# QA a6 (M7): goad (CR 701.15). You cast Disrupt Decorum: Alice's Hill Giant is goaded. On Alice's turn (Forge AI) it must
+# attack, and must attack a player other than you (Bob) because it can.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Disrupt Decorum
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Hill Giant;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

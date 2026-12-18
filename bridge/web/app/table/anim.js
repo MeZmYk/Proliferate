@@ -1,4 +1,4 @@
-// The table's animation system. GPL-3.0-or-later.
+// The table's animation system. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Rules: the game state is applied at once; visuals catch up here and never block input or replies.
 // Every motion is at most 400 ms at 1x, uses only transform/opacity (individual `translate`/`scale`
 // properties so they compose with layout transforms), and obeys the global speed

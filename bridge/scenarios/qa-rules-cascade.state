@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Bloodbraid Elf: cascade exiles Forest, then Lightning Bolt; cast the Bolt free at the Opponent (CR 702.85a).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Bloodbraid Elf
+p0battlefield=Mountain;Mountain;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=Forest;Lightning Bolt;Plains;Plains;Plains;Plains;Plains;Plains

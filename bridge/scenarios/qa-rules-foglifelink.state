@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): The Opponent attacks with Vampire Nighthawk; you cast Fog: the damage is prevented, so lifelink gains nothing (CR 702.15b).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=Fog
+p0battlefield=Forest
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Vampire Nighthawk
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

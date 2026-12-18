@@ -316,6 +316,23 @@ public class WebSocketServer {
         return true;
     }
 
+    /**
+     * R22 gamestart: a message could not be ENCODED for this connection (not a dropped connection: that is a
+     * ClosedChannelException and the table reconnects). It would fail the same way every time, so the table would wait
+     * forever on an empty board ("Connecting..."). Close with 4002 and the reason in words: the table shows it instead.
+     * Close frames bypass the compression extension, so this one still goes out.
+     */
+    static void unsendable(io.netty.channel.Channel c, Throwable cause) {
+        if (c == null || cause == null || !c.isActive()) return;
+        Throwable root = cause;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        boolean broken = cause instanceof io.netty.handler.codec.EncoderException || cause instanceof Error || root instanceof Error;
+        if (!broken) return;
+        String why = "The game server could not send the game to this screen (" + root.getClass().getSimpleName() + ").";
+        if (why.length() > 120) why = "The game server could not send the game to this screen.";
+        c.writeAndFlush(new CloseWebSocketFrame(4002, why)).addListener(ChannelFutureListener.CLOSE);
+    }
+
     private static JsonObject concedeReply() {
         JsonObject c = new JsonObject();
         c.addProperty("concede", true);
@@ -404,6 +421,7 @@ public class WebSocketServer {
                     c.writeAndFlush(new TextWebSocketFrame(text)).addListener(f -> {
                         if (!f.isSuccess()) {
                             System.err.println("[ws seat " + number + "] write FAILED for " + what + ": " + f.cause());
+                            unsendable(c, f.cause());   // R22 gamestart: never a silent table
                         }
                     });
                 }
@@ -597,7 +615,14 @@ public class WebSocketServer {
             JsonObject resent;
             synchronized (seat) {
                 seat.connection = ctx.channel();
-                ctx.channel().writeAndFlush(new TextWebSocketFrame(welcome(seat, rejoin).toString()));
+                io.netty.channel.Channel ch = ctx.channel();
+                final int seatNo = seat.number;
+                ch.writeAndFlush(new TextWebSocketFrame(welcome(seat, rejoin).toString())).addListener(f -> {   // R22 gamestart
+                    if (!f.isSuccess()) {
+                        System.err.println("[ws seat " + seatNo + "] write FAILED for the welcome: " + f.cause());
+                        unsendable(ch, f.cause());
+                    }
+                });
                 resent = rejoin ? seat.pendingDecision : null;
                 if (resent != null) ctx.channel().writeAndFlush(new TextWebSocketFrame(resent.toString()));
             }

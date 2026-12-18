@@ -8,6 +8,7 @@
 // loads the deck's value (Scryfall), combos and a second-opinion bracket (Commander Spellbook) automatically, through
 // common/insights.js (POST /api/curve/optimize/insights); off = no lookups, saved data only ("Offline estimate").
 // Links open in the browser. GPL-3.0-or-later.
+// R23 shell: the ring and plan hints say "Tap" instead of "Click" on a touch screen (html.touch).
 import { esc, icon, cardName, toast, dialog, promptDialog } from '../common/ui.js';
 import { api, post } from '../common/api.js';
 import { insights, insightsOn, setInsights, buyLink, valueText, STORES } from '../common/insights.js';   // R13 online deck insights
@@ -134,7 +135,10 @@ function edhrecSlug(name) {
 }
 
 // R15 lab-verify: the same role names as the Real curve tab ("role: wipe" read like a code), and "an 8-drop". Also: the
-// ladder says "Bracket 5 · cEDH" (it read "cEDH · cEDH") and the plan's price date reads "10 Dec" like the summary.
+// ladder says "Bracket 5 · <name>" (it read "cEDH · cEDH") and the plan's price date reads "10 Dec" like the summary.
+// Brackets 2026-12 (Wizards' Dec 14 2026 update): Bracket 5 is "Unlimited" (old 4 Optimized and 5 cEDH merged), so the
+// goal chips say 5, not cEDH; the names come from the server (BracketAnalyzer).
+const BRACKET_NAME = { 1: 'Exhibition', 2: 'Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
 const ROLE_NAME = { proactive: 'Proactive', wincon: 'Finisher', reactive: 'Reactive', wipe: 'Board wipe', ramp: 'Ramp', draw: 'Card draw', tutor: 'Tutor', land: 'Land' };
 const drop = n => `${/^(8|11|18)$/.test(String(n)) || /^8\d$/.test(String(n)) ? 'an' : 'a'} ${n}-drop`;
 
@@ -269,7 +273,7 @@ export function renderOptimize(body, ctx) {
                 ${ringSvg(x.score)}<div class="lbl">${esc(short(x.label))}</div>
                 <div class="wd ${(x.word || 'na').toLowerCase().replace('/', '')}">${esc(x.word || '')}${x.count != null && x.id !== 'synergy' && x.id !== 'curve' ? ` · ${x.count}` : ''}</div>
               </button>`).join('')}</div>
-            <p class="tiny dim" style="margin:4px 0 0">Scores out of 100, against ${esc(r.style ? r.style.bands : '')}. <b class="op-est">Estimated</b>: a guide, not a verdict. Click a ring for its cards.</p>
+            <p class="tiny dim" style="margin:4px 0 0">Scores out of 100, against ${esc(r.style ? r.style.bands : '')}. <b class="op-est">Estimated</b>: a guide, not a verdict. ${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a ring for its cards.</p>
           </div>
           ${insightsHtml()}
         </section>
@@ -281,7 +285,7 @@ export function renderOptimize(body, ctx) {
             ${others.length ? `<select id="opMoreStyles" aria-label="Other styles"><option value="">More styles…</option>${others.map(s => `<option value="${esc(s.id)}"${goal.style === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select>` : ''}
           </div>
           <div class="grp" role="group" aria-label="Bracket"><span class="gl">Bracket</span>
-            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}" title="${n === curBracket ? 'Where your deck is now' : n > curBracket ? 'Step up to Bracket ' + n : 'Step down to Bracket ' + n}">${n === 5 ? 'cEDH' : n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
+            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}" title="Bracket ${n} · ${BRACKET_NAME[n]}: ${n === curBracket ? 'where your deck is now' : n > curBracket ? 'step up' : 'step down'} (estimated)">${n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
           </div>
           <div class="grp" role="group" aria-label="Budget"><span class="gl">Budget</span>
             ${BUDGETS.map(v => `<button type="button" class="op-chip${goal.budget === v ? ' on' : ''}" data-budget="${v}">$${v}</button>`).join('')}
@@ -366,7 +370,7 @@ export function renderOptimize(body, ctx) {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
     const p = plan, cost = p.cost || {}, pr = p.prices || {};
-    const goalName = `${esc(p.style ? p.style.label : '')} · ${p.goal.bracket === 5 ? 'cEDH' : 'Bracket ' + p.goal.bracket} · ${p.goal.budget == null ? 'no budget limit' : 'up to $' + p.goal.budget}`;
+    const goalName = `${esc(p.style ? p.style.label : '')} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : 'up to $' + p.goal.budget}`;
     const before = p.before || {}, after = p.after || {};
     const n = (p.adds || []).length;
     const ringRows = RING_IDS.map(id => {
@@ -379,9 +383,13 @@ export function renderOptimize(body, ctx) {
       return `<span>${esc(short(a.label))}</span><span class="num wd ${(a.word || 'na').toLowerCase()}" title="Now: ${a.score ?? '–'} of 100 (${esc(a.word || '')})">${a.score ?? '–'}</span><span class="arrow">→</span><span class="num wd ${(z.word || 'na').toLowerCase()}" title="After the plan: ${z.score ?? '–'} of 100 (${esc(z.word || '')})">${z.score ?? '–'}</span><span class="op-delta ${dir}" title="${dTip}">${d > 0 ? '+' + d : d < 0 ? '−' + (-d) : '±0'}</span>`;
     }).join('');
     const ds = p.data || {};
+    // 2026-12-18 QA F20: the plan does not take banned cards out by itself: say they must go for a Commander-legal deck
+    const kept = ((ed.result && ed.result.banned) || []).filter(b => !(p.cuts || []).some(c => c.name === b));
+    const bannedNote = ctx.format() === 'commander' && kept.length ? `<div class="notice warn" style="margin:0 0 10px">${icon('warn')}<div>Banned in Commander: <b>${kept.map(x => esc(x)).join(', ')}</b>. This plan keeps ${kept.length === 1 ? 'it' : 'them'}: take ${kept.length === 1 ? 'it' : 'them'} out for a Commander-legal deck (${kept.length === 1 ? 'it plays' : 'they play'} only with House rules › Allow banned cards).</div></div>` : '';
     return `<section class="op-panel" aria-label="Plan">
       <div class="row between" style="margin-bottom:6px"><h3 style="margin:0">Plan: ${goalName} ${planBusy ? '<span class="spinner"></span>' : ''}</h3>
         <span class="tiny dim">${n ? `${n} swap${n === 1 ? '' : 's'}` : 'no changes'} · <b class="op-est">suggestions</b>: nothing changes until you save</span></div>
+      ${bannedNote}
       <div class="op-plan">
         ${n ? `<div class="op-col out"><h4 class="out">Out</h4>${p.cuts.map(cardRow).join('')}</div>
         <div class="op-col in"><h4 class="in">In</h4>${p.adds.map(cardRow).join('')}</div>`
@@ -389,7 +397,7 @@ export function renderOptimize(body, ctx) {
         ${projHtml(p, ringRows, before, after, cost, pr)}
       </div>
       ${p.note ? `<div class="notice" style="margin-top:8px">${icon('info', 'sm')}<div class="small">${esc(p.note)}</div></div>` : ''}
-      <p class="tiny dim" style="margin:8px 0 0">Click a card for why it is suggested. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-colour decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
+      <p class="tiny dim" style="margin:8px 0 0">${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a card for why it is suggested. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-colour decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
     </section>`;
   }
 
@@ -402,8 +410,8 @@ export function renderOptimize(body, ctx) {
       <div class="row2"><span class="hd">Score <span style="text-transform:none;letter-spacing:0">(of 100)</span></span><span class="hd num">Now</span><span></span><span class="hd num">After</span><span class="hd" style="text-align:center">Change</span>${ringRows}</div>
       <p class="key tiny dim">Score colour = level (red low, orange OK, green strong). Change: <span style="color:#5fd49a">green = better</span>, <span style="color:#ff9a8f">red = worse</span>.</p>
       </div><div class="op-proj-side">
-      <div style="margin-top:8px;font-size:12.5px">Bracket ${esc(String(bb.bracket ?? '–'))} → <b>${esc(String(ab.bracket ?? '–'))}</b> <span class="dim">${esc(ab.name || '')}</span> · ${ab.gameChangers ?? 0} Game Changer${ab.gameChangers === 1 ? '' : 's'}</div>
-      <div style="margin-top:6px"><span class="big">${pr.loaded ? money(cost.total) : '$ –'}</span> <span class="small dim">${pr.loaded ? `for the new cards${cost.unknown ? ` (+${cost.unknown} unpriced)` : ''}${cost.budget != null ? (cost.within ? ' · within budget' : ' · over budget') : ''}` : insightsOn() ? 'prices not loaded' : 'prices need online insights (Settings)'}</span></div>
+      <div style="margin-top:8px;font-size:12.5px">Bracket ${esc(String(bb.bracket ?? '–'))} → <b>${esc(String(ab.bracket ?? '–'))}</b> <span class="dim">${esc(ab.name || '')}</span> · ${ab.gameChangers ?? 0} Game Changer${ab.gameChangers === 1 ? '' : 's'}${ab.fastMana ? ` (${ab.fastMana} fast mana)` : ''}${ab.turnsText ? ` · ${esc(ab.turnsText)}` : ''}</div>
+      <div style="margin-top:6px"><span class="big">${pr.loaded ? money(cost.total) : '$ –'}</span> <span class="small dim">${pr.loaded ? `for the new cards${cost.unknown ? ` (+${cost.unknown} unpriced)` : ''}${cost.budget != null ? (!cost.within ? ' · over budget' : cost.unknown ? ` · within budget for the priced cards; ${cost.unknown === 1 ? 'one card has' : `${cost.unknown} cards have`} no known price` : ' · within budget') : ''}` : insightsOn() ? 'prices not loaded' : 'prices need online insights (Settings)'}</span></div>
       ${insightsOn() ? `<button type="button" class="btn sm ghost" id="opPrices" style="margin-top:6px" title="Asks Scryfall for today's prices of your deck and the best candidates (card names only); kept for 24 hours">${icon('import', 'sm')} ${pr.loaded ? 'Refresh prices' : 'Load prices (Scryfall)'}</button>` : ''}
       <div class="op-actions">
         <button type="button" class="btn sm" id="opPreview"${has ? '' : ' disabled'}>${icon('decks', 'sm')} Preview upgraded deck</button>
@@ -444,7 +452,7 @@ export function renderOptimize(body, ctx) {
         return `<div class="op-step${s.current ? ' here' : ''}"><div class="op-step-h"><b>Bracket ${s.bracket} · ${esc(s.name)}</b>${s.current ? '<span class="tiny op-est">now</span>' : `<button type="button" class="btn sm" data-bracket="${s.bracket}">Make it my goal</button>`}</div>
           <div class="tiny dim">${esc(s.note || '')}</div>${cost}${list}</div>`;
       }).join('')}</div>
-      <p class="tiny dim" style="margin:8px 0 0">Brackets follow Wizards' Commander Brackets (beta) and the app's Game Changers list. They also depend on how a deck plays, so talk it over with your table.</p>
+      <p class="tiny dim" style="margin:8px 0 0">Brackets follow Wizards' Commander Brackets (beta, December 14, 2026 update) and the app's Game Changers list: Bracket 3 allows no Permanent Fast Mana and no two-card combos, Bracket 4 up to six Game Changers (three fast mana), Bracket 5 anything legal. They also depend on how a deck plays, so talk it over with your table.</p>
     </details>`;
   }
 
@@ -528,8 +536,8 @@ export function renderOptimize(body, ctx) {
 
   async function save() {
     const g = plan.goal || {};
-    const suggested = `${ctx.name()} - ${(plan.style ? plan.style.label : 'upgrade').replace(/[^\w +-]/g, '')} B${g.bracket}${g.budget != null ? ' under ' + g.budget + ' USD' : ''}`;
-    let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library
+    const suggested = `${ctx.name()} - ${(plan.style ? plan.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'} B${g.bracket}${g.budget != null ? ' under ' + g.budget + ' USD' : ''}`;
+    let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'A new deck in your Deck Library. Your current list stays as it is.' : 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library (R23 shell2: no folder in the phone app)
     if (!name) return;
     name = String(name).replace(/[\\/:*?"<>|]/g, '').trim();
     if (!name) return;

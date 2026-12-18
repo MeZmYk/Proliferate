@@ -1,4 +1,4 @@
-# Fetches CC0 source recordings for render_sfx_samples.py. GPL-3.0-or-later.  Standard library only.
+# Fetches CC0 source recordings for render_sfx_samples.py. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.  Standard library only.
 #   python -I tools/audio/fetch_sources.py search OUT.json "query" [...]        (CC0-filtered Freesound search, max 8 s)
 #   python -I tools/audio/fetch_sources.py get id [id ...]                       (verify CC0 on the sound page, download)
 #   python -I tools/audio/fetch_sources.py kenney [pack ...]                     (Kenney CC0 audio packs, audio-only extract)

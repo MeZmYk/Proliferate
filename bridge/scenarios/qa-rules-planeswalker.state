@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Garruk Wildspeaker (loyalty 3): -1 makes a 3/3 Beast, loyalty 2; no second loyalty ability this turn (CR 606.3). (The Plains in hand only makes the bridge ask You again after the ability resolves.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains
+p0battlefield=Garruk Wildspeaker|Counters:LOYALTY=3
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

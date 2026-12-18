@@ -495,7 +495,9 @@ public class Launcher {
                 String rel = res.relativize(f).toString().replace('\\', '/');
                 if (rel.startsWith("cardsfolder/") || rel.startsWith("tokenscripts/") || rel.startsWith("adventure/")) continue;
                 Path to = run.resolve("res").resolve(rel);
-                if (Files.exists(to) && Files.size(to) == Files.size(f)) continue;   // already copied earlier
+                // already copied earlier: same bytes (2026-12-17: it compared sizes only, so a same-size edit of a res
+                // file, e.g. one name swapped in a format's ban list, never reached forge-run)
+                if (Files.exists(to) && Files.size(to) == Files.size(f) && Files.mismatch(to, f) == -1L) continue;
                 Files.createDirectories(to.getParent());
                 Files.copy(f, to, StandardCopyOption.REPLACE_EXISTING);
                 copied++;

@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Paladin en-Vec (protection from black and red) attacks: the Opponent's red Hill Giant can't block it, Grizzly Bears can (CR 702.16f).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Paladin en-Vec
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant;Grizzly Bears
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

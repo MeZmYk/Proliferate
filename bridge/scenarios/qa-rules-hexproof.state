@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Gladecover Scout (hexproof) is not a legal target for your Shock; Grizzly Bears is (CR 702.11b).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock
+p0battlefield=Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Gladecover Scout;Grizzly Bears
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

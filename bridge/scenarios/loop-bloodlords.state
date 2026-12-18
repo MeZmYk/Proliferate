@@ -1,0 +1,18 @@
+# R26 loops: NOT a loop. Five Defiant Bloodlords and one Chaplain's Blessing: five simultaneous "target opponent" triggers
+# of the same card, put on the stack together (nothing resolves between them). No "keep repeating?" offer.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chaplain's Blessing
+p0battlefield=Defiant Bloodlord;Defiant Bloodlord;Defiant Bloodlord;Defiant Bloodlord;Defiant Bloodlord;Plains;Swamp
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=40
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p3life=40
+p3battlefield=Mountain
+p3library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

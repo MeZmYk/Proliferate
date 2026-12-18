@@ -1,5 +1,5 @@
 # Renders Proliferate's original sound effects (pure synthesis, no samples) into bridge/web/app/assets/sfx/.
-# GPL-3.0-or-later.   Usage:  python tools/audio/render_sfx.py [name ...]
+# Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.   Usage:  python tools/audio/render_sfx.py [name ...]
 # Each sound has 2-4 variants (different seeds, micro-variation in timing, material and pitch of non-tonal layers).
 # Output: <name>_<n>.ogg (mono, Ogg Vorbis) + manifest.json {name: {"v": variants, "gain": dB}}.
 #

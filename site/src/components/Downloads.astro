@@ -1,0 +1,14 @@
+---
+import release from '../release.json'
+import Icon from './Icon.astro'
+const assets=release.assets as Array<{platform:string;size:number;version:string;url:string;sha256:string}>
+const asset=assets.find(a=>a.platform==='windows')
+---
+<article id="platforms" class="panel platform download-panel" data-section="download">
+<div class="row"><Icon name="windows" size={29}/><h3>Windows 10 & 11</h3><span class="tag">v{asset?.version||release.version}</span></div>
+<div class="package"><div><p>One ZIP includes the desktop app, Java runtime, Forge rules engine and prebuilt decks.</p><p class="small">64-bit Windows · 8 GB RAM recommended · 4 GB minimum</p></div>
+{asset?<a class="btn primary" data-cta="get-windows" data-platform="windows" data-version={asset.version} data-size={asset.size/1e6} href={asset.url}><Icon name="download"/>Download ZIP · {(asset.size/1e6).toFixed(1)} MB</a>:<div class="pending">Awaiting a verified Windows ZIP</div>}</div>
+{asset&&<details><summary>SHA-256</summary><code>{asset.sha256}</code></details>}
+</article>
+<details><summary>Verify your download</summary><p>Compare the SHA-256 value on the release with the hash of the file you saved. On Windows open PowerShell in that folder and run <code>Get-FileHash .\\your-file.zip -Algorithm SHA256</code> using its actual name. Stop if the values differ.</p></details>
+<details><summary>Why does Windows show a warning?</summary><p>The preview is unsigned. Windows may warn that it cannot verify the publisher. Check the release source and file hash before deciding whether to open it. If in doubt, leave the file closed.</p></details>

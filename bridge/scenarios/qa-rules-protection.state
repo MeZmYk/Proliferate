@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Paladin en-Vec (2/2 first strike, protection from black and red): Shock can't target it; it blocks red Hill Giant and takes no damage (CR 702.16b, 702.16e).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock;Plains
+p0battlefield=Hill Giant;Mountain
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Paladin en-Vec
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

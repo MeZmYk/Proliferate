@@ -1,0 +1,14 @@
+# R33 rules sweep: Unsummon your commander: asked; No keeps it in your hand
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Unsummon
+p0command=
+p0battlefield=Krenko, Mob Boss|IsCommander;Command Tower;Plains;Plains;Plains;Plains;Plains;Plains;Island;Island;Island;Island;Swamp;Swamp;Swamp;Swamp;Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

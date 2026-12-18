@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Vampire Nighthawk (2/3 flying deathtouch lifelink) blocked by Giant Spider (2/4 reach): the Spider dies to 2 deathtouch damage (CR 702.2b), the Nighthawk survives 2 damage, lifelink gains 2 (CR 702.15b). (The Plains in hand only makes the bridge give You priority in the second main phase, so the test sees marked damage.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains
+p0battlefield=Vampire Nighthawk
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Giant Spider
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

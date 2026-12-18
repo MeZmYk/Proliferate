@@ -2,9 +2,6 @@
 package mtgar.bridge;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -200,7 +197,7 @@ final class OptimizerPrices {
                 for (String n : part) if (!got.contains(n)) put(n, null, now, null);   // not found: remember for a day, no retry storm
                 fetched += got.size();
             }
-        } catch (java.net.ConnectException | java.net.UnknownHostException | java.net.http.HttpConnectTimeoutException off) {
+        } catch (java.net.ConnectException | java.net.UnknownHostException off) {   // R21 android: a connect timeout is a Net.ConnectTimeoutException (a ConnectException)
             out.addProperty("ok", false);
             out.addProperty("offline", true);
             out.addProperty("error", "Could not reach Scryfall (offline?). Suggestions still work; prices show as unknown.");
@@ -244,18 +241,19 @@ final class OptimizerPrices {
         return fetcher.post(body);
     }
 
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private static final Net.Client HTTP = Net.client(Duration.ofSeconds(8), false);   // R21 android: Net (was java.net.http; no redirects, as before)
 
     private static String httpPost(String json) throws Exception {
         for (int attempt = 0; attempt < 3; attempt++) {
-            HttpRequest rq = HttpRequest.newBuilder(URI.create(API)).timeout(Duration.ofSeconds(20))
+            Net.Request rq = Net.Request.get(API).timeout(Duration.ofSeconds(20))
                     .header("User-Agent", userAgent()).header("Accept", "application/json;q=0.9,*/*;q=0.8")
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)).build();
-            HttpResponse<String> res = HTTP.send(rq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    .post(json);
+            Net.Response res = HTTP.send(rq);
+            String resBody = res.string();
             if (res.statusCode() == 429) { Thread.sleep(2000L * (attempt + 1)); continue; }   // Scryfall: never ignore 429
             if (res.statusCode() / 100 != 2) throw new java.io.IOException("HTTP " + res.statusCode());
-            return res.body();
+            return resBody;
         }
         throw new java.io.IOException("Scryfall asked us to slow down (HTTP 429); try again in a minute");
     }

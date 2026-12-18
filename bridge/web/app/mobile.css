@@ -1,0 +1,1045 @@
+/* Proliferate: phone / tablet / touch layout for the app shell and its screens (R21 mscreens). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+   Every rule is scoped to a class that common/device.js puts on <html> (mobile, phone, tablet, touch, landscape,
+   portrait); the desktop gets none of them, so this file never changes the PC look. The game table has its own rules
+   (R21 mtable). Behaviour that CSS can't do (the More sheet, touch card previews, long-press) is in common/mobile.js. */
+
+/* elements only phones use: hidden everywhere else */
+.nav .label-short, .nav-more, .more-sheet, .touch-preview { display: none; }
+
+/* ================================================================ app frame */
+html.mobile, html.mobile body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.mobile .app { height: 100vh; height: 100dvh; }
+html.mobile .main { scroll-behavior: auto; -webkit-overflow-scrolling: touch; }
+/* the page's own Back tip says "right-click": a phone has no right-click */
+html.touch .back-hint { display: none; }
+
+/* ---------------------------------------------------------------- phone upright: bottom tab bar */
+html.phone.portrait { --tabbar-h: 60px; --safe-b: env(safe-area-inset-bottom, 0px); }
+html.phone.portrait .app { grid-template-columns: minmax(0, 1fr); }
+html.phone.portrait .nav {
+  position: fixed; z-index: 55; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + var(--safe-b));
+  flex-direction: row; align-items: stretch; gap: 2px; padding: 5px 6px calc(5px + var(--safe-b));
+  border-right: 0; border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(14, 20, 38, 0.97), rgba(8, 11, 22, 0.99));
+}
+html.phone.portrait .nav .brand, html.phone.portrait .nav .nav-sep, html.phone.portrait .nav .nav-foot,
+html.phone.portrait .nav a.nav-item[data-route="settings"], html.phone.portrait .nav a.nav-item[data-route="support"],
+html.phone.portrait .nav a.nav-item[data-route="about"] { display: none; }
+html.phone.portrait .nav a.nav-item, html.phone.portrait .nav .nav-more {
+  flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; align-items: center; gap: 3px;
+  padding: 4px 2px; border-radius: 12px; font-size: 11px; font-weight: 600; line-height: 1.1; color: var(--ink-dim);
+}
+html.phone.portrait .nav .nav-more {
+  display: flex; border: 0; background: transparent; font-family: inherit; cursor: pointer;
+}
+html.phone.portrait .nav .label { display: none; }
+html.phone.portrait .nav .label-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* items without a short name show their normal label, made short by CSS */
+html.phone.portrait .nav a.nav-item:not(:has(.label-short)) .label { display: block; }
+html.phone.portrait .nav a.nav-item .ico, html.phone.portrait .nav .nav-more .ico { width: 22px; height: 22px; }
+html.phone.portrait .nav a.nav-item[aria-current="page"], html.phone.portrait .nav .nav-more.current,
+html.phone.portrait.more-open .nav .nav-more {
+  color: var(--ink); background: linear-gradient(180deg, rgba(244, 184, 96, 0.16), rgba(244, 184, 96, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(244, 184, 96, 0.18);
+}
+html.phone.portrait .nav a.nav-item[aria-current="page"]::before { left: 22%; right: 22%; top: -6px; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
+html.phone.portrait .nav .nav-more.current .ico, html.phone.portrait .nav a.nav-item[aria-current="page"] .ico { color: var(--accent); }
+html.phone.portrait .main { padding-bottom: calc(var(--tabbar-h) + var(--safe-b)); }
+html.phone.portrait .main::before { left: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); background-size: min(560px, 120vw); }
+
+/* ---------------------------------------------------------------- phone on its side: a slim icon rail on the left */
+html.phone.landscape { --nav-w: 64px; --safe-l: env(safe-area-inset-left, 0px); }
+html.phone.landscape .app { grid-template-columns: calc(64px + var(--safe-l)) minmax(0, 1fr); }
+html.phone.landscape .nav { padding: 8px 6px 8px calc(6px + var(--safe-l)); gap: 2px; overflow-y: auto; overflow-x: hidden; }
+html.phone.landscape .nav .brand { padding: 2px 0 8px; justify-content: center; }
+html.phone.landscape .nav .brand img { width: 30px; height: 30px; }
+html.phone.landscape .nav .brand span, html.phone.landscape .nav .label, html.phone.landscape .nav .nav-foot { display: none; }
+html.phone.landscape .nav a.nav-item { justify-content: center; padding: 9px 0; flex: none; }
+html.phone.landscape .nav a.nav-item[aria-current="page"]::before { left: -6px; }
+html.phone.landscape .nav .nav-sep { margin: 4px 8px; flex: none; }
+
+/* ---------------------------------------------------------------- tablet upright (<= 820 px): an icon rail with names */
+@media (max-width: 820px) {
+  html.tablet { --nav-w: 76px; }
+  html.tablet .app { grid-template-columns: 76px minmax(0, 1fr); }
+  html.tablet .nav { padding: 16px 6px 12px; overflow-y: auto; }
+  html.tablet .nav a.nav-item { flex-direction: column; gap: 4px; padding: 9px 2px; font-size: 11px; line-height: 1.1; text-align: center; }
+  html.tablet .nav .label-short { display: block; }
+  html.tablet .nav a.nav-item:not(:has(.label-short)) .label { display: block; }
+  html.tablet .nav a.nav-item[aria-current="page"]::before { left: -6px; }
+}
+
+/* ---------------------------------------------------------------- the "More" sheet (common/mobile.js) */
+html.phone.portrait .more-sheet { display: block; position: fixed; inset: 0; z-index: 54; pointer-events: none; }
+html.phone.portrait .more-sheet .more-scrim { position: absolute; inset: 0; background: rgba(3, 5, 12, 0.6); opacity: 0; transition: opacity var(--med) var(--ease-out); }
+html.phone.portrait .more-sheet .more-panel {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); padding: 8px 12px 14px;
+  border-radius: 18px 18px 0 0; border: 1px solid var(--line-strong); border-bottom: 0;
+  background: linear-gradient(180deg, #172039, #0f1528); box-shadow: 0 -20px 60px -20px rgba(0, 0, 0, .9);
+  transform: translateY(calc(100% + var(--tabbar-h))); transition: transform var(--med) var(--ease-out);
+}
+html.phone.portrait .more-sheet.open { pointer-events: auto; }
+html.phone.portrait .more-sheet.open .more-scrim { opacity: 1; }
+html.phone.portrait .more-sheet.open .more-panel { transform: none; }
+.more-grip { width: 40px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .18); margin: 2px auto 10px; }
+.more-links { display: flex; flex-direction: column; gap: 2px; }
+.more-links a.more-item { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 12px; color: var(--ink); font-weight: 600; font-size: 16px; }
+.more-links a.more-item:hover { text-decoration: none; }
+.more-links a.more-item[aria-current="page"] { background: rgba(244, 184, 96, .12); box-shadow: inset 0 0 0 1px rgba(244, 184, 96, .18); }
+.more-links a.more-item[aria-current="page"] .ico { color: var(--accent); }
+.more-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 12px 0; margin-top: 6px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-dim); }
+.more-foot .server-dot { display: inline-flex; align-items: center; gap: 7px; }
+.more-foot .server-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-dim); }
+.more-foot .server-dot.ok::before { background: var(--good); }
+.more-foot .server-dot.loading::before { background: var(--warn); }
+.more-foot .server-dot.down::before { background: var(--bad); }
+
+/* ================================================================ screens on a phone */
+html.phone .view, html.phone .view.wide { padding: 16px 14px 28px; max-width: none; }
+html.phone.landscape .view, html.phone.landscape .view.wide { padding: 14px 18px 24px; }
+html.phone h1 { font-size: 26px; }
+html.phone h2 { font-size: 19px; }
+html.phone .page-head { gap: 12px; margin-bottom: 16px; align-items: stretch; }
+html.phone .page-head > div { min-width: 0; }
+html.phone .page-head .actions { gap: 8px; }
+html.phone .page-head p { font-size: 14px; }
+html.phone .head-back { gap: 10px; }
+html.phone .panel { padding: 16px 14px; }
+html.phone .section-title { flex-wrap: wrap; gap: 4px 12px; }
+html.phone .section-title > .dim { font-size: 12px; }
+html.phone .grid.c2, html.phone .grid.c3 { grid-template-columns: minmax(0, 1fr); }
+html.phone .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.phone .tbl-wrap, html.phone .table-scroll { overflow-x: auto; }
+html.phone .main::before { display: none; }   /* the faint emblem: lost at this size, and it costs paint on a phone */
+
+/* ---------------------------------------------------------------- Home */
+html.phone .hero { padding: 20px 18px 18px; grid-template-columns: minmax(0, 1fr); }
+html.phone .hero .brand-hero { max-width: 200px; }
+html.phone .hero h1 { font-size: 30px; }
+html.phone .hero p { font-size: 15px; margin: 10px 0 18px; }
+html.phone .hero-art { display: none; }
+html.phone .hero .cta { gap: 10px; }
+html.phone.portrait .hero .cta > .btn, html.phone.portrait .hero .cta > #resumeSlot:not(:empty) { flex: 1 1 100%; }
+html.phone.portrait .hero .cta .btn.xl { min-height: 56px; padding: 14px 20px; font-size: 18px; }
+html.phone.portrait .hero .cta .btn.lg { min-height: 50px; white-space: normal; text-align: center; }
+html.phone .modes { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+html.phone.landscape .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.phone .modes .mode { padding: 12px 14px; }
+html.phone .dgrid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 12px; }
+html.phone.portrait .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Home's recent decks: one row you swipe sideways (not a two-tile grid that hides the rest) */
+html.phone .dgrid.one-row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
+html.phone .dgrid.one-row > * { flex: 0 0 150px; scroll-snap-align: start; }
+html.phone .support-line { flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- Deck Library / Play deck lists */
+html.phone .page-head .actions .btn { flex: 1 1 auto; }
+html.phone .row { flex-wrap: wrap; }
+html.phone .search { max-width: none !important; }
+
+/* ---------------------------------------------------------------- Deck Lab: list, then analysis; tabs scroll sideways */
+html.phone .lab { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+html.phone .lab .left { position: static; }
+html.phone .lab .left textarea { height: 46vh; min-height: 220px; }
+html.phone .lab-head input.deck-name { min-width: 0; font-size: 22px; }
+html.phone .lab-head .actions { width: 100%; }
+html.phone .lab-head .actions .seg { width: 100%; overflow-x: auto; scrollbar-width: none; }
+html.phone .lab-head .actions .seg button { flex: 1 0 auto; }
+html.mobile .lab .tabs, html.phone .tabs {
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none;
+  margin-left: -14px; margin-right: -14px; padding: 0 10px;
+}
+html.mobile .lab .tabs::-webkit-scrollbar, html.phone .tabs::-webkit-scrollbar { display: none; }
+html.mobile .lab .tabs button, html.phone .tabs button { flex: none; scroll-snap-align: start; min-height: 44px; }
+html.phone .lab .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* charts and tables keep their size and scroll sideways rather than squashing */
+html.phone .lab .tbl, html.phone .lab table { max-width: 100%; }
+html.phone .lab .tbl-scroll { overflow-x: auto; }
+
+/* ---------------------------------------------------------------- Settings: no side index; one column */
+html.phone .settings { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+html.phone .settings > nav { display: none; }
+html.phone .set-cols { column-count: 1 !important; }
+html.phone .set-row { gap: 12px; }
+html.phone .set-row .seg { flex-wrap: wrap; }
+html.phone .about-cols { column-count: 1 !important; }
+
+/* ================================================================ touch: no hover-only information, bigger targets */
+html.touch .btn { min-height: 44px; }
+html.touch .btn.sm { min-height: 38px; padding: 7px 12px; }
+html.touch .btn.icon.sm { width: 38px; }
+html.touch .seg button { min-height: 40px; }
+html.touch input[type="text"], html.touch input[type="search"], html.touch input[type="number"], html.touch input[type="url"],
+html.touch select, html.touch textarea { font-size: 16px; }   /* phones zoom into smaller text fields */
+/* a tap leaves :hover stuck on a finger device: no lifting, tilting or zooming tiles */
+html.touch .tile:hover, html.touch .mode:hover, html.touch a.mode:hover, html.touch .deck-card:hover, html.touch .dtile-main:hover,
+html.touch .cmd-tile:hover, html.touch .btn:hover { transform: none; }
+html.touch .dtile-main:hover .dtile-art.pair .card-img:nth-of-type(1) { transform: rotate(-4deg); }
+html.touch .dtile-main:hover .dtile-art.pair .card-img:nth-of-type(2) { transform: rotate(5deg); }
+/* deck tiles: Rename / Delete hid behind a hover; a finger gets the "..." button (always there) and a long-press */
+html.touch .dtile-acts { opacity: 1; transform: none; pointer-events: auto; top: 8px; right: 8px; }
+html.touch .dtile-acts .dtile-act[data-act="rename"], html.touch .dtile-acts .dtile-act[data-act="delete"] { display: none; }
+html.touch .dtile-act[data-act="menu"] { width: 36px; height: 36px; border-radius: 50%; }
+html.touch .dtile-main, html.touch .dtile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+html.touch .dmenu button { padding: 12px 12px; font-size: 15px; }
+html.touch .dmenu kbd { display: none; }
+/* a phone: the deck menu is a sheet at the bottom of the screen */
+html.phone .dmenu {
+  position: fixed; left: 0 !important; right: 0 !important; top: auto; bottom: 0; z-index: 70; min-width: 0;
+  padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0;
+  box-shadow: 0 0 0 100vmax rgba(3, 5, 12, .6), 0 -20px 60px -20px rgba(0, 0, 0, .9);
+  animation: sheet-up var(--med) var(--ease-out);
+}
+html.phone .dmenu::before { content: attr(aria-label); display: block; padding: 4px 12px 10px; font-size: 13px; color: var(--ink-dim); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+
+/* ================================================================ toasts and dialogs */
+html.phone .toasts { left: 10px; right: 10px; bottom: 12px; align-items: stretch; }
+html.phone.portrait:not(.in-game) .toasts { bottom: calc(var(--tabbar-h) + var(--safe-b) + 10px); }   /* above the tab bar (a game covers the bar) */
+html.phone .toast { max-width: none; }
+/* dialogs: a sheet from the bottom edge, buttons full width */
+html.phone dialog.modal, html.phone dialog.modal.wide {
+  width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: 0;
+  animation: sheet-up var(--med) var(--ease-out);
+}
+html.phone.landscape dialog.modal, html.phone.landscape dialog.modal.wide { width: min(640px, 100vw); margin: auto auto 0; }
+html.phone dialog.modal .m-body { padding: 18px 16px 6px; }
+html.phone dialog.modal .m-foot { flex-wrap: wrap; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 8px; }
+html.phone dialog.modal .m-foot .btn { flex: 1 1 auto; }
+html.phone dialog.modal .m-content .row { flex-wrap: wrap; }
+html.phone dialog.modal textarea { min-height: 34vh; }
+
+/* ================================================================ touch card preview (common/mobile.js) */
+html.touch .touch-preview {
+  display: grid; place-items: center; align-content: center; gap: 12px; position: fixed; inset: 0; z-index: 1100;
+  background: rgba(3, 5, 12, .72); opacity: 0; transition: opacity var(--fast) var(--ease-out);
+}
+html.touch .touch-preview.on { opacity: 1; }
+html.touch .touch-preview .card-img { width: min(300px, 78vw, 62dvh); --w: min(300px, 78vw, 62dvh); box-shadow: 0 30px 70px -14px rgba(0, 0, 0, .9); }
+.touch-preview-hint { font-size: 13px; color: var(--ink-dim); }
+
+/* ================================================================ screen fixes found at 390 px (things that ran off the right edge) */
+/* Play / Deck Lab: the format buttons (Commander ... Oathbreaker) are one strip you swipe */
+html.phone .page-head .actions .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+html.phone .page-head .actions .seg::-webkit-scrollbar { display: none; }
+html.phone .page-head .actions .seg button { flex: 1 0 auto; white-space: nowrap; }
+html.phone .page-head .actions:has(> .seg) { width: 100%; }
+/* Play with friends: one column that fits */
+html.mobile .ol-grid { grid-template-columns: minmax(0, 1fr); }
+/* Settings > Sound: the sliders fit the panel */
+html.phone .sw-audio { grid-template-columns: minmax(0, 1fr) !important; }
+html.phone .sw-audio .sw-row { grid-template-columns: 88px minmax(0, 1fr) 40px; }
+html.phone .sw-audio input[type="range"] { min-width: 0; width: 100%; }
+/* About: the logo is smaller and the heading gets the full width */
+html.phone .about-brand { gap: 14px; }
+html.phone .about-brand img { width: 150px; }
+html.phone .about-brand > div { min-width: 0; flex: 1 1 100%; }
+/* Play: the start bar stays at the bottom, compact: difficulty + a two-line summary, then the two buttons side by side */
+html.phone .start-bar { gap: 8px 10px; padding: 10px 12px; margin-top: 14px; }
+html.phone.portrait .start-bar { position: sticky; bottom: 6px; }
+html.phone.landscape .start-bar { position: static; }
+html.phone .start-bar .sb-label { display: none; }
+html.phone .start-bar .sb-group { flex: 0 0 auto; }
+html.phone .start-bar .summary { min-width: 0; flex: 1 1 150px; font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+html.phone .start-bar #startErr:empty { display: none; }
+html.phone .start-bar #startErr { flex: 1 1 100%; max-width: none !important; }
+html.phone .start-bar .btn.lg { flex: 1 1 0; min-height: 48px; padding: 10px 12px; font-size: 15px; white-space: normal; }
+/* line charts (common/charts.js): a finger taps or drags along the chart; its values show without a hover */
+html.touch .chart .tip.on { opacity: 1; }
+html.touch .chart svg .hit { touch-action: pan-y; }
+/* Deck Lab on a phone: the list folds to its status line ("Edit list" opens it; common/mobile.js) */
+.m-fold { display: none; }
+html.phone .lab .left .m-fold { display: inline-flex; }
+html.phone .lab .left.m-folded textarea, html.phone .lab .left.m-folded .cmd-pick, html.phone .lab .left.m-folded .panel-title .tiny { display: none; }
+html.phone .lab .left.m-folded .editor .status { margin-bottom: 0; }
+/* About: the keyboard-shortcuts panel means nothing to a finger */
+html.touch .about-cols > section.panel:has(> .keys) { display: none; }
+/* phone-only rows (e.g. "Open a deck file…" in the import dialog, views/library.js) */
+.m-only { display: none !important; }
+html.mobile .m-only { display: flex !important; }
+.m-file-row { align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+html.touch dialog.modal:focus-visible { box-shadow: 0 40px 120px -20px rgba(0, 0, 0, .9); }
+html.touch .op-buy { display: inline-block; padding: 10px 8px; margin: -10px -8px; }   /* Optimize: Buy links get a finger-sized hit area */
+/* a phone on its side has ~400 px of height: the Lab's format strip, Save and Play share one row */
+html.phone.landscape .lab-head .actions { flex-wrap: nowrap; }
+html.phone.landscape .lab-head .actions .seg { width: auto; flex: 1 1 auto; min-width: 0; }
+html.phone.landscape .lab-head .actions .btn { flex: 0 0 auto; }
+html.phone.landscape .page-head { margin-bottom: 12px; }
+html.phone.landscape .lab .left textarea { height: 60vh; }
+/* R21 android: in the Android app (html.android, common/platform.js) the PC-only items are hidden: the decks live inside
+   the app (no file manager to open), and a new APK brings app and card updates (no self-update, no card download). */
+html.android #openFolder,
+html.android #s-cards, html.android #s-updates,
+html.android a[href="#s-cards"], html.android a[href="#s-updates"] { display: none !important; }
+
+/* ================================================================ R22 mobileux: a native phone app (shell)
+   The owner tried the R21 phone layout on a real Samsung and found it clunky ("the windows... everything"). Phones now
+   get: a top app bar (Back + screen name, safe-area aware), a 5-tab bottom bar, pages without the desktop heading
+   block, dialogs as full-screen pages (text boxes, wide ones) or bottom sheets with a close button in one fixed place,
+   sticky Deck Lab tabs, no scroll areas inside the page, and 12 px as the smallest label. Scoped to html.phone /
+   html.touch like everything above: the desktop gets none of it. */
+.m-appbar, .m-x { display: none; }
+html.phone { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); }
+
+/* ---------------------------------------------------------------- top app bar (upright) */
+html.phone.portrait { --appbar-h: 52px; }
+html.phone.portrait .app { grid-template-rows: auto minmax(0, 1fr); }
+html.phone.portrait .m-appbar {
+  display: flex; align-items: center; gap: 2px; position: relative; z-index: 50; min-width: 0;
+  height: calc(var(--appbar-h) + var(--safe-t)); padding: var(--safe-t) calc(6px + var(--safe-r)) 0 calc(6px + var(--safe-l));
+  background: linear-gradient(180deg, rgba(15, 21, 40, 0.98), rgba(10, 14, 28, 0.98));
+  border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px -12px rgba(0, 0, 0, .9);
+}
+.m-appbar .m-back {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.m-appbar .m-back[hidden] { display: none; }
+.m-appbar .m-back:active { background: rgba(255, 255, 255, .08); }
+.m-appbar .m-back svg { width: 24px; height: 24px; }
+.m-appbar .m-title {
+  flex: 1 1 auto; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 650 19px/1.2 var(--font-display); letter-spacing: -0.01em; color: var(--ink);
+}
+.m-appbar .m-back:not([hidden]) + .m-title { padding-left: 2px; }
+.m-appbar .m-title:has(.m-brand) { display: flex; align-items: center; gap: 10px; }
+.m-appbar .m-brand { width: 30px; height: 30px; flex: none; }
+.m-appbar .m-word { height: 20px; width: auto; }
+.m-appbar .m-bar-acts { flex: none; display: flex; gap: 4px; }
+.m-appbar .m-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; opacity: 0; pointer-events: none; overflow: hidden; transition: opacity var(--fast); }
+.m-appbar .m-progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: m-progress 1s linear infinite; }
+html.m-loading .m-appbar .m-progress { opacity: 1; transition-delay: 150ms; }
+@keyframes m-progress { from { left: -40%; } to { left: 100%; } }
+
+/* the page's own heading block: the bar already names the screen and has Back */
+html.phone.portrait .page-head .back-btn, html.phone.portrait .page-head .eyebrow { display: none; }
+html.phone.portrait:not([data-route="about"]) .page-head h1 { display: none; }
+html.phone.portrait .page-head p { margin-top: 0; font-size: 14px; line-height: 1.45; }
+html.phone.portrait .page-head:has(> .head-back > div > h1:only-child), html.phone.portrait .support-head { margin-bottom: 0; }
+html.phone.portrait .view, html.phone.portrait .view.wide { padding-top: 14px; }
+html.phone.portrait .hero .brand-hero { display: none; }   /* Home: the bar shows the logo */
+html.phone.portrait .hero h1 { margin-top: 0; }
+
+/* ---------------------------------------------------------------- bottom tab bar: five tabs (Deck Lab lives under Decks) */
+html.phone.portrait .nav a.nav-item[data-route="lab"] { display: none; }
+html.phone.portrait .nav a.nav-item, html.phone.portrait .nav .nav-more { font-size: 12px; }
+html.phone.portrait[data-route="lab"] .nav a.nav-item[data-route="decks"] {
+  color: var(--ink); background: linear-gradient(180deg, rgba(244, 184, 96, 0.16), rgba(244, 184, 96, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(244, 184, 96, 0.18);
+}
+html.phone.portrait[data-route="lab"] .nav a.nav-item[data-route="decks"] .ico { color: var(--accent); }
+html.phone.portrait .nav { padding-left: calc(6px + var(--safe-l)); padding-right: calc(6px + var(--safe-r)); }
+html.phone.portrait .toasts { bottom: calc(var(--tabbar-h) + var(--safe-b) + 10px); }
+html.phone.landscape .nav { padding-top: calc(8px + var(--safe-t)); }
+html.phone.landscape .main { padding-right: var(--safe-r); }
+
+/* ---------------------------------------------------------------- dialogs: sheets and full-screen pages */
+html.phone dialog.modal::after { display: none; }   /* the corner ornaments sit on the screen's corners */
+html.phone dialog.modal { overflow: hidden; display: flex; flex-direction: column; }
+html.phone dialog.modal:not([open]) { display: none; }
+html.phone dialog.modal > form { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+html.phone dialog.modal .m-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px 8px; }
+html.phone dialog.modal .m-body h2 { font-size: 20px; line-height: 1.25; padding-right: 48px; margin-bottom: 12px; }
+html.phone dialog.modal .m-body p { font-size: 15px; }
+html.phone dialog.modal .m-foot { flex: none; border-top: 1px solid var(--line); background: rgba(10, 14, 28, .6); }
+html.phone dialog.modal .m-foot .btn { min-height: 48px; flex: 1 1 0; }
+html.phone dialog.modal .m-foot .btn.primary { order: 9; }
+html.phone dialog.modal .m-x {
+  display: grid; place-items: center; position: absolute; z-index: 3; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, .06); color: var(--ink); cursor: pointer;
+}
+html.phone dialog.modal .m-x svg { width: 20px; height: 20px; }
+html.phone dialog.modal .m-x:active { background: rgba(255, 255, 255, .14); }
+/* a sheet: grip on top, rounded top corners, never taller than the visible screen */
+html.phone dialog.modal:not(.m-full) { max-height: min(88dvh, calc(var(--m-vvh, 100dvh) - var(--safe-t) - 12px)); }
+html.phone dialog.modal:not(.m-full) > form::before { content: ""; position: absolute; top: 7px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(255, 255, 255, .18); }
+html.phone dialog.modal:not(.m-full) .m-body { padding-top: 22px; }
+html.phone dialog.modal:not(.m-full) .m-x { top: 12px; }
+/* a full-screen page: the title bar on top (with the close button), the content scrolls, the buttons stay at the bottom */
+html.phone dialog.modal.m-full {
+  width: 100vw; max-width: 100vw; height: var(--m-vvh, 100dvh); max-height: var(--m-vvh, 100dvh); margin: 0; inset: 0 auto auto 0;
+  border-radius: 0; border: 0; animation: m-page-in var(--med) var(--ease-out);
+}
+html.phone dialog.modal.m-full::before { display: none; }
+html.phone dialog.modal.m-full .m-body { padding: 0 16px 10px; }
+html.phone dialog.modal.m-full .m-body h2 {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; min-height: calc(56px + var(--safe-t));
+  margin: 0 -16px 12px; padding: var(--safe-t) 60px 0 16px; font-size: 19px;
+  background: linear-gradient(180deg, #172039, #141c33); border-bottom: 1px solid var(--line);
+}
+html.phone dialog.modal.m-full .m-x { top: calc(6px + var(--safe-t)); right: 6px; background: transparent; }
+html.phone dialog.modal.m-full .m-foot { padding-bottom: calc(12px + var(--safe-b)); }
+html.phone dialog.modal.m-full textarea { min-height: 0; height: max(150px, calc(var(--m-vvh, 100dvh) - 480px)); resize: none; }
+html.phone.m-kbd dialog.modal.m-full .m-foot { padding-bottom: 10px; }
+@keyframes m-page-in { from { transform: translateY(24px); opacity: 0; } }
+html.phone.landscape dialog.modal.m-full { width: 100vw; }
+
+/* ---------------------------------------------------------------- Deck Lab: the analysis tabs stay on screen */
+html.phone .lab > .panel:not(.left) > .tabs {
+  position: sticky; top: 0; z-index: 20; margin-top: -16px; padding-top: 2px;
+  background: linear-gradient(180deg, rgba(17, 24, 44, .99), rgba(15, 21, 40, .97));
+  box-shadow: 0 8px 14px -12px rgba(0, 0, 0, .9);
+}
+html.phone .lab .tabs button { font-size: 14px; }
+html.phone.portrait .lab-head { gap: 10px; }
+html.phone.portrait .lab-head .actions { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; }
+html.phone.portrait .lab-head .actions .seg { grid-column: 1 / -1; }
+html.phone.portrait .lab-head .actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- no scroll areas inside the page */
+/* Play > My decks: one row you swipe sideways (it was a short box that scrolled inside the page) */
+html.phone .setup2 .cmd-grid.dgrid {
+  display: flex; max-height: none; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none;
+  margin: 0 -14px; padding: 4px 14px 8px; gap: 12px;
+}
+html.phone .setup2 .cmd-grid.dgrid::-webkit-scrollbar { display: none; }
+html.phone .setup2 .cmd-grid.dgrid > * { flex: 0 0 136px; scroll-snap-align: start; }
+/* (R29 screens: the precon list no longer shows inline on a phone: common/picker.js opens a full-screen picker) */
+html.phone .editor .problems { max-height: none; overflow: visible; }
+
+/* ---------------------------------------------------------------- finger-sized controls and readable labels */
+html.touch .pip-filter { gap: 6px; }
+html.touch .pip-filter .pip { width: 38px; height: 38px; font-size: 14px; }
+html.touch input[type="checkbox"]:not(.switch input), html.touch input[type="radio"] { width: 22px; height: 22px; }
+html.phone .tiny { font-size: 12px; }
+html.phone .dtile-sub .pip, html.phone .deck-card .body .pip { width: 18px; height: 18px; font-size: 11px; }
+html.touch .about-brand a, html.touch .support-hero a:not(.btn) { display: inline-block; padding: 8px 0; }
+html.phone .section-title > .dim { font-size: 13px; }
+html.phone .setup2 { grid-template-columns: minmax(0, 1fr); }
+html.phone .setup2 > *, html.phone .setup-row > * { min-width: 0; }
+html.phone .panel-title { flex-wrap: wrap; row-gap: 10px; }
+html.phone .panel-title > .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+html.phone .panel-title > .seg::-webkit-scrollbar { display: none; }
+/* R22 mobileux: in the Android app there is no "My decks folder" to open (the decks live inside the app) */
+html.android.phone #folder { display: none; }
+
+/* ================================================================ R23 shell: refinements from the overnight phone passes
+   (phone / touch scoped like everything above: the desktop gets none of it) */
+/* Deck Library: Import list and New deck share the row (they sat at the right edge with an empty strip beside them) */
+html.phone.portrait .page-head .actions:has(> #import) { width: 100%; display: flex; }
+html.phone.portrait .page-head .actions:has(> #import) > .btn { flex: 1 1 0; min-width: 0; }
+/* typing: the tab bar leaves room for the keyboard (common/mobile.js sets m-kbd); a full-screen text box gets the room */
+html.phone.portrait.m-kbd .nav { display: none; }
+html.phone.portrait.m-kbd .main { padding-bottom: 0; }
+html.phone.portrait.m-kbd .toasts { bottom: 10px; }
+html.phone.m-kbd dialog.modal.m-full textarea { height: max(150px, calc(var(--m-vvh, 100dvh) - 230px)); }
+/* the server's state: a small chip in the app bar while it can't be reached (common/mobile.js serverWatch) */
+.m-offline-chip { display: none; }
+html.m-offline .m-appbar .m-offline-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 650; color: #ffb4ab; background: rgba(255, 107, 94, .12); border: 1px solid rgba(255, 107, 94, .35);
+}
+html.m-offline .m-appbar .m-offline-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+/* Optimize: the goal chips (style, bracket, budget) were 27 px tall with 10-11 px labels */
+html.touch .op-goals { row-gap: 12px; }
+html.touch .op-goals .grp { gap: 8px; }
+html.touch .op-chip { min-height: 38px; padding: 6px 14px; font-size: 14px; }
+html.touch .op-chip .cur { font-size: 12px; }
+html.touch .op-goals select, html.touch .op-goals input[type=number] { min-height: 38px; padding: 6px 12px; font-size: 16px; }
+html.touch .op-goals input[type=number] { width: 110px; }
+html.phone .op-goals .gl, html.phone .op-sum .k, html.phone .op-proj .row2 .hd { font-size: 12px; }
+html.phone .op-ring .lbl { font-size: 12.5px; }
+html.phone .op-ring .wd, html.phone .op-gain { font-size: 12px; }
+html.phone .op-gc { font-size: 11.5px; }
+html.touch .op-card > summary { min-height: 40px; }
+/* Test vs AI results: the stat boxes two by two (one per row made a long empty column), tighter table cells */
+html.phone #results .grid.c3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html.phone #results .stat { padding: 12px 12px; }
+html.phone #results .stat .k { letter-spacing: .04em; }
+html.phone #results .tbl-wrap th, html.phone #results .tbl-wrap td { padding: 8px 7px; }
+html.phone #results .tbl-wrap td { font-size: 13px; }
+/* the phone app runs one test game at a time (Platform limits): no Threads box that does nothing */
+html.android label.field:has(> #threads) { display: none; }
+/* Settings: a label with a row of choices stacks (the buttons wrapped into a ragged 2x2 or a column at the right) */
+html.phone .settings .set-row:has(> .seg) { flex-direction: column; align-items: stretch; gap: 10px; }
+html.phone .settings .set-row:has(> .seg) > .seg { display: flex; flex-wrap: nowrap; width: 100%; }
+html.phone .settings .set-row:has(> .seg) > .seg > button { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; }
+/* Play with friends: a seat on two lines (number, Friend/AI, remove; then what the seat brings) instead of a lone x row */
+html.phone .ol-seat:not(.ol-me) { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; }
+html.phone .ol-seat:not(.ol-me) > .seg { justify-self: start; }
+html.phone .ol-seat:not(.ol-me) > .dim.small { grid-column: 2 / 3; grid-row: 2; }
+html.phone .ol-seat:not(.ol-me) > .btn.ghost { grid-column: 3; grid-row: 1; margin-left: 0; }
+/* text links inside sentences (Details, Report bugs, Turn on online insights): a finger-sized hit area, same layout */
+html.touch #main p a:not(.btn):not(.op-buy), html.touch #main li a:not(.btn):not(.op-buy), html.touch #insLine a,
+html.touch #main .tiny a:not(.btn):not(.op-buy), html.touch #main .op-links a:not(.btn) { padding-block: 9px; }
+html.phone .op-buy { font-size: 12.5px; }
+/* Real curve > In real games: the two boxes stack (the mana bars and their key ran 37 px past the screen: a sideways scroll) */
+html.phone.portrait .rc-mrow { grid-template-columns: minmax(0, 1fr); }
+html.phone .rc-mana em { font-size: 12px; }
+/* Play: on a narrow phone (360 px) the bar was 189 px tall (difficulty alone, then the summary with "Watch AI play it"
+   squeezed to three lines beside it, then Start game alone) and hid the deck tiles. Now: difficulty + summary, then the
+   two buttons side by side, at every phone width */
+html.phone .start-bar .summary { flex: 1 1 calc(100% - 200px); }
+html.phone .start-bar .btn.lg { flex: 1 1 40%; }
+/* tablet upright: the rail's names at the 12 px minimum (they were 11 px) */
+@media (max-width: 820px) { html.tablet .nav a.nav-item { font-size: 12px; } }
+/* R24 final: "Full report" is shown again in the phone app: MainActivity opens the app's own /results/ pages inside the
+   app (a report view with the pl_key cookie; Back returns to the app) instead of the phone's browser */
+html.phone .ol-where code, html.phone .ol-lan-list code { font-size: 12px; }
+html.phone .rc-sub { font-size: 12px; }
+/* Play > Options: Starting life (Format 40 30 20 Custom) ran 15 px past its panel at 360 px; the choice rows fill the line */
+html.phone .setup2 .opt-line > .seg { display: flex; flex-wrap: nowrap; width: 100%; max-width: 100%; }
+html.phone .setup2 .opt-line > .seg > button { flex: 1 1 auto; min-width: 0; padding-left: 6px; padding-right: 6px; }
+
+/* ------------------------------------------------------------------ R23 shell2 (a second phone pass over the shell) */
+/* Settings > Sound: the Music choice cut its option text ("Automatic (calm on menus, battle i"): label on top, full width */
+html.phone #s-sound .sw-audio .sw-line > label:has(> select) { flex-direction: column; align-items: stretch; gap: 8px; }
+html.phone #s-sound .sw-audio .sw-line > label:has(> select) > select { width: 100%; max-width: none; }
+/* Support: the "I've supported" check box sat beside a centred two-line label */
+html.phone .supporter-toggle { text-align: left; max-width: 340px; }
+html.phone .supporter-toggle > input { flex: none; }
+/* Play with friends lobby: a friend with two chips ("Not ready", "Home network") squeezed the name to two lines and cut
+   the deck to "Choosing a d...": with two or more chips they go under the name */
+html.phone .ol-row:has(> .ol-badges > :nth-child(2)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; }
+html.phone .ol-row:has(> .ol-badges > :nth-child(2)) > .ol-badges { grid-column: 2; grid-row: 2; justify-content: flex-start; }
+html.phone .ol-row:has(> .ol-badges > :nth-child(2)) > .btn { grid-column: 3; grid-row: 1; }
+/* Play at 360 px: "Watch AI play it" broke onto two lines in the start bar, and Variant's "Team battle" too */
+@media (max-width: 380px) {
+  html.phone .start-bar .btn.lg { white-space: nowrap; padding-left: 10px; padding-right: 10px; gap: 6px; font-size: 14.5px; }
+  html.phone .setup2 .opt-line > .seg > button { white-space: nowrap; font-size: 13px; padding-left: 4px; padding-right: 4px; }
+}
+/* touch: a check box beside a long label was squeezed by the flex row (14-20 px wide on Play with friends at 800 px) */
+html.touch #main label > input[type="checkbox"] { flex-shrink: 0; }
+/* tablet: the start bar's "AI difficulty" label was 11 px; Home's "Open library" link a 20 px tall target */
+html.tablet .start-bar .sb-label { font-size: 12px; }
+html.tablet .section-title > a.small { padding-block: 9px; }
+/* R24 final: Play on a phone on its side (915x412): the Start bar sat at the end of a long page (Start game below the
+   fold, behind the whole precon list): a compact one-line bar that stays at the bottom (not while typing) */
+html.phone.landscape .start-bar { position: sticky; bottom: 4px; flex-wrap: nowrap; gap: 10px; padding: 6px 10px; margin-top: 10px; }
+html.phone.landscape .start-bar .summary { flex: 1 1 auto; font-size: 12px; -webkit-line-clamp: 2; }
+html.phone.landscape .start-bar .btn.lg { flex: 0 0 auto; min-height: 44px; padding: 8px 14px; font-size: 14px; white-space: nowrap; }
+html.phone.landscape .start-bar:has(#startErr:not(:empty)) { flex-wrap: wrap; }
+html.phone.landscape.m-kbd .start-bar { position: static; }
+
+/* ------------------------------------------------------------------ R27 screens: phone pass over the menus (docs/MOBILE-SCREENS-AUDIT.md)
+   phone / touch scoped like everything above: the desktop gets none of it */
+/* Test vs AI (Home's focused page): "Use the list open in the Deck Lab: <name>" ran 105 px past the screen (a sideways
+   scroll of the whole page); it wraps now, a long deck name included */
+html.phone .tchoose-open { display: block; width: 100%; max-width: 100%; white-space: normal; text-align: left; line-height: 1.35; height: auto; padding-top: 10px; padding-bottom: 10px; }
+html.phone .tchoose-open > .ico { vertical-align: -3px; margin-right: 6px; }
+html.phone .tchoose-open > b { overflow-wrap: anywhere; }
+/* deck tiles: the "..." button sat on the commander card (over its name and cost); it moves under the card, beside the
+   colour pips, so the whole card shows, and gets a finger-sized 40 px */
+html.phone.touch .dtile-acts { top: auto; bottom: 10px; right: 6px; }
+html.phone.touch .dtile-act[data-act="menu"] { width: 40px; height: 40px; }
+html.phone.touch .dtile:has(.dtile-acts) .dtile-sub { min-height: 40px; padding-right: 44px; }
+/* Sample hand: New hand / Mulligan / Keep / Draw next card were four buttons of four widths in a ragged 2 + 2:
+   now a 2 x 2 of equal buttons */
+html.phone .row:has(> [data-act="mull"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; flex: 1 1 100%; }
+html.phone .row:has(> [data-act="mull"]) > .btn { width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; }
+html.phone.landscape .row:has(> [data-act="mull"]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Test vs AI form: Run test and Watch AI play it were two widths, stacked at the left; now one row of two equal buttons */
+html.phone #form .row:has(> #run) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html.phone.landscape #form .row:has(> #run) { max-width: 520px; }
+html.phone #form .row:has(> #run) > .btn { width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 15px; white-space: nowrap; }
+html.phone #form .row:has(> #run) > #runErr { grid-column: 1 / -1; }
+html.phone #form .row:has(> #run) > #runErr:empty { display: none; }
+/* Test vs AI results: the card and opponent tables were 7-30 px wider than the panel (the last column cut, headers on
+   four lines); tighter cells and plain header letters make them fit at 360-412 px */
+html.phone #results .tbl th { padding: 8px 5px; letter-spacing: 0; line-height: 1.25; vertical-align: bottom; }
+html.phone #results .tbl td { padding: 8px 5px; }
+html.phone #results .tbl th:first-child, html.phone #results .tbl td:first-child { padding-left: 10px; }
+@media (max-width: 380px) { html.phone #results .tbl th, html.phone #results .tbl td { padding-left: 3px; padding-right: 3px; } }
+/* ...and an odd stat box at the end of a group (Commander: 3 boxes) fills the row instead of leaving a hole */
+html.phone #results .grid.c3 > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Real curve: the role chips (Proactive 31, Ramp 9 ...) were 30 px tall */
+html.touch .rc-role { min-height: 40px; padding: 6px 12px; }
+html.touch .rc-role-list { gap: 8px; }
+/* Optimize: each goal's label (Style, Bracket, Budget) on its own line, so the chips start on one left edge instead of
+   wrapping under the label */
+html.phone .op-goals .grp { flex-wrap: wrap; }
+html.phone .op-goals .grp > .gl { flex: 1 1 100%; margin: 0; }
+/* Optimize > Bracket ladder: the card lines were 20 px tall (a name is a tap target: its card) */
+html.touch .op-step li { padding-block: 5px; }
+/* Play / Test vs AI: the opponent count (1 2 3) was 33-36 px wide */
+html.touch .seg > button { min-width: 44px; }
+/* Home: "Open library" was a 20 px tall link (tablets already had this) */
+html.touch .section-title > a.small { padding-block: 10px; }
+/* Settings: a long label beside one button (Your card scripts, Forget remembered answers, Install / Undo updates) was
+   squeezed to a narrow column (11 lines); the label goes on top and the button takes the full width */
+html.phone.portrait .settings .set-row:has(> .btn) { flex-direction: column; align-items: stretch; gap: 10px; }
+html.phone.portrait .settings .set-row:has(> .btn) > .btn { width: 100%; }
+/* Settings > Sound: "Reset sound settings" was a 15 px tall link (its padding is inline): a taller invisible hit area */
+html.touch .settings .linklike[data-reset] { position: relative; }
+html.touch .settings .linklike[data-reset]::after { content: ""; position: absolute; left: -6px; right: -6px; top: -14px; bottom: -14px; }
+
+/* ================================================================== R29 screens: phone-first pass over the menus
+   (docs/mobile-audit-r29/screens/REPORT.md; ids M01-M11, m01-m17, p1-p6 below). Scoped to html.phone / .touch / .android
+   like everything above: the desktop gets none of it. */
+html:not(.phone) .ph-only { display: none !important; }   /* phone-only elements the views add (class ph-only) */
+.m-pick-field, .m-ed { display: none; }
+
+/* ---------------------------------------------------------------- M01 / m02 / m08: a phone on its side */
+/* a compact title row (the upright app bar: Back + the screen's name) instead of the desktop page heading */
+html.phone.landscape { --appbar-h: 44px; }
+html.phone.landscape .app { grid-template-rows: auto minmax(0, 1fr); }
+html.phone.landscape .nav { grid-column: 1; grid-row: 1 / -1; padding-top: calc(6px + var(--safe-t)); padding-bottom: 6px; gap: 4px; }
+html.phone.landscape .m-appbar {
+  display: flex; align-items: center; gap: 2px; position: relative; z-index: 50; min-width: 0; grid-column: 2; grid-row: 1;
+  height: calc(var(--appbar-h) + var(--safe-t)); padding: var(--safe-t) calc(8px + var(--safe-r)) 0 4px;
+  background: linear-gradient(180deg, rgba(15, 21, 40, 0.98), rgba(10, 14, 28, 0.98));
+  border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px -12px rgba(0, 0, 0, .9);
+}
+html.phone.landscape .main { grid-column: 2; grid-row: 2; }
+html.phone.landscape .m-appbar .m-title { font-size: 17px; }
+html.phone.landscape .m-appbar .m-brand { width: 26px; height: 26px; }
+html.phone.landscape .m-appbar .m-word { height: 17px; }
+html.phone.landscape .page-head .back-btn, html.phone.landscape .page-head .eyebrow { display: none; }
+html.phone.landscape:not([data-route="about"]) .page-head h1 { display: none; }
+html.phone.landscape .page-head:has(> .head-back > div > h1:only-child), html.phone.landscape .support-head { margin-bottom: 0; }
+html.phone.landscape .view, html.phone.landscape .view.wide { padding-top: 10px; }
+html.phone.landscape .page-head { margin-bottom: 10px; }
+/* p4 / m05: the long description under a heading (said on the desktop) is left out: a phone gets straight to the screen */
+html.phone :is(.view[data-route="play"], .view[data-route="online"], .view[data-route="settings"], .view[data-route="decks"]) .page-head p { display: none; }
+/* the rail on its side: the five main screens + More (Settings, Support, About in the More sheet); 48 px items, no logo,
+   so it never runs past a 340 px tall screen */
+html.phone.landscape .nav .brand, html.phone.landscape .nav .nav-sep,
+html.phone.landscape .nav a.nav-item[data-route="settings"], html.phone.landscape .nav a.nav-item[data-route="support"],
+html.phone.landscape .nav a.nav-item[data-route="about"] { display: none; }
+html.phone.landscape .nav a.nav-item, html.phone.landscape .nav .nav-more { min-height: 48px; padding: 0; flex: none; justify-content: center; align-items: center; border-radius: 12px; }
+html.phone.landscape .nav .nav-more { display: flex; border: 0; background: transparent; color: var(--ink-dim); font-family: inherit; cursor: pointer; }
+html.phone.landscape .nav .nav-more .ico { width: 22px; height: 22px; }
+html.phone.landscape .nav .nav-more .label-short { display: none; }
+html.phone.landscape .nav .nav-more.current, html.phone.landscape.more-open .nav .nav-more {
+  color: var(--ink); background: linear-gradient(90deg, rgba(244, 184, 96, 0.16), rgba(244, 184, 96, 0.02)); box-shadow: inset 0 0 0 1px rgba(244, 184, 96, 0.18);
+}
+html.phone.landscape .nav .nav-more.current .ico { color: var(--accent); }
+/* the More sheet on its side: a panel that rises beside the rail */
+html.phone.landscape .more-sheet { display: block; position: fixed; inset: 0; z-index: 54; pointer-events: none; }
+html.phone.landscape .more-sheet .more-scrim { position: absolute; inset: 0; background: rgba(3, 5, 12, 0.6); opacity: 0; transition: opacity var(--med) var(--ease-out); }
+html.phone.landscape .more-sheet .more-panel {
+  position: absolute; left: calc(64px + var(--safe-l)); bottom: 0; width: min(380px, 62vw); max-height: 100%; overflow-y: auto;
+  padding: 6px 12px calc(10px + var(--safe-b)); border-radius: 18px 18px 0 0; border: 1px solid var(--line-strong); border-bottom: 0;
+  background: linear-gradient(180deg, #172039, #0f1528); box-shadow: 0 -20px 60px -20px rgba(0, 0, 0, .9);
+  transform: translateY(110%); transition: transform var(--med) var(--ease-out);
+}
+html.phone.landscape .more-sheet.open { pointer-events: auto; }
+html.phone.landscape .more-sheet.open .more-scrim { opacity: 1; }
+html.phone.landscape .more-sheet.open .more-panel { transform: none; }
+html.phone.landscape .more-links a.more-item { padding: 11px 12px; min-height: 48px; }
+/* m03: the Settings dot means "card / app updates": the phone app has neither (a new APK brings them) */
+html.android .nav a.nav-item[data-upd]::after { display: none !important; }
+html.phone .nav .nav-more { position: relative; }
+html.phone:not(.android) .nav:has(a.nav-item[data-route="settings"][data-upd]) .nav-more::after {
+  content: ""; position: absolute; top: 8px; right: calc(50% - 16px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent);
+}
+
+/* ---------------------------------------------------------------- M02: Home = Play / Resume, then your decks */
+html.phone .view.home { display: flex; flex-direction: column; }
+html.phone .view.home > .hero { order: 1; }
+html.phone .view.home > .section-title:has(#recentTitle) { order: 2; margin-top: 18px; }
+html.phone .view.home > #recent { order: 3; }
+html.phone .view.home > .section-title:not(:has(#recentTitle)) { order: 4; margin-top: 18px; }
+html.phone .view.home > #modes { order: 5; }
+html.phone .home .hero .brand-hero, html.phone .home .hero .page-head, html.phone .home .hero h1, html.phone .home .hero > div > p { display: none; }
+html.phone .home .hero { padding: 14px; }
+html.phone .home .hero .quick { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+html.phone.landscape .home .hero .cta { flex-wrap: nowrap; }
+html.phone.landscape .home .hero .cta > .btn, html.phone.landscape .home .hero .cta > .resume { flex: 1 1 0; min-width: 0; }
+html.phone.landscape .home .hero .cta .btn { min-height: 50px; padding: 8px 14px; white-space: normal; line-height: 1.2; text-align: center; }
+html.phone.landscape .home .hero .cta .btn.xl { font-size: 17px; }
+/* p2: no subtitle; the mode tiles that repeat the menu are left out (Commander = Play, Deck Library = Decks; on its
+   side Deck Lab is in the rail too); the rest are compact rows */
+html.phone .home .section-title:not(:has(#recentTitle)) > .dim { display: none; }
+html.phone #modes .mode[data-mode="commander"], html.phone #modes .mode[data-mode="library"], html.phone.landscape #modes .mode[data-mode="lab"] { display: none; }
+html.phone.portrait .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.phone.landscape .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html.phone #modes .mode { display: grid; min-height: 0; padding: 10px 26px 10px 12px; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center; }
+html.phone #modes .mode-txt { display: contents; }
+html.phone #modes .mode-ico { width: 36px; height: 36px; grid-row: 1 / span 2; }
+html.phone #modes .mode-ico .ico { width: 18px; height: 18px; }
+html.phone #modes .mode b { grid-column: 2; font-size: 16px; padding-right: 0; }
+html.phone #modes .mode-desc { display: none; }
+html.phone #modes .mode-status { grid-column: 2; margin: 0; font-size: 12px; }
+html.phone #modes .mode .go { top: 50%; right: 6px; margin-top: -10px; }
+
+/* ---------------------------------------------------------------- M03: Play: a one-row start bar */
+html.phone .start-bar .sb-group { display: none; }   /* AI difficulty: in Options (play.js .m-ai-line) */
+html.phone .start-bar, html.phone.landscape .start-bar { position: sticky; bottom: 4px; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; margin-top: 10px; }
+html.phone .start-bar .summary { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.3; -webkit-line-clamp: 2; cursor: pointer; overflow-wrap: anywhere; }
+html.phone .start-bar.m-sum-open .summary { -webkit-line-clamp: 12; }
+html.phone .start-bar #watchAi { flex: 0 0 44px; width: 44px; min-width: 0; min-height: 44px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
+html.phone .start-bar #watchAi .ico { width: 22px; height: 22px; }
+html.phone .start-bar #start { flex: 0 0 auto; min-height: 44px; padding: 8px 14px; font-size: 15px; white-space: nowrap; }
+html.phone .start-bar:has(#startErr:not(:empty)) { flex-wrap: wrap; }
+html.phone.m-kbd .start-bar { position: static; }
+html.phone .setup2 .m-ai-line { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+html.phone .setup2 .m-ai-line > .seg { display: flex; width: 100%; }
+html.phone .setup2 .m-ai-line > .seg > button { flex: 1 1 0; }
+
+/* ---------------------------------------------------------------- M04 / M05 / p1: one picker pattern (common/picker.js) */
+html.phone .m-pick-field {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+html.phone .m-pick-field:active { background: rgba(255, 255, 255, .09); }
+html.phone .m-pick-field > .pips { flex: none; min-width: 66px; justify-content: flex-start; }
+html.phone .m-pick-field .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+html.phone .m-pick-field .m-pick-go { flex: none; color: var(--accent); font-size: 13px; font-weight: 650; }
+html.phone .m-pick-field ~ .search, html.phone .m-pick-field ~ .list { display: none !important; }
+html.phone [data-pane="precon"] > .deck-filters { display: none; }   /* colour filter: the full-screen picker searches */
+html.phone dialog.m-picker .m-body { padding-bottom: calc(14px + var(--safe-b)); }
+html.phone dialog.m-picker .m-body > .search { position: sticky; top: calc(56px + var(--safe-t)); z-index: 2; margin: -12px -16px 8px; padding: 8px 16px; background: #141c33; border-bottom: 1px solid var(--line); }
+html.phone dialog.m-picker .m-body > .list { max-height: none; overflow: visible; margin: 0; padding: 0; gap: 2px; }
+html.phone dialog.m-picker .list-item { min-height: 52px; }
+html.phone dialog.m-picker .list-item > .pips { flex: none; min-width: 66px; justify-content: flex-end; }
+
+/* ---------------------------------------------------------------- M06: the touch deck editor (common/deckeditor.js) */
+html.phone .editor.has-m-ed .m-ed { display: block; }
+html.phone .editor.has-m-ed:not(.m-text) > textarea { display: none; }
+html.phone .editor.has-m-ed.m-text .m-ed > :not(.m-ed-bar), html.phone .editor.has-m-ed.m-text .m-ed-search { display: none; }
+html.phone .m-ed-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+html.phone .editor.m-text .m-ed-bar { justify-content: flex-end; }
+html.phone .m-ed-search { flex: 1 1 auto; min-width: 0; }
+html.phone .m-ed-mode { flex: none; }
+html.phone .m-ed-sug { display: flex; flex-direction: column; gap: 2px; margin: -2px 0 10px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 12px; background: #121a30; }
+html.phone .m-ed-sug[hidden] { display: none; }
+html.phone .m-ed-s { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+html.phone .m-ed-s:active { background: rgba(255, 255, 255, .08); }
+html.phone .m-ed-s .ico { color: var(--accent); }
+html.phone .m-ed-note { padding: 10px; }
+html.phone .m-ed-rows { display: flex; flex-direction: column; margin-bottom: 8px; }
+html.phone .m-ed-h { margin: 12px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); }
+html.phone .m-ed-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px 44px 44px; align-items: center; column-gap: 2px; min-height: 48px; border-bottom: 1px solid var(--line); }
+html.phone .m-ed-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); text-align: center; }
+html.phone .m-ed-name { min-width: 0; padding: 0 4px; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+html.phone .m-ed-name .card-name { display: block; padding: 8px 0; }
+html.phone .m-ed-row.bad .m-ed-name { color: #ffb4ab; }
+html.phone .m-ed-b { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: 600 22px/1 var(--font); cursor: pointer; }
+html.phone .m-ed-b:active { background: rgba(255, 255, 255, .1); }
+html.phone .m-ed-b:disabled { opacity: .28; cursor: default; }
+html.phone .m-ed-b.rm { color: var(--ink-dim); }
+html.phone .m-ed-empty { padding: 12px 2px; margin: 0; }
+html.phone .lab .left.m-folded .m-ed { display: none; }
+/* the plain text, on its side with the keyboard up: the status line under it stays on screen */
+html.phone.landscape.m-kbd .lab .left textarea { height: calc(var(--m-vvh, 100dvh) - 96px); min-height: 70px; }
+
+/* ---------------------------------------------------------------- M07 / m15: Import with the keyboard up */
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-body { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 6px; }
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-body h2 { flex: none; min-height: calc(44px + var(--safe-t)); margin-bottom: 8px; font-size: 17px; }
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-x { top: var(--safe-t); }
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content > :not(textarea) { display: none !important; }
+html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content > textarea { flex: 1 1 auto; height: auto; min-height: 60px; }
+html.phone.m-kbd dialog.modal.m-full .m-foot { flex-wrap: nowrap; gap: 8px; padding: 6px 12px; }
+html.phone.m-kbd dialog.modal.m-full .m-foot .btn { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+html.phone.m-kbd dialog.modal.m-full .m-foot .btn:first-child:not([data-primary]) { display: none; }   /* Cancel: the X closes */
+
+/* ---------------------------------------------------------------- M09 / m16 / p5: folds (common/mobile.js dressFolds) */
+html.phone [data-m-fold]:not(.m-open) > :not(:first-child) { display: none !important; }
+html.phone .m-fold-h { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 52px; margin: 0 !important; cursor: pointer; -webkit-user-select: none; user-select: none; }
+html.phone .m-fold-h::after {
+  content: ""; flex: none; width: 9px; height: 9px; margin: 0 8px 4px auto; border-right: 2px solid var(--ink-dim); border-bottom: 2px solid var(--ink-dim);
+  transform: rotate(45deg); transition: transform var(--fast) var(--ease-out);
+}
+html.phone [data-m-fold].m-open > .m-fold-h::after { transform: rotate(225deg); margin-bottom: -4px; }
+html.phone .m-fold-h:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+/* Settings: ten sections, each a row that opens */
+html.phone .settings section.panel[data-m-fold] { padding-top: 2px; padding-bottom: 2px; }
+html.phone .settings section.panel[data-m-fold].m-open { padding-bottom: 14px; }
+html.phone .settings section.panel[data-m-fold] > h2 { font-size: 18px; }
+html.phone .settings .stack, html.phone .settings .set-col { gap: 10px !important; }
+html.phone .settings .set-col > .panel { margin-bottom: 10px; }
+/* Settings > Stops: the 20 step check boxes under "Advanced" */
+html.phone #s-stops:not(.m-adv-open) .m-adv { display: none; }
+html.phone .m-adv-btn { width: 100%; justify-content: space-between; margin: 12px 0 6px; }
+html.phone .m-adv-btn::after { content: ""; width: 8px; height: 8px; margin-bottom: 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+html.phone #s-stops.m-adv-open .m-adv-btn::after { transform: rotate(225deg); margin-bottom: -4px; }
+/* Test vs AI results: each table / chart block folds (the tiles and the win rate stay open) */
+html.phone .tres-sec { border-top: 1px solid var(--line); }
+html.phone .tres-sec > h3.m-fold-h { font-size: 16px; }
+html.phone .tres-sec.m-open { padding-bottom: 12px; }
+html.phone .tres-folder { display: none; }   /* m04: "Saved in your results folder" means nothing on a phone */
+/* Play with friends > Join: "How it works" folds */
+html.phone .ol-help[data-m-fold]:not(.m-open) { padding-top: 4px; padding-bottom: 4px; }
+html.phone .ol-help[data-m-fold] > .panel-title { margin-bottom: 0; }
+
+/* ---------------------------------------------------------------- M10 / m09 / m06: the Deck Lab */
+html.phone .lab-head .eyebrow { display: none; }   /* "Deck Lab · deck.txt": the bar says Deck Lab */
+html.phone .lab-head input.deck-name { padding-top: 2px; padding-bottom: 2px; }
+html.phone .m-fullname { margin: 2px 0 0; font: 600 14px/1.3 var(--font-display); color: var(--ink-dim); overflow-wrap: anywhere; }
+html.phone .lab-head #share, html.phone .lab-head #save { flex: 0 0 48px; width: 48px; min-width: 48px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
+html.phone .lab-head #share .ico, html.phone .lab-head #save .ico { width: 20px; height: 20px; }
+html.phone.portrait .lab-head .actions { grid-template-columns: 48px 48px minmax(0, 1fr); }
+html.phone.portrait .lab-head .actions .btn { padding-left: 0; padding-right: 0; }
+html.phone.portrait .lab-head .actions #play { padding-left: 10px; padding-right: 10px; }
+/* the folded list: one row (count, commander, state + Edit list) */
+html.phone .lab .left.m-folded { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; padding: 10px 12px; }
+html.phone .lab .left.m-folded > .panel-title { grid-column: 2; grid-row: 1; margin: 0; }
+html.phone .lab .left.m-folded > .panel-title > h3 { display: none; }
+html.phone .lab .left.m-folded > #editor { grid-column: 1; grid-row: 1; min-width: 0; }
+html.phone .lab .left.m-folded .editor .status { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+/* m09: the five analysis tabs fit one row upright (icon over a short label) */
+html.phone.portrait .lab > .panel:not(.left) > .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; overflow: visible; padding: 2px 2px 0; }
+html.phone.portrait .lab .tabs button { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 2px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; }
+html.phone.portrait .lab .tabs button .ico { width: 18px; height: 18px; }
+html.phone.portrait .lab .tabs button[aria-selected="true"]::after { left: 14%; right: 14%; }
+/* the insights question: a short line, on Overview only */
+html.phone .lab:not([data-tab="overview"]) #insAsk { display: none; }
+html.phone .ins-ask > p:not(.ins-short) { display: none; }
+html.phone .ins-ask { padding: 10px 12px; gap: 8px; }
+html.phone .ins-ask p.ins-short { min-width: 0; flex: 1 1 100%; font-size: 13.5px; line-height: 1.4; }
+html.phone .ins-ask .acts { flex: 1 1 100%; }
+html.phone .ins-ask .acts .btn { flex: 1 1 0; }
+/* m06: long deck names on tiles get a third line */
+html.phone .dtile-name { -webkit-line-clamp: 3; }
+
+/* ---------------------------------------------------------------- M11 / m05 / m11: Play with friends */
+html.android .ol-ts { display: none !important; }   /* Tailscale (and its Windows Firewall note): a PC tool */
+html.phone #olSettings { display: none; }   /* m11: the relay address is developer configuration */
+html.phone .ol-room .ol-lan-help { display: none; }   /* Share invite and the QR code say it */
+html.phone .m-share-code { margin-top: 10px; }
+html.phone .ol-code-wrap { padding: 8px 0 12px; }
+html.phone .ol-code { font-size: 38px; }
+/* a pinned Start: the host's main buttons never scroll away (views/online.js moves the row to the end of the lobby) */
+html.phone .ol-startrow {
+  position: sticky; z-index: 30; bottom: 8px; margin: 12px 0 0 !important; padding: 8px; flex-wrap: nowrap; gap: 8px; border-radius: 16px;
+  background: rgba(13, 19, 37, 0.97); border: 1px solid var(--line-strong); box-shadow: 0 -10px 30px -12px rgba(0, 0, 0, .85);
+}
+html.phone .ol-startrow > .spacer { display: none; }
+html.phone .ol-startrow > #olStart, html.phone .ol-startrow > #olBack { flex: 1 1 auto; }
+html.phone .ol-startrow > #olClose { flex: 0 0 auto; }
+html.phone.m-kbd .ol-startrow { position: static; margin-top: 12px !important; }
+
+/* ---------------------------------------------------------------- m08: finger-sized targets */
+html.touch .faq summary, html.touch .opt-more > summary, html.touch .bk-notes > summary, html.touch .ol-settings > summary,
+html.touch #form details > summary, html.touch #results details > summary { min-height: 44px; padding-top: 10px; padding-bottom: 10px; box-sizing: border-box; }
+html.touch input[type="range"] { min-height: 44px; }
+html.touch .op-buy { padding: 13px 12px; margin: -13px -12px; }
+html.touch .op-chip { min-height: 44px; min-width: 44px; }
+
+/* ---------------------------------------------------------------- m14: the deck sheet clears the gesture bar */
+html.phone .dmenu { padding-bottom: max(26px, calc(16px + env(safe-area-inset-bottom, 0px))); padding-left: calc(12px + var(--safe-l)); padding-right: calc(12px + var(--safe-r)); }
+
+/* ---------------------------------------------------------------- m17: Optimize on a phone: less dashboard */
+html.phone .op-proj .key, html.phone .op-panel > p.tiny.dim:last-child, html.phone .op-sum > div > p.tiny.dim { display: none; }
+html.phone.landscape .op-sum { grid-template-columns: minmax(0, 1fr); }
+html.phone.landscape .op-sum > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+html.phone.landscape .op-sum > div:first-child .v { margin-bottom: 2px; }
+html.phone.landscape .op-rings { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+html.phone.landscape .op-ring svg { width: 46px; height: 46px; }
+html.phone dialog.m-picker .m-body > .search .ico { left: 28px; }
+html.phone .m-pick-field > .pips { justify-content: flex-end; }
+html.phone #modes .mode-status { white-space: normal; }
+html.phone .home .hero .cta > [data-quick]:disabled:not(:has(.spinner)) { display: none; }   /* no last deck yet (not while it starts) */
+html.phone .home .hero .cta:has(> [data-quick]:disabled) ~ .quick { display: none; }
+html.touch .lab .left .m-fold { min-height: 44px; }
+html.phone .settings .set-row.m-adv { display: none; }   /* the Advanced button names it */
+html.phone.landscape .ins-ask { flex-wrap: nowrap; }
+html.phone.landscape .ins-ask p.ins-short { flex: 1 1 auto; }
+html.phone.landscape .ins-ask .acts { flex: 0 0 auto; }
+html.phone.landscape .about-brand > img { display: none; }
+/* M03 on a short phone on its side (740x340): the deck tiles show under the format strip and the search */
+@media (max-height: 380px) {
+  html.phone.landscape .setup2 > .panel, html.phone.landscape .setup2 .setup-row > .panel { padding: 10px 12px; }
+  html.phone.landscape .setup2 .panel-title { margin-bottom: 8px; }
+  html.phone.landscape .setup2 [data-pane="mine"] .deck-filters > .pip-filter, html.phone.landscape .setup2 [data-pane="mine"] .deck-filters > .seg { display: none; }
+  html.phone.landscape .setup2 [data-pane="mine"] .deck-filters { margin-bottom: 6px; }
+  html.phone.landscape .view[data-route="play"] .page-head { margin-bottom: 8px; }
+  html.phone.landscape .view[data-route="play"] .page-head .seg button { min-height: 40px; }
+}
+@media (max-width: 380px) { html.phone .start-bar #start { padding: 8px 10px; font-size: 14px; gap: 6px; } }
+
+/* ================================================================== R30 screens: fixes from the independent re-check
+   (docs/mobile-audit-r30/prompts-screens/REPORT.md: M4, M5, m2, m7, m14, m15; leftovers of R29 M03). Phone only. */
+.m-note-btn { display: none; }
+
+/* ---------------------------------------------------------------- m2: every target at least 44 px */
+html.phone .btn.sm { min-height: 44px; }
+html.phone .seg > button, html.phone.touch .seg > button { min-height: 44px; }
+html.phone :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select) { min-height: 44px; }
+html.phone .lab-head input.deck-name { min-height: 44px; }
+html.phone label.switch { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+html.phone label.switch:not(:has(> span:not(.track))) { justify-content: center; }
+html.phone .step-grid label { min-height: 44px; }
+html.phone.touch .dtile-act[data-act="menu"] { width: 44px; height: 44px; }
+html.phone .pip-filter .pip, html.phone.touch .pip-filter .pip { width: 44px; height: 44px; }
+html.phone .pip-filter { gap: 4px; padding: 2px 6px; }
+html.phone [data-reset] { min-height: 44px; display: inline-flex; align-items: center; }
+html.phone summary { min-height: 44px; box-sizing: border-box; }
+html.phone details.op-more > summary, html.phone .bk-notes > summary, html.phone .opt-more > summary { display: flex; align-items: center; }
+html.phone .op-ins > summary { align-items: center; }
+html.phone .op-ins a, html.phone .op-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+html.phone .section-title > a { display: inline-flex; align-items: center; min-height: 44px; }
+html.phone .supporter-toggle { min-height: 44px; }
+html.phone label.ol-check { min-height: 44px; align-items: center; }
+html.phone .rc-role, html.touch.phone .rc-role { min-height: 44px; }
+html.phone .btn.sm.ghost[data-rm], html.phone .btn.icon.sm { min-width: 44px; }
+
+/* ---------------------------------------------------------------- m7: the format row wraps (3 + 2) upright */
+html.phone.portrait .seg[aria-label="Format"]:has(> button:nth-child(5)) {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; overflow: visible;
+}
+html.phone.portrait .seg[aria-label="Format"]:has(> button:nth-child(5)) > button { grid-column: span 2; min-width: 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+html.phone.portrait .seg[aria-label="Format"]:has(> button:nth-child(5)) > button:nth-child(n+4) { grid-column: span 3; }
+/* Home upright: your decks as a 2-column grid (at most 4 tiles; "Open library" has the rest), nothing half off the screen */
+html.phone.portrait .home #recent.dgrid.one-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
+html.phone.portrait .home #recent.dgrid.one-row > * { flex: none; }
+/* (R31: which tiles show is views/home.js fitRow: up to 4 decks + Import) */
+/* on its side the row stays a swipe row: a fade says there is more */
+html.phone.landscape .dgrid.one-row, html.phone .setup2 .cmd-grid.dgrid { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+
+/* ---------------------------------------------------------------- no text cut with "…" on these screens */
+html.phone .dtile-name { display: block; -webkit-line-clamp: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+html.phone .dtile-sub .t { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+html.phone .start-bar .summary, html.phone.landscape .start-bar .summary { display: block; -webkit-line-clamp: none; overflow: visible; overflow-wrap: anywhere; }
+html.phone .ol-main .dim { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+/* the Lab's name: cut = the full name is the title; the field lies on it, invisible, until tapped (views/lab.js) */
+html.phone .lab-head .m-namecut { position: relative; }
+html.phone .lab-head .m-namecut > input.deck-name { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; }
+html.phone .lab-head .m-namecut > .m-fullname { margin: 0; padding: 4px 0; font: 700 20px/1.25 var(--font-display); color: var(--ink); }
+
+/* ---------------------------------------------------------------- m14: the legality note is one short line in the folded list */
+html.phone .lab .left.m-folded .problem.soft { padding: 0 6px 0 10px; align-items: center; }
+html.phone .lab .left.m-folded .problem.soft:not(.m-note-open) > span { display: none; }
+html.phone .lab .left.m-folded .problem.soft > .m-note-btn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; cursor: pointer;
+}
+html.phone .lab .left.m-folded .problem.soft > .m-note-btn::after { content: ""; width: 7px; height: 7px; margin: 0 0 3px 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+html.phone .lab .left.m-folded .problem.soft.m-note-open { flex-wrap: wrap; padding-top: 8px; }
+html.phone .lab .left.m-folded .problem.soft.m-note-open > .m-note-btn::after { transform: rotate(225deg); margin-bottom: -3px; }
+
+/* ---------------------------------------------------------------- M5: Import on its side (740x340): name, format and file on
+   one row, the paste box fills the rest */
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-body { display: flex; flex-direction: column; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-body h2 { flex: none; min-height: calc(44px + var(--safe-t)); margin-bottom: 8px; font-size: 17px; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-x { top: var(--safe-t); }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content {
+  flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(120px, 1fr); gap: 8px;
+}
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > p:first-child { display: none; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > .row { display: contents; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > .row > .field { font-size: 0; margin: 0; gap: 0; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > .row > .field > :is(input, select) { font-size: 15px; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > textarea { grid-column: 1 / -1; grid-row: 2; height: auto; min-height: 120px; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > .m-file-row { grid-column: 3; grid-row: 1; margin: 0; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-content > .m-file-row > span { display: none; }
+html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-foot { padding-top: 6px; padding-bottom: calc(6px + var(--safe-b)); }
+
+/* ---------------------------------------------------------------- M4 / M5: on its side with the keyboard up, a dialog with a
+   focused field keeps the field and puts its buttons in a column on the right (Rename, Import, Save, Save as) */
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) > form { flex-direction: row; }
+html.phone.landscape.m-kbd dialog.modal:not(.m-full):has(:is(input, textarea):focus) { max-height: calc(var(--m-vvh, 100dvh) - 4px); }
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) > form::before { display: none; }
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-x { display: none; }
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-body { flex: 1 1 auto; min-width: 0; padding: 6px 12px; }
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-body h2 {
+  position: static; min-height: 0; margin: 0 0 6px; padding: 0; font-size: 16px; background: none; border: 0;
+}
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-content > p { display: none; }
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-foot {
+  flex: 0 0 200px; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 6px 10px;
+  border-top: 0; border-left: 1px solid var(--line); overflow-y: auto;
+}
+html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-foot .btn,
+html.phone.landscape.m-kbd dialog.modal.m-full:has(:is(input, textarea):focus) .m-foot .btn { flex: 0 0 auto; min-height: 44px; padding: 6px 10px; font-size: 14px; }
+html.phone.landscape.m-kbd dialog.modal.m-full:has(:is(input, textarea):focus) .m-foot .btn:first-child:not([data-primary]) { display: inline-flex; }   /* Cancel back (the X is hidden) */
+html.phone.landscape.m-kbd dialog.modal.m-full:has(textarea:focus) .m-body h2 { min-height: 0; }
+html.phone.landscape.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content { display: flex; }
+html.phone.landscape.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content > textarea { min-height: 80px; }
+
+/* ---------------------------------------------------------------- m15: Join with the keyboard up: the hint goes, Join stays near */
+html.phone.m-kbd .ol-join-hint { display: none; }
+html.phone.m-kbd #olJoin { scroll-margin-bottom: 8px; }
+html.phone.m-kbd .row:has(> #olJoin) { margin-top: 8px !important; }
+
+/* ---------------------------------------------------------------- M03 (R29 leftover): Play on a short phone on its side: the
+   deck source and the search share one row (the colour / kind filters give way: the search finds names and commanders),
+   tiles a little smaller, so the tiles show above the bar */
+@media (max-height: 440px) {
+  html.phone.landscape .setup2 > section.panel[aria-labelledby="h-you"]:has([data-pane="mine"]:not([hidden])) { position: relative; }
+  html.phone.landscape .setup2 > section.panel[aria-labelledby="h-you"]:has([data-pane="mine"]:not([hidden])) > .panel-title > h2 { display: none; }
+  html.phone.landscape .setup2 > section.panel[aria-labelledby="h-you"]:has([data-pane="mine"]:not([hidden])) > .panel-title { justify-content: flex-end; margin-bottom: 8px; }
+  html.phone.landscape .setup2 [data-pane="mine"]:not([hidden]) .deck-filters { margin: 0; gap: 0; }
+  html.phone.landscape .setup2 [data-pane="mine"]:not([hidden]) .deck-filters > :not(.search) { display: none !important; }
+  html.phone.landscape .setup2 [data-pane="mine"]:not([hidden]) .deck-filters > .search { position: absolute; top: 10px; left: 12px; right: 300px; max-width: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid > * { flex-basis: 112px; }
+  html.phone.landscape .view[data-route="play"] .page-head .seg button { min-height: 44px; }
+}
+html.phone .op-card > summary, html.touch.phone .op-card > summary { min-height: 44px; }
+/* R30: the Lab's format strip fits beside Share / Save / Play on a narrow phone on its side (it was cut at Oathbreaker) */
+@media (max-width: 820px) { html.phone.landscape .lab-head .actions .seg > button { padding-left: 5px; padding-right: 5px; font-size: 13px; } html.phone.landscape .lab-head #share, html.phone.landscape .lab-head #save { flex-basis: 44px; width: 44px; min-width: 44px; } html.phone.landscape .lab-head .actions { gap: 6px; } }
+html.phone dialog.m-picker .list-item .name, html.phone .m-pick-field .name { display: block; -webkit-line-clamp: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }   /* R30: long precon names wrap in full */
+
+/* ================================================================== R30b screens (coordinator's eye check) */
+/* 1. Play on a phone on its side: the deck tiles are short rows (cropped art left, the deck's full name right, colour pips
+   on the art), so the name of every deck shows above the start bar and two decks with the same commander differ at a glance */
+@media (max-height: 440px) {
+  html.phone.landscape .setup2 .cmd-grid.dgrid > .dtile { flex: 0 0 300px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-main {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; column-gap: 10px;
+    min-height: 0; padding: 5px 50px 5px 5px;
+  }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-art { grid-column: 1; grid-row: 1; width: 64px; aspect-ratio: 1; overflow: hidden; border-radius: 8px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-art .card-img { width: 150%; left: -25%; top: -26%; border-radius: 0; box-shadow: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-art.pair .card-img { width: 150%; left: -25%; top: -26%; transform: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-art.pair .card-img:nth-of-type(2) { display: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-ph { padding: 4px; gap: 2px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-ph > :not(.dtile-initial) { display: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-initial { font-size: 28px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-badges, html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-chip { display: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-name { grid-column: 2; grid-row: 1; font-size: 13.5px; line-height: 1.25; padding: 0; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub { position: absolute; z-index: 3; left: 7px; bottom: 7px; width: 62px; min-height: 0 !important; padding: 0 !important; justify-content: center; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub .t { display: none; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub .pips { padding: 1px 3px; border-radius: 99px; background: rgba(6, 9, 18, .78); gap: 1px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub .pip { width: 15px; height: 15px; font-size: 9px; }
+  html.phone.landscape.touch .setup2 .cmd-grid.dgrid .dtile-acts { top: 50%; bottom: auto; right: 4px; transform: translateY(-50%); }
+  html.phone.landscape .setup2 .cmd-grid.dgrid .dtile.sel::after { left: 4px; top: 4px; width: 20px; height: 20px; font-size: 11px; }
+  html.phone.landscape .setup2 .cmd-grid.dgrid { padding-top: 2px; padding-bottom: 4px; }
+}
+
+/* 2. Home on a phone: the game tiles are one height; a status line ("Continue …", "2 decks ready") is at most two lines
+   (R31: never cut: no clamp, the Deck Lab tile names its deck on its own line, views/home.js) */
+html.phone #modes .mode { min-height: 72px; grid-template-rows: auto auto; align-content: center; }
+html.phone #modes { grid-auto-rows: 1fr; }
+html.phone #modes .mode-status { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
+html.phone #modes .mode-deck { grid-column: 2; font-size: 12px; line-height: 1.3; color: var(--ink-dim); overflow-wrap: anywhere; }
+html.phone #modes .mode { grid-template-rows: auto; grid-auto-rows: auto; }
+html.phone #modes .mode-ico { grid-row: 1 / span 3; }
+/* R30b: Commander with a deck that has no commander: the bar's note and its button get their own line */
+html.phone .start-bar:has([data-nocmd]) { flex-wrap: wrap; }
+html.phone .start-bar:has([data-nocmd]) .summary { flex: 1 1 100%; }
+html.phone .start-bar [data-nocmd] { display: flex; width: 100%; margin-top: 6px; justify-content: center; }
+html.phone .start-bar:has([data-nocmd]) #start { flex: 1 1 auto; }
+
+/* ================================================================== R31 screens (docs/mobile-audit-r31/prompts-screens/REPORT.md) */
+/* M7: upright Home: "Import a list" fills a whole row when the decks fill theirs (views/home.js adds .m-wide) */
+html.phone.portrait .home #recent > .dtile.new.m-wide { grid-column: 1 / -1; }
+html.phone.portrait .home #recent > .dtile.new.m-wide .dtile-art { aspect-ratio: auto; min-height: 64px; flex-direction: row; gap: 10px; padding: 10px 14px; }
+html.phone.portrait .home #recent > .dtile.new.m-wide .dtile-art > .small { display: none; }
+
+/* M6: the precon picker with the keyboard up on its side: the search sits at the very top with the close button beside it,
+   the matches right under it (the R30 "focused field" dialog layout is for forms, not this picker) */
+html.phone.landscape.m-kbd dialog.m-picker .m-body h2 { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+html.phone.landscape.m-kbd dialog.m-picker .m-body > .search { top: 0; margin: 0 -16px 6px; padding: 6px 64px 6px 16px; }
+html.phone.landscape.m-kbd dialog.m-picker .m-x { display: grid !important; top: 6px; right: 8px; z-index: 5; }
+html.phone.landscape.m-kbd dialog.m-picker .m-body { padding-top: 0; }
+
+/* m6: in the folded Lab list only the legality note folds to its label; other notes keep their words */
+html.phone .lab .left.m-folded .problem.soft:not(.legal) > span { display: inline; }
+html.phone .lab .left.m-folded .problem.soft:not(.legal) { padding: 8px 10px; flex-wrap: nowrap; align-items: flex-start; }
+
+/* m15: links in running text get a 44 px tap area without moving the text */
+html.phone :is(p, li, .cred, .small, .tiny, .lbl > span, #insLine) > a:not(.btn):not(.op-buy) { display: inline-block; line-height: 20px; min-width: 44px; text-align: center; padding: 12px 6px; margin: -12px -6px; box-sizing: border-box; }
+
+/* polish: the rail on its side names each screen under its icon (and for screen readers) */
+html.phone.landscape .nav a.nav-item, html.phone.landscape .nav .nav-more { flex-direction: column; gap: 1px; min-height: 50px; font-size: 11px; font-weight: 600; line-height: 1.1; }
+html.phone.landscape .nav a.nav-item .ico, html.phone.landscape .nav .nav-more .ico { width: 20px; height: 20px; }
+html.phone.landscape .nav a.nav-item:has(.label-short) .label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html.phone.landscape .nav a.nav-item:not(:has(.label-short)) .label { display: block; }
+html.phone.landscape .nav .label-short, html.phone.landscape .nav .nav-more .label-short { display: block; }
+html.phone.landscape .nav { gap: 2px; }
+/* polish: Lab toasts go to the top while the card rows are open (they covered the rows) */
+html.phone:has(.lab .left:not(.m-folded) .m-ed-rows) .toasts { top: calc(var(--appbar-h, 56px) + var(--safe-t) + 8px); bottom: auto; }
+
+/* text and pips at least 11 px */
+html.phone .dtile-sub .pip { width: 18px; height: 18px; font-size: 11px; }
+@media (max-height: 440px) { html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub .pip { width: 18px; height: 18px; font-size: 11px; } html.phone.landscape .setup2 .cmd-grid.dgrid .dtile-sub { width: 64px; left: 5px; } }
+html.phone .rc-svg .tot { font-size: 11px; }
+/* a tile's subtitle: pips, then the commander's name on its own line when they do not fit side by side (it wrapped letter by letter) */
+html.phone .dtile-sub { flex-wrap: wrap; row-gap: 2px; }
+html.phone .dtile-sub .t { flex: 1 1 auto; min-width: 9em; }
+/* the summaries made flex in R30 lost their disclosure triangle: put it back */
+html.phone :is(details.op-more, .bk-notes, .opt-more) > summary::before { content: "▸"; flex: none; width: 1em; margin-right: 6px; color: var(--ink-dim); transition: transform var(--fast) var(--ease-out); }
+html.phone :is(details.op-more, .bk-notes, .opt-more)[open] > summary::before { transform: rotate(90deg); }
+html.phone .op-buy, html.touch.phone .op-buy { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 8px; margin: -12px -8px; box-sizing: border-box; }

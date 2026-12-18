@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): The Opponent attacks with Craw Wurm; you cast Fog: no combat damage (CR 615).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=Fog
+p0battlefield=Forest
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Craw Wurm
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

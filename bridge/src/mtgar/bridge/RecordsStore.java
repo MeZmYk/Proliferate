@@ -127,7 +127,23 @@ final class RecordsStore {
         return t;
     }
 
+    /**
+     * 2026-12-17: house-rules games (banned cards allowed, "houseRules":true) are kept out of the normal win-loss tallies
+     * (deck tiles, the Deck Lab's record, the totals); they are only counted in "houseRules" (games) and still listed.
+     */
+    static boolean houseRules(JsonObject r) {
+        try {
+            return r.has("houseRules") && r.get("houseRules").getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private static void count(JsonObject t, JsonObject r) {
+        if (houseRules(r)) {
+            t.addProperty("houseRules", (t.has("houseRules") ? t.get("houseRules").getAsInt() : 0) + 1);
+            return;
+        }
         String res = r.has("result") ? r.get("result").getAsString() : "";
         String field = res.equals("win") ? "wins" : res.equals("loss") ? "losses" : "draws";
         t.addProperty(field, t.get(field).getAsInt() + 1);

@@ -1,4 +1,4 @@
-// Decision dialogs: every question Forge asks that is not answered on the table itself. GPL-3.0-or-later.
+// Decision dialogs: every question Forge asks that is not answered on the table itself. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // One consistent frame: title, prompt, cards or options, a footer with the buttons. Ordering works by
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
@@ -59,12 +59,14 @@ function titleFor(d) {
   if (/who would you like to start|who goes first|play first/i.test(p)) return 'Who goes first?';
   if (/play or draw/i.test(p)) return 'Play or draw?';   // R15 live-practice: the coin toss (no longer a card offer)
   if (d.kind === 'confirm' && /top of (?:your )?library or (?:your )?graveyard/i.test(p)) return 'Surveil 1';   // R15 live-practice
+  if (d.kind === 'confirm' && /^\s*use triggered ability of\b/i.test(String(d.prompt || '')) && d.source?.name) return `Use ${d.source.name}'s ability?`;   // R30: it said "Question"
   // R15 table-polish (boards-c): "Do you want to pay 3 life?" said nothing about what for
   if (d.kind === 'confirm' && /\bpay (\d+) life\b/i.test(p) && d.source && d.source.name) return `Pay ${/\bpay (\d+) life\b/i.exec(p)[1]} life for ${d.source.name}?`;
   if (d.kind === 'divide' && /\bmana\b/i.test(p) && (d.options || []).some(o => MANA_WORDS[String(o.label || '').trim().toUpperCase()])) return 'Choose the mana colours';   // R15 table-prompts
   if (d.kind === 'convoke') return null;
   // R17 choices: say which kind of order this is
   if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'replacement') || /replacement effect/i.test(p))) return 'Order the replacement effects';
+  { const m = /^\s*apply replacement effect of (.+?)\?\s*$/i.exec(String(d.prompt || '')); if (m) return `Use ${m[1]}'s replacement effect?`; }   // R31 (P4): it said "Question"
   if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'trigger') || /simultaneous (?:abilities|triggers)/i.test(p))) return 'Order your triggers';
   if (['mulligan', 'mulliganBottom', 'order', 'libraryTop', 'libraryBottom', 'assignDamage', 'divide', 'convoke', 'number', 'text'].includes(d.kind)) return null;
   if (/choose (a |one |two |three )?modes?\b/i.test(p)) return 'Choose a mode';
@@ -74,6 +76,10 @@ function titleFor(d) {
   const does = /(?:^|[.!?:]\s*|\n)\s*(?:Select|Choose)\b[^.\n]*?\bto put (?:it |them )?(into (?:your |their )?hand|on the bottom|on top|onto the battlefield|into (?:your |their )?graveyard)\b[^.\n]*[.:]?\s*$/i.exec(p);
   if (does) return { 'on the bottom': 'Put on the bottom', 'on top': 'Put on top', 'onto the battlefield': 'Put onto the battlefield' }[does[1].toLowerCase()]
     || (/hand$/i.test(does[1]) ? 'Put into your hand' : 'Put into your graveyard');
+  // R30 (m3): "Search Ashling's hand?" (Vendilion Clique) is a look at a hand; a library search whose ability text names a
+  // sacrifice cost (Terramorphic Expanse: "{T}, Sacrifice ...: Search your library") is a search
+  { const hm = /\bsearch ([^?.\n]{1,40}?)['’]s hand\b/i.exec(p); if (hm) return `Look at ${hm[1].trim()}'s hand`; }
+  if (/\bsearch your library\b/i.test(p) && !/\b(?:select|choose)\b[^.\n]*\bto (?:sacrifice|discard|exile)\b/i.test(p)) return 'Search your library';
   if (/\bdiscard/i.test(p)) return 'Discard';
   if (/\bsacrific/i.test(p)) return 'Sacrifice';
   if (/\bexile/i.test(p)) return 'Exile';
@@ -109,7 +115,7 @@ export function createDialogs(ctx) {
     list[i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length].focus();
   }, true);
 
-  function close() { modal.hidden = true; modal.innerHTML = ''; current = null; minimized = false; root.classList.remove('tw-modal-min'); }
+  function close() { modal.hidden = true; modal.innerHTML = ''; current = null; minimized = false; root.classList.remove('tw-modal-min'); modal.style.top = ''; modal.classList.remove('tw-modal-pregame'); }
 
   /** R2-22: the card a question is about: "source" (server, Dec 10), "card", or the card just played when the prompt names it. */
   // R17 finish: "Mystic Gate: divide 2 mana" (a land / mana source splitting its mana while you pay for a spell; the server
@@ -177,7 +183,7 @@ export function createDialogs(ctx) {
     const src = over && 'src' in over ? over.src : sourceCard(d);   // R14 table: the card-offer dialog names its own source
     // R17 mana ("drop text that is already there"): the source's name line only when the lines above don't name it
     // ("Endless One - (X=0)" / "Choose X for Endless One" / "Endless One" said it three times next to its picture)
-    const what = whatLine(d, over), ptext = over && 'prompt' in over ? over.prompt : promptText(d, src);
+    const what = whatLine(d, over), ptext = (ctx.touchText || String)(over && 'prompt' in over ? over.prompt : promptText(d, src));   // R29 (m4): "Click the cards...", "CLICK 1 CARD" said for a finger
     const named = src && String(src.name || '').length > 2 && (String(ptext || '') + ' ' + what.replace(/<[^>]*>/g, ' ')).toLowerCase().includes(String(src.name).toLowerCase());
     modal.innerHTML = `<div class="tw-dlg" role="dialog" aria-modal="false" aria-label="${esc(title)}">
       <header><h2>${esc(capFirst(title))}</h2><button class="tw-min" title="Look at the battlefield (the question stays open)">${icon('eye')} View battlefield</button></header>
@@ -313,7 +319,7 @@ export function createDialogs(ctx) {
     const others = d.options.filter(o => !o.button && !o.card && !o.player);
     let sel = null;
     const slot = d._slots ? ` <span class="tw-chip">${d._step} of ${d._slots}</span>` : '';   // R14 table: multi-slot spells
-    const g = el('div', 'tw-guide', `<b>${d._srcGallery ? 'Choose a source' : (d.min ?? 1) === 0 && (d.max ?? 1) <= 1 ? 'Choose up to one target' : 'Choose a target'}</b>${slot} <span class="tw-dim">— ${items.length} card${items.length === 1 ? '' : 's'} not on the table · click to select, then Choose (double-click picks at once) · hover to read, right-click for details</span>`);
+    const g = el('div', 'tw-guide', (ctx.touchText || String)(`<b>${d._srcGallery ? 'Choose a source' : (d.min ?? 1) === 0 && (d.max ?? 1) <= 1 ? 'Choose up to one target' : 'Choose a target'}</b>${slot} <span class="tw-dim">— ${items.length} card${items.length === 1 ? '' : 's'} not on the table · click to select, then Choose (double-click picks at once) · hover to read, right-click for details</span>`));   // R21 mtable: touch wording
     if ((d._picked || []).length) g.insertAdjacentHTML('beforeend', ` <span class="tw-dim">Already chosen:</span> ${d._picked.map(n => n === '(none)' ? '<span class="tw-chip tw-dim">skipped</span>' : `<span class="tw-chip tw-chip-ok">${icon('check')} ${esc(n)}</span>`).join(' ')}`);
     f.body.append(g);
     // one gallery, the cards of a zone side by side (your zones first); each tile names its zone
@@ -338,6 +344,8 @@ export function createDialogs(ctx) {
       tiles.push(t); row.append(t);
     }
     f.body.append(row);
+    // R30 (m8): on a phone a lone legal card (the only spell on the stack to counter) is chosen already: one tap on Choose
+    if (ctx.phone?.active && sorted.length === 1 && !onTableN && !others.length) sel = sorted[0];
     if (onTableN) {
       const v = button(`${icon('eye')} ${onTableN} on the table: click there`, 'tw-gal-table', () => setMin(true));
       v.title = 'Some legal targets are on the table: look at the battlefield and click one (this window comes back with the button at the bottom)';
@@ -374,7 +382,7 @@ export function createDialogs(ctx) {
    * Tale...) as two clear groups side by side, each with its cards and its own button. Keys 1 / 2 take a pile.
    */
   function piles(d, f) {
-    f.body.append(el('div', 'tw-guide', '<b>Choose one pile</b> <span class="tw-dim">— hover a card to read it, right-click for details</span>'));
+    f.body.append(el('div', 'tw-guide', (ctx.touchText || String)('<b>Choose one pile</b> <span class="tw-dim">— hover a card to read it, right-click for details</span>')));   // R29 (M14): touch wording
     const box = el('div', 'tw-piles');
     for (const p of d.piles) {
       const o = d.options.find(x => x.id === p.option) || d.options.find(x => x.pile === p.pile);
@@ -408,6 +416,7 @@ export function createDialogs(ctx) {
   /** Open the right dialog for a decision. */
   function open(d) {
     current = d;
+    modal.style.top = ''; modal.classList.remove('tw-modal-pregame');
     // R15 table-prompts2 (boards-c C-1 / C-3): a pay-or-else payment and the commander-to-the-command-zone question get their
     // own clear windows (the asking card, what each answer does, no keyboard default where the answer matters)
     if (d.kind === 'payMana' && (d.unless || d.optional)) { const a = payAskInfo(d); const f = frame(d, a.title, { src: null, prompt: a.prompt }); payAsk(d, f, a); hints(f); arm(f); return; }
@@ -421,6 +430,18 @@ export function createDialogs(ctx) {
     const pt = promptText(d, sourceCard(d)).trim();
     if (normText(pt) && normText(pt) === normText(title)) over = { prompt: '' };
     else if (GENERIC_TITLES.has(title) && pt.length >= 3 && pt.length <= 64 && !/\n/.test(pt) && !d.reveal) { title = pt.replace(/[.:]\s*$/, ''); over = { prompt: '' }; }
+    // R30b (F5): before the game starts ("Who goes first?", "Play or draw?") the window leaves the top bar uncovered, so its
+    // Leave and Concede (on a phone: the strip's menu) still work
+    if (title === 'Who goes first?' || title === 'Play or draw?') {
+      // R31 (N1): measured once the table has its layout (as the first message it came before the stylesheet: y 426)
+      const place = (tries = 0) => {
+        if (current !== d) return;
+        const tb = (root.querySelector('.tw-stage > .tw-top') || root.querySelector('.tw-top'))?.getBoundingClientRect(), R = root.getBoundingClientRect();
+        if (!tb || !tb.height || R.height > innerHeight + 2 || tb.bottom - R.top >= R.height / 3) { if (tries < 60) requestAnimationFrame(() => place(tries + 1)); return; }
+        modal.style.top = Math.max(0, Math.round(tb.bottom - R.top)) + 'px'; modal.classList.add('tw-modal-pregame');
+      };
+      place();
+    }
     const f = frame(d, title, over);
     build(d, f);
     hints(f);
@@ -498,7 +519,7 @@ export function createDialogs(ctx) {
     f.left.append(button('Clear', '', () => { picked.length = 0; draw(); }));
     f.right.append(ok);
     function draw() {
-      sect1.innerHTML = `Click <b>${n}</b> card${n === 1 ? '' : 's'} to put on the bottom of your library · <b>${picked.length} of ${n}</b> chosen`;
+      sect1.innerHTML = (ctx.touchText || String)(`Click <b>${n}</b> card${n === 1 ? '' : 's'} to put on the bottom of your library · <b>${picked.length} of ${n}</b> chosen`);   // R29 (m4): "Tap" on a phone
       pool.innerHTML = '';
       for (const o of items) {
         const t = cardTile(o);
@@ -591,7 +612,7 @@ export function createDialogs(ctx) {
     if (offer.free) lines.push('<b>Cost:</b> free (without paying its mana cost)');
     else if (offer.cost) lines.push(`<b>Cost:</b> ${manaPips(offer.cost)}`);
     if (offer.ifNot) lines.push(`<b>If you don't:</b> ${esc(capFirst(offer.ifNot))}`);
-    lines.push('<span class="tw-dim">Hover the card to read it · right-click for details</span>');
+    lines.push((ctx.touchText || String)('<span class="tw-dim">Hover the card to read it · right-click for details</span>'));   // R30b (M11)
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button !== 'pass' && /^(yes|ok|play|cast|accept|put)/i.test(String(o.label))) || d.options[0];
     const others = d.options.filter(o => o !== yes);
@@ -672,7 +693,7 @@ export function createDialogs(ctx) {
       const row = el('div', 'tw-tiles tw-tiles-big tw-reveal-grid');
       for (const c of list) { const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(c)); row.append(t); }
       f.body.append(row);
-      f.body.append(el('div', 'tw-dim tw-center', `${list.length} card${list.length === 1 ? '' : 's'} · hover to read, right-click for details`));
+      f.body.append(el('div', 'tw-dim tw-center', (ctx.touchText || String)(`${list.length} card${list.length === 1 ? '' : 's'} · hover to read, right-click for details`)));   // R27 touch
     } else f.body.append(el('div', 'tw-dim tw-center', 'No cards to show.'));
     const pass = d.options.filter(o => o.button === 'pass');
     const rest = d.options.filter(o => o.button !== 'pass');
@@ -722,8 +743,14 @@ export function createDialogs(ctx) {
     // R18 undo (owner: "it calculates for me the max amount of times I could kick"): a headline "You can afford up to N",
     // "Max (N)", and + stops there (a bigger number can still be typed, with the warning).
     const max = d.max > 1e6 ? null : d.max;
+    const phoneX = !!ctx.phone?.active && /\bX\b/.test(d.prompt || '') && aff != null;
     const top = aff != null ? (max != null ? Math.min(max, aff) : aff) : max;
     if (aff != null) f.body.append(el('div', 'tw-afford', `You can afford up to <b>${top}</b> <span class="tw-dim">with your untapped mana (lands, mana rocks, Treasures, floating mana)</span>`));
+    // R29 (m1, Fireball): "costs {1} more to cast for each target beyond the first": say so before X is chosen (it became
+    // "Can't pay this" only after the targets were picked)
+    { const src = d.source?.text || ctx.lastSourceCard?.text || '';
+      const per = /costs? \{(\d+)\} more to cast for each target beyond the first/i.exec(src);
+      if (aff != null && per) f.body.append(el('div', 'tw-dim tw-center tw-afford-note', `Each target after the first costs ${manaPips(`{${per[1]}}`)} more: with 2 targets you can afford up to <b>${Math.max(0, top - Number(per[1]))}</b>, with 3 up to <b>${Math.max(0, top - 2 * Number(per[1]))}</b>.`)); }
     const wrap = el('div', 'tw-stepper', `<button class="tw-dec" title="One less">−</button><input type="number" min="${d.min}" ${max != null ? `max="${max}"` : ''} value="${d.min}"><button class="tw-inc" title="One more">+</button>${top != null ? `<button class="tw-max" title="${aff != null ? 'The most your untapped mana can pay' : 'The highest number allowed'}">Max${aff != null ? ` (${top})` : ''}</button>` : ''}`);
     const inp = wrap.querySelector('input');
     const note = el('div', 'tw-dim tw-center');
@@ -731,7 +758,8 @@ export function createDialogs(ctx) {
     const say = () => {
       const v = Number(inp.value);
       // R14 table (trap sweep): the stepper starts at the lowest value (often 0); the OK button says what it sends
-      if (okB) okB.textContent = /\bX\b/.test(d.prompt || '') ? `OK: X = ${inp.value === '' ? d.min : v}` : `OK: ${inp.value === '' ? d.min : v}`;
+      const xv = inp.value === '' ? d.min : v;
+      if (okB) okB.textContent = /\bX\b/.test(d.prompt || '') ? (phoneX ? `Cast with X = ${xv}` : `OK: X = ${xv}`) : `OK: ${xv}`;   // R30 (M13): what the tap does
       note.innerHTML = aff != null
         ? (v > aff ? `<span class="tw-warn-text">${icon('warn')} More than your untapped mana seems able to pay (about <b>${aff}</b>)</span>`
           : `From ${d.min}${max != null ? ' to ' + max : ''} · <span class="tw-aff">${icon('check')} Affordable</span>`)   // R18 undo: the headline says how many
@@ -757,8 +785,12 @@ export function createDialogs(ctx) {
     f.right.append(ok);
     backButton(d, f);   // R18 undo
     noCancelNote(d, f);
-    setV(d.min);
-    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    // R30 (M13): on a phone the X of a spell starts at the most you can afford ("Cast with X = 3"): 0 cast Banefire for nothing
+    setV(phoneX && top != null && top > d.min ? top : d.min);
+    // R23 table: on a touch screen the field is not focused (that raised the phone's keyboard over the sheet; - / + / Max
+    // are there); a tap on it still types, with the number keypad
+    if (root.classList.contains('tw-touch')) inp.inputMode = 'numeric';
+    else setTimeout(() => { inp.focus(); inp.select(); }, 30);
   }
 
   function textInput(d, f) {
@@ -819,7 +851,7 @@ export function createDialogs(ctx) {
       const srcName = (d.source && d.source.name) || (/^(.{2,60}?) - /.exec(d.prompt || '') || [])[1] || '';
       if (m && named.every(o => cleanLabel(shortLabel(o.label)).startsWith(m[0])) && (named.length > 1 || m[1] === srcName)) prefix = m[0];
     }
-    const rowText = o => { const t = cleanLabel(shortLabel(o.label)); return colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); };   // R15 table-prompts2: "WHITE" -> "White"
+    const rowText = o => { const t = cleanLabel(shortLabel(o.label)); const r = colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); return (ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? youVoice(r, d) : r; };   // R31 (M10)   // R15 table-prompts2: "WHITE" -> "White"
     // R2-13: one pick = click to select (clear highlight), then confirm with OK / Enter (double-click = both).
     // Only short, obvious text lists answer on the first click: no cards, at most 8 rows of a few words, and
     // not a spell's modes (e.g. "who goes first", a colour, a creature type, Play / Draw).
@@ -852,9 +884,9 @@ export function createDialogs(ctx) {
     } else if (d.max > 1 && d.max < 99) {
       f.body.append(el('div', 'tw-guide', `<b>${d.min === d.max ? `Choose ${d.max}` : d.min ? `Choose ${d.min} to ${d.max}` : `Choose up to ${d.max}`}</b> <span class="tw-guide-n"></span>`));
     } else if (d.kind === 'convoke') {   // R15 table-prompts: it said "Choose one … then OK" next to a "Done" button
-      f.body.append(el('div', 'tw-guide', '<b>Tap a creature to help pay</b> <span class="tw-dim">— one at a time: click it, then confirm (double-click taps at once) · Done: pay the rest with mana</span>'));
+      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)('<b>Tap a creature to help pay</b> <span class="tw-dim">— one at a time: click it, then confirm (double-click taps at once) · Done: pay the rest with mana</span>')));   // R30b (M11)
     } else if (single && !instant) {
-      f.body.append(el('div', 'tw-guide', `<b>${d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`));
+      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)(`<b>${d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`)));   // R21 mtable: touch wording
     }
     guideN = f.body.querySelector('.tw-guide-n');
     const remember = list => { if (modeRun && d.kind === 'choose') for (const id of list) { const o = items.find(x => x.id === id); if (o) modeRun.chosen.push(rowText(o)); } };
@@ -946,7 +978,7 @@ export function createDialogs(ctx) {
     if (units.length > 24 || d.nameACard) {
       const box = el('input', 'tw-optfilter');
       box.type = 'search'; box.autocomplete = 'off'; box.spellcheck = false;
-      box.placeholder = d.nameACard ? `Type any card name (${Number(d.searchable) > 0 ? Number(d.searchable).toLocaleString('en-US') + ' names' : 'any card'}), then Enter` : isCards ? 'Filter by card name…' : 'Type to filter…';
+      box.placeholder = (ctx.touchText || String)(d.nameACard ? `Type any card name (${Number(d.searchable) > 0 ? Number(d.searchable).toLocaleString('en-US') + ' names' : 'any card'}), then Enter` : isCards ? 'Filter by card name…' : 'Type to filter…');   // R31 (m10)
       box.setAttribute('aria-label', 'Filter the choices');
       box.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:6px 10px;border-radius:6px;border:1px solid rgba(226,195,138,.35);background:rgba(0,0,0,.25);color:inherit;font:inherit';
       box.oninput = () => { const q = box.value.trim().toLowerCase(); for (const u of units) u.el.style.display = q && !String(nameOf(u.rep)).toLowerCase().includes(q) ? 'none' : ''; };
@@ -962,7 +994,7 @@ export function createDialogs(ctx) {
         if (d.lastError && lastNamed) { box.value = lastNamed; }
         box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && box.value.trim()) lastNamed = box.value.trim(); }, true);
         if (nameTiles || d.lastError) setTimeout(() => box.focus(), 30);
-        if (d.lastError) f.body.insertBefore(el('div', 'tw-guide', `<b>${items.length} close name${items.length === 1 ? '' : 's'}</b> <span class="tw-dim">— choose one, or change the text and press Enter / Name it</span>`), box);
+        if (d.lastError) f.body.insertBefore(el('div', 'tw-guide', `<b>${items.length} close name${items.length === 1 ? '' : 's'}</b> <span class="tw-dim">— choose one, or change the text and ${ctx.touchText?.('click') === 'tap' ? 'tap Name it' : 'press Enter / Name it'}</span>`), box);
       }
     }
     if (d.max > 1 && items.length > 1) {
@@ -1004,11 +1036,22 @@ export function createDialogs(ctx) {
     if (!instant) { f.right.append(ok); refresh(); }
     if (d.kind === 'choose' && /\bmode/i.test(d.prompt || '')) noCancelNote(d, f);
   }
-  const shortName = n => { n = String(n || ''); return n.length > 28 ? n.slice(0, 27) + '…' : n; };
+  const shortName = n => { n = String(n || ''); return n.length > 28 && !(ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? n.slice(0, 27) + '…' : n; };   // R31: whole on the phone
   // R15 table-prompts2 helpers: colour words, long rows, cards named in a "name a card" list
   const colourWord = t => /^[A-Z]+$/.test(t) && MANA_WORDS[t] ? t.charAt(0) + t.slice(1).toLowerCase() : t;
   const LONG_ROW = 110;
-  const cutRow = t => { const c = t.slice(0, LONG_ROW - 8); const sp = c.lastIndexOf(' '); return (sp > 40 ? c.slice(0, sp) : c).replace(/[\s,;:(—-]+$/, '') + '…'; };
+  // R31 (M10): a choice put to you in the card's words ("That player sacrifices...", "you draw" meaning its caster) reads
+  // from your side: "You sacrifice...", "You lose 2 life and Corvina draws two cards" (phone)
+  function youVoice(text, d) {
+    if (!/\b[Tt]hat player\b/.test(text)) return text;
+    const src = d?.source, ctl = (src && (ctx.controllerOf?.(src.id) || src.controller)) || null;
+    const third = v => v === 'have' ? 'has' : /(s|sh|ch|x|z)$/.test(v) ? v + 'es' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ies' : v + 's';
+    const base = v => v === 'has' ? 'have' : /(sses|shes|ches|xes|zes)$/.test(v) ? v.slice(0, -2) : /ies$/.test(v) ? v.slice(0, -3) + 'y' : v.replace(/s$/, '');
+    let t = text;
+    if (ctl && ctl !== ctx.me) t = t.replace(/\b([Yy])our\b/g, `${ctl}'s`).replace(/\b[Yy]ou (\w+)/g, (m, v) => `${ctl} ${third(v)}`);
+    return t.replace(/\b([Tt])hat player's\b/g, (m, c) => c === 'T' ? 'Your' : 'your').replace(/\b([Tt])hat player (\w+)/g, (m, c, v) => `${c === 'T' ? 'You' : 'you'} ${base(v)}`).replace(/\b([Tt])hat player\b/g, (m, c) => c === 'T' ? 'You' : 'you');
+  }
+  const cutRow = t => { if ((ctx.phone?.active || ctx.touchText?.('click') === 'tap')) return t; const c = t.slice(0, LONG_ROW - 8); const sp = c.lastIndexOf(' '); return (sp > 40 ? c.slice(0, sp) : c).replace(/[\s,;:(—-]+$/, '') + '…'; };
   let lastNamed = '';
   function cardNamed(name) {
     const st = ctx.state || {};
@@ -1103,7 +1146,9 @@ export function createDialogs(ctx) {
     if (a.card && a.card.name) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.card)); row.append(t); f.body.append(row); }
     const lines = [`<b>Yes:</b> it goes to your command zone (cast from there, it costs its commander tax).`];
     if (a.ifNot) lines.push(`<b>No:</b> ${esc(capFirst(a.ifNot))}`);
-    if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}. This question is never answered for you.</span>`);
+    // R33 rules: Norin the Wary / Oblivion Ring: No keeps a free return to the battlefield, not a cast from exile
+    const back = /comes? back/i.test(a.ifNot || '');
+    if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: ${back ? 'No keeps it coming back to the battlefield for free' : `it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}`}. This question is never answered for you.</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
     const no = d.options.find(o => o.button === 'cancel' && o !== yes) || d.options.find(o => o !== yes);
@@ -1157,7 +1202,7 @@ export function createDialogs(ctx) {
     // Forge's own line ("Select order for replacement effects (first = Apply first)") only repeats the title and the guide
     const fp = f.body.parentElement?.querySelector('.tw-dlg-prompt');
     if (fp && (isRepl || isTrig) && !d.lastError && !d._err && !fp.classList.contains('tw-has-src')) fp.hidden = true;
-    f.body.append(el('div', 'tw-guide tw-ohead', `${head} <span class="tw-dim">· click again to take a number back · hover to read, right-click for details</span>`));
+    f.body.append(el('div', 'tw-guide tw-ohead', (ctx.touchText || String)(`${head} <span class="tw-dim">· click again to take a number back · hover to read, right-click for details</span>`)));   // R27 touch: "tap again…, long-press to read"
     const list = el('div', 'tw-olist ' + (rows ? 'tw-olist-rows' + (n > 6 ? ' tw-olist-2col' : '') : 'tw-olist-cards'));
     const nodes = items.map((o, i) => {
       const r = el('div', 'tw-oitem');
@@ -1277,26 +1322,40 @@ export function createDialogs(ctx) {
         if (bar) bar.style.scale = `${Math.min(1, v / Math.max(1, d.total))} 1`;
       });
     };
+    // R29 (m2): dividing damage among chosen targets ("divided as you choose among one, two, or three targets") gives each at
+    // least 1: start there (it started at 0 / 0, and a target left at 0 is not a legal split). Mana colours may get 0.
+    const manaDiv = targets.some(o => !o.card && MANA_WORDS[String(o.label || '').trim().toUpperCase()]);
+    const floor = o => o.min ?? (d.kind === 'divide' && !manaDiv && d.total >= targets.length ? 1 : 0);
+    // R30 (m9): two targets with the same name ("Grizzly Bears" twice) say whose they are, or which one
+    const dupName = new Map(); for (const o of targets) if (o.card?.name) dupName.set(o.card.name, (dupName.get(o.card.name) || 0) + 1);
+    const seenName = new Map();
+    const nameOf = o => {
+      const nm = o.card?.name; if (!nm || dupName.get(nm) < 2) return nm;
+      const i = (seenName.get(nm) || 0) + 1; seenName.set(nm, i);
+      const who = ctx.controllerOf?.(o.card.id), whoTxt = who ? (who === ctx.me ? 'yours' : `${who}'s`) : '';
+      const sameOwner = targets.filter(x => x.card?.name === nm).every(x => ctx.controllerOf?.(x.card.id) === who);
+      return `${nm} (${sameOwner || !whoTxt ? `#${i}` : whoTxt})`;
+    };
     for (const o of targets) {
-      amt[o.id] = 0;
+      amt[o.id] = floor(o);
       const r = el('div', 'tw-amt');
       r.dataset.oid = o.id;
       const manaSym = !o.card && MANA_WORDS[String(o.label || '').trim().toUpperCase()];   // R15 table-prompts
       const art = o.card ? ctx.cards.copy(o.card) : el('div', 'tw-amt-player', manaSym ? manaPips(`{${manaSym}}`) : icon('heart'));
       const lethalPos = o.lethal != null ? Math.min(100, o.lethal / Math.max(1, d.total) * 100) : null;
       r.append(art);
-      r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(o.card?.name || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${o.lethal != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
+      r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(nameOf(o) || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${o.lethal != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
         <div class="tw-amt-bar"><i class="tw-amt-fill"></i>${lethalPos != null ? `<b class="tw-amt-mark" style="left:${lethalPos}%" title="Lethal"></b>` : ''}</div></div>
         <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button>${o.lethal != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
-      const set = v => { const lo = o.min ?? 0, hi = o.max ?? d.total; amt[o.id] = Math.max(lo, Math.min(hi, v, amt[o.id] + d.total - used())); refresh(); };
-      r.querySelector('.tw-dec').onclick = () => { amt[o.id] = Math.max(o.min ?? 0, amt[o.id] - 1); refresh(); };
+      const set = v => { const lo = floor(o), hi = o.max ?? d.total; amt[o.id] = Math.max(lo, Math.min(hi, v, amt[o.id] + d.total - used())); refresh(); };
+      r.querySelector('.tw-dec').onclick = () => { amt[o.id] = Math.max(floor(o), amt[o.id] - 1); refresh(); };
       r.querySelector('.tw-inc').onclick = () => set(amt[o.id] + 1);
       const lb = r.querySelector('.tw-leth'); if (lb) lb.onclick = () => set(o.lethal);
       list.append(r);
     }
     f.body.append(left, list);
     for (const o of extra) f.left.append(button(esc(shortLabel(o.label)), '', () => ctx.choose([o.id])));
-    f.left.append(button('Clear', '', () => { for (const k in amt) amt[k] = 0; refresh(); }));
+    f.left.append(button('Clear', '', () => { for (const o of targets) amt[o.id] = floor(o); refresh(); }));
     f.right.append(ok);
     refresh();
   }

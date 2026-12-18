@@ -1,4 +1,4 @@
-// Arrows: persistent lines (stack targets, attacks, blocks) and the live aiming arrow. GPL-3.0-or-later.
+// Arrows: persistent lines (stack targets, attacks, blocks) and the live aiming arrow. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // One SVG overlay covers the table; paths are quadratic curves arcing above the board with a flowing
 // dash toward the head. R19 combat: every line ends in a barbed head at its target (gold, red or blue by kind), and
 // all lines to one target share one bend side, nested in lanes (see lanes()). R20 arrows: lines of one kind aimed at the
@@ -23,6 +23,16 @@ export function createArrows(root, svg, signal) {
     if (!e) return null;
     const r = e.getBoundingClientRect();
     if (!r.width && !r.height) return null;
+    // R30b (phone table): an arrow to a player ends at the edge of their chip under (or, for your own chip, over) the
+    // initial, never on the chip's name and life
+    if (root.classList.contains('tw-p2') && e.matches?.('[data-anchor]')) {
+      const chip = e.closest('.tw-otab, .tw-opp-head, .tw-me-chip');
+      if (chip) {
+        const c = chip.getBoundingClientRect(), low = c.top > R.top + R.height / 2;
+        const x = r.left - R.left + r.width / 2, y = (low ? c.top - 3 : c.bottom + 3) - R.top;
+        return { x, y, r: { left: x + R.left - 1, right: x + R.left + 1, top: y + R.top - 1, bottom: y + R.top + 1, width: 2, height: 2 } };
+      }
+    }
     return { x: r.left - R.left + r.width / 2, y: r.top - R.top + r.height / 2, r };
   }
   /** R12: the box e may show in: the table cut by every scrolling / clipping ancestor (the stack list, board rows). */
@@ -46,6 +56,16 @@ export function createArrows(root, svg, signal) {
     const r = e.getBoundingClientRect();
     if (!r.width && !r.height) return null;
     const c = clipOf(e, R);
+    // R30b (phone table): an arrow to a player ends just under their chip, below the initial (over it for your own chip at
+    // the bottom), so the name and life stay readable
+    if (role === 'to' && root.classList.contains('tw-p2') && e.matches?.('[data-anchor]')) {
+      const chip = e.closest('.tw-otab, .tw-opp-head, .tw-me-chip');
+      if (chip) {
+        const k = chip.getBoundingClientRect(), low = k.top > R.top + R.height / 2;
+        const x = r.left + r.width / 2, y = low ? k.top - 2 : k.bottom + 2;
+        return { x: x - R.left, y: y - R.top, r: { left: x - 2, right: x + 2, top: y - 2, bottom: y + 2, width: 4, height: 4 }, e, clip: c, chipEdge: true };
+      }
+    }
     const L = Math.max(r.left, c.left), T = Math.max(r.top, c.top), Rt = Math.min(r.right, c.right), B = Math.min(r.bottom, c.bottom);
     let x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (Rt - L >= 6 && B - T >= 6) {
@@ -72,7 +92,9 @@ export function createArrows(root, svg, signal) {
     const steep = Math.abs(dy) > Math.abs(dx);
     if (steep ? nx * (R.width / 2 - mx) < 0 : ny > 0) { nx = -nx; ny = -ny; }
     const k = Math.min(maxK, len * bend);
-    const cx = (a.x + b.x) / 2 + nx * k, cy = (a.y + b.y) / 2 + ny * k;
+    const cx = (a.x + b.x) / 2 + nx * k, cy0 = (a.y + b.y) / 2 + ny * k;
+    // R31 (polish): on the phone the arc's top stays on the screen (it bowed above the strip to a chip)
+    const cy = root.classList.contains('tw-p2') ? Math.max(cy0, (24 - a.y - b.y) / 2) : cy0;
     // pull the end back along the tangent
     const tx = b.x - cx, ty = b.y - cy, tl = Math.hypot(tx, ty) || 1;
     const ex = b.x - tx / tl * shortenEnd, ey = b.y - ty / tl * shortenEnd;
@@ -127,7 +149,9 @@ export function createArrows(root, svg, signal) {
    */
   function offCards(at, t0, text) {
     const R = root.getBoundingClientRect(), hw = Math.round(String(text).length * 6.1 + 12) / 2;
-    const onCard = (x, y) => document.elementsFromPoint(R.left + x, R.top + y).some(e => e.classList && e.classList.contains('tw-card'));
+    // (R31 m5: on the phone a chip, the stack pill and the top strip are kept clear too: labels sat on names and life)
+    const p2 = root.classList.contains('tw-p2');
+    const onCard = (x, y) => document.elementsFromPoint(R.left + x, R.top + y).some(e => e.classList && (e.classList.contains('tw-card') || (p2 && e.matches('.tw-otab, .tw-me-chip, .tw-stack, .tw-top, .tw-actions'))));
     const clear = p => ![[0, 0], [-hw, -8], [hw, -8], [-hw, 8], [hw, 8], [-hw, 0], [hw, 0]].some(([dx, dy]) => onCard(p.x + dx, p.y + dy));
     for (const t of [t0, .84, .62, .5, .92, .4, .3]) { const p = at(t); if (clear(p)) return p; }
     return at(t0);
@@ -171,8 +195,11 @@ export function createArrows(root, svg, signal) {
       let n = nodes.get(k);
       if (!n) { n = { g: document.createElementNS(NS, 'g'), html: null }; nodes.set(k, n); }
       n.fade = fade;
-      const changed = n.html !== html;
-      if (changed) { n.g.innerHTML = html; n.html = html; }
+      let changed = n.html !== html;
+      // 2026-12-18 perf: only the geometry moved (cards sliding): the same elements get the new numbers in place, so the
+      // arrow is not rebuilt every frame and its sparks keep running (no re-phase needed: they never restarted)
+      if (changed && n.html != null && reshape(n, html)) { n.html = html; changed = false; }
+      if (changed) { n.g.innerHTML = html; n.html = html; n.skel = null; }
       if (n.g !== ref) { persistent.insertBefore(n.g, ref); sync(n.g); }   // new or moved: its animations restart, re-phase them
       else { ref = ref.nextSibling; if (changed) sync(n.g); }
     }
@@ -183,6 +210,23 @@ export function createArrows(root, svg, signal) {
       return true;
     });
     return faded;
+  }
+  // 2026-12-18 perf: an arrow's drawing with its numbers taken out. Two drawings with the same skeleton have the same
+  // elements, classes and texts, in the same order; only these geometry attributes differ.
+  const GEOM = /\s(d|cx|cy|r|x|y|width|height|rx)="([^"]*)"/g;
+  const skelOf = html => html.replace(GEOM, ' $1=""');
+  /** Puts html's geometry on n's existing elements when only the geometry changed. False = rebuild it. */
+  function reshape(n, html) {
+    const sk = skelOf(html);
+    if ((n.skel ??= skelOf(n.html)) !== sk) return false;
+    const els = n.g.getElementsByTagName('*'), tags = html.match(/<[a-zA-Z][^>]*>/g) || [];
+    if (els.length !== tags.length) return false;
+    for (let i = 0; i < tags.length; i++) {
+      const e = els[i];
+      for (const [, name, v] of tags[i].matchAll(GEOM)) if (e.getAttribute(name) !== v) e.setAttribute(name, v);
+    }
+    n.skel = sk;
+    return true;
   }
 
   /**
@@ -253,7 +297,7 @@ export function createArrows(root, svg, signal) {
     const round = tr && !b.e?.closest?.('.tw-card, .tw-sitem');
     let ends;
     if (round) {
-      const rr = Math.max(Math.min(tr.width, tr.height) / 2, 22) + 2, arc = m > 1 ? Math.min(2.1, .42 * (m - 1)) : 0;
+      const rr = b.chipEdge ? 0 : Math.max(Math.min(tr.width, tr.height) / 2, 22) + 2, arc = m > 1 ? Math.min(2.1, .42 * (m - 1)) : 0;
       ends = fl.map((x, i) => { const f = m > 1 ? -arc / 2 + i * arc / (m - 1) : 0, c = Math.cos(f), s = Math.sin(f); return { x: b.x + rr * (c * d.x + s * w.x), y: b.y + rr * (c * d.y + s * w.y) }; });
     } else {
       const ext = tr ? Math.abs(w.x) * tr.width + Math.abs(w.y) * tr.height : 20;
@@ -303,7 +347,7 @@ export function createArrows(root, svg, signal) {
   let tidN = 0;
   const tidOf = e => { if (!e || typeof e !== 'object') return String(e); if (!tids.has(e)) tids.set(e, ++tidN); return tids.get(e); };
 
-  let retries = 0, retryT = 0;
+  let retries = 0, retryT = 0, viewBox = '';
   function settle(from, to, ms = 2500) {
     if (!from || !to) return;
     settled.push({ from, to, kind: 'committed', until: performance.now() + ms, cls: 'tw-settled' });
@@ -312,7 +356,8 @@ export function createArrows(root, svg, signal) {
   }
   function redraw() {
     const R = rootRect();
-    svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
+    const vb = `0 0 ${R.width} ${R.height}`;
+    if (vb !== viewBox) { svg.setAttribute('viewBox', vb); viewBox = vb; }   // 2026-12-18 perf: written when the size changes
     const now = performance.now();
     settled = settled.filter(x => x.until > now && x.from.isConnected && x.to.isConnected);
     let skipped = false;
@@ -383,6 +428,9 @@ export function createArrows(root, svg, signal) {
     const a = center(source, R);
     if (prev && prev.x != null) { aim.x = prev.x; aim.y = prev.y; aim.focus = prev.focus; }
     else { aim.x = a ? a.x : R.width / 2; aim.y = a ? a.y - 60 : R.height - 200; }
+    // R30b: an arrow started before the table had its layout (no source box yet, the table thousands of px tall) waits for
+    // the source instead of aiming at a point far below the screen
+    if (!a && !(prev && prev.x != null) && R.height > innerHeight + 2) { aim.x = null; aim.y = null; }
     if (prev && prev.snap && prev.snap.isConnected && targetOf(prev.snap) === prev.snap) setSnap(prev.snap);
     drawAim(R);
   }
@@ -403,6 +451,8 @@ export function createArrows(root, svg, signal) {
   function drawAim(R) {
     if (!aim) return;
     const a = center(aim.source, R) || { x: R.width / 2, y: R.height - 150 };
+    // R30b (see startAim): a free end set before the layout (null, or far outside the table) goes just above the source
+    if (aim.x == null || aim.y > R.height + 50 || aim.y < -50 || aim.x > R.width + 50 || aim.x < -50) { const s0 = center(aim.source, R); if (s0) { aim.x = s0.x; aim.y = s0.y - 60; } }
     let b = { x: aim.x, y: aim.y };
     const snapC = aim.snap && center(aim.snap, R);
     if (snapC) b = snapC;
@@ -411,14 +461,44 @@ export function createArrows(root, svg, signal) {
       const c = center(t, R);
       if (c) html += arrowSvg(a, c, 'committed', { label: i + 1 });
     });
-    if (Math.hypot(b.x - a.x, b.y - a.y) > 16) {
+    // R23 table2: on a touch screen there is no pointer hovering: the free end stayed where the finger last was and the
+    // arrow pointed at an empty spot of the table. It shows while a finger is down (dragging onto a target) or snapped.
+    if (b.x != null && Math.hypot(b.x - a.x, b.y - a.y) > 16 && (snapC || !root.classList.contains('tw-touch') || fingerDown)) {
       html += arrowSvg(a, b, snapC ? 'aim tw-snapped' : 'aim', { short: snapC ? 14 : 0, size: 18, bend: .28 });
     }
-    html += `<circle class="tw-aorigin" cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="7"/>`;
+    // R31 (m2): on the phone no ring on the corner's disabled main button (the arrow has no card to start from there)
+    if (!(root.classList.contains('tw-p2') && aim.source?.matches?.('.tw-primary-btn'))) html += `<circle class="tw-aorigin" cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="7"/>`;
     live.innerHTML = html;
     sync(live);   // R19 combat: the marching dashes keep their phase while the pointer moves (it restarted on every move)
   }
 
+  let fingerDown = false;   // R23 table2
+  // R29 (B1b, owner: "dragging to an opponent doesn't target"): a finger that drags the arrow and lets go on a legal target
+  // picks it. Only a drag that starts at the arrow's origin (or ends on a player's chip), so a swipe across the board
+  // (another opponent) never picks the card it ends on. A tap still picks on its click, as before.
+  // R30b (F3): the mouse too (left button): press on the arrow's card, drag onto a lit target, release: it is picked (the
+  // click that follows the release is swallowed below); a plain click picks on its click as before
+  let press = null, dropAt = 0;
+  const dragPtr = e => e.pointerType === 'touch' || (e.pointerType === 'mouse' && e.button === 0);
+  root.addEventListener('pointerdown', e => {
+    if (!dragPtr(e)) return;
+    if (e.pointerType === 'touch') fingerDown = true;
+    press = null;
+    if (!aim) return;
+    const R = rootRect(), a = center(aim.source, R);
+    press = { x: e.clientX, y: e.clientY, fromSrc: !!(a && Math.hypot(e.clientX - R.left - a.x, e.clientY - R.top - a.y) < 60) || !!aim.source?.contains?.(e.target) };
+  }, { capture: true, passive: true, signal });
+  root.addEventListener('pointerup', e => {
+    if (!dragPtr(e) || !aim || !press) return;
+    const p = press; press = null;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14) return;   // a tap: its click picks
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const t = under ? aim.targetOf(under) : null;
+    if (!t || !(p.fromSrc || t.closest?.('.tw-otab, .tw-me-chip, .tw-opp-head'))) return;
+    dropAt = Date.now();
+    const cb = aim.onPick; cb(t);
+  }, { capture: true, passive: true, signal });
+  for (const t of ['pointerup', 'pointercancel']) root.addEventListener(t, e => { if (e.pointerType === 'touch') { fingerDown = false; if (aim) drawAim(rootRect()); } }, { capture: true, passive: true, signal });
   root.addEventListener('pointermove', e => {
     if (!aim) return;
     const R = rootRect();
@@ -430,11 +510,13 @@ export function createArrows(root, svg, signal) {
     drawAim(R);
   }, { signal });
   root.addEventListener('click', e => {
-    if (!aim) return;
+    if (Date.now() - dropAt < 450) { dropAt = 0; e.stopPropagation(); e.preventDefault(); return; }   // R29: the release of a drag that picked
+    if (!aim || e.target.closest?.('.tw-boardov, .tw-bzoom')) return;   // R23 table2: the board overview passes its taps on to the board's own cards
     const t = aim.targetOf(e.target);
     if (t) { e.stopPropagation(); e.preventDefault(); const cb = aim.onPick; cb(t); return; }
     // QA3 N12: a card or player that is not a valid target gets a reason (shake + toast) instead of silence
-    if (aim.onMiss && e.target.closest && e.target.closest('.tw-card, .tw-opp, .tw-me-chip') && !e.target.closest('button, .tw-modal, .tw-menu')) { aim.onMiss(e.target); return; }
+    // (R30b m4: not a tap on a phone's folded land stack: that tap opens the stack, it is not a try at a target)
+    if (aim.onMiss && e.target.closest && e.target.closest('.tw-card, .tw-opp, .tw-me-chip') && !e.target.closest('button, .tw-modal, .tw-menu, .tw-p2-lstack')) { aim.onMiss(e.target); return; }
     // R8: a click on empty table puts the arrow away cleanly (never a stuck arrow); buttons, the dock, dialogs,
     // menus and panels keep working while aiming (the arrow is not modal)
     if (!e.target.closest || !e.target.closest(INTERACTIVE)) { const cb = aim.onEmpty || aim.onCancel; cb && cb(e); }
@@ -443,6 +525,8 @@ export function createArrows(root, svg, signal) {
   // card also opens its details (inspect.js) once the arrow is gone.
   root.addEventListener('contextmenu', e => {
     if (!aim || e.target.closest?.('.tw-modal:not(.tw-minimized) .tw-dlg, .tw-pin, .tw-viewer')) return;
+    // R21 mtable: a long press (phone) previews the card; it never puts the arrow away (a tap on an empty spot does)
+    if (e.pointerType === 'touch' || Date.now() - (root._lpAt || 0) < 1500) { e.preventDefault(); return; }
     e.preventDefault();
     const cb = aim.onCancel; cb && cb(e);
   }, { capture: true, signal });

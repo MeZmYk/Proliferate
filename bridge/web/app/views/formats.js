@@ -1,5 +1,5 @@
 // Proliferate R10 formats: format list and the variant options (Planechase, Archenemy, Team battle) for Play setup and
-// the Deck Lab. The server's GET /api/formats (bridge Formats.java) lists what this Forge offers. GPL-3.0-or-later.
+// the Deck Lab. The server's GET /api/formats (bridge Formats.java) lists what this Forge offers. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { get } from '../common/api.js';
 import { esc } from '../common/ui.js';
 
@@ -23,6 +23,20 @@ export const formatOf = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 export const formatName = id => formatOf(id).long || formatOf(id).label;
 /** Decks with a commander section (Commander, Brawl, Oathbreaker). */
 export const hasCommander = id => id !== 'constructed';
+/**
+ * 2026-12-18 final QA (P-1): a deck checked as Commander (/api/check) that is plainly another format's deck: about 60
+ * cards with a commander. 'oathbreaker' when its two "commanders" are no legal pair (a planeswalker and its signature
+ * spell: "has an illegal commander"), else 'brawl'. null for anything else (a normal 100-card Commander deck).
+ */
+export function likelyFormat(r) {
+  if (!r || !r.ok) return null;
+  const cmds = (r.commanders || []).filter(Boolean);
+  if (!cmds.length) return null;
+  const size = typeof r.mainCards === 'number' ? r.mainCards + cmds.length : r.cards;
+  if (!(size <= 64)) return null;
+  const illegal = /illegal commander/i.test(String(r.legality || '')) || (r.issues || []).some(i => /illegal commander/i.test(String(i && i.text || '')));
+  return illegal && cmds.length === 2 ? 'oathbreaker' : 'brawl';
+}
 /** Random AI decks: Forge generates them (no precons exist for these formats). */
 export const generatesDecks = id => id === 'brawl' || id === 'brawl100' || id === 'oathbreaker';
 

@@ -61,7 +61,11 @@ public final class ProliferateMain {
     /** PROLIFERATE_NO_WINDOW (or the old STACKWISE_NO_WINDOW) set: start the server only, no window (tests). */
     static boolean noWindow() { return env("NO_WINDOW") != null; }
 
+    /** 2026-12-18: the maker's mark, first line of every launch log (see NOTICE.md). */
+    static final String MAKER = "Original Proliferate by Smiles - grown from a single seed, one counter at a time.";
+
     public static void main(String[] args) throws Exception {
+        System.out.println(MAKER);
         // R14 release: never end silently. The packaged exe has no console, so any failure before the window opens
         // (no free port, a read-only folder, the server crashing while it loads) used to look like "nothing happens".
         try {
@@ -92,12 +96,13 @@ public final class ProliferateMain {
         // R14 release: a running copy of this install that had to move off the usual port (see below) is found again
         int remembered = readPort(portFile);
         if (remembered > 0 && remembered != port && answers("http://127.0.0.1:" + remembered + "/app/") && ownServer(remembered, root)) {
-            if (!noWindow()) Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs);
+            if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
+                    "http://127.0.0.1:" + remembered);
             return;
         }
         if (answers(url)) {
             if (ownServer(port, root)) {   // this install is already running: just show it
-                if (!noWindow()) Launcherless.openAppWindow(url, prefs);
+                if (!noWindow()) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port);
                 return;
             }
             // Something else holds the port: an older copy of Proliferate (another folder, an older version, a dev
@@ -143,6 +148,8 @@ public final class ProliferateMain {
                 // 5 s) for IDLE_EXIT s and no game or deck test is running (TesterServer.startIdleExit). 0 = never.
                 "--idle-exit-seconds", String.valueOf(IDLE_EXIT)));
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
+        Path windowLock = noWindow() ? null : Launcherless.ownProfileLock();   // 2026-12-17 evening: see TesterServer.startIdleExit
+        if (windowLock != null) cmd.addAll(List.of("--window-lock", windowLock.toString()));
         if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
         Path log = logs.resolve("server.log");
         rotate(log);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
@@ -170,7 +177,13 @@ public final class ProliferateMain {
         } catch (IOException e) {
             // only used to find this copy again from a second launch
         }
-        if (!noWindow()) Launcherless.openAppWindow(url, prefs);   // env var: tests
+        if (!noWindow()) {   // env var: tests
+            Process window = Launcherless.openAppWindow(url, prefs);
+            int serverPort = port;
+            Thread w = new Thread(() -> watchWindow(window, "http://127.0.0.1:" + serverPort), "window-watch");
+            w.setDaemon(true);
+            w.start();
+        }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
         // Quit, idle exit and "restart to update" end with 0; anything else is a crash (or out of memory)
         if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
@@ -345,6 +358,52 @@ public final class ProliferateMain {
         }
     }
 
+    /**
+     * 2026-12-17 (owner: unzipping a new version over the folder failed, "being used by another process", with the app
+     * closed): the app window runs in its own browser process (its own profile, see Launcherless). When that process
+     * ends after the window was really open, tell the server straight away, so it exits within seconds and frees the
+     * files. The page's pagehide beacon alone can be missed, and then the server waited 2.5 min (15 with a game open).
+     * A window that joined an app window already open ends its own process at once: that is not a close.
+     * 2026-12-17 evening (owner: Watch AI sat on "Connecting..." for ever, the server had exited 13 s after the game
+     * started): Edge relaunches itself. The process started here often ends at once and another Edge process keeps the
+     * window, and Edge can do that again later in a session. The ended process is not the window, so the window counts as
+     * closed only once the app profile's lockfile (held by the browser while any of its windows is open) has been free
+     * for 3 s. With the shared profile (no lockfile of ours) only the page's beacon tells the server.
+     */
+    static void watchWindow(Process window, String base) {
+        if (window == null) return;
+        try {
+            window.waitFor();
+        } catch (InterruptedException e) {
+            return;
+        }
+        Path lock = Launcherless.ownProfileLock();
+        if (lock == null) return;
+        long freeSince = 0;
+        try {
+            while (true) {
+                Thread.sleep(500);
+                long now = System.currentTimeMillis();
+                if (profileInUse(lock)) freeSince = 0;
+                else if (freeSince == 0) freeSince = now;
+                else if (now - freeSince >= 3000) break;
+            }
+        } catch (InterruptedException e) {
+            return;
+        }
+        post(base + "/api/app/window-gone");
+    }
+
+    /** True while a browser holds the profile's lockfile (Chromium keeps it open, unshared, while it runs). Never creates it. */
+    static boolean profileInUse(Path lock) {
+        if (!Files.exists(lock)) return false;
+        try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(lock, java.nio.file.StandardOpenOption.WRITE)) {
+            return false;
+        } catch (IOException e) {
+            return Files.exists(lock);   // in use (sharing violation); gone meanwhile = not in use
+        }
+    }
+
     static void post(String url) {
         try {
             HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
@@ -425,7 +484,8 @@ public final class ProliferateMain {
      * common/prefsync.js copies the settings in before the app reads them. PROLIFERATE_SHARED_PROFILE=1: never.
      */
     static final class Launcherless {
-        static void openAppWindow(String url, Path prefsFile) {
+        /** @return the app window's browser process (null: the default browser was used, or nothing opened) */
+        static Process openAppWindow(String url, Path prefsFile) {
             List<String> browsers = new ArrayList<>();
             if (isWindows()) {
                 for (String env : List.of("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) {
@@ -444,8 +504,9 @@ public final class ProliferateMain {
                         List<String> cmd = new ArrayList<>();
                         cmd.add(b);
                         cmd.addAll(flags);
-                        new ProcessBuilder(cmd).start();
-                        return;
+                        // its output is not read: discard it, so a chatty browser can never block on a full pipe
+                        return new ProcessBuilder(cmd).redirectErrorStream(true)
+                                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
                     } catch (IOException ignored) {
                         // try the next one
                     }
@@ -456,6 +517,7 @@ public final class ProliferateMain {
             } catch (Exception e) {
                 System.err.println("Open " + url + " in your browser.");
             }
+            return null;
         }
 
         /** The browser switches for the app window (own profile only when the settings mirror exists). */
@@ -476,6 +538,12 @@ public final class ProliferateMain {
         static final List<String> OWN_PROFILE_FLAGS = List.of("--no-first-run", "--no-default-browser-check",
                 "--disable-sync", "--disable-background-mode", "--disable-features=msEdgeWelcomePage,msImplicitSignin,SigninIntercept",
                 "--disk-cache-size=268435456");   // R14 release: the profile's cache (mostly card images) stays under 256 MB
+
+        /** The app profile's lockfile when the window uses the app's own profile (see windowFlags), else null. */
+        static Path ownProfileLock() {
+            Path profile = windowProfile();
+            return profile != null && env("SHARED_PROFILE") == null ? profile.resolve("lockfile") : null;
+        }
 
         /** %LOCALAPPDATA%\Proliferate\window-profile (null when LOCALAPPDATA is not set, e.g. not Windows). */
         static Path windowProfile() {

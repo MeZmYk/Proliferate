@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Wrath of God kills your Zulaport Cutthroat and Doomed Traveler: three of your triggers at once (Zulaport x2, Traveler x1): you are asked to order them once, each resolves once (CR 603.3b): Opponent 18, you 22, one Spirit.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Wrath of God
+p0battlefield=Zulaport Cutthroat;Doomed Traveler;Plains;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

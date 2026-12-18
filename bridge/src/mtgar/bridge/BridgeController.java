@@ -272,8 +272,9 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public CardCollectionView choosePermanentsToSacrifice(SpellAbility sa, int min, int max, CardCollectionView valid, String message) {
         CardCollectionView chosen = super.choosePermanentsToSacrifice(sa, min, max, valid, message);
-        if (sa != null && (sa.isOffering() || sa.isEmerge()) && StackWalker.getInstance().walk(frames -> frames.limit(6)
-                .anyMatch(f -> f.getClassName().equals("forge.game.cost.CostAdjustment")))) {
+        if (sa != null && (sa.isOffering() || sa.isEmerge()) && (Platform.ANDROID ? stackHas("forge.game.cost.CostAdjustment", 6)   // R21 android: no StackWalker there
+                : StackWalker.getInstance().walk(frames -> frames.limit(6)
+                .anyMatch(f -> f.getClassName().equals("forge.game.cost.CostAdjustment"))))) {
             costSacSa = sa;
             costSacCard = chosen == null || chosen.isEmpty() ? null : chosen.getFirst();
             if (costSacCard == null) {   // Forge then takes the cast back without a word (Patron of the Orochi with no Snake)
@@ -304,8 +305,19 @@ public class BridgeController extends PlayerControllerHuman {
 
     /** True if Forge's casting code (PlaySpellAbility, which aborts the cast on a null announcement) is asking. */
     private static boolean calledFromCasting() {
+        if (Platform.ANDROID) return stackHas("forge.game.player.PlaySpellAbility", 8);   // R21 android: no StackWalker there
         return StackWalker.getInstance().walk(frames -> frames.limit(8)
                 .anyMatch(f -> f.getClassName().equals("forge.game.player.PlaySpellAbility")));
+    }
+
+    /**
+     * R21 android: Android has no java.lang.StackWalker. The same test from a Throwable's stack trace: is cls among the
+     * first `frames` frames of the method that calls this (as StackWalker.walk(frames.limit(n)) from that method)?
+     */
+    static boolean stackHas(String cls, int frames) {
+        StackTraceElement[] st = new Throwable().getStackTrace();
+        for (int i = 1; i < st.length && i <= frames; i++) if (cls.equals(st[i].getClassName())) return true;   // [0] = stackHas
+        return false;
     }
 
     @Override

@@ -1,5 +1,5 @@
 // Proliferate: Deck Lab "Test vs AI" tab. Runs the existing deck tester (POST /api/run, poll /api/status) and
-// shows the results. GPL-3.0-or-later.
+// shows the results. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, url } from '../common/api.js';
 import { readJson, writeJson } from '../common/store.js';
 import { esc, icon, toast, cardName, h, isDeckFile } from '../common/ui.js';
@@ -7,7 +7,8 @@ import { lineChart } from '../common/charts.js';
 import { deckTile, keepTiles } from '../common/decktile.js';   // R14 final: the deck choice before a test
 import { fillDeckMeta } from '../common/decksave.js';
 import { makePicker } from '../common/picker.js';
-import { bindWatchButton } from './labwatch.js';   // R18 watch: "Watch a game" next to Run test
+import * as nudge from '../common/supportnudge.js';   // 2026-12-17: a finished test counts as using the app (Home's quiet support line)
+import { bindWatchButton, noCommanderText } from './labwatch.js';   // R18 watch: "Watch a game" next to Run test
 // R15 final-shell: "1 games ended early" and friends
 const nGames = n => `${n} game${+n === 1 ? '' : 's'}`;
 
@@ -128,6 +129,9 @@ export function renderTest(body, ctx) {
           <label class="switch small"><input type="checkbox" id="earlyEnd" ${o.earlyEnd ? 'checked' : ''}><span class="track"></span><span>End clear games early</span></label>
           <label class="switch small"><input type="checkbox" id="concede" ${o.concede ? 'checked' : ''}><span class="track"></span><span>Hopeless players concede</span></label>
         </div>
+        <div class="row" style="margin-top:12px;gap:12px;align-items:center" id="hrRow"><!-- 2026-12-17 house rules: off on every visit, never saved -->
+          <label class="switch small" title="Rule 0: test a deck that holds cards from the banned list. These runs are marked House rules and are not stored as the deck's measured games."><input type="checkbox" id="houseRules"><span class="track"></span><span>House rules: allow banned cards</span></label>
+        </div>
         <p class="small" id="capWarn" role="status" style="color:var(--warn);margin:10px 0 0" hidden></p></details>
       <div class="row" style="margin-top:20px"><button class="btn lg primary" id="run">${icon('flask')} Run test</button><button class="btn lg" id="watchGame" title="Forge's AI plays this deck while you watch from behind its seat (its hand face up), against these opponents. You can pause, change the speed and leave at any time.">${icon('hand')} Watch AI play it</button><!-- R19 screens: same name and tooltip as Play setup's button (was "Watch a game") --><span id="runErr" class="small" style="color:var(--bad)"></span></div>
       <p class="tiny dim" id="runSummary" style="margin:8px 0 0"></p>
@@ -187,7 +191,7 @@ export function renderTest(body, ctx) {
   }
   checkCaps();
 
-  bindWatchButton($('#watchGame'), ctx, () => o, $('#runErr'));   // R18 watch
+  bindWatchButton($('#watchGame'), ctx, () => ({ ...o, houseRules: !!($('#houseRules') && $('#houseRules').checked) }), $('#runErr'));   // R18 watch; 2026-12-17: + house rules
   $('#run').onclick = async () => {
     const err = $('#runErr');
     err.textContent = '';
@@ -196,7 +200,7 @@ export function renderTest(body, ctx) {
     if (!picked) {
       if (!ed.text().trim()) { err.textContent = 'Paste a deck list first.'; return; }
       const r = ed.ok() ? ed.result : await ed.check();
-      if (!r || !r.ok) { err.textContent = 'Fix the problems in the list first (left side).'; ed.focus(); return; }
+      if (!r || !r.ok) { err.textContent = noCommanderText(r, ctx.format()) || 'Fix the problems in the list first (left side).'; ed.focus(); return; }
     }
     const n = o.oppCount || (ctx.format() === 'commander' ? 3 : 1);
     const caps = checkCaps();
@@ -211,9 +215,14 @@ export function renderTest(body, ctx) {
       seed: o.seed, earlyEnd: o.earlyEnd, concede: o.concede, aiThinkSeconds: o.aiThinkSeconds, strongAi: o.strongAi, quiet: true,
       source: 'test',   // R18 lab: these results belong to Test vs AI (the Real curve and Optimize send their own)
     };
+    if ($('#houseRules') && $('#houseRules').checked) req.houseRules = true;   // 2026-12-17: banned cards allowed in this run
     $('#run').disabled = true;
     try {
       const res = await api.run(req);
+      if (res.error && res.banned) {   // 2026-12-17: the deck holds banned cards: say where the switch is
+        const adv = body.querySelector('details'); if (adv) adv.open = true;
+        throw new Error(res.error.replace('Turn on House rules > Allow banned cards', 'Turn on "House rules: allow banned cards" under Advanced'));
+      }
       if (res.error) throw new Error(res.error);
       $('#results').innerHTML = '';
       ctx.onResultSummary && ctx.onResultSummary();
@@ -258,7 +267,7 @@ export function renderTest(body, ctx) {
       if (s.summary) {
         showResults(s, initial);
         const m = s.summary;
-        $('#results').insertAdjacentHTML('afterbegin', `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled after ${m.games} of ${nGames(m.gamesPlanned || s.total)}.</b> The results below cover the ${m.games} finished game${m.games === 1 ? '' : 's'}; fewer games mean a wider range.</div></div>`);
+        $('#results').insertAdjacentHTML('afterbegin', `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled after ${m.games} of ${nGames(m.gamesPlanned || s.total)}.</b> The results below cover the ${m.games} finished game${m.games === 1 ? '' : 's'}; fewer games mean a wider range.${s.error ? ` ${esc(s.error)}` : ''}</div></div>`);   // R21 coordinator: a run stopped for memory says why
       } else if (!initial) {
         $('#results').innerHTML = `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled</b> before any game finished, so there is no report. Change the settings and run it again whenever you like.</div></div>`;
       }
@@ -272,7 +281,10 @@ export function renderTest(body, ctx) {
       $('#results').innerHTML = `<div class="notice bad" style="margin-top:18px">${icon('warn')}<div><b>The test failed.</b> ${why}</div></div>`;
       return;
     }
-    if (s.status === 'done' && s.summary) showResults(s, initial);
+    if (s.status === 'done' && s.summary) {
+      try { nudge.testFinished(String(s.summary.folder || s.summary.started || s.startedMs || (s.summary.games + '|' + s.summary.deck))); } catch { /* only a counter */ }
+      showResults(s, initial);
+    }
   }
 
   function showResults(s, previous) {
@@ -470,7 +482,7 @@ function resultsView(s, opt = {}) {
   el.innerHTML = `
     <div class="divider"></div>
     <div class="row between tres-head">
-      <div style="min-width:0"><h2>Results: ${esc(m.yourDeck)}</h2>
+      <div style="min-width:0"><h2>Results: ${esc(m.yourDeck)}${m.houseRules ? ' <span class="hr-badge" title="Run with House rules: banned cards allowed. Not stored as the deck\'s measured games.">House rules</span>' : ''}</h2>
         <p class="tiny dim tres-meta">Run ${esc(startedWords(s.startedMs))} with ${esc(settingsLine(m))}${changed ? ' · <span style="color:var(--warn)">the settings above have changed since</span>' : ''}</p></div>
       ${s.report ? `<a class="btn sm" href="${esc(url(s.report))}" target="_blank" rel="noopener">${icon('external', 'sm')} Full report</a>` : ''}
     </div>
@@ -488,11 +500,11 @@ function resultsView(s, opt = {}) {
     <div class="tres-tiles c4">${tiles}</div>`}
     <p class="small dim" style="margin:6px 0 0">${nGames(m.games)} in ${fmtSpan(m.seconds)} (${m.gamesPerMinute} per minute).${failed}</p>
 
-    <h3 style="margin:24px 0 10px">How your games ended</h3>
+    <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 10px">How your games ended</h3>
     <p class="small dim" style="margin:0 0 6px">${Object.keys(you.lossesBy || {}).length ? `How you lost or drew: ${by(you.lossesBy)}` : 'You never lost or drew.'}</p><!-- R19 screens: was "How you lost or drew: –" -->
-    <p class="small dim" style="margin:0">${nGames(m.gamesEndedEarly)} ended early (a "likely win" for whoever was clearly ahead); ${+m.concessions ? `${+m.concessions === 1 ? 'once' : `${m.concessions} times`} a player conceded with no outs` : 'no one conceded'}. A round = one turn for each player.</p>
+    <p class="small dim" style="margin:0">${nGames(m.gamesEndedEarly)} ended early (a "likely win" for whoever was clearly ahead); ${+m.concessions ? `${+m.concessions === 1 ? 'once' : `${m.concessions} times`} a player conceded with no outs` : 'no one conceded'}. A round = one turn for each player.</p></div>
 
-    <h3 style="margin:24px 0 12px">Lands and mana per turn <span class="dim small">(${nGames(x.games || 0)}, end of your turns)</span></h3>
+    <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">Lands and mana per turn <span class="dim small">(${nGames(x.games || 0)}, end of your turns)</span></h3>
     <div id="manaChart"></div>
     <details style="margin-top:10px"><summary class="small dim" style="cursor:pointer">Show as table</summary><div style="margin-top:10px">
       ${table(['Turn', 'Games', 'Avg lands', 'Avg mana sources', '% played land', `% all colours (${esc(x.deckColors || '')})`, '% commander out'],
@@ -504,24 +516,24 @@ function resultsView(s, opt = {}) {
       <div class="stat"><div class="k">All colours by turn 3 / 5</div><div class="v">${n1(x.pctAllColorsTurn3)}<small>%</small> / ${n1(x.pctAllColorsTurn5)}<small>%</small></div></div>
       <div class="stat"><div class="k">Mulliganed</div><div class="v">${n1(x.pctMulliganed)}<small>%</small></div><div class="tiny dim">of games</div></div>
       <div class="stat"><div class="k">Cards drawn per game</div><div class="v">${n1(x.avgCardsDrawn)}</div><div class="tiny dim">After the opening hand</div></div>
-    </div>
+    </div></div>
 
-    ${x.gamesCommanderCast != null || x.engine ? `<h3 style="margin:24px 0 12px">${icon('crown', 'sm')} Commander</h3>
+    ${x.gamesCommanderCast != null || x.engine ? `<div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">${icon('crown', 'sm')} Commander</h3>
       <div class="grid c3">
         ${x.gamesCommanderCast != null ? `<div class="stat"><div class="k">First cast (your turn)</div><div class="v">${n1(x.avgCommanderTurn)} <small>median ${n1(x.medianCommanderTurn)}</small></div><div class="tiny dim">Cast in ${x.gamesCommanderCast} of ${nGames(x.games)}</div></div>` : ''}
         ${x.engine ? `<div class="stat"><div class="k">Cast per game</div><div class="v">${n1(x.engine.avgCommanderCasts)}</div><div class="tiny dim">Left play ${n1(x.engine.avgCommanderLeftBattlefield)}× per game</div></div>
           <div class="stat"><div class="k">Ability used</div><div class="v">${n1(x.engine.pctGamesCommanderActivated)}<small>%</small></div><div class="tiny dim">${n1(x.engine.avgCommanderActivations)}× per game</div></div>` : ''}
-      </div>` : ''}
+      </div></div>` : ''}
 
-    <h3 style="margin:24px 0 6px">Your cards</h3>
+    <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 6px">Your cards</h3>
     <div class="notice info" style="margin-bottom:12px">${icon('info')}<div class="small"><b>Correlation, not card quality.</b> Cards get cast more in long games and in games you're already winning, so "win % when cast" shows how games went, not how good a card is.</div></div>
     ${table(['Card', 'Games cast', 'Games seen', 'Win % when cast', 'Win % when not cast'],
-      (m.yourCards || []).slice(0, 25).map(c => [cardName(c.card), c.gamesCast, c.gamesSeen, n1(c.winRateWhenCast), n1(c.winRateWhenNotCast)]), [1, 2, 3, 4])}
+      (m.yourCards || []).slice(0, 25).map(c => [cardName(c.card), c.gamesCast, c.gamesSeen, n1(c.winRateWhenCast), n1(c.winRateWhenNotCast)]), [1, 2, 3, 4])}</div>
 
-    <h3 style="margin:24px 0 12px">You vs each opponent deck</h3>
+    <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">You vs each opponent deck</h3>
     ${table(['Opponent deck', 'Games', 'You won', 'They won', 'Other / draw', 'Your win %'],
-      (m.headToHead || []).slice().sort((a, b) => b.games - a.games).slice(0, 30).map(o => [esc(o.opponent), o.games, o.yourWins, o.theirWins, o.otherOrDraw, n1(o.yourWinRate)]), [1, 2, 3, 4, 5])}
-    ${s.folder ? `<p class="tiny dim" style="margin-top:12px">Saved in your results folder as <code>${esc(String(s.folder).split(/[\\/]/).filter(Boolean).pop())}</code>. <span title="Older automatic reports are deleted after each test. A report folder you rename, or add a file to, is never deleted.">The newest 200 test reports are kept.</span></p>` : ''}`;   // R15 lab-verify: the results cap (Report.prune)
+      (m.headToHead || []).slice().sort((a, b) => b.games - a.games).slice(0, 30).map(o => [esc(o.opponent), o.games, o.yourWins, o.theirWins, o.otherOrDraw, n1(o.yourWinRate)]), [1, 2, 3, 4, 5])}</div>
+    ${s.folder ? `<p class="tiny dim tres-folder" style="margin-top:12px">Saved in your results folder as <code>${esc(String(s.folder).split(/[\\/]/).filter(Boolean).pop())}</code>. <span title="Older automatic reports are deleted after each test. A report folder you rename, or add a file to, is never deleted.">The newest 200 test reports are kept.</span></p>` : ''}`;   // R15 lab-verify: the results cap (Report.prune)
   const turns = x.byTurn || [];
   if (turns.length) {
     el.querySelector('#manaChart').appendChild(lineChart([

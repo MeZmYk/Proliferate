@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Fencing Ace (1/1 double strike) unblocked deals 2; Boros Swiftblade (1/2 double strike) blocked by Llanowar Elves kills it in the first-strike step and takes nothing (CR 702.4b). (The Plains in hand only makes the bridge give You priority in the second main phase, so the test sees marked damage.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains
+p0battlefield=Fencing Ace;Boros Swiftblade
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Llanowar Elves
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,1056 @@
+[
+ {
+  "type": "decision",
+  "kind": "target",
+  "prompt": "Lightning Bolt - Lightning Bolt deals 3 damage to any target.\n\nSelect any target",
+  "min": 1,
+  "max": 1,
+  "source": {
+   "id": 507,
+   "name": "Lightning Bolt",
+   "types": [
+    "Instant"
+   ],
+   "subtypes": [],
+   "colors": [
+    "R"
+   ],
+   "set": "M21",
+   "collectorNumber": "1",
+   "art": 1,
+   "text": "Lightning Bolt deals 3 damage to any target.",
+   "cmc": 1,
+   "tapped": false,
+   "manaCost": "{R}"
+  },
+  "abilityText": "Lightning Bolt deals 3 damage to any target.",
+  "seq": 40,
+  "log": [],
+  "options": [
+   {
+    "button": "cancel",
+    "id": 0,
+    "label": "Cancel"
+   },
+   {
+    "card": {
+     "id": 506,
+     "name": "Llanowar Elves",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Elf",
+      "Druid"
+     ],
+     "colors": [
+      "G"
+     ],
+     "set": "M21",
+     "collectorNumber": "1",
+     "art": 1,
+     "text": "{T}: Add {G}.",
+     "cmc": 1,
+     "tapped": false,
+     "manaCost": "{G}",
+     "power": 1,
+     "toughness": 1,
+     "basePower": 1,
+     "baseToughness": 1
+    },
+    "id": 1,
+    "label": "Llanowar Elves (You, #506)"
+   },
+   {
+    "card": {
+     "id": 514,
+     "name": "Grizzly Bears",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Bear"
+     ],
+     "colors": [
+      "G"
+     ],
+     "set": "M21",
+     "collectorNumber": "1",
+     "art": 1,
+     "text": "",
+     "cmc": 2,
+     "tapped": false,
+     "manaCost": "{1}{G}",
+     "power": 2,
+     "toughness": 2,
+     "basePower": 2,
+     "baseToughness": 2
+    },
+    "id": 2,
+    "label": "Grizzly Bears (Player 3, #514)"
+   },
+   {
+    "card": {
+     "id": 515,
+     "name": "Hill Giant",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Giant"
+     ],
+     "colors": [
+      "R"
+     ],
+     "set": "M21",
+     "collectorNumber": "1",
+     "art": 1,
+     "text": "",
+     "cmc": 4,
+     "tapped": false,
+     "manaCost": "{3}{R}",
+     "power": 3,
+     "toughness": 3,
+     "basePower": 3,
+     "baseToughness": 3
+    },
+    "id": 3,
+    "label": "Hill Giant (Player 3, #515)"
+   },
+   {
+    "card": {
+     "id": 521,
+     "name": "Serra Angel",
+     "types": [
+      "Creature"
+     ],
+     "subtypes": [
+      "Angel"
+     ],
+     "colors": [
+      "W"
+     ],
+     "set": "M21",
+     "collectorNumber": "1",
+     "art": 1,
+     "text": "Flying\n\nVigilance",
+     "cmc": 5,
+     "tapped": false,
+     "manaCost": "{3}{W}{W}",
+     "power": 4,
+     "toughness": 4,
+     "basePower": 4,
+     "baseToughness": 4,
+     "keywords": [
+      "Flying",
+      "Vigilance"
+     ]
+    },
+    "id": 4,
+    "label": "Serra Angel (Player 4, #521)"
+   },
+   {
+    "id": 5,
+    "label": "You",
+    "player": "You"
+   },
+   {
+    "id": 6,
+    "label": "Player 2",
+    "player": "Player 2"
+   },
+   {
+    "id": 7,
+    "label": "Player 3",
+    "player": "Player 3"
+   },
+   {
+    "id": 8,
+    "label": "Player 4",
+    "player": "Player 4"
+   }
+  ],
+  "state": {
+   "you": "You",
+   "turn": 7,
+   "phase": "MAIN1",
+   "activePlayer": "Player 3",
+   "priorityPlayer": "You",
+   "turnOrder": [
+    "You",
+    "Player 2",
+    "Player 3",
+    "Player 4"
+   ],
+   "players": [
+    {
+     "name": "You",
+     "seat": 1,
+     "life": 40,
+     "poison": 0,
+     "handSize": 1,
+     "librarySize": 80,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 501,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": true,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 502,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 503,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 504,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 505,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 506,
+       "name": "Llanowar Elves",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elf",
+        "Druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "{T}: Add {G}.",
+       "cmc": 1,
+       "tapped": false,
+       "manaCost": "{G}",
+       "power": 1,
+       "toughness": 1,
+       "basePower": 1,
+       "baseToughness": 1
+      }
+     ],
+     "lands": {
+      "R": {
+       "count": 3,
+       "tapped": 1
+      },
+      "G": {
+       "count": 2,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "R": {
+       "id": 501,
+       "name": "Mountain",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      },
+      "G": {
+       "id": 504,
+       "name": "Forest",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [],
+     "commanderDamage": [],
+     "hand": [
+      {
+       "id": 508,
+       "name": "Giant Growth",
+       "types": [
+        "Instant"
+       ],
+       "subtypes": [],
+       "colors": [
+        "G"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "Target creature gets +3/+3 until end of turn.",
+       "cmc": 1,
+       "tapped": false,
+       "manaCost": "{G}"
+      }
+     ],
+     "mayPlay": []
+    },
+    {
+     "name": "Player 2",
+     "seat": 2,
+     "life": 38,
+     "poison": 0,
+     "handSize": 5,
+     "librarySize": 80,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 510,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 511,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 512,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 513,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 509,
+       "name": "Carnage Tyrant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Dinosaur"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "This spell can't be countered.\n\nTrample, hexproof",
+       "cmc": 6,
+       "tapped": false,
+       "manaCost": "{4}{G}{G}",
+       "power": 7,
+       "toughness": 6,
+       "basePower": 7,
+       "baseToughness": 6,
+       "keywords": [
+        "Trample",
+        "Hexproof"
+       ]
+      }
+     ],
+     "lands": {
+      "G": {
+       "count": 4,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "G": {
+       "id": 510,
+       "name": "Forest",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 527,
+       "name": "Omnath, Locus of Mana",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Elemental"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "",
+       "cmc": 4,
+       "tapped": false,
+       "manaCost": "{2}{G}{G}",
+       "supertypes": [
+        "Legendary"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "commander": true,
+       "colorIdentity": [
+        "G"
+       ]
+      }
+     ],
+     "commanderDamage": [],
+     "commanders": [
+      {
+       "id": 527,
+       "name": "Omnath, Locus of Mana",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ]
+    },
+    {
+     "name": "Player 3",
+     "seat": 3,
+     "life": 35,
+     "poison": 0,
+     "handSize": 5,
+     "librarySize": 80,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 516,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 517,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 518,
+       "name": "Mountain",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Mountain"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {R}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "R"
+       ]
+      },
+      {
+       "id": 519,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 520,
+       "name": "Forest",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Forest"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {G}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "G"
+       ]
+      },
+      {
+       "id": 514,
+       "name": "Grizzly Bears",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Bear"
+       ],
+       "colors": [
+        "G"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "",
+       "cmc": 2,
+       "tapped": false,
+       "manaCost": "{1}{G}",
+       "power": 2,
+       "toughness": 2,
+       "basePower": 2,
+       "baseToughness": 2
+      },
+      {
+       "id": 515,
+       "name": "Hill Giant",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Giant"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "",
+       "cmc": 4,
+       "tapped": false,
+       "manaCost": "{3}{R}",
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3
+      }
+     ],
+     "lands": {
+      "R": {
+       "count": 3,
+       "tapped": 0
+      },
+      "G": {
+       "count": 2,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "R": {
+       "id": 516,
+       "name": "Mountain",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      },
+      "G": {
+       "id": 519,
+       "name": "Forest",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 528,
+       "name": "Gruul Commander Test",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Warrior"
+       ],
+       "colors": [
+        "R"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "",
+       "cmc": 4,
+       "tapped": false,
+       "manaCost": "{2}{R}{R}",
+       "supertypes": [
+        "Legendary"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "commander": true,
+       "colorIdentity": [
+        "R"
+       ]
+      }
+     ],
+     "commanderDamage": [],
+     "commanders": [
+      {
+       "id": 528,
+       "name": "Gruul Commander Test",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ]
+    },
+    {
+     "name": "Player 4",
+     "seat": 4,
+     "life": 31,
+     "poison": 0,
+     "handSize": 5,
+     "librarySize": 80,
+     "manaPool": {},
+     "counters": {},
+     "status": {},
+     "battlefield": [
+      {
+       "id": 522,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 523,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 524,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 525,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 526,
+       "name": "Plains",
+       "types": [
+        "Land"
+       ],
+       "subtypes": [
+        "Plains"
+       ],
+       "colors": [],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "({T}: Add {W}.)",
+       "cmc": 0,
+       "tapped": false,
+       "supertypes": [
+        "Basic"
+       ],
+       "produces": [
+        "W"
+       ]
+      },
+      {
+       "id": 521,
+       "name": "Serra Angel",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "Flying\n\nVigilance",
+       "cmc": 5,
+       "tapped": false,
+       "manaCost": "{3}{W}{W}",
+       "power": 4,
+       "toughness": 4,
+       "basePower": 4,
+       "baseToughness": 4,
+       "keywords": [
+        "Flying",
+        "Vigilance"
+       ]
+      }
+     ],
+     "lands": {
+      "W": {
+       "count": 5,
+       "tapped": 0
+      }
+     },
+     "firstLands": {
+      "W": {
+       "id": 522,
+       "name": "Plains",
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "turn": 1
+      }
+     },
+     "graveyard": [],
+     "exile": [],
+     "command": [
+      {
+       "id": 529,
+       "name": "Lieutenant of the Sky",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Angel"
+       ],
+       "colors": [
+        "W"
+       ],
+       "set": "M21",
+       "collectorNumber": "1",
+       "art": 1,
+       "text": "",
+       "cmc": 4,
+       "tapped": false,
+       "manaCost": "{2}{W}{W}",
+       "supertypes": [
+        "Legendary"
+       ],
+       "power": 3,
+       "toughness": 3,
+       "basePower": 3,
+       "baseToughness": 3,
+       "commander": true,
+       "colorIdentity": [
+        "W"
+       ]
+      }
+     ],
+     "commanderDamage": [],
+     "commanders": [
+      {
+       "id": 529,
+       "name": "Lieutenant of the Sky",
+       "zone": "Command",
+       "timesCast": 0,
+       "tax": 0
+      }
+     ]
+    }
+   ],
+   "stack": []
+  }
+ }
+]

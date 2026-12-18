@@ -1,10 +1,12 @@
-// Proliferate: when (and when not) to mention tipping. GPL-3.0-or-later.
+// Proliferate: when (and when not) to mention tipping. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // Owner's rules (R10): never during play; only for people who clearly use the app; only at good moments (after a
 // win, or a games milestone); never nag. Concretely:
 //   - nothing at all if the support message is switched off in Settings, or no donation link is set
 //   - "I already support it" (or the Support page's switch) = never again (honour system: tips are not tracked)
 //   - first time only after 5 finished games (Home: also 10 launches); then at most once every 7 days
+//   - 2026-12-17: 3 finished Test vs AI runs count like the 5 games for the Home line (a deck tester who never plays a
+//     game by hand uses the app just as much, and never saw anything)
 //   - x once  = "hide for now": quiet for 30 days AND 15 more games (whichever comes later)
 //   - x twice = gone for good (the Support item in the menu always stays)
 //   - clicking "Support it" = quiet for 120 days (no pestering someone who may just have tipped)
@@ -16,11 +18,11 @@ import { loadAppSettings, linkIsSet, KOFI_PLACEHOLDER, sessionCount, bannerDismi
 const KEY = 'stackwise.supportNudge';
 const DAY = 86400000;
 export const RULES = Object.freeze({
-  firstGames: 5, firstLaunches: 10, cooldownDays: 7, homeLaunches: 3,
+  firstGames: 5, firstTests: 3, firstLaunches: 10, cooldownDays: 7, homeLaunches: 3,
   snoozeDays: 30, snoozeGames: 15, afterClickDays: 120, maxDismissals: 2,
   milestones: [25, 50, 100, 250, 500, 1000],
 });
-const DEFAULTS = { games: 0, wins: 0, dismissals: 0, supported: false, snoozeUntil: 0, snoozeGames: 0, lastShown: 0,
+const DEFAULTS = { games: 0, tests: 0, wins: 0, dismissals: 0, supported: false, snoozeUntil: 0, snoozeGames: 0, lastShown: 0,
   homeFrom: 0, homeTo: 0, clickedAt: 0, counted: [] };
 
 function load() {
@@ -73,10 +75,21 @@ export function homeShouldShow() {
   const s = load(), now = Date.now(), launch = sessionCount();
   if (quiet(s, now)) return false;
   if (s.homeTo && launch >= s.homeFrom && launch < s.homeTo) return true;   // still inside this appearance's window
-  if (launch < RULES.firstLaunches || s.games < RULES.firstGames || !cooledDown(s, now)) return false;
+  const regular = s.games >= RULES.firstGames || (s.tests || 0) >= RULES.firstTests;
+  if (launch < RULES.firstLaunches || !regular || !cooledDown(s, now)) return false;
   s.homeFrom = launch; s.homeTo = launch + RULES.homeLaunches; s.lastShown = now;
   save(s);
   return true;
+}
+
+/** A finished Test vs AI run (not a house-rules or cancelled one): counts toward "uses the app" for the Home line. Never shows anything itself. */
+export function testFinished(id) {
+  const s = load();
+  const key = 'test:' + id;
+  if (id && s.counted.includes(key)) return;
+  if (id) { s.counted.push(key); s.counted = s.counted.slice(-20); }
+  s.tests = (s.tests || 0) + 1;
+  save(s);
 }
 
 /** x: the first time quiet for a while, the second time for good. Returns a short message for a toast. */

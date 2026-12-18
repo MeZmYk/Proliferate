@@ -2,9 +2,6 @@
 package mtgar.bridge;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +48,7 @@ final class OptimizerOnline {
     static final String SPELLBOOK = "https://backend.commanderspellbook.com";
     static final long WEEK = 7L * 24 * 3600 * 1000;
     static final long GAP_MS = 1000;
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NORMAL).build();
+    static final Net.Client HTTP = Net.client(Duration.ofSeconds(8), true);   // R21 android: Net (was java.net.http)
 
     /** "Proliferate/0.2.0 (free desktop Commander simulator; Deck Lab)": the app's name and version, as both APIs ask. */
     static String userAgent() { return "Proliferate/" + Release.current() + " (free desktop Commander simulator; Deck Lab)"; }
@@ -177,7 +174,7 @@ final class OptimizerOnline {
                 CACHE.put(h, entry);
                 save();
                 return view(entry, false, false, null);
-            } catch (java.net.ConnectException | java.net.UnknownHostException | java.net.http.HttpConnectTimeoutException off) {
+            } catch (java.net.ConnectException | java.net.UnknownHostException off) {   // R21 android: a connect timeout is a Net.ConnectTimeoutException (a ConnectException)
                 return hit != null ? view(hit, true, true, "offline") : failed("Could not reach Commander Spellbook (offline?).", true);
             } catch (Exception e) {
                 String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();   // R14 lab: never "null"
@@ -312,18 +309,19 @@ final class OptimizerOnline {
 
     private static String httpPost(String url, String json) throws Exception {
         for (int attempt = 0; attempt < 2; attempt++) {
-            HttpRequest rq = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30))
+            Net.Request rq = Net.Request.get(url).timeout(Duration.ofSeconds(30))
                     .header("User-Agent", userAgent()).header("Accept", "application/json")
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)).build();
-            HttpResponse<String> res = HTTP.send(rq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    .post(json);
+            Net.Response res = HTTP.send(rq);
+            String resBody = res.string();
             if (res.statusCode() == 429) {   // never ignore 429: wait as asked (at most 20 s here), then once more
-                long s = res.headers().firstValue("Retry-After").map(v -> { try { return Long.parseLong(v.trim()); } catch (NumberFormatException e) { return 10L; } }).orElse(10L);
+                long s = res.header("Retry-After").map(v -> { try { return Long.parseLong(v.trim()); } catch (NumberFormatException e) { return 10L; } }).orElse(10L);
                 if (attempt == 0 && s <= 20) { Thread.sleep(s * 1000); continue; }
                 throw new java.io.IOException("asked us to slow down (HTTP 429); try again in a minute");
             }
             if (res.statusCode() / 100 != 2) throw new java.io.IOException("HTTP " + res.statusCode());
-            return res.body();
+            return resBody;
         }
         throw new java.io.IOException("asked us to slow down (HTTP 429); try again in a minute");
     }

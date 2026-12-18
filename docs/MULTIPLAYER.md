@@ -25,7 +25,8 @@ Where things are:
 | The relay | `tools/relay/Relay.java` |
 | Internet play without a relay: the router forwards the friends' port (UPnP / NAT-PMP) | `bridge/src/mtgar/bridge/Upnp.java` (R16 upnp, see "Internet play without a relay (UPnP)") |
 | Relay address | `release.properties` `relay=`, or Play with friends > Online rooms |
-| Tests | `bridge/test/mtgar/bridge/OnlineTests.java` (`onlineHiddenInfo`, `onlineRelay`, `onlineHostAndGuests`) |
+| Tests | `bridge/test/mtgar/bridge/OnlineTests.java` (`onlineHiddenInfo`, `onlineRelay`, `onlineHostAndGuests`); `DiscoveryTests.java` (`lanDiscovery`, R22 p2p) |
+| Games on your Wi-Fi (LAN discovery) | `bridge/src/mtgar/bridge/LanDiscovery.java` (R22 p2p, see "Phones and PCs together") |
 
 ## How a game goes
 
@@ -54,6 +55,40 @@ Where things are:
    says "The host removed you from the game", and that seat token never joins again. Rematch: the host's table starts
    the next game for everybody (friends keep their decks).
 7. **Host:** Close the room ends the room (and its game).
+
+## Phones and PCs together (R22 p2p)
+
+Every combination works the same way: PC or phone app hosts, PC or phone app (or a plain browser) joins. The phone app
+runs the same bridge and Forge as the PC (`android/`), so a phone can host too; its friends' port opens on the phone's
+Wi-Fi address while the room is open (mobile-data addresses are never offered, `OnlineHost.isCellular`).
+
+- **Games on your Wi-Fi.** While a room is open with **Home network** on, the host answers a small question on the local
+  network (`LanDiscovery.java`). Play with friends > Join lists every such game under "Games on your Wi-Fi" (asked every
+  3 s while the Join form is on screen): host name, format, seats open, the invite; **Join** fills in the invite and
+  joins. The host screen says "Friends on your Wi-Fi see this game under ... Games on your Wi-Fi". A plain browser can't
+  ask (browsers have no UDP); it still uses the link / QR code.
+  - Question: UDP to `239.255.77.81:7781` (multicast, TTL 1), each network's broadcast address, `255.255.255.255` and
+    127.0.0.1, text `proliferate-find/1` padded to 64 bytes. Answer (unicast to the asker): `proliferate-room/1` + a
+    JSON line `{"name","code","port","app","protocol","format","open","started"}` (+ `"address"` when the friends' port
+    listens on one address only). Nothing else: no deck, no other players.
+  - Only while hosting with Home network on; only to private / link-local / loopback IPv4 askers; one answer per asking
+    socket every 2 s, at most 120 answers a minute per address and 600 in all; answers from outside the LAN are ignored.
+    Several Proliferates on one computer share the port (SO_REUSEADDR). `-Dproliferate.discoveryPort` changes the port
+    (tests). If the port can't open, the room works as before (`lan.discovery: "error"`, a log line) and friends type
+    the invite.
+  - Android: the app holds a Wi-Fi `MulticastLock` only while answering or asking (`Platform.setMulticastLock`, `Engine`);
+    permission `CHANGE_WIFI_MULTICAST_STATE`.
+  - The host's own room is left out of its own list.
+- **Invite links open the app (Android).** `MainActivity` takes `http://<address>:<port>/r/<CODE>` (the QR code, a shared
+  message) and `proliferate://join/<address:port>/<CODE>` and opens Play with friends > Join with the invite filled in
+  (`#/online?join=...`, `views/online.js`); the friend types a name and taps Join. Not an Android App Link (there is no
+  domain to verify), so on Android 12+ tapping the http link or scanning the QR code with the camera opens the browser
+  (join.html) unless the friend chose Proliferate for such links; join.html therefore shows **Open in the Proliferate
+  app** on Android browsers (an `intent://` link to `proliferate://join/...`, falling back to the same page when the app
+  is not installed). Android 8-11 offers the app in the "Open with" chooser.
+- **Quit closes the room.** `POST /api/app/quit` closes an open room first (friends are told "The host closed
+  Proliferate."; the friends' port, discovery and any router forward end). On Android Quit only closes the window and the
+  process lives on, so the room must not stay open behind it.
 
 ## Security
 
@@ -93,7 +128,7 @@ it. The rules:
 | Who | Can | Cannot |
 |---|---|---|
 | A friend in the room (or anyone with the code) | Take an open seat, play their own seat, chat, send a deck list, look up cards by name | Touch the host's files or settings, use `/api/*`, see other hands, take another seat, start or restart the game, keep a seat after the host removes them (before the start) |
-| Someone on the home network without the code | Connect to port 7780 and guess codes (10 tries, then 10 minutes blocked) | Anything else; the port is closed when no room is open |
+| Someone on the home network without the code | Connect to port 7780 and guess codes (10 tries, then 10 minutes blocked). R22 p2p: while a room is open with Home network on, ask "Games on your Wi-Fi" and get the host's display name and the room code (that is the point: one-tap join on the same Wi-Fi), then take an open seat like any friend with the code; the host sees them in the lobby and can remove them | Anything else; the port and the discovery answer are gone when no room is open. On a shared Wi-Fi (café, dorm) untick Home network and use the online code or the internet invite instead |
 | A web page in the host's browser | Nothing new: the app server refuses foreign `Origin`/`Host`; the friends' port needs the code like everybody else | Delete decks, quit the app, read deck files |
 | The relay operator | See that a room exists and how much traffic it has; read the game messages passing through (deck lists sent in the lobby, the friends' views of the game) | Reach the host's files or API: the relay link only carries guest traffic into the same gate |
 | Someone on the internet without the code | Guess codes at the relay (20 unknown codes per 10 minutes, then 10 minutes blocked) | Reach the host's PC at all (unless "Let friends join over the internet" is on: see the next row) |
@@ -231,6 +266,7 @@ and the open decision again).
 | `POST /api/online/kick` | `{id}`: before the start the friend leaves the room; during the game their seat concedes (`WebSocketServer.forfeit`) and their token can't rejoin |
 | `POST /api/online/chat` | `{text}` |
 | `POST /api/online/stop` | close the room (and its game) |
+| `GET /api/online/discover` | R22 p2p: `{ok, games:[{name, code, port, address, invite, link, app, protocol, format, open, started, compatible}]}`, rooms answering on this network (not our own); takes ~1.2 s, the last result is reused for 1 s. `lobby.lan.discovery` = `on|off|error` |
 
 Server flags (`TesterServer` / `java bridge/Launcher.java app`): `--online-port` (default: game port + 1 = 7780),
 `--online-bind` (default `0.0.0.0`; `127.0.0.1` for tests), `--relay` (default: `release.properties` `relay=`).

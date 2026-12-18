@@ -1,0 +1,59 @@
+---
+// 2026-12-17 hero: real gameplay from the app (captures/gameplay: recorded from the app's own table playing a real
+// Forge game, edited only by trimming and a mild speed-up). Muted, loops, starts by itself; reduced motion or
+// Save-Data shows the first frame with a play button instead.
+import Icon from './Icon.astro'
+---
+<div class="reel" data-reel>
+<video muted loop playsinline autoplay preload="auto" width="1600" height="900" poster="/media/gameplay-poster.webp" aria-label="Gameplay recorded in Proliferate" aria-describedby="reel-story">
+<source src="/media/gameplay-960.webm" type="video/webm" media="(max-width: 700px)"/>
+<source src="/media/gameplay-960.mp4" type="video/mp4" media="(max-width: 700px)"/>
+<source src="/media/gameplay.webm" type="video/webm"/>
+<source src="/media/gameplay.mp4" type="video/mp4"/>
+</video>
+<script is:inline>(()=>{const v=document.currentScript.previousElementSibling,c=navigator.connection;if(matchMedia('(prefers-reduced-motion: reduce)').matches||(c&&c.saveData)){v.removeAttribute('autoplay');v.preload='none';v.dataset.hold='1'}})()</script>
+<p id="reel-story" class="reel-story">A four-player Commander game on your turn. You browse your hand, play a Forest, cast Sheoldred, the Apocalypse, then target the Inferno Titan with Putrefy and destroy it. You end the turn. The next AI player plays a land, attacks you with Serra Angel and casts Baneslayer Angel.</p>
+<button type="button" class="circle reel-toggle" data-reel-toggle aria-label="Pause gameplay video"><Icon name="pause"/><Icon name="play"/></button>
+<button type="button" class="reel-again" data-reel-again><Icon name="play" size={13}/>Watch again</button>
+<button type="button" class="reel-sound" data-music-toggle aria-pressed="false"><Icon name="sound" size={16}/><span>Play with sound</span></button>
+</div>
+<style>
+.reel{position:relative;border:5px solid #121621;border-radius:15px;overflow:hidden;background:#070a14}
+.reel video{display:block;width:100%;height:auto;aspect-ratio:1.9;object-fit:contain;background:#070a14}
+.reel-story{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.reel video{cursor:pointer}
+.reel button{position:absolute;bottom:8px;background:#080e1de6;border:1px solid #deba7666;color:var(--accent-2);transition:opacity .2s,transform .2s}
+.reel-toggle{left:8px;width:40px;height:40px;opacity:.6}
+.reel-toggle[aria-label^="Pause"] :global(svg:last-child),.reel-toggle[aria-label^="Play"] :global(svg:first-child){display:none}
+.reel-again{left:56px;display:flex;align-items:center;gap:6px;height:40px;padding:0 13px;border-radius:20px;font-size:.82rem;opacity:0}
+.reel:hover button,.reel button:focus-visible,.reel:focus-within button,.reel.paused button{opacity:1}
+.reel.paused .reel-toggle{left:50%;bottom:50%;transform:translate(-50%,50%) scale(1.5);background:#0b1020ee;border-color:var(--accent)}
+.reel.paused .reel-again{left:8px}
+/* 2026-12-17: the visitor's own choice to hear the game (the battle theme); nothing else starts the music */
+.reel .reel-sound{right:8px;display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:20px;font-size:.86rem;font-weight:700;color:#1a1306;background:linear-gradient(180deg,#f6d08f,#e2a955);border:1px solid #fff1cf99;box-shadow:0 6px 18px -6px #000c,0 0 0 0 #f4b86066;opacity:1;animation:reel-sound-call 2.4s ease-out 1.2s 4}
+.reel .reel-sound:hover{transform:translateY(-1px)}
+.reel .reel-sound.is-playing{color:var(--accent-2);background:#080e1de6;border-color:#deba7666;animation:none;opacity:.75}
+.reel:hover .reel-sound.is-playing,.reel .reel-sound.is-playing:focus-visible{opacity:1}
+@keyframes reel-sound-call{0%{box-shadow:0 6px 18px -6px #000c,0 0 0 0 #f4b86066}70%{box-shadow:0 6px 18px -6px #000c,0 0 0 12px #f4b86000}100%{box-shadow:0 6px 18px -6px #000c,0 0 0 0 #f4b86000}}
+@media(prefers-reduced-motion:reduce){.reel .reel-sound{animation:none}}
+@media(max-width:700px){.reel button{bottom:4px}.reel-toggle{left:4px}.reel-again{left:50px;height:36px;padding:0 10px;font-size:.76rem}.reel .reel-sound{right:4px;height:36px;padding:0 12px;font-size:.78rem}}
+</style>
+<script>
+// Play while the slide is shown, on screen and the tab is visible; pause/play and "Watch again" controls.
+for(const box of document.querySelectorAll<HTMLElement>('[data-reel]')){
+ const v=box.querySelector('video')!,toggle=box.querySelector<HTMLButtonElement>('[data-reel-toggle]')!,again=box.querySelector<HTMLButtonElement>('[data-reel-again]')!
+ const slide=box.closest<HTMLElement>('[data-caption]')
+ let wanted=!v.dataset.hold,inView=true
+ const label=()=>{toggle.setAttribute('aria-label',v.paused?'Play gameplay video':'Pause gameplay video');box.classList.toggle('paused',v.paused&&!wanted)}
+ const play=()=>{v.play().then(label,()=>{wanted=false;label()})}
+ const sync=()=>{if(wanted&&inView&&!document.hidden&&!slide?.hidden){if(v.paused)play()}else if(!v.paused)v.pause()}
+ v.addEventListener('play',label);v.addEventListener('pause',label)
+ v.onclick=()=>toggle.click()
+ toggle.onclick=()=>{wanted=v.paused;if(wanted&&v.preload==='none')v.preload='auto';label();sync()}
+ again.onclick=()=>{wanted=true;v.currentTime=0;label();sync()}
+ if(slide)new MutationObserver(()=>{if(!slide.hidden)v.currentTime=0;sync()}).observe(slide,{attributes:true,attributeFilter:['hidden']})
+ if('IntersectionObserver' in window)new IntersectionObserver(([e])=>{inView=e.isIntersecting;sync()},{threshold:.15}).observe(box)
+ document.addEventListener('visibilitychange',sync)
+ label();sync()
+}
+</script>

@@ -1,5 +1,5 @@
 // Proliferate: automatic update notices (new cards from Forge, new app versions) and the Settings "App updates"
-// panel. Server side: AppUpdate.java, GET/POST /api/update/... (docs/APP-API.md "Automatic updates"). GPL-3.0-or-later.
+// panel. Server side: AppUpdate.java, GET/POST /api/update/... (docs/APP-API.md "Automatic updates"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { get, post } from './api.js';
 import { esc, icon, toast, dialog, confirmDialog } from './ui.js';
 import { gameMounted } from './game.js';

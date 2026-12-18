@@ -7,7 +7,6 @@ import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.deck.Deck;
 
@@ -27,7 +26,7 @@ import forge.deck.Deck;
 final class OptimizerApi {
     private OptimizerApi() {}
 
-    static JsonObject api(HttpExchange ex, String path, String method, File myDecks, BracketAnalyzer.Data data, Path dataDir) throws Exception {
+    static JsonObject api(HttpCall ex, String path, String method, File myDecks, BracketAnalyzer.Data data, Path dataDir) throws Exception {
         OptimizerPrices.setDir(dataDir);
         OptimizerOnline.setDir(dataDir);   // R13 insights: spellbook-cache.json, scryfall-*.json.gz next to records.json
         ScryfallBulk.setDir(dataDir);
@@ -38,7 +37,7 @@ final class OptimizerApi {
             return o;
         }
         if (!method.equals("POST")) return AppServer.error("POST a deck");
-        String text = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        String text = new String(IoCompat.readAll(ex.getRequestBody()), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
         JsonObject req = text.isBlank() ? new JsonObject() : JsonParser.parseString(text).getAsJsonObject();
         if (!LiveGame.forgeReady()) {
             JsonObject o = AppServer.error("the card database is still loading; try again in a few seconds");

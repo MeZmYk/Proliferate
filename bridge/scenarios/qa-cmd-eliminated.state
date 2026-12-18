@@ -1,0 +1,21 @@
+# QA a6 (M7): a player leaves the game (CR 800.4a): Alice (3 life) is Bolted. Her Control Magic on your Serra Angel leaves, so
+# the Angel comes back to you; her Grizzly Bears that you control (your Control Magic) leave the game; her Crusade stops
+# pumping your Angel. Then the turn after yours is Bob's (turn order skips her).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Lightning Bolt
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Serra Angel|Id:801;Control Magic|AttachedTo:802;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=3
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Grizzly Bears|Id:802;Control Magic|AttachedTo:801;Crusade;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

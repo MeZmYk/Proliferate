@@ -1,5 +1,6 @@
 // Proliferate: Settings. Table preferences live in "play.settings" (the game table reads them); shell preferences
-// in "app.settings". Every change saves at once. GPL-3.0-or-later.
+// in "app.settings". Every change saves at once. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// R23 shell: in the phone app (html.android) Reduced motion's "System" follows the phone's setting, not Windows'.
 import { loadPlaySettings, savePlaySettings, PLAY_DEFAULTS, loadAppSettings, saveAppSettings, APP_DEFAULTS, resetBanner,
   linkIsSet, KOFI_PLACEHOLDER, SPONSORS_PLACEHOLDER } from '../common/store.js';
 import { esc, icon, toast, confirmDialog } from '../common/ui.js';
@@ -47,7 +48,7 @@ export function render(view, params = {}) {
         <a href="#s-support">Support</a><a href="#s-data">Data</a><a href="#s-cards">Card updates</a><a href="#s-insights">Online insights</a><a href="#s-updates">App updates</a><!-- R19 screens: the order the panels are shown in (SET_COLS below), at every width -->
       </nav>
       <div class="stack" style="gap:18px">
-        <section class="panel" id="s-stops" aria-labelledby="h-stops">
+        <section class="panel" data-m-fold id="s-stops" aria-labelledby="h-stops">
           <h2 id="h-stops">Stops</h2>
           <p class="dim small">A stop is a moment where the game waits for you. Fewer stops = faster games; smart stops still catch the moments that matter.</p>
           ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention.', play.stops.enabled)}
@@ -57,8 +58,9 @@ export function render(view, params = {}) {
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
-          <div class="set-row" style="align-items:flex-start"><div class="lbl"><b>Steps where the game always stops</b><span>On your turn and on opponents' turns.</span></div></div>
-          <div class="grid c2" style="gap:14px;margin-bottom:6px">
+          <button type="button" class="btn sm m-adv-btn ph-only" aria-expanded="false" aria-controls="stepGrid">Advanced: steps where the game always stops</button><!-- R29 screens: folded on a phone -->
+          <div class="set-row m-adv" style="align-items:flex-start"><div class="lbl"><b>Steps where the game always stops</b><span>On your turn and on opponents' turns.</span></div></div>
+          <div class="grid c2 m-adv" id="stepGrid" style="gap:14px;margin-bottom:6px">
             <div><div class="small dim" style="margin-bottom:6px">My turn</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="myStops" ${play.stops.myStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
             <div><div class="small dim" style="margin-bottom:6px">Opponents' turns</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="theirStops" ${play.stops.theirStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
           </div>
@@ -66,14 +68,14 @@ export function render(view, params = {}) {
             <div class="seg" role="group" aria-label="Opponent pace" id="oppPace">${[['fast', 'Fast'], ['normal', 'Normal'], ['relaxed', 'Relaxed']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(play.stops.oppPace || 'normal') === v}">${l}</button>`).join('')}</div></div><!-- R19 screens: the same segmented control as every other choice on this page (was the page's only drop-down) -->
         </section>
 
-        <section class="panel" id="s-auto" aria-labelledby="h-auto">
+        <section class="panel" data-m-fold id="s-auto" aria-labelledby="h-auto">
           <h2 id="h-auto">Automation</h2>
-          ${sw('autoPay', 'Pay mana automatically', 'Let Forge choose which lands and sources pay for your spells.', play.autoPay)}
+          ${sw('autoPay', 'Pay mana automatically', 'Pay costs for you, keeping lands open for the instants in your hand. Pick Smart, Forge\'s plan or Let me pick in the table settings.', play.autoPay)}
           ${sw('commanderHome', 'Always send my commander home', 'When your commander would die or be exiled, move it to the command zone without asking.', play.commanderHome)}
           ${sw('beginnerTips', 'Show beginner tips', 'A few calm one-line hints in your first game (how to play a card, pay, target, attack, block), each shown once. Turn on again to see them in your next game.', beginnerTipsOn())}
         </section>
 
-        <section class="panel" id="s-display" aria-labelledby="h-display">
+        <section class="panel" data-m-fold id="s-display" aria-labelledby="h-display">
           <h2 id="h-display">Display</h2>
           ${seg('animSpeed', 'Animation speed', 'How fast cards move and panels slide.', [[0.5, '0.5×'], [1, '1×'], [2, '2×'], [0, 'Instant']], app.animSpeed)}
           ${seg('cmdEntrance', 'Commander entrance', "When anyone's commander is cast, its card is shown large for a moment, wrapped in a swirl of its colours.", [['full', 'Full'], ['short', 'Short'], ['off', 'Off']], app.cmdEntrance || 'full')}<!-- R19 commander -->
@@ -82,19 +84,19 @@ export function render(view, params = {}) {
           ${sw('highContrast', 'High contrast', 'Solid dark panels, brighter text and clear outlines, in the menus and at the table.', !!app.highContrast)}
         </section>
 
-        <section class="panel" id="s-access" aria-labelledby="h-access">
+        <section class="panel" data-m-fold id="s-access" aria-labelledby="h-access">
           <h2 id="h-access">Accessibility</h2>
-          ${seg('reducedMotion', 'Reduced motion', 'Replaces movement with short fades. "System" follows your Windows setting.', [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
+          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
           ${sw('palette', 'Colour-blind-safe palette', 'Blue/orange status and combat colours that stay distinct with red-green colour blindness. Shapes and labels always back up colour.', app.palette === 'cb')}
         </section>
 
-        <section class="panel" id="s-sound" aria-labelledby="h-sound">
+        <section class="panel" data-m-fold id="s-sound" aria-labelledby="h-sound">
           <h2 id="h-sound">Sound</h2>
-          <p class="dim small">Music and effects for the game table and the menus. Shift+M mutes everything at any time.</p>
+          <p class="dim small">Music and effects for the game table and the menus.${document.documentElement.classList.contains('touch') ? '' : ' Shift+M mutes everything at any time.'}</p><!-- R23 shell2: no keyboard hint on a touch screen -->
           <div id="soundControls"></div>
         </section>
 
-        <section class="panel" id="s-cards" aria-labelledby="h-cards">
+        <section class="panel" data-m-fold id="s-cards" aria-labelledby="h-cards">
           <h2 id="h-cards">Card updates</h2>
           <!-- R17 finish: intro and the Install row said the same thing twice -->
           <p class="dim small">New cards are scripted by the Forge project, often weeks before a set releases. Only new or changed scripts are downloaded; each is checked against this version of the rules engine, and a backup lets you undo it.</p>
@@ -111,18 +113,18 @@ export function render(view, params = {}) {
           ${sw('autoCards', 'Install new cards automatically', 'Proliferate looks for new cards once a day. Off: it asks first. On: it installs them in the background and tells you to restart.', false)}
         </section>
 
-        <section class="panel" id="s-insights" aria-labelledby="h-insights">
+        <section class="panel" data-m-fold id="s-insights" aria-labelledby="h-insights">
           <h2 id="h-insights">Online deck insights</h2><!-- R17 screens: the switch no longer repeats the heading -->
           ${sw('onlineInsights', 'Look up prices, combos and brackets online', "Deck Lab looks up today's card prices (Scryfall, including a background download of its card data at most once a day), combos and a second-opinion bracket (Commander Spellbook). Only card names are sent; off means no lookups at all.", insightsOn())}
         </section>
 
-        <section class="panel" id="s-updates" aria-labelledby="h-updates">
+        <section class="panel" data-m-fold id="s-updates" aria-labelledby="h-updates">
           <h2 id="h-updates">App updates</h2>
           <p class="dim small">New versions of Proliferate (new rules, fixes, features). Your decks, results and settings are kept when you update.</p>
           <div id="appUpdates"><p class="dim small">Loading…</p></div>
         </section>
 
-        <section class="panel" id="s-support" aria-labelledby="h-support">
+        <section class="panel" data-m-fold id="s-support" aria-labelledby="h-support">
           <h2 id="h-support">Support</h2>
           ${owner ? `<p class="dim small"><span class="chip">Owner only</span> Where the Support buttons go. Until a real page is set, players don't see the donation buttons at all.
             (Hide these fields again with <code>#/settings?owner=0</code>.)</p>
@@ -133,7 +135,7 @@ export function render(view, params = {}) {
           ${sw('showSupportBanner', 'Show the small support banner on Home', 'Appears only after a few sessions, never during a game. Turning this on again also brings back a dismissed banner.', app.showSupportBanner)}
         </section>
 
-        <section class="panel" id="s-data" aria-labelledby="h-data">
+        <section class="panel" data-m-fold id="s-data" aria-labelledby="h-data">
           <h2 id="h-data">Data</h2>
           <div class="set-row"><div class="lbl"><b>Forget remembered answers</b><span>The table can remember answers like "always yes" for a trigger. <span id="remCount">${remembered} remembered.</span></span></div>
             <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
@@ -225,6 +227,10 @@ export function render(view, params = {}) {
   if (audioCleanup) audioCleanup();
   audioCleanup = mountAudioControls($('#soundControls'), { btnClass: 'btn' });
 
+  // R29 screens: the step check boxes sit under "Advanced" on a phone
+  const adv = view.querySelector('.m-adv-btn');
+  if (adv) adv.onclick = () => { const s = view.querySelector('#s-stops'); const open = !s.classList.contains('m-adv-open'); s.classList.toggle('m-adv-open', open); adv.setAttribute('aria-expanded', String(open)); };
+
   // in-page section links without touching the router
   view.querySelectorAll('.settings nav a').forEach(a => a.onclick = e => { e.preventDefault(); view.querySelector(a.getAttribute('href')).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
@@ -286,7 +292,7 @@ function cardUpdates(view) {
     }
     return `<div class="notice info" style="margin:4px 0 10px">${icon('info')}<div><b>${plural(cards.new, 'new card')}, ${plural(cards.changed, 'changed card')}</b>
       <span class="dim">· ${plural(eds.new + eds.changed, 'set file')}${tok.new + tok.changed ? ' · ' + plural(tok.new + tok.changed, 'token') : ''} · Forge ${esc(shortSha(c.upstreamCommit))} (${esc(day(c.upstreamDate))}), checked ${esc(day(c.checkedAt))}</span>
-      ${(c.sampleNew || []).length ? `<div class="small" style="margin-top:6px">New: ${c.sampleNew.map(esc).join(', ')}${cards.new > c.sampleNew.length ? '…' : ''}</div>` : ''}
+      ${(c.sampleNew || []).length ? `<div class="small" style="margin-top:6px">New: ${c.sampleNew.map(esc).join(', ')}${cards.new > c.sampleNew.length ? (document.documentElement.classList.contains('phone') ? ` and ${cards.new - c.sampleNew.length} more` : '…') : ''}</div>` : ''}
       ${(c.newEditions || []).length ? `<div class="small dim">New sets: ${c.newEditions.map(esc).join(', ')}</div>` : ''}
       ${kept ? `<div class="small dim" style="margin-top:4px">${plural(kept, 'card')} with Proliferate's own fixes (or changed by hand) ${kept === 1 ? 'stays' : 'stay'} as ${kept === 1 ? 'it is' : 'they are'}: Forge has no newer version.</div>` : ''}${autoLine(cards)}</div></div>`;
   };
@@ -311,22 +317,28 @@ function cardUpdates(view) {
     else if (!st.staged) parts.push(`The cards that came with this engine${st.enginePackedAt ? ` (packed ${esc(day(st.enginePackedAt))})` : ''}; no update installed yet.`);
     const lu = (st.staged && st.staged.lastUpdate) || st.lastUpdate;
     if (st.staged) parts.push(`Update to Forge ${esc(shortSha(st.staged.upstreamCommit))} installed ${esc(day(st.staged.stagedAt))}${st.inUseAsLooseFiles ? ' (in use)' : ' (waiting for a restart)'}.`);
-    if (lu && lu.installed) parts.push(`Last update: ${plural(lu.installed.cards, 'card')}${(lu.newCards || []).length ? ` (${lu.newCards.length} new: ${lu.newCards.slice(0, 6).map(esc).join(', ')}${lu.newCards.length > 6 ? '…' : ''})` : ''}${(lu.failed || []).length ? `, ${lu.failed.length} left out` : ''}.`);
+    if (lu && lu.installed) parts.push(`Last update: ${plural(lu.installed.cards, 'card')}${(lu.newCards || []).length ? ` (${lu.newCards.length} new: ${lu.newCards.slice(0, 6).map(esc).join(', ')}${lu.newCards.length > 6 ? (document.documentElement.classList.contains('phone') ? ` and ${lu.newCards.length - 6} more` : '…') : ''})` : ''}${(lu.failed || []).length ? `, ${lu.failed.length} left out` : ''}.`);
     // R15 final-shell: a fresh install has no check result yet (the package no longer ships the build PC's one)
     if (!st.lastCheck && !(st.job && st.job.running)) parts.push('Not checked for new cards yet.');
     $('#cuInstalled').innerHTML = parts.join(' ');
     $('#cuUndo').disabled = !st.canUndo || !!(st.job && st.job.running);
-    $('#cuUndo').textContent = st.pendingRestart ? 'Cancel' : 'Undo last update';
+    $('#cuUndo').textContent = 'Undo last update';   // 2026-12-18 QA m1: said "Cancel" while a restart was pending
     const job = st.job;
     const running = !!(job && job.running);
     busy(running);
+    // 2026-12-18 QA m1: an installed update waiting for a restart: nothing to install until then, and the old check
+    // result ("15 new, 152 changed") is no longer what is on offer
+    if (st.pendingRestart) {
+      $('#cuInstall').disabled = true;
+      if (!running) $('#cuCheckOut').innerHTML = '';
+    }
     $('#cuProgress').hidden = !running;
     if (running) {
       const pct = job.total > 0 ? Math.round(100 * job.done / job.total) : 8;
       $('#cuProgress .fill').style.width = pct + '%';
       $('#cuPhase').textContent = job.phase + (job.total > 0 ? ` (${job.done} of ${job.total})` : '…');
     }
-    if (!running && !$('#cuCheckOut').innerHTML && st.lastCheck) $('#cuCheckOut').innerHTML = checkHtml(st.lastCheck);
+    if (!running && !st.pendingRestart && !$('#cuCheckOut').innerHTML && st.lastCheck) $('#cuCheckOut').innerHTML = checkHtml(st.lastCheck);
     if (job && !running && lastJob && lastJob.running) {   // a job just finished
       if (job.error) $('#cuResult').innerHTML = `<div class="notice bad" style="margin:4px 0 10px">${icon('warn')}<div><b>The card ${esc(job.kind)} failed.</b> ${esc(job.error)}</div></div>`;
       else if (job.kind === 'check') $('#cuCheckOut').innerHTML = checkHtml(job.result);
@@ -336,7 +348,7 @@ function cardUpdates(view) {
     let note = $('#cuRestartNote');
     const noteHtml = st.inUseAsLooseFiles
       ? `${icon('info')}<div><b>The new cards are in use.</b> <span class="dim">Another Forge window kept the packed card file open, so the update finishes by itself at a later start.</span></div>`
-      : `${icon('hourglass')}<div><b>Restart the app to use the new cards.</b> <span class="dim">Quit Proliferate and start it again; the update is applied as it starts.</span></div>`;
+      : `${icon('hourglass')}<div><b>Installed: restart Proliferate to finish.</b> <span class="dim">Close Proliferate and start it again; the new cards are applied as it starts.</span></div>`;
     if (st.pendingRestart && !note) {
       $('#cuResult').insertAdjacentHTML('beforeend', `<div class="notice ${st.inUseAsLooseFiles ? 'info' : 'warn'}" id="cuRestartNote" style="margin:4px 0 10px">${noteHtml}</div>`);
     } else if (!st.pendingRestart && note) note.remove();

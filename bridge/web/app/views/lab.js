@@ -1,8 +1,8 @@
 // Proliferate: Deck Lab for one deck. Editable list with live check on the left; Overview, Sample hand and
-// Test vs AI tabs on the right. GPL-3.0-or-later.
+// Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent } from '../common/store.js';
-import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo } from '../common/ui.js';
-import { makeDeckEditor, deckCards } from '../common/deckeditor.js';
+import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
+import { makeDeckEditor, deckCards, markCommanders } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
 import { cardImage } from '../common/images.js';
 import { barChart, hBars } from '../common/charts.js';
@@ -34,12 +34,17 @@ const LAB_CSS = `
   .lab .ov-row.has-cmd .ov-cmd { padding: 0 0 16px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @container labpanel (max-width: 640px) { .lab .ov-extra, .lab .rc-main, .lab .rc-bottom { grid-template-columns: minmax(0, 1fr); } }
+/* 2026-12-18 QA F21: the bracket checklist needs ~420 px for its five columns: below 1000 px of panel the bracket and
+   recent-games boxes stack (B4 / B5 were cut off behind a hidden scroll at 1366 wide) */
+@container labpanel (max-width: 1000px) { .lab .ov-extra { grid-template-columns: minmax(0, 1fr); } }
 @container labpanel (max-width: 520px) { .lab .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lab .bk-notes li, .lab .bk-list { overflow-wrap: anywhere; }
 /* R17 lab (owner: "clean and symmetrical"): a narrow analysis panel keeps the five tabs on one row */
 @container labpanel (max-width: 720px) { .lab .tabs button { padding: 10px 9px; gap: 6px; } }
 /* R17 lab: Overview's bracket and recent-games boxes are the same height */
 .lab .ov-extra { align-items: stretch; }
+.lab .ov-extra > .rg-card { align-self: start; }   /* 2026-12-18 QA F21: a short game list no longer becomes a tall empty box beside the bracket */
+.lab .bk-table .bk-fit td .tiny { display: block; white-space: normal; }   /* 2026-12-18 QA F21: "(and theme)" under "Yes", not over the next cell */
 .lab .ov-extra > [hidden] + .rg-card { grid-column: 1 / -1; }   /* no bracket box (not Commander): recent games fills the row */
 /* R17 lab (owner: "the windows are all shifted, some are small ... overlap at the bottom"): Real curve is one grid. Both
    rows share the same two columns, boxes in a row are the same height, every box title sits on the same line. */
@@ -88,9 +93,11 @@ export async function render(view, params) {
       <div style="min-width:0;flex:1">
         <div class="eyebrow" id="crumb"></div>
         <input class="deck-name" id="deckName" type="text" value="${esc(draft.name)}" aria-label="Deck name" spellcheck="false">
+        <div class="m-fullname ph-only" id="deckNameFull" hidden></div><!-- R29 screens (m06): a phone shows a long name in full -->
       </div>
       <div class="actions">
         <div class="seg" role="group" aria-label="Format">${FORMATS.map(f => `<button type="button" data-format="${f.id}" title="${f.long || f.label}">${f.label}</button>`).join('')}</div>
+        <button class="btn" id="share" title="Share this deck list: copy it, or send it to your phone or PC">${icon('external', 'sm')} Share</button>
         <button class="btn" id="save">${icon('save', 'sm')} Save</button>
         <button class="btn primary" id="play">${icon('play', 'sm')} Play this deck</button>
       </div>
@@ -119,12 +126,14 @@ export async function render(view, params) {
     $('#deckName').insertAdjacentHTML('afterend', '<h1 class="ttitle">Test a deck against the AI</h1>');
   }
   // QA R2-16: the breadcrumb follows the file (after "Save as" too)
-  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; };
+  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
   drawCrumb();
 
-  const state = { format: draft.format || 'commander' };
+  // 2026-12-18 owner: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
+  // it, but only a link that names a format, #/lab?format=..., opens another). Switching is for this visit only.
+  const state = { format: FORMATS.some(f => f.id === (params && params.format)) ? params.format : 'commander' };
   let booted = false;   // the editor reports results at once; wait until everything below exists
-  const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', onResult: () => booted && onEditor() });
+  const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', touchRows: true, onResult: () => booted && onEditor() });   // R29 screens: card rows on a phone
   ed.setText(draft.text, draft.commanders || []);
 
   const persist = debounce(() => saveDraft({ ...draft, name: $('#deckName').value.trim() || 'Untitled deck', text: ed.text(), format: state.format, commanders: ed.commanders }), 400);
@@ -135,13 +144,28 @@ export async function render(view, params) {
   const fitName = () => {
     const n = $('#deckName');
     if (!n || !n.isConnected || !n.clientWidth) return;
-    n.style.fontSize = '';
-    for (let px = 25; px >= 17 && n.scrollWidth > n.clientWidth + 1; px--) n.style.fontSize = px + 'px';
-    const cut = n.scrollWidth > n.clientWidth + 1;
+    const shrink = () => {
+      n.style.fontSize = '';
+      for (let px = 25; px >= 17 && n.scrollWidth > n.clientWidth + 1; px--) n.style.fontSize = px + 'px';
+      return n.scrollWidth > n.clientWidth + 1;
+    };
+    // 2026-12-18 QA F8: a name that does not fit beside the buttons (~200 px left at 1366 wide) gets the whole row:
+    // the buttons move under it (desktop only; a phone has its own layout below)
+    const head = view.querySelector('.lab-head');
+    if (head) head.classList.remove('long-name');
+    let cut = shrink();
+    if (cut && head && !document.documentElement.classList.contains('phone')) { head.classList.add('long-name'); cut = shrink(); }
     if (cut) n.style.fontSize = '21px';   // too long even small: a readable size, ending in "…"
     n.title = cut ? n.value : '';
+    const full = $('#deckNameFull');   // R29 screens (m06): phone only (mobile.css)
+    if (full) { full.textContent = n.value; full.hidden = !cut || document.activeElement === n; }
+    // R30 screens: on a phone a cut name is never shown with "…": the full name (wrapped) is the title and the field,
+    // invisible, lies on it; a tap edits it as before (mobile.css .m-namecut)
+    n.parentElement.classList.toggle('m-namecut', !!(full && !full.hidden && document.documentElement.classList.contains('phone')));
   };
   $('#deckName').addEventListener('input', fitName);
+  $('#deckName').addEventListener('focus', fitName);
+  $('#deckName').addEventListener('blur', fitName);
   window.addEventListener('resize', fitName);
   cleanupsForever.push(() => window.removeEventListener('resize', fitName));
   requestAnimationFrame(fitName);
@@ -155,9 +179,18 @@ export async function render(view, params) {
   });
   view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
 
+  // 2026-12-18 owner: a commander picked in the Commander box under the list lived only in this page (the draft), so
+  // Save wrote the list without it and the deck file had no commander (its tile showed a letter, Play could not start
+  // it as Commander). The pick is now written into the list itself (*CMDR* on its line) before Save / Play this deck.
+  const keepPicks = () => {
+    if (!['commander', 'brawl', 'brawl100'].includes(state.format) || !(ed.commanders || []).length) return ed.text();
+    const marked = markCommanders(ed.text(), ed.commanders);
+    if (marked !== ed.text()) { ed.setText(marked, ed.commanders); ed.check(); persist(); }
+    return marked;
+  };
   $('#save').onclick = async () => {
     const name = $('#deckName').value.trim() || 'My deck';
-    const file = await saveDeckFlow(ed.text(), name, draft.file);
+    const file = await saveDeckFlow(keepPicks(), name, draft.file);
     if (file) {
       draft.file = file;
       draft.name = deckTitle(file);
@@ -165,23 +198,23 @@ export async function render(view, params) {
       fitName();   // R19 finish (#8)
       drawCrumb();
       persist();
-      if (ed.result) setDeckMeta(file, { cards: ed.result.cards, commander: (ed.result.commanders || [])[0] || null, commanders: ed.result.commanders || [], colors: overview.identity });
+      if (ed.result) setDeckMeta(file, cmdMeta({ cards: ed.result.cards, colors: overview.identity }, ed.result));
     }
   };
+  $('#share').onclick = () => import('../common/share.js').then(x => x.shareDeck($('#deckName').value.trim() || draft.name, ed.text()));   // R21 connect
   $('#play').onclick = () => {
+    // 2026-12-18 QA (m6): an empty Lab opened Play with "Choose a deck"
+    if (!ed.text().trim()) { toast('Add cards first: paste or type a list, then press Play this deck.'); return; }
     const lobby = loadLobby() || {};
-    if (draft.file && ed.checkedText === ed.text()) Object.assign(lobby, { youMode: 'mine', file: draft.file });
-    else Object.assign(lobby, { youMode: 'paste', text: ed.text() });
-    // R15 shell-polish: a Commander deck opens the four-player pod. A Duel visited before left 1 rival (and 20 life)
-    // in the saved setup, so Play this deck opened with 1 rival; another format starts as Play's format buttons do.
-    if (state.format === 'commander') {
-      if (lobby.oppCount === 1 && lobby.life === '20') lobby.life = '';
-      lobby.oppCount = 3;
-    } else if (lobby.format !== state.format) lobby.oppCount = lobby.variant === 'team' ? 3 : 1;
-    lobby.format = state.format;
+    const before = ed.text();
+    const text = keepPicks();   // 2026-12-18: a picked commander goes with the list (the paste box keeps it)
+    if (draft.file && text === before && ed.checkedText === before) Object.assign(lobby, { youMode: 'mine', file: draft.file });
+    else Object.assign(lobby, { youMode: 'paste', text });
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
-    location.hash = '#/play';
+    // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
+    // named in the link, so Play opens in it for this game (views/play.js: nothing about the format is remembered)
+    location.hash = state.format === 'commander' ? '#/play' : `#/play?format=${encodeURIComponent(state.format)}`;
   };
 
   // ---------------------------------------------------------------- tabs
@@ -198,6 +231,7 @@ export async function render(view, params) {
   function showTab(t) {
     tab = t;
     view.querySelector('.lab').classList.toggle('hand-tab', t === 'hand');   // QA #39: more room for the sample hand
+    view.querySelector('.lab').dataset.tab = t;   // R29 screens: a phone shows the insights question on Overview only (mobile.css)
     view.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
     while (cleanups.length) { try { cleanups.pop()(); } catch { /* ignore */ } }
     const body = $('#tabBody');
@@ -236,10 +270,16 @@ export async function render(view, params) {
   view.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabPicked = true; showTab(b.dataset.tab); });
   view.querySelector('.tabs').addEventListener('keydown', e => {
     const order = TABS;   // R10 real curve: four tabs now
-    const i = order.indexOf(tab);
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') tabPicked = true;   // R18 lab
-    if (e.key === 'ArrowRight') { showTab(order[(i + 1) % order.length]); view.querySelector(`[data-tab="${tab}"]`).focus(); }
-    if (e.key === 'ArrowLeft') { showTab(order[(i + order.length - 1) % order.length]); view.querySelector(`[data-tab="${tab}"]`).focus(); }
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    // 2026-12-18 QA F25: step from the focused tab (it may differ from the selected one) and keep focus on the new tab
+    const from = e.target.closest && e.target.closest('[data-tab]');
+    const i = Math.max(0, order.indexOf(from ? from.dataset.tab : tab));
+    const next = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
+    e.preventDefault();
+    tabPicked = true;   // R18 lab
+    showTab(next);
+    const btn = view.querySelector(`.tabs [data-tab="${next}"]`);
+    if (btn) { btn.focus(); setTimeout(() => { if (btn.isConnected && tab === next) btn.focus(); }, 0); }   // a tab's own content may take focus
   });
 
   // ---------------------------------------------------------------- overview data (from /api/check + /api/card)
@@ -262,8 +302,19 @@ export async function render(view, params) {
     const res = await lookupMany(names, (done, total, map) => { overview.done = done; overview.cards = map; redraw(); });
     if (my !== lookupSeq) return;
     overview.cards = res.cards; overview.error = res.error; overview.loading = false;
-    if (draft.file) setDeckMeta(draft.file, { cards: r.cards, commander: overview.commanders[0] || null, commanders: overview.commanders, colors: identityOf(r).join('') });
+    if (draft.file) setDeckMeta(draft.file, cmdMeta({ cards: r.cards, colors: identityOf(r).join('') }, r));
     if (tab === 'overview') renderOverview($('#tabBody'));
+  }
+
+  /**
+   * 2026-12-18 final QA (P-2): the deck details Home and Play setup trust say "commander" only from a check made in a
+   * commander-style format (Commander, Brawl, Brawl 100, Oathbreaker): a Constructed check has none, and used to mark
+   * the Atraxa deck as having no commander. Other formats leave the known commander as it is.
+   */
+  function cmdMeta(meta, r) {
+    if (!hasCommander(state.format)) return meta;
+    const c = (r && r.commanders) || [];
+    return { ...meta, commander: c[0] || null, commanders: c };
   }
 
   function identityOf(r) {
@@ -282,6 +333,13 @@ export async function render(view, params) {
     if (!el) return;
     if (state.format !== 'commander' || !ed.result || !ed.result.ok || !ed.text().trim()) { el.hidden = true; return; }
     el.hidden = false;
+    // 2026-12-18 QA F20: a deck with banned cards has no bracket: say it is not Commander-legal instead of an estimate
+    const banned = ed.result.banned || [];
+    if (banned.length) {
+      ++insSeq;
+      el.innerHTML = `<span class="ins-illegal">${icon('warn', 'sm')} <b>Not Commander-legal:</b> banned card${banned.length === 1 ? '' : 's'} ${banned.map(n => esc(n)).join(', ')}. Plays only with House rules › Allow banned cards.</span>`;
+      return;
+    }
     const my = ++insSeq;
     const ours = bracket.result && bracket.result.bracket;
     el.innerHTML = overviewLine(null, ours);
@@ -343,6 +401,10 @@ export async function render(view, params) {
     // R15 shell-polish: the Cards tile counts the deck itself (commanders + main), not sideboard / companion lines.
     const inDeck = typeof r.mainCards === 'number' ? r.mainCards + (r.commanders || []).length : r.cards;
     // R17 lab: "Mana curve" and "Card types" have the same title + one-line subtitle, so both charts start level
+    // 2026-12-18 QA F3: "Unrecognized names aren't counted" only when a line really is unrecognized; no second notice
+    // when the only problem is the missing commander (its own notice says so)
+    const unknownLines = (r.lines || []).some(l => !l.ok);
+    const noCmdNotice = !(r.commanders || []).length && hasCommander(state.format);
 
     body.innerHTML = `
       ${missing ? `<div class="notice warn" style="margin-bottom:16px">${icon('warn')}<div>${esc(missing.message)} Counts below come from the deck check only.</div></div>` : ''}
@@ -361,10 +423,10 @@ export async function render(view, params) {
         ${(r.commanders || []).length ? `<div class="ov-cmd"><h3 style="margin-bottom:12px">Commander${r.commanders.length > 1 ? 's' : ''}</h3><div class="commanders" id="cmds"></div></div>` : ''}
         <div class="grid c2">
           <div><h3 style="margin-bottom:2px">Mana curve</h3><p class="tiny dim" style="margin:0 0 12px">Nonland cards${cmdSet.size ? ', commander excluded' : ''}</p><div id="curve"></div></div>
-          <div><h3 style="margin-bottom:2px">Card types</h3><p class="tiny dim" style="margin:0 0 12px">All ${r.cards} cards</p><div id="types"></div></div>
+          <div><h3 style="margin-bottom:2px">Card types</h3><p class="tiny dim" style="margin:0 0 12px">All ${inDeck} cards</p><div id="types"></div></div>
         </div>
       </div>
-      ${!r.ok ? `<div class="notice bad" style="margin-top:18px">${icon('warn')}<div>The list has problems (see the left side). Unrecognized names aren't counted here.</div></div>` : ''}
+      ${!r.ok && (unknownLines || !noCmdNotice) ? `<div class="notice bad" style="margin-top:18px">${icon('warn')}<div>The list has problems (see ${document.documentElement.classList.contains('phone') ? 'the deck list above: Edit list' : 'the left side'}).${unknownLines ? " Unrecognized names aren't counted here." : ''}</div></div>` : ''}
       <div class="ov-extra">
         <section class="bk-card" id="bracketBox" aria-label="Commander bracket"></section>
         <section class="rg-card" id="recentGames" aria-label="Recent games"></section>
@@ -374,7 +436,7 @@ export async function render(view, params) {
     drawInsightsLine();
     if (ready) {
       body.querySelector('#curve').appendChild(barChart(curve, { ariaLabel: 'Mana curve' }));
-      body.querySelector('#types').appendChild(hBars(typeItems, { total: r.cards }));
+      body.querySelector('#types').appendChild(hBars(typeItems, { total: inDeck }));   // 2026-12-18 QA F4: the deck itself, as the Cards tile (no companion)
     } else {
       body.querySelector('#curve').innerHTML = `<div class="skeleton" style="height:190px"></div>`;
       body.querySelector('#types').innerHTML = `<div class="skeleton" style="height:190px"></div>`;
@@ -423,25 +485,42 @@ export async function render(view, params) {
     }
     const names = list => list.map(n => cardName(n)).join(', ');
     const list = b.list || {};
-    const date = list.date ? new Date(list.date + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const fmtDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const date = fmtDate(list.date), next = fmtDate(list.nextReview);
+    // Brackets 2026-12: Wizards' "about N turns" for the bracket, the per-bracket checklist and the step down
+    // 2026-12-17 house rules: a deck with cards from the Commander banned list has no bracket: it is not Commander-legal
+    // and plays only with House rules › Allow banned cards. The checklist still shows the other limits (+ a banned row).
+    const banned = b.banned || [];
+    const illegal = banned.length > 0;
+    const turns = illegal ? '' : b.turns ? `Wizards expects about ${b.turns} turns before you could lose at this bracket.` : b.bracket === 5 ? 'Bracket 5 games are fast: Wizards sets no turn expectation.' : '';
     box.innerHTML = `
       <div class="bk-head">
-        <span class="bk-num b${b.bracket}" aria-hidden="true">${b.bracket}</span>
-        <div><h3 class="bk-title">Bracket ${b.bracket} · ${esc(b.name)} <span class="dim">(estimated)</span></h3>
-          <div class="tiny dim">Wizards' Commander Brackets (beta) · Game Changers list of ${esc(date)}${list.origin === 'downloaded' ? ' (downloaded)' : ''}</div></div>
+        ${illegal ? `<span class="bk-num bk-illegal" aria-hidden="true">!</span>` : `<span class="bk-num b${b.bracket}" aria-hidden="true">${b.bracket}</span>`}
+        <div><h3 class="bk-title">${illegal ? 'Not Commander-legal (house rules)' : `Bracket ${b.bracket} · ${esc(b.name)} <span class="dim">(estimated)</span>`}</h3>
+          <div class="tiny dim">Wizards' Commander Brackets (beta) · Game Changers list as of ${esc(date)}${list.origin === 'downloaded' ? ' (downloaded)' : ''}${next ? `; next review ${esc(next)}` : ''}</div></div>
       </div>
+      ${illegal ? `<p class="small bk-banned">${banned.length} card${banned.length === 1 ? ' is' : 's are'} on the Commander banned list: ${banned.map(n => cardName(n)).join(', ')}. This deck plays only with <b>House rules › Allow banned cards</b> (Play setup), and has no bracket while ${banned.length === 1 ? 'it stays' : 'they stay'} in. The checklist below still shows the other limits.</p>` : ''}
       ${b.applies === false ? `<p class="small dim">No commander is chosen yet, so this is only a rough look.</p>` : ''}
+      ${turns ? `<p class="small bk-turns">${esc(turns)}</p>` : ''}
       <ul class="bk-reasons">${(b.reasons || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${(b.gameChangers || []).length ? `<div class="bk-list"><b>Game Changers (${b.gameChangers.length})</b> ${names(b.gameChangers)}</div>` : '<div class="bk-list"><b>Game Changers</b> <span class="dim">none</span></div>'}
+      ${(b.fastMana || []).length ? `<div class="bk-list"><b>Permanent Fast Mana (${b.fastMana.length})</b> ${names(b.fastMana)}</div>` : ''}
       ${(b.massLandDenial || []).length ? `<div class="bk-list"><b>Mass land denial</b> ${names(b.massLandDenial)}</div>` : ''}
       ${(b.extraTurns || []).length ? `<div class="bk-list"><b>Extra turns</b> ${names(b.extraTurns)}</div>` : ''}
       ${(b.combos || []).length ? `<div class="bk-list"><b>Two-card combos</b> ${b.combos.map(c => `${c.cards.map(n => cardName(n)).join(' + ')} <span class="dim">(${esc(c.what)}${c.early ? ', early' : ''})</span>`).join('; ')}</div>` : ''}
       ${(b.tutors || []).length ? `<div class="bk-list"><b>Tutors (${b.tutors.length})</b> ${names(b.tutors)}</div>` : ''}
+      ${checklistHtml(b)}
+      ${stepDownHtml(b)}
       <details class="bk-notes"><summary class="small">How this is worked out</summary>
         <ul class="small dim">${(b.notes || []).map(x => `<li>${esc(x)}</li>`).join('')}
-          <li>Source: <span class="mono">${esc(list.source || '')}</span> (${list.count || 0} cards).</li></ul>
+          <li>Source: <span class="mono">${esc(list.source || '')}</span> (${list.count || 0} cards${list.fastMana ? `, ${list.fastMana} of them Permanent Fast Mana` : ''}).</li></ul>
         <button type="button" class="btn sm" data-act="gc-refresh">Check for a newer Game Changers list</button> <span class="small dim" data-gc-out></span>
       </details>`;
+    const repl = box.querySelector('[data-act="bk-repl"]');
+    if (repl) repl.onclick = () => suggestReplacements(box, b);
+    const toOpt = box.querySelector('[data-act="bk-optimize"]');
+    if (toOpt) toOpt.onclick = e => { e.preventDefault(); tabPicked = true; showTab('optimize'); };
+    if (bracket.repl && bracket.repl.key === bracket.key) { const out = box.querySelector('[data-bk-repl]'); if (out) out.innerHTML = bracket.repl.html; }
     box.querySelector('[data-act="gc-refresh"]').onclick = async e => {
       const out = box.querySelector('[data-gc-out]');
       e.target.disabled = true; out.textContent = 'Asking Scryfall…';
@@ -453,6 +532,74 @@ export async function render(view, params) {
       } catch (err) { out.textContent = err.message; }
       e.target.disabled = false;
     };
+  }
+  // Brackets 2026-12: every bracket's limits (Game Changers x / limit, fast mana, combos, extra turns, MLD), pass or not,
+  // with the cards responsible; Wizards' "about N turns" per bracket. All estimates.
+  function checklistHtml(b) {
+    const rows = b.checklist || [];
+    if (!rows.length) return '';
+    const ids = (rows[0].limits || []).map(l => l.id);
+    const cell = l => l.limit == null ? `<td class="ok" title="No limit">${l.have} <span class="dim">/ any</span></td>`
+      : `<td class="${l.pass ? 'ok' : 'bad'}" title="${l.pass ? 'Within the limit' : 'Over the limit'}">${l.have} <span class="dim">/ ${l.limit}</span>${l.pass ? '' : ' <span class="bk-x">over</span>'}</td>`;
+    const body = ids.map(id => {
+      const ls = rows.map(r => r.limits.find(l => l.id === id));
+      const cards = ls[0].cards || [];
+      return `<tr><th scope="row">${esc(ls[0].label)}${cards.length ? `<div class="tiny dim">${cards.map(c => id === 'combos' ? esc(c) : cardName(c)).join(', ')}</div>` : ''}</th>${ls.map(cell).join('')}</tr>`;
+    }).join('')
+      // 2026-12-17 house rules: banned cards as their own row (no bracket allows them; house rules can)
+      + ((b.banned || []).length ? `<tr class="bk-banned-row"><th scope="row">Banned cards <span class="dim">(house rules only)</span><div class="tiny dim">${b.banned.map(c => cardName(c)).join(', ')}</div></th>${rows.map(() => `<td class="bad" title="Not allowed in any bracket">${b.banned.length} <span class="dim">/ 0</span> <span class="bk-x">banned</span></td>`).join('')}</tr>` : '');
+    return `<details class="bk-check" open><summary class="small">Bracket checklist <span class="dim">(estimated)</span></summary>
+      <div class="bk-table-wrap"><table class="bk-table">
+        <thead><tr><th scope="col">Limit</th>${rows.map(r => `<th scope="col" class="${r.bracket === b.bracket && !(b.banned || []).length ? 'here' : ''}" title="Bracket ${r.bracket} · ${esc(r.name)}: ${esc(r.turnsText || '')}">B${r.bracket}<div class="tiny dim">${esc(r.name)}</div></th>`).join('')}</tr></thead>
+        <tbody>${body}
+          <tr class="bk-fit"><th scope="row">Fits the limits</th>${rows.map(r => { const fits = r.pass && !(b.banned || []).length;   /* 2026-12-18 QA F20: banned cards fit no bracket */
+            return `<td class="${fits ? 'ok' : 'bad'}">${fits ? 'Yes' : 'No'}${r.bracket === 1 && fits ? '<span class="tiny dim"> (and theme)</span>' : ''}</td>`; }).join('')}</tr>
+          <tr><th scope="row">Wizards' game length</th>${rows.map(r => `<td class="dim">${r.turns ? '~' + r.turns + ' turns' : 'fast'}</td>`).join('')}</tr>
+        </tbody></table></div></details>`;
+  }
+
+  // Brackets 2026-12: the fewest cards to take out to reach the next lower bracket (BracketAnalyzer.reach), and
+  // replacements from the Optimize card pool on request.
+  function stepDownHtml(b) {
+    const d = b.stepDown;
+    if (!d || !d.to) return '';
+    const cuts = d.cuts || [], blocked = d.blocked || [];
+    return `<div class="bk-down">
+      <h4>To reach Bracket ${d.to} · ${esc(d.name || '')} <span class="dim">(estimated)</span></h4>
+      ${cuts.length ? `<p class="small" style="margin:0 0 4px">Take out ${cuts.length === 1 ? 'this card' : `these ${cuts.length} cards`} (the fewest we found):</p>
+        <ul class="small">${cuts.map(c => `<li>${cardName(c.name)} <span class="dim">· ${esc(c.why)}${c.land ? '; put a basic land in its place' : ''}</span></li>`).join('')}</ul>` : ''}
+      ${blocked.map(x => `<p class="small bk-blocked">${esc(x)}</p>`).join('')}
+      ${!d.reaches && !blocked.length ? `<p class="small dim">These cuts are not quite enough by our checks; the Optimize tab can plan the rest.</p>` : ''}
+      ${cuts.length ? `<button type="button" class="btn sm" data-act="bk-repl" title="Picks replacements that keep Bracket ${d.to} from the Optimize tab's card pool (no network)">Suggest replacements</button>
+        <a href="#/lab?tab=optimize" class="small" data-act="bk-optimize" style="margin-left:8px">Open Optimize for the full plan</a>
+        <div data-bk-repl class="small"></div>` : ''}
+    </div>`;
+  }
+
+  async function suggestReplacements(box, b) {
+    const out = box.querySelector('[data-bk-repl]'), btn = box.querySelector('[data-act="bk-repl"]');
+    if (!out || !b.stepDown) return;
+    const key = bracket.key, to = b.stepDown.to;
+    btn.disabled = true;
+    out.innerHTML = `<div class="row small dim"><span class="spinner"></span> Finding replacements that keep Bracket ${to}…</div>`;
+    let html;
+    try {
+      const p = await post('/api/curve/optimize/plan', { text: ed.text(), commanders: ed.commanders || [], name: $('#deckName').value.trim() || 'Deck', format: state.format, bracket: to });
+      if (!p || p.ok === false) html = `<p class="small dim">${esc((p && p.error) || 'No plan')}</p>`;
+      else {
+        const step = (p.ladder || []).find(s => s.bracket === to);
+        const items = step && step.items && step.items.length ? step.items : [...(p.cuts || []), ...(p.adds || [])];
+        const cuts = items.filter(i => i.action === 'cut'), adds = items.filter(i => i.action === 'add');
+        const pairs = cuts.map((c, i) => `<li>${cardName(c.name)} → ${adds[i] ? cardName(adds[i].name) + (adds[i].gameChanger ? ' <span class="dim">(Game Changer)</span>' : '') : '<span class="dim">your choice</span>'}${adds[i] && adds[i].why ? ` <span class="dim">· ${esc(adds[i].why)}</span>` : ''}</li>`).join('');
+        const ab = (p.after || {}).bracket || {};
+        html = pairs ? `<ul class="bk-swaps">${pairs}</ul><p class="tiny dim" style="margin:2px 0 0">Our estimate. The whole plan (with Optimize's style and budget) lands at ${esc(ab.label || '')}.${p.note ? ' ' + esc(p.note) : ''}</p>`
+          : `<p class="small dim">No replacements found${p.note ? ': ' + esc(p.note) : ''}.</p>`;
+      }
+    } catch (e) { html = `<p class="small dim">${esc(e.message)}</p>`; }
+    if (bracket.key !== key) return;
+    bracket.repl = { key, html };
+    if (out.isConnected) out.innerHTML = html;
+    btn.disabled = false;
   }
   async function fetchRecent() {
     const file = draft.file || null;
@@ -481,9 +628,9 @@ export async function render(view, params) {
       <div class="row between"><h3>Recent games</h3>${t.games ? `<span class="rg-total" title="${t.wins} win${t.wins === 1 ? '' : 's'}, ${t.losses} loss${t.losses === 1 ? '' : 'es'}, ${t.draws} draw${t.draws === 1 ? '' : 's'}">${t.wins}–${t.losses}${t.draws ? `–${t.draws}` : ''}</span>` : ''}</div>
       ${rows.length ? `<ol class="rg-list">${rows.map(g => `<li>
           <span class="rg-res ${esc(g.result)}">${RES[g.result] || esc(g.result)}</span>
-          <span class="rg-main"><span>vs ${(g.opponents || []).map(o => `${esc(o.name)} <span class="dim">(${esc(o.deck)}${o.style ? ', ' + esc(o.style) : ''})</span>`).join(', ')}</span>
+          <span class="rg-main"><span>${g.houseRules ? '<span class="hr-badge" title="Played with House rules › Allow banned cards: not counted in the win–loss record">House rules</span> ' : ''}vs ${(g.opponents || []).map(o => `${esc(o.name)} <span class="dim">(${esc(o.deck)}${o.style ? ', ' + esc(o.style) : ''})</span>`).join(', ')}</span>
             <span class="tiny dim">${esc(g.how || '')}${/\(turn \d+\)/.test(g.how || '') ? '' : ` · turn ${g.turns || '?'}`} · ${esc(g.formatLabel || (g.format === 'constructed' ? 'Constructed' : 'Commander'))}${g.startingLife && !g.formatLabel && g.startingLife !== (g.format === 'constructed' ? 20 : 40) ? ` · ${g.startingLife} life` : ''} · ${g.at ? timeAgo(g.at) : esc(g.date || '')}</span></span>
-        </li>`).join('')}</ol>${recent.data.total > rows.length ? `<p class="tiny dim">The last ${rows.length} of ${recent.data.total} games.</p>` : ''}`
+        </li>`).join('')}</ol>${recent.data.total > rows.length ? `<p class="tiny dim">The last ${rows.length} of ${recent.data.total} games.</p>` : ''}${t.houseRules ? `<p class="tiny dim">${t.houseRules} house-rules game${t.houseRules === 1 ? '' : 's'} (banned cards allowed) ${t.houseRules === 1 ? 'is' : 'are'} not counted in the record.</p>` : ''}`
         : `<p class="small dim">No finished games with this deck yet. Wins, losses and draws are kept for every game you finish (concede counts as a loss).</p>`}`;
   }
   const onRecords = () => { recent.file = undefined; drawRecent(); };
@@ -534,8 +681,9 @@ export async function render(view, params) {
         <span>Mulligans: <b style="color:var(--ink)">${hand.mulls}</b></span>
         <span>In hand: <b style="color:var(--ink)">${hand.hand.length}</b>${overview.cards.size ? ` · lands <b style="color:var(--ink)">${landsIn}</b>` : ''}</span>
         <span>Library: <b style="color:var(--ink)">${hand.lib.length}</b></span>
+        ${overview.cards.size && !landsIn && !hand.kept ? '<span class="ph-only" style="color:var(--warn)">No lands: most players would mulligan this hand.</span>' : ''}
       </div>
-      ${need && !hand.kept ? `<div class="notice info" style="margin-bottom:14px">${icon('info')}<div>London mulligan: click <b>${need}</b> card${need > 1 ? 's' : ''} to put on the bottom, then Keep.</div></div>` : ''}
+      ${need && !hand.kept ? `<div class="notice info" style="margin-bottom:14px">${icon('info')}<div>London mulligan: ${document.documentElement.classList.contains('touch') ? 'tap' : 'click'} <b>${need}</b> card${need > 1 ? 's' : ''} to put on the bottom, then Keep.</div></div>` : ''}
       <div class="hand" id="hand"></div>`;
     const hb = body.querySelector('#hand');
     hb.style.setProperty('--n', Math.max(7, hand.hand.length));   // QA #39: one row (7 or more), big cards
@@ -556,11 +704,20 @@ export async function render(view, params) {
         body.querySelectorAll('#hand .card-img')[i]?.focus();
       };
       el.onclick = toggle;
+      if (hand.kept || !need) el.dataset.tapPreview = '';   // R29 screens (m01): nothing to pick: a tap on a phone shows the card
       el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
       hb.appendChild(el);
     });
-    body.querySelector('[data-act="new"]').onclick = () => { deal(true); renderHand(body); };
-    body.querySelector('[data-act="mull"]').onclick = () => { hand.mulls++; deal(false); renderHand(body); };
+    // R23 shell2: on a phone the hand sits under the buttons, often below the tab bar: scroll the new hand into view
+    const showHand = () => {
+      if (!document.documentElement.classList.contains('phone')) return;
+      const h = body.querySelector('#hand'), m = document.getElementById('main'), nav = document.querySelector('.nav');
+      if (!h || !m) return;
+      const r = h.getBoundingClientRect(), nt = nav ? nav.getBoundingClientRect().top : 0, bottom = nt > 0 ? nt : innerHeight;
+      if (r.bottom > bottom - 8) m.scrollBy({ top: Math.min(r.bottom - bottom + 16, Math.max(0, r.top - 140)), behavior: 'smooth' });
+    };
+    body.querySelector('[data-act="new"]').onclick = () => { deal(true); renderHand(body); showHand(); };
+    body.querySelector('[data-act="mull"]').onclick = () => { hand.mulls++; deal(false); renderHand(body); showHand(); };
     body.querySelector('[data-act="keep"]').onclick = () => {
       const bottom = [...hand.bottom].sort((a, b) => b - a).map(i => hand.hand.splice(i, 1)[0]);
       hand.lib.push(...bottom);
@@ -568,7 +725,7 @@ export async function render(view, params) {
       hand.kept = true;
       renderHand(body);
     };
-    body.querySelector('[data-act="draw"]').onclick = () => { hand.hand.push(hand.lib.shift()); hand.newIdx = hand.hand.length - 1; hand.turn++; renderHand(body); };
+    body.querySelector('[data-act="draw"]').onclick = () => { hand.hand.push(hand.lib.shift()); hand.newIdx = hand.hand.length - 1; hand.turn++; renderHand(body); showHand(); };
     body.querySelector('[data-act="free"]').onchange = e => { hand.freeMull = e.target.checked; hand.bottom = new Set(); renderHand(body); };
   }
 

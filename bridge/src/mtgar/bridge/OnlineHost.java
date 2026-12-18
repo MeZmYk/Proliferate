@@ -7,8 +7,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,7 +29,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.net.httpserver.HttpExchange;
 
 import forge.deck.Deck;
 import io.netty.bootstrap.ServerBootstrap;
@@ -105,7 +102,7 @@ final class OnlineHost {
     private final int lanPort;
     private final String bind, relayFlag;
     private final SecureRandom rnd = new SecureRandom();
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private final Net.Client http = Net.client(Duration.ofSeconds(8), false);   // R21 android: Net (was java.net.http; JDK or Netty WebSockets)
     private volatile Room room;   // null = not hosting
     /** R16 upnp: asks the home router to forward the friends' port ("Let friends join over the internet"). */
     final Upnp upnp = new Upnp();
@@ -126,7 +123,7 @@ final class OnlineHost {
             java.util.Properties p = new java.util.Properties();
             String text = null;
             try (var in = Release.class.getResourceAsStream("release.properties")) {
-                if (in != null) text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                if (in != null) text = new String(IoCompat.readAll(in), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
             }
             if (text == null) {
                 Path f = Release.findUp("release.properties");
@@ -185,6 +182,7 @@ final class OnlineHost {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
                 String n = (ni.getName() + " " + ni.getDisplayName()).toLowerCase();
+                if (isCellular(ni.getName())) continue;   // R21 connect: a phone's mobile-data address (carriers hand out 10.x) is unreachable for friends
                 boolean virtualish = n.contains("vmware") || n.contains("virtualbox") || n.contains("hyper-v") || n.contains("vethernet")
                         || n.contains("docker") || n.contains("wsl") || n.contains("tailscale") || n.contains("zerotier");
                 for (InetAddress a : Collections.list(ni.getInetAddresses())) {
@@ -199,6 +197,13 @@ final class OnlineHost {
         return out;
     }
 
+    /** R21 connect: Android's mobile-data interfaces (rmnet*, ccmni* on MediaTek, pdp*, wwan*, clat v4-*, seth_* on Spreadtrum). */
+    static boolean isCellular(String name) {
+        String n = name == null ? "" : name.toLowerCase();
+        return n.startsWith("rmnet") || n.startsWith("ccmni") || n.startsWith("pdp") || n.startsWith("wwan") || n.startsWith("v4-")
+                || n.startsWith("seth_") || n.startsWith("rev_rmnet");
+    }
+
     // ------------------------------------------------------------------ room state
 
     private static final class SeatPlan {
@@ -210,6 +215,8 @@ final class OnlineHost {
     final class Guest {
         final String id = randomId(6), key = randomId(18), token = randomId(24);
         String name, deckName, commander, legality, via;
+        /** 2026-12-17: "Contains 2 banned cards (allowed by house rules): X, Y" (null = none). */
+        String bannedNote;
         Deck deck;
         boolean ready, inGame;
         int seat;   // seat number in the game (2...), 0 = not in a game
@@ -224,7 +231,9 @@ final class OnlineHost {
     final class Room {
         String code, key = randomId(18);
         boolean commander = true, strict = false, strongAi = false, lan = true, online = false;
-        String hostName = "Host", hostDeckName, hostCommander, relayUrl;
+        /** 2026-12-17: the host's "Allow banned cards" house rule (only the host sets it; every friend sees it in the lobby). */
+        boolean houseRules = false;
+        String hostName = "Host", hostDeckName, hostCommander, relayUrl, hostBannedNote;
         Deck hostDeck;
         List<SeatPlan> plan = new ArrayList<>();
         final Map<String, Guest> guests = new LinkedHashMap<>();
@@ -233,6 +242,8 @@ final class OnlineHost {
         long createdAt = System.currentTimeMillis();
         LanListener listener;
         String lanError;
+        LanDiscovery.Responder discovery;   // R22 p2p: answers "Games on your Wi-Fi" (null = not answering)
+        String discoveryError;
         RelayLink relay;
         volatile String relayStatus = "off", relayError;
         // R16 upnp: "Let friends join over the internet" (Upnp). netStatus: off | opening | ready | refused | shared |
@@ -280,8 +291,8 @@ final class OnlineHost {
         return o;
     }
 
-    private static JsonObject body(HttpExchange ex) throws IOException {
-        byte[] b = ex.getRequestBody().readNBytes(256 * 1024);
+    private static JsonObject body(HttpCall ex) throws IOException {
+        byte[] b = IoCompat.readUpTo(ex.getRequestBody(), 256 * 1024);   // R21 android: IoCompat (Android 8-12)
         String s = new String(b, StandardCharsets.UTF_8);
         if (s.isBlank()) return new JsonObject();
         JsonElement e = JsonParser.parseString(s);
@@ -290,7 +301,7 @@ final class OnlineHost {
 
     // ------------------------------------------------------------------ host API (127.0.0.1 only, via AppServer)
 
-    JsonObject api(HttpExchange ex, String path, String method) throws Exception {
+    JsonObject api(HttpCall ex, String path, String method) throws Exception {
         boolean post = method.equals("POST");
         switch (path) {
             case "/api/online/info": return info();
@@ -301,6 +312,7 @@ final class OnlineHost {
             case "/api/online/kick": return post ? kick(str(body(ex), "id")) : null;
             case "/api/online/chat": return post ? hostChat(str(body(ex), "text")) : null;
             case "/api/online/internet": return post ? internet(bool(body(ex), "on", false)) : null;   // R16 upnp
+            case "/api/online/discover": return discover();   // R22 p2p: games on this Wi-Fi (LanDiscovery)
             default: return null;
         }
     }
@@ -351,12 +363,16 @@ final class OnlineHost {
         }
         if (friends == 0) return error("Add at least one seat for a friend.");
         String name = cleanName(str(req, "name"), "Host");
+        boolean houseRules = bool(req, "houseRules", false);   // 2026-12-17: only the host's own API can set it
         Deck hostDeck;
+        List<String> hostBanned;
         try {
             hostDeck = app.resolveDeck(req.get("deck"), commander, new Random(), name);
+            hostBanned = HouseRules.banned(commander ? "commander" : "constructed", hostDeck);
         } catch (Exception e) {
             return error(e.getMessage() == null ? e.toString() : e.getMessage());
         }
+        if (!hostBanned.isEmpty() && !houseRules) return error(HouseRules.refusal("Your deck", hostBanned));
         Room r = room;
         boolean fresh = r == null || r.started;
         if (r != null && r.started) stopHosting("The host opened a new room.");
@@ -365,6 +381,22 @@ final class OnlineHost {
             r.code = newCode();
         }
         r.commander = commander;
+        // 2026-12-17: a change of the house rule asks every friend to ready up again (they see it before they do); turned
+        // off, a friend's deck with banned cards must be picked again
+        if (r.houseRules != houseRules) {
+            for (Guest g : r.guests.values()) {
+                g.ready = false;
+                if (!houseRules && g.deck != null && !HouseRules.banned(commander ? "commander" : "constructed", g.deck).isEmpty()) {
+                    g.deck = null; g.deckName = null; g.commander = null; g.legality = null; g.bannedNote = null;
+                    if (g.lobby != null) g.lobby.sendJson(simple("deckError", "The host turned house rules off: your deck has banned cards, so pick a deck again."));
+                } else if (g.lobby != null) {
+                    g.lobby.sendJson(simple("notice", houseRules ? "The host turned on house rules: banned cards are allowed in this game. Ready up again if that is fine with you."
+                            : "The host turned house rules off: banned cards are not allowed. Ready up again."));
+                }
+            }
+        }
+        r.houseRules = houseRules;
+        r.hostBannedNote = hostBanned.isEmpty() ? null : HouseRules.warning(hostBanned);
         r.strict = bool(req, "strict", false);
         r.strongAi = bool(req, "strongAi", false);
         r.hostName = name;
@@ -407,6 +439,7 @@ final class OnlineHost {
             r.listener = null;
         }
         r.lan = wantLan;
+        updateDiscovery(r);   // R22 p2p: answer "Games on your Wi-Fi" while the room is open for the home network
         setInternet(r, wantNet);
         // relay
         if (wantOnline && (r.relay == null || !relayUrl.equals(r.relayUrl))) {
@@ -450,6 +483,7 @@ final class OnlineHost {
             s.onClose();
         }
         stopInternet(r);   // R16 upnp: the router stops forwarding the friends' port
+        updateDiscovery(r);   // R22 p2p: (room is null now) no more answers to "Games on your Wi-Fi"
         if (r.listener != null) r.listener.stop();
         if (r.relay != null) r.relay.close();
         // a running game with these friends ends too (their seats would only wait and then concede)
@@ -508,7 +542,61 @@ final class OnlineHost {
         }
         // switching it off keeps the listener: friends who already joined stay connected (it still needs the room code)
         setInternet(r, on);
+        updateDiscovery(r);   // R22 p2p
         return hostView();
+    }
+
+    // ------------------------------------------------------------------ R22 p2p: games on your Wi-Fi (LanDiscovery)
+
+    /** Answers LAN discovery while this room is open and "Home network" is on (its listener is up); else stops answering. */
+    private void updateDiscovery(Room r) {
+        boolean want = room == r && r.lan && r.listener != null;
+        if (want && r.discovery == null) {
+            try {
+                r.discovery = new LanDiscovery.Responder(() -> announce(r));
+                r.discoveryError = null;
+            } catch (IOException | RuntimeException e) {
+                r.discoveryError = String.valueOf(e.getMessage() == null ? e : e.getMessage());
+                System.err.println("Online: Wi-Fi discovery is off (UDP port " + LanDiscovery.port + ": " + r.discoveryError + "); friends type the invite instead");
+            }
+        } else if (!want && r.discovery != null) {
+            r.discovery.close();
+            r.discovery = null;
+        }
+    }
+
+    /** The discovery answer for room r: its host's display name, the code, the friends' port, seats free. null = not open. */
+    JsonObject announce(Room r) {
+        synchronized (this) {
+            if (room != r || !r.lan || r.listener == null) return null;
+            JsonObject o = new JsonObject();
+            o.addProperty("name", r.hostName);
+            o.addProperty("code", r.code);
+            o.addProperty("port", lanPort);
+            if (!"0.0.0.0".equals(bind) && !"::".equals(bind)) o.addProperty("address", bind);
+            o.addProperty("app", Release.current());
+            o.addProperty("protocol", PROTOCOL);
+            o.addProperty("format", r.commander ? "commander" : "constructed");
+            o.addProperty("open", Math.max(0, r.friendSlots() - r.guests.size()));
+            o.addProperty("started", r.started && anyInGame(r));
+            return o;
+        }
+    }
+
+    /** GET /api/online/discover: rooms answering on this network (not our own), {ok, games:[{name, code, invite...}]}. */
+    JsonObject discover() {
+        Room own = room;
+        com.google.gson.JsonArray games = new com.google.gson.JsonArray();
+        for (JsonObject g : LanDiscovery.browse(1200)) {
+            if (own != null && own.code.equals(g.get("code").getAsString())) continue;
+            JsonObject c = g.deepCopy();
+            c.addProperty("compatible", c.get("protocol").getAsInt() == PROTOCOL);
+            games.add(c);
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        o.add("games", games);
+        return o;
     }
 
     /** On: ask the router (again, unless it is ready or asking now). Off: the router stops forwarding the port. */
@@ -628,8 +716,18 @@ final class OnlineHost {
         } catch (Exception e) {
             return error(e.getMessage() == null ? e.toString() : e.getMessage());
         }
+        // 2026-12-17: the banned list once more for every person's deck (the flag may have changed since a deck was sent)
+        if (!r.houseRules) {
+            String fmt = r.commander ? "commander" : "constructed";
+            List<String> hb = HouseRules.banned(fmt, r.hostDeck);
+            if (!hb.isEmpty()) return error(HouseRules.refusal("Your deck", hb));
+            for (Guest g : playing) {
+                List<String> gb = HouseRules.banned(fmt, g.deck);
+                if (!gb.isEmpty()) return error(HouseRules.refusal(g.name + "'s deck", gb));
+            }
+        }
         int aiThink = r.strongAi ? 3 : 2;
-        JsonObject out = app.startOnline(names, decks, tokens, r.commander, r.strongAi, aiThink);
+        JsonObject out = app.startOnline(names, decks, tokens, r.commander, r.strongAi, aiThink, r.houseRules);
         if (!out.has("ok") || !out.get("ok").getAsBoolean()) return out;
         r.started = true;
         for (Guest g : playing) {
@@ -675,12 +773,14 @@ final class OnlineHost {
         o.addProperty("code", r.code);
         o.addProperty("format", r.commander ? "commander" : "constructed");
         o.addProperty("strict", r.strict);
+        o.addProperty("houseRules", r.houseRules);   // 2026-12-17
         o.addProperty("started", r.started && anyInGame(r));
         JsonObject lan = new JsonObject();
         lan.addProperty("enabled", r.lan);
         lan.addProperty("listening", r.listener != null);
         lan.addProperty("port", lanPort);
         if (r.lanError != null) lan.addProperty("error", r.lanError);
+        lan.addProperty("discovery", r.discovery != null ? "on" : r.discoveryError != null ? "error" : "off");   // R22 p2p
         JsonArray addrs = new JsonArray();
         List<String> list = "0.0.0.0".equals(bind) || "::".equals(bind) ? lanAddresses() : List.of(bind);
         for (String a : list) addrs.add(a + ":" + lanPort);
@@ -729,6 +829,7 @@ final class OnlineHost {
         h.addProperty("name", r.hostName);
         h.addProperty("deck", r.hostDeckName);
         if (r.hostCommander != null) h.addProperty("commander", r.hostCommander);
+        if (r.hostBannedNote != null) h.addProperty("banned", r.hostBannedNote);   // 2026-12-17
         h.addProperty("ready", true);
         a.add(h);
         List<Guest> gs = new ArrayList<>(r.guests.values());
@@ -747,6 +848,7 @@ final class OnlineHost {
                     s.addProperty("connected", g.lobby != null);
                     s.addProperty("via", g.via);
                     if (g.legality != null) s.addProperty("legality", g.legality);
+                    if (g.bannedNote != null) s.addProperty("banned", g.bannedNote);   // 2026-12-17
                     if (viewer == g) s.addProperty("you", true);
                     if (forHost) s.addProperty("id", g.id);
                     if (g.inGame) s.addProperty("inGame", true);
@@ -781,6 +883,7 @@ final class OnlineHost {
         o.addProperty("room", r.code);
         o.addProperty("format", r.commander ? "commander" : "constructed");
         o.addProperty("strict", r.strict);
+        o.addProperty("houseRules", r.houseRules);   // 2026-12-17: every friend sees it before they ready up
         o.addProperty("host", r.hostName);
         o.addProperty("you", g.id);
         o.addProperty("name", g.name);
@@ -1036,6 +1139,7 @@ final class OnlineHost {
         if (!LiveGame.forgeReady()) { g.lobby.sendJson(simple("deckError", "The host's card database is still loading; try again in a few seconds.")); return; }
         Deck d;
         String legality = null;
+        List<String> banned = List.of();
         try {
             if (msg.has("text")) {
                 String text = str(msg, "text");
@@ -1071,6 +1175,9 @@ final class OnlineHost {
             }
             int cards = d.getAllCardsInASinglePool().countAll();
             if (cards < 1 || cards > MAX_DECK_CARDS) throw new IllegalArgumentException("A deck needs 1 to " + MAX_DECK_CARDS + " cards (this one has " + cards + ").");
+            // 2026-12-17 house rules: banned cards only when the host allows them; then legality leaves the banned list out
+            banned = HouseRules.banned(r.commander ? "commander" : "constructed", d);
+            if (!banned.isEmpty() && !r.houseRules) throw new IllegalArgumentException(HouseRules.refusal("Your deck", banned));
             if (legality == null && r.commander) legality = forge.deck.DeckFormat.Commander.getDeckConformanceProblem(d);
             if (r.strict && legality != null) throw new IllegalArgumentException("Not legal for this format: " + legality + " (the host only allows legal decks).");
         } catch (Exception e) {
@@ -1082,6 +1189,7 @@ final class OnlineHost {
             g.deckName = d.getName();
             g.commander = commanderNames(d);
             g.legality = legality;
+            g.bannedNote = banned.isEmpty() ? null : HouseRules.warning(banned);
             g.ready = false;
             JsonObject ok = new JsonObject();
             ok.addProperty("type", "deckOk");
@@ -1089,6 +1197,7 @@ final class OnlineHost {
             if (g.commander != null) ok.addProperty("commander", g.commander);
             ok.addProperty("cards", d.getAllCardsInASinglePool().countAll());
             if (legality != null) ok.addProperty("legality", legality);
+            if (g.bannedNote != null) ok.addProperty("banned", g.bannedNote);   // 2026-12-17
             g.lobby.sendJson(ok);
             broadcastLobby();
         }
@@ -1124,12 +1233,11 @@ final class OnlineHost {
     // ------------------------------------------------------------------ the friend's seat: a local connection to the game
 
     /** Forwards a friend's table to the game's own WebSocket (127.0.0.1:wsPort) and back. */
-    final class Upstream implements WebSocket.Listener {
+    final class Upstream implements Net.WsListener {
         final Session s;
-        private WebSocket ws;
+        private Net.WebSocket ws;
         private final List<String> early = new ArrayList<>();
         private CompletableFuture<?> chain = CompletableFuture.completedFuture(null);
-        private final StringBuilder part = new StringBuilder();
         private volatile boolean closed;
 
         Upstream(Session s) { this.s = s; }
@@ -1144,12 +1252,15 @@ final class OnlineHost {
 
         /** R15 coordinator: a busy PC can drop one loopback connect; try three times, a second apart, before giving up. */
         private void connect(int attempt) {
-            http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5))
-                    .buildAsync(URI.create("ws://127.0.0.1:" + app.wsPort() + "/"), this)
+            http.webSocket(URI.create("ws://127.0.0.1:" + app.wsPort() + "/"), Duration.ofSeconds(5), this)
                     .whenComplete((w, e) -> {
                         if (e != null && attempt < 3 && !closed) {
-                            CompletableFuture.delayedExecutor(1, java.util.concurrent.TimeUnit.SECONDS)
-                                    .execute(() -> connect(attempt + 1));
+                            Thread retry = new Thread(() -> {   // R21 android: was CompletableFuture.delayedExecutor (Android 12+ only)
+                                try { Thread.sleep(1000); } catch (InterruptedException ie) { return; }
+                                connect(attempt + 1);
+                            }, "friend-retry");
+                            retry.setDaemon(true);
+                            retry.start();
                             return;
                         }
                         if (e != null) {
@@ -1171,44 +1282,38 @@ final class OnlineHost {
         void send(String text) {
             synchronized (this) {
                 if (ws == null) { if (early.size() < 50) early.add(text); return; }
-                WebSocket w = ws;
+                Net.WebSocket w = ws;
                 chain = chain.thenCompose(v -> w.sendText(text, true)).exceptionally(t -> null);
             }
         }
 
         void close() {
             closed = true;
-            WebSocket w;
+            Net.WebSocket w;
             synchronized (this) { w = ws; }
             if (w == null) return;
             synchronized (this) {
-                chain = chain.thenCompose(v -> w.sendClose(WebSocket.NORMAL_CLOSURE, "friend left")).exceptionally(t -> { w.abort(); return null; });
+                chain = chain.thenCompose(v -> w.sendClose(Net.WebSocket.NORMAL_CLOSURE, "friend left")).exceptionally(t -> { w.abort(); return null; });
             }
         }
 
         @Override
-        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
-            part.append(data);
-            if (last) {
-                String t = part.toString();
-                part.setLength(0);
+        public void onText(Net.WebSocket w, String t) {   // R21 android: whole messages (Net joins the fragments)
+            {
                 Guest g = s.guest;   // R15 live-friends (M4): the game now waits for this friend's answer (cheap prefix test)
                 if (g != null && g.decisionSince == 0 && t.startsWith("{\"type\":\"decision\"")) g.decisionSince = System.currentTimeMillis();
                 else if (g != null && t.startsWith("{\"type\":\"gameOver\"")) g.decisionSince = 0;
                 s.conn.send(t);
             }
-            w.request(1);
-            return null;
         }
 
         @Override
-        public CompletionStage<?> onClose(WebSocket w, int code, String reason) {
+        public void onClose(Net.WebSocket w, int code, String reason) {
             if (!closed) s.conn.close(code, reason);
-            return null;
         }
 
         @Override
-        public void onError(WebSocket w, Throwable error) {
+        public void onError(Net.WebSocket w, Throwable error) {
             if (!closed) s.conn.close(1011, "game connection lost");
         }
     }
@@ -1502,12 +1607,11 @@ final class OnlineHost {
      *                  "M<id>:<text>" from friend id, "C<id>" friend id left
      * The relay only forwards; it stores nothing. A dropped link is retried with backoff while hosting.
      */
-    final class RelayLink implements WebSocket.Listener {
+    final class RelayLink implements Net.WsListener {
         final Room r;
         final String base;
-        private volatile WebSocket ws;
+        private volatile Net.WebSocket ws;
         private CompletableFuture<?> chain = CompletableFuture.completedFuture(null);
-        private final StringBuilder part = new StringBuilder();
         private final Map<Integer, Session> sessions = new ConcurrentHashMap<>();
         private volatile boolean closed;
         /** R15 live-friends: the relay refused this room for good (traffic limit, too many rooms): no more retries. */
@@ -1519,7 +1623,7 @@ final class OnlineHost {
         void connect() {
             if (closed) return;
             r.relayStatus = "connecting";
-            http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10)).buildAsync(URI.create(base + "/host"), this)
+            http.webSocket(URI.create(base + "/host"), Duration.ofSeconds(10), this)
                     .whenComplete((w, e) -> {
                         if (e != null) {
                             r.relayError = "Could not reach the relay (" + rootCause(e) + ").";
@@ -1548,7 +1652,7 @@ final class OnlineHost {
         }
 
         void send(String text) {
-            WebSocket w = ws;
+            Net.WebSocket w = ws;
             if (w == null) return;
             synchronized (this) {
                 chain = chain.thenCompose(v -> w.sendText(text, true)).exceptionally(t -> null);
@@ -1559,27 +1663,19 @@ final class OnlineHost {
             closed = true;
             for (Session s : sessions.values()) s.onClose();
             sessions.clear();
-            WebSocket w = ws;
-            if (w != null) synchronized (this) { chain = chain.thenCompose(v -> w.sendClose(WebSocket.NORMAL_CLOSURE, "closed")).exceptionally(t -> { w.abort(); return null; }); }
+            Net.WebSocket w = ws;
+            if (w != null) synchronized (this) { chain = chain.thenCompose(v -> w.sendClose(Net.WebSocket.NORMAL_CLOSURE, "closed")).exceptionally(t -> { w.abort(); return null; }); }
         }
 
         @Override
-        public void onOpen(WebSocket w) {
+        public void onOpen(Net.WebSocket w) {
             ws = w;
             send("H" + r.code + ":" + r.key);
-            w.request(1);
         }
 
         @Override
-        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
-            part.append(data);
-            if (last) {
-                String t = part.toString();
-                part.setLength(0);
-                try { handle(t); } catch (RuntimeException e) { System.err.println("Online: relay message failed: " + e); }
-            }
-            w.request(1);
-            return null;
+        public void onText(Net.WebSocket w, String t) {   // R21 android: whole messages (Net joins the fragments)
+            try { handle(t); } catch (RuntimeException e) { System.err.println("Online: relay message failed: " + e); }
         }
 
         private void handle(String t) {
@@ -1636,13 +1732,12 @@ final class OnlineHost {
         }
 
         @Override
-        public CompletionStage<?> onClose(WebSocket w, int code, String reason) {
+        public void onClose(Net.WebSocket w, int code, String reason) {
             lost("the relay closed the link" + (reason == null || reason.isEmpty() ? "" : ": " + reason));
-            return null;
         }
 
         @Override
-        public void onError(WebSocket w, Throwable error) {
+        public void onError(Net.WebSocket w, Throwable error) {
             lost(rootCause(error));
         }
 

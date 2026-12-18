@@ -12,8 +12,11 @@ export function supportNote(m, me) {
     const r = nudge.gameOver({ id: `${m.turns}|${m.winner}|${m.durationMs || ''}`, won: m.winner === me, practice: !!m.practiceGame });
     const url = r.show && nudge.donateLink();
     if (!url) return '';
-    const lead = r.milestone ? `That was your ${ord(r.n)} game in Proliferate.` : 'Enjoyed that?';
-    return `<p class="tw-over-support">${lead} <a href="${String(url).replace(/"/g, '%22')}" target="_blank" rel="noopener" data-support>♥ Support Proliferate</a>`
+    // 2026-12-17: a few honest wordings in turn, so a regular never reads the same line twice in a row
+    const wins = ['Enjoyed that?', 'Good game!', 'Nice win.'];
+    const lead = r.milestone ? `That was your ${ord(r.n)} game in Proliferate.` : wins[r.n % wins.length];
+    const ask = r.milestone ? 'It is free for everyone; tips keep it going.' : 'Proliferate is free; tips keep it going.';
+    return `<p class="tw-over-support">${lead} ${ask} <a href="${String(url).replace(/"/g, '%22')}" target="_blank" rel="noopener" data-support>♥ Support Proliferate</a>`
       + ` <button type="button" class="tw-over-support-already" title="Tell Proliferate you've tipped: this won't come back">I already do</button>`
       + ` <button type="button" class="tw-over-support-x" title="${nudge.dismissLabel()}" aria-label="${nudge.dismissLabel()}">×</button></p>`;
   } catch { return ''; }

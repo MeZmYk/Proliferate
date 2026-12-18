@@ -1,4 +1,4 @@
-// Proliferate table: the "?" help panel and the first-game beginner tips (R15 newcomer). GPL-3.0-or-later.
+// Proliferate table: the "?" help panel and the first-game beginner tips (R15 newcomer). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // Help: a "?" button in the top bar (and the ? key) opens a drawer with "How a turn works", the buttons, and every key
 // and mouse action (the same text as About & Help, from common/howto.js). It never pauses the game.
@@ -33,6 +33,42 @@ const TIPS = {
   stack: 'Something is waiting on the stack (right). Let it resolve, or answer it first with an instant. The top item always resolves first.',
   idle: 'Your last turn ended by itself because nothing in your hand could be played. Settings (S) › "End my turn automatically" turns that off.',
 };
+// R23 table: the same tips said for a finger (a phone / tablet has no mouse, no hover, no keys; the stack is a sheet
+// in the board's corner and Settings / Help are in the game menu on a phone)
+const TOUCH_TIPS = {
+  play: 'Gold-edged cards can be played now: tap one, or drag it up onto the battlefield. Long-press any card to read it. The big button moves the game on.',
+  pay: 'Auto-pay taps lands for you. To choose the lands yourself, tap them; tap one again to untap it. Cancel takes the spell back.',
+  target: "Tap a glowing card, or a player's round portrait, to choose the target. Tap an empty spot to cancel.",
+  attack: "Tap your creatures to attack the player outlined in red; tap another player's portrait to aim the next ones there. Then press Attack.",
+  block: 'Tap an attacker, then the creature that should block it. Unblocked attackers hit you; No blocks is fine too.',
+  stack: 'Something is waiting on the stack (shown on your board: tap it to read all of it). Let it resolve, or answer it first with an instant. The top item always resolves first.',   // R23 table2: a bar / column now, not a corner sheet
+  idle: 'Your last turn ended by itself because nothing in your hand could be played. Settings (in the ⋯ game menu) › "End my turn automatically" turns that off.',
+};
+
+// R29 (m5): the phone table's tips are one short line in the corner of YOUR board (the three-line panels covered the
+// opponent's board); the chips are at the top, and "portrait" means nothing to a player on his side
+const PHONE_TIPS = {
+  play: 'Glowing cards can be played: tap one. Long-press any card to read it.',
+  pay: 'Auto-pay taps your lands. To pick them yourself, tap them.',
+  target: 'Tap a glowing card, or a lit player chip at the top.',
+  attack: 'Tap creatures to attack. A lit chip at the top aims them at that player.',
+  block: 'Tap an attacker, then the creature that blocks it.',
+  stack: 'Something is on the stack (top right): let it resolve, or answer it.',
+  idle: 'Your turn ended by itself: nothing to play. Settings (More menu) can turn that off.',
+};
+
+// R23 table: the help's "Keys and mouse" part, for a finger (a phone / tablet has no keys, no hover, no right-click)
+const TOUCH_HELP_HTML = `
+<div class="howto-keys">
+  <span>Tap</span><span>Play a glowing card, pick a target, choose an attacker or blocker; tap an empty spot to cancel a target</span>
+  <span>Drag up</span><span>Drag a card from your hand onto the battlefield to play it; sideways scrolls the hand</span>
+  <span>Long-press</span><span>Shows the card large with its rules text; Details opens everything about it</span>
+  <span>Swipe</span><span>Across an opponent's board: the next or previous opponent (or tap their tab)</span>
+  <span>Magnifier</span><span>On a crowded board (the magnifier and a number by its counts): every permanent big; tap a glowing one to choose it</span>
+  <span>Portraits</span><span>Tap a player's round portrait to target them or aim your attackers at them</span>
+  <span>⋯ menu</span><span>Log, Help, Stops and settings, Concede, Leave the table</span>
+  <span>Back</span><span>Closes the card view, menu or page on top first</span>
+</div>`;
 
 const CSS = `
 .tw-tip { position: fixed; z-index: 66; max-width: 360px; display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px 9px 12px;
@@ -63,6 +99,18 @@ const CSS = `
 .tw-ins-kw { margin-top: 6px; display: grid; gap: 3px; font-size: 12px; line-height: 1.4; color: var(--t-dim); }
 .tw-ins-kw b { color: var(--t-ink); font-weight: 600; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) { .tw-tip { animation: none; } }
+/* R23 table: on a phone the tip is a full-width card above the decision panel, 13.5 px, finger-sized buttons */
+.tw-table.tw-m .tw-tip { left: 8px; right: 8px !important; max-width: none; font-size: 13.5px; padding: 10px 6px 8px 12px; border-radius: 12px; }
+.tw-table.tw-m .tw-tip-txt b { font-size: 12px; }
+.tw-table.tw-m .tw-tip-off { font-size: 13px; padding: 9px 0 4px; }
+.tw-table.tw-m .tw-tip-x { width: 40px; height: 40px; border: 0; background: transparent; margin: -6px 0 0; }
+.tw-table.tw-m .tw-tip-x .tw-ic { width: 18px; height: 18px; }
+/* R29 (m5): the phone table: one compact line (and its two buttons) over the bottom of your own board */
+.tw-table.tw-p2 .tw-tip { max-width: 520px; font-size: 12px; line-height: 1.3; padding: 2px 2px 2px 10px; align-items: center; border-radius: 10px; }
+.tw-table.tw-p2 .tw-tip-txt { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.tw-table.tw-p2 .tw-tip-txt b { font-size: 10.5px; }
+.tw-table.tw-p2 .tw-tip-off { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; margin: 0; font-size: 12px; }
+.tw-table.tw-p2 .tw-tip-x { width: 40px; height: 40px; margin: 0; }
 `;
 
 export function createTips(ctx, { signal } = {}) {
@@ -87,9 +135,13 @@ export function createTips(ctx, { signal } = {}) {
       <label class="tw-check"><input type="checkbox" class="tw-tips-on" ${tipsState().off ? '' : 'checked'}><span>Show beginner tips<small>A few one-line hints during your first game, each shown once</small></span></label>
       <h4>How a turn works</h4>${TURN_HTML}
       <h4>The buttons</h4>${BUTTONS_HTML}
-      <h4>Keys and mouse</h4>${TABLE_KEYS_HTML}
+      ${root.classList.contains('tw-touch') ? `<h4>Touch</h4>${TOUCH_HELP_HTML}` : `<h4>Keys and mouse</h4>${TABLE_KEYS_HTML}`}
       <p>More in About &amp; Help (from the menu, after the game).</p>
       </div>`;
+    // R23 table: on a phone the stack is a sheet in the corner of your board, not a panel on the right
+    if (root.classList.contains('tw-m')) for (const b of panel.querySelectorAll('p, dd')) b.innerHTML = b.innerHTML.replace('(the panel on the right)', '(on your board: a bar along its top; on a phone on its side, a column at its right)')
+      .replace('Top right: the flag gives up this game; the door leaves the table', 'In the ⋯ game menu: Concede gives up this game; Leave the table leaves it')
+      .replace('until you press Play (P). The speed sets', 'until you press Play. On a phone, Opponent pace in Stops and settings sets');
     panel.querySelector('.tw-x').onclick = () => toggleHelp(false);
     panel.querySelector('.tw-tips-on').onchange = e => { setBeginnerTips(e.target.checked); if (!e.target.checked) hideTip(); else check(); };
   }
@@ -120,6 +172,28 @@ export function createTips(ctx, { signal } = {}) {
   function hideTip() { clearTimeout(timer); tip.hidden = true; shown = null; shownFor = null; }
   function place() {
     const a = $('.tw-actions'); if (!a) return;
+    // R23 table: on a phone the tip is full width and goes where it covers the least of what the moment is about (the
+    // glowing targets, the lands you tap to pay, the stack): under the top bar or right above your life row
+    if (root.classList.contains('tw-p2')) {   // R29 (m5): above your hand, left of the action corner: never the opponent's board
+      const hand = $('.tw-hand')?.getBoundingClientRect(), R = root.getBoundingClientRect(), a = $('.tw-actions')?.getBoundingClientRect();
+      const h = tip.offsetHeight || 40, land = root.classList.contains('tw-m-land');
+      tip.style.left = '12px';
+      tip.style.right = (land && a ? Math.max(12, Math.round(R.right - a.left + 8)) : 12) + 'px';
+      tip.style.bottom = 'auto';
+      tip.style.top = Math.round((hand && hand.height ? hand.top : innerHeight * 0.7) - R.top - h - (land ? 4 : 52)) + 'px';
+      return;
+    }
+    if (root.classList.contains('tw-m')) {
+      const tb = $('.tw-top')?.getBoundingClientRect(), me = $('.tw-me')?.getBoundingClientRect();
+      const h = tip.offsetHeight || 110;
+      const topY = Math.round((tb ? tb.bottom : 48) + 6), botY = Math.round((me && me.height ? me.top : innerHeight * 0.6) - 6 - h);
+      const keep = [...root.querySelectorAll('.tw-choosable, .tw-playable, .tw-stack:not(.tw-empty)')];
+      if (root.classList.contains('tw-paying')) keep.push(...root.querySelectorAll('.tw-myfield .tw-card'));
+      const cost = y => keep.reduce((n, e) => { const q = e.getBoundingClientRect(); return n + Math.max(0, Math.min(q.bottom, y + h) - Math.max(q.top, y)) * q.width; }, 0);
+      tip.style.right = ''; tip.style.bottom = 'auto'; tip.style.top = (botY > topY && cost(botY) < cost(topY) ? botY : topY) + 'px';
+      return;
+    }
+    tip.style.top = '';
     const r = a.getBoundingClientRect();
     // the panel's frame and a long prompt can sit above its box: stay clear of all of it
     let top = r.top;
@@ -135,11 +209,15 @@ export function createTips(ctx, { signal } = {}) {
   function show(id, d) {
     const s = tipsState();
     s.seen[id] = 1; saveState(s);
-    tip.innerHTML = `<div class="tw-tip-txt"><b>Tip</b>${esc(TIPS[id])}<button class="tw-tip-off" type="button">No more tips</button></div><button class="tw-tip-x" type="button" title="Got it" aria-label="Dismiss this tip">${icon('close')}</button>`;
+    // R31 (M5): no floating tips on the phone table: they sat over the cards to tap; its banner already says what to do
+    if (root.classList.contains('tw-p2')) return;
+    const touch = root.classList.contains('tw-touch');   // R23 table
+    tip.innerHTML = `<div class="tw-tip-txt"><b>Tip</b>${esc((root.classList.contains('tw-p2') && PHONE_TIPS[id]) || (touch && TOUCH_TIPS[id]) || TIPS[id])}<button class="tw-tip-off" type="button">No more tips</button></div><button class="tw-tip-x" type="button" title="Got it" aria-label="Dismiss this tip">${icon('close')}</button>`;
     tip.querySelector('.tw-tip-x').onclick = e => { e.stopPropagation(); hideTip(); };
-    tip.querySelector('.tw-tip-off').onclick = e => { e.stopPropagation(); setBeginnerTips(false); hideTip(); ctx.toast('Beginner tips are off. Turn them back on with the ? button or in Settings.'); };
+    tip.querySelector('.tw-tip-off').onclick = e => { e.stopPropagation(); setBeginnerTips(false); hideTip(); ctx.toast(root.classList.contains('tw-m') ? 'Beginner tips are off. Turn them back on in Help or Settings (the ⋯ game menu).' : 'Beginner tips are off. Turn them back on with the ? button or in Settings.'); };   // R23 table: no ? button on a phone
     place();
     tip.hidden = false; shown = id; shownFor = d;
+    if (root.classList.contains('tw-m')) place();   // R23 table: placed again with its real height
   }
   /** Which first-time moment is this decision, if any. */
   function momentOf(d) {

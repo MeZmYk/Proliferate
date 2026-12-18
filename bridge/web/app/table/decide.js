@@ -1,7 +1,7 @@
 // Decisions answered on the table itself: priority, targets, attacks, blocks, manual mana payment.
-// Everything else goes to dialogs.js. GPL-3.0-or-later.
+// Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
-import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, offerVerb } from './util.js';
+import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, offerVerb, PHASES } from './util.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -48,7 +48,7 @@ export function createDecider(ctx) {
   };
   const marked = new Set();               // elements carrying selection classes
   let declHold = null;                    // R19 finish (#9): {state, until}: attack / block marks kept until the next state
-  const MARKS = ['tw-playable', 'tw-unaff', 'tw-choosable', 'tw-selected', 'tw-attacking', 'tw-blocking', 'tw-focus', 'tw-defender', 'tw-targetable', 'tw-stack-target', 'tw-willdie', 'tw-willtap', 'tw-willtap-hi', 'tw-mustatk', 'tw-mustblk', 'tw-paidsrc'];   // R15 table-prompts2: tw-mustblk (must block); R17 mana: tw-paidsrc
+  const MARKS = ['tw-playable', 'tw-unaff', 'tw-choosable', 'tw-selected', 'tw-attacking', 'tw-blocking', 'tw-focus', 'tw-defender', 'tw-targetable', 'tw-stack-target', 'tw-willdie', 'tw-willtap', 'tw-willtap-hi', 'tw-mustatk', 'tw-mustblk', 'tw-paidsrc', 'tw-keepsrc'];   // R15 table-prompts2: tw-mustblk (must block); R17 mana: tw-paidsrc; R26 mana: tw-keepsrc (kept open for a held card)
   // R15 table-prompts: a creature that must attack (goad, "attacks each combat if able"; server "mustAttack") shows a dashed
   // sword badge while you declare attackers (class tw-mustatk; R15 table-visual: its rule now lives in table.css).
   let atk = new Map();                    // attack mode: cardId -> option id
@@ -56,6 +56,7 @@ export function createDecider(ctx) {
   let blocks = new Map();                 // block mode: blockerId -> option id
   let blockFocus = null;                  // block mode: attacker id chosen first
   let targetSession = null;               // {sourceId, picked: [elements]} while choosing several targets
+  let lastAim = null;                     // R30 (m10): the targets of the spell just aimed ({src, names}), for its payment line
   let optOf = new Map();                  // element -> option id (targets, mana sources)
   let pending = {};                       // one-shot smart stop flags for the next reply
   let bottomPlan = null;                  // mulligan: {ids: card ids to put on the bottom, sent: Set}
@@ -73,9 +74,16 @@ export function createDecider(ctx) {
     queued = Object.assign({ at: performance.now() }, q);
     return true;
   }
+  // R30 (M12): on a phone "Pass until my turn" can be armed while an AI acts (most of the game): it runs at your next stop
+  let endArmed = false;
   function replayQueued() {
     const q = queued; queued = null;
     const d = ctx.decision;
+    if (endArmed && d && d.kind === 'priority') {
+      endArmed = false; els.endTurn.setAttribute('aria-pressed', 'false');
+      if (ctx.state?.activePlayer === ctx.me) ctx.toast('Your turn: "Pass until my turn" is off');
+      else { endTurn(); return; }
+    }
     if (!q || !d || performance.now() - q.at > (q.type === 'endTurn' ? 3000 : QUEUE_MS)) return;
     if (q.type === 'card' && (d.kind === 'priority' || d.kind === 'attack' || d.kind === 'block' || d.kind === 'payMana' || d.kind === 'target')) onCardClick(q.id, {});
     else if (q.type === 'player' && d.kind === 'target') onPlayerClick(q.name);
@@ -113,7 +121,7 @@ export function createDecider(ctx) {
       e.classList.remove(...MARKS);
       marked.delete(e);
     }
-    root.querySelectorAll('.tw-stackn').forEach(x => x.remove());   // R18 attack: the red / blue "how many of this stack" counts
+    root.querySelectorAll('.tw-stackn, .tw-loop-n').forEach(x => x.remove());   // R18 attack: the red / blue "how many of this stack" counts; R26 loops: drain order
     optOf = new Map();
     els.dyn.innerHTML = ''; els.chips.innerHTML = ''; if (els.optrow) els.optrow.innerHTML = '';
   }
@@ -144,6 +152,8 @@ export function createDecider(ctx) {
     return name ? `${name}: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what;
   }
   function setPrompt(why, text, cls = '', what = null) {
+    if (ctx.touchText) text = ctx.touchText(text);   // R21 mtable: "Tap the attacker…" on a phone
+    if (ctx.touchText && ctx.phone?.active) { if (typeof why === 'string') why = ctx.touchText(why); if (what && typeof what.text === 'string') what = { ...what, text: ctx.touchText(what.text) }; }   // R31 (6)
     els.prompt.className = 'tw-prompt ' + cls + (what ? ' tw-has-what' : '');
     els.prompt.removeAttribute('title');   // R14 final: targetPrompt's full text is set per question
     els.prompt.innerHTML = (why ? `<span class="tw-why">${esc(capFirst(why))}</span>` : '')
@@ -172,13 +182,16 @@ export function createDecider(ctx) {
     if (!ar.height) return null;
     const cs = getComputedStyle(a), gap = parseFloat(cs.rowGap) || 0;
     let used = 0;
+    const rowWrap = cs.flexDirection === 'row', lines = new Map();   // R23 table: a phone's panel may put two rows side by side (table.css)
     for (const c of a.children) {
       if (c === p) continue;
       const s = getComputedStyle(c);
       if (s.display === 'none' || s.position === 'absolute' || s.position === 'fixed') continue;
       const mh = parseFloat(s.maxHeight);
-      used += Math.max(parseFloat(s.minHeight) || 0, Number.isFinite(mh) ? Math.min(c.scrollHeight, mh) : c.scrollHeight) + gap;
+      const h = Math.max(parseFloat(s.minHeight) || 0, Number.isFinite(mh) ? Math.min(c.scrollHeight, mh) : c.scrollHeight) + gap;
+      if (rowWrap) { const k = Math.round(c.getBoundingClientRect().bottom); lines.set(k, Math.max(lines.get(k) || 0, h)); } else used += h;
     }
+    for (const h of lines.values()) used += h;
     return ar.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom) - p.getBoundingClientRect().top - used;
   }
   /**
@@ -198,11 +211,14 @@ export function createDecider(ctx) {
     for (const e of [wt, t]) if (e && e.dataset.full != null) { e.textContent = e.dataset.full; delete e.dataset.full; }
     for (const e of [w, t]) if (e) { e.style.fontSize = ''; e.style.display = ''; }
     p.classList.remove('tw-tight');
-    const maxW = 4, maxT = w ? 2 : 3;
+    const maxW = root.classList.contains('tw-m') ? 4 : 6, maxT = w ? 2 : 3;   // R30b (F2): the desktop dock grows: up to 6 lines of what it does
     if (w) w.style.webkitLineClamp = String(maxW);
     if (t) t.style.webkitLineClamp = String(maxT);
-    const room = promptRoom(p, a);
+    let room = promptRoom(p, a);
     if (room == null) return;
+    // R30b (F2, desktop): the dock's row may grow (table.js fitDock) up to 45% of the table: the prompt keeps its whole text
+    // in that room rather than dropping lines ("Pay {1}{R} for Twinferno" vanished beside a hold-up warning)
+    if (!root.classList.contains('tw-m')) { const st = root.querySelector('.tw-stage'); if (st) room += Math.max(0, Math.round(st.clientHeight * 0.45) - a.getBoundingClientRect().height); }
     const flex = p.style.flex;
     p.style.flex = 'none';                       // its natural height while measuring
     const fits = () => p.offsetHeight <= room + 1;
@@ -223,7 +239,7 @@ export function createDecider(ctx) {
         for (const step of steps) { if (fits()) break; step(); }
         // shorten at a sentence boundary rather than mid-thought (the clamp's "…" stays the last resort)
         for (const [box, txt] of [[w, wt], [t, t]]) {
-          if (!cut(box) || !txt) continue;
+          if (!cut(box) || !txt || (ctx.phone?.active || ctx.touchText?.('click') === 'tap')) continue;   // R31: the phone shows the whole text (its banner grows / scrolls)
           const full = txt.textContent, parts = full.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [full];
           for (let k = parts.length - 1; k >= 1; k--) {
             txt.dataset.full = full;
@@ -279,7 +295,7 @@ export function createDecider(ctx) {
   const harmful = d => { const t = String(d?.abilityText || ''); return HARMFUL.test(t) && !/\byou control\b|\breturn (?:it|that card|them|those cards) to the battlefield\b/i.test(t); };
   function primary(label, fn, opts = {}) {
     // R8: labels may carry a key hint (<kbd>); text from the server is escaped by the callers
-    if (/<kbd>/.test(label)) els.primary.innerHTML = label; else els.primary.textContent = capFirst(label);
+    if (/<kbd>/.test(label)) els.primary.innerHTML = label; else els.primary.textContent = capFirst(ctx.touchText ? ctx.touchText(label) : label);   // R21 mtable: "Tap a target" 
     els.primary.disabled = !fn;
     els.primary.onclick = fn ? () => fn() : null;
     els.primary.classList.toggle('tw-ready', !!fn && !opts.quiet);
@@ -298,6 +314,9 @@ export function createDecider(ctx) {
     const d = ctx.decision;
     if (!d) return;
     const msg = Object.assign({ seq: d.seq }, body);
+    // R26 loops: "Keep choosing" tells the server with this answer, so it stops offering for this loop
+    if (d.loopOffer && !msg.loop && loopHide && loopHide === offerKey(d)) { msg.loop = { mode: 'decline' }; loopHide = null; }
+    if (msg.loop) loopPick = null;
     // QA3 N3: remember what each source card targeted last, to offer "Always target <it>" next time
     if (d.kind === 'target' && Array.isArray(body.choose) && body.choose.length === 1) {
       const o = d.options.find(x => x.id === body.choose[0]);
@@ -333,6 +352,12 @@ export function createDecider(ctx) {
     const s = ctx.settings;
     // out of the game (or just conceded): questions that still arrive are answered quietly (QA #7)
     if (ctx.isOut && ctx.isOut()) { politeAnswer(d); return true; }
+    // R30 (m11): on a phone, an opponent's end step with an empty stack and nothing you can play is not worth a stop
+    if (ctx.phone?.active && d.kind === 'priority' && ctx.state && ctx.state.activePlayer !== ctx.me && ctx.state.phase === 'END_OF_TURN'
+      && !(ctx.state.stack || []).length && !pending.hold && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
+      const pass = passOption(d);
+      if (pass) { ctx.metrics.autoAnswered++; choose(pass.id, false); return true; }
+    }
     // QA #6b: the "Keep?" Forge asks right after the bottom step was already answered in the bottom dialog
     if (d.kind === 'mulligan' && ctx.mullAfterBottom) {
       const want = ctx.mullAfterBottom; ctx.mullAfterBottom = null;
@@ -361,12 +386,22 @@ export function createDecider(ctx) {
     if (d.kind === 'payMana' && s.autoPay) {
       const auto = d.options.find(o => /^auto/i.test(o.label));
       // R10: with "Show which lands auto-pay will tap first" (default on) the payment waits, its sources lit up, for Space
-      const preview = s.autoPayPreview !== false && (d.plannedTaps || []).length > 0;
+      // R29 (M7): on a phone with Smart auto-pay a spell is paid at once (lift, Cast: two taps, not three); a payment with a
+      // hold-up warning still waits (below), and "Let me pick" never auto-pays (autoPay off)
+      const preview = s.autoPayPreview !== false && (d.plannedTaps || []).length > 0 && !(ctx.phone?.active && s.payMode !== 'forge');
       // R15 table-prompts2 (boards-c C-1): an "unless that player pays" tax (Rhystic Study, Mana Leak, ward) or your own "you
       // may pay" (Mentor of the Meek, echo) is a choice, not a cost: never paid for you, whatever the auto-pay settings
-      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
+      // R26 mana: a payment that would leave a card you pinned uncastable ("holdWarning") always waits for you
+      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
     }
     if (d.kind === 'confirm') {
+      // R30 (m3): on a phone, "Sacrifice Terramorphic Expanse?" right after you tapped Activate on that very card (its
+      // cost: you already said yes) is answered yes; Cancel / Undo still take the ability back
+      if (ctx.phone?.active && !d.important && ctx.lastSourceCard?.name && ctx.lastSource != null && ctx.lastSourceAt && performance.now() - ctx.lastSourceAt < 8000) {
+        const m = /^\s*(?:do you want to )?sacrifice ([^?]+)\?\s*$/i.exec(String(d.prompt || '').replace(/^[^\n]*\n/, ''));
+        const yes = d.options.find(o => /^(yes|ok)$/i.test(String(o.label).trim()));
+        if (m && yes && m[1].trim().toLowerCase() === String(ctx.lastSourceCard.name).toLowerCase()) { ctx.metrics.autoAnswered++; choose(yes.id, false); return true; }
+      }
       // R14 table: an optional cast / play / put of a card (Chandra's +1, cascade...) or a question the server marks
       // important is ALWAYS asked: no remembered answer, no rule ever answers it for you
       if (offerVerb(d) || d.important) return false;
@@ -409,7 +444,9 @@ export function createDecider(ctx) {
       const rt = rememberedTarget(d);
       if (rt) {
         ctx.metrics.autoAnswered++; keepEndTurn();
-        choose(rt.option.id, false);
+        // R26 loops: the same rule repeats a loop on the server (no round trip per trigger) until that target is gone
+        if (d.loopOffer && (d.loopOffer.players || []).includes(rt.option.player)) reply({ choose: [rt.option.id], loop: { mode: 'same' } }, false);
+        else choose(rt.option.id, false);
         ctx.toast(`Targeted ${rt.name} (always, for ${rt.source}). Change it in settings.`);
         return true;
       }
@@ -563,10 +600,15 @@ export function createDecider(ctx) {
   function render() {
     clearMarks();
     const d = ctx.decision, st = ctx.state;
+    // R31 (7): "Hold" pressed during an AI turn on the phone stopped the game at this, your next chance to act: the
+    // usual stops come back
+    if (pending.stopNext && d) { pending.stopNext = false; ctx.send({ type: 'settings', smartStops: Object.assign({}, ctx.settings.stops) }); showHold(); ctx.toast('Stopped: your chance to act'); }
     if (ctx.renderPlayZone) ctx.renderPlayZone(d);   // R11: the "Playable now" tray (cards from exile / graveyards / library tops)
+    ctx.markTargetTabs?.(d);   // R26 targeting: opponent tabs whose board holds legal targets glow with a count (table.js)
     els.banner.hidden = true;
-    els.endTurn.disabled = !(d && d.kind === 'priority');
-    els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold;   // an armed hold can always be switched off
+    const aiActs = !d && !!ctx.phone?.active && !!st && !ctx.gameIsOver && !(ctx.isOut && ctx.isOut());   // R30 (M12): usable while an AI acts
+    els.endTurn.disabled = !(d && d.kind === 'priority') && !aiActs;
+    els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     els.resolveAll.hidden = !(d && d.kind === 'priority' && (st?.stack?.length || 0) >= 2);
     // R15 table-polish (LO-18): Hold and End turn are gone (not dimmed) once you are out or the game is over; N6: the small
@@ -584,7 +626,7 @@ export function createDecider(ctx) {
     }
     root.classList.toggle('tw-my-prio', !!d);
     // R8: the gap between two target questions of one spell (no decision open) keeps what was already chosen
-    if (d?.kind !== 'target' && !isSourcePick(d)) { if (d) targetSession = null; parkedSeq = null; cancelAutoPick(); ctx.arrows.stopAim(); ctx.collapseAuto(); }   // R17 choices: a source pick aims too
+    if (d?.kind !== 'target' && !isSourcePick(d)) { if (d) { if (targetSession) lastAim = { src: targetSession.srcCard, names: [...(targetSession.names || [])] }; targetSession = null; } parkedSeq = null; cancelAutoPick(); ctx.arrows.stopAim(); ctx.collapseAuto(); }   // R17 choices: a source pick aims too
     if (!d || !['target', 'payMana', 'choose', 'number'].includes(d.kind)) ctx.hideCasting();
     // R19 table: paying for a spell with no target (Volcanic Fallout) showed it nowhere: it had left the hand and the stack
     // said "Empty". It shows as "You · Casting" at the top of the stack, as a targeted spell already did while aiming.
@@ -612,6 +654,10 @@ export function createDecider(ctx) {
         setPrompt('Still waiting', mineNow ? 'The game should be asking you something, but no question has arrived. Ask the server again.' : thinking ? `Still waiting for ${st.priorityPlayer}… If the game seems stuck, ask the server again.` : 'Nothing has arrived for a while. If the game seems stuck, ask the server again.', 'tw-idle tw-thinking');
         dyn(`${icon('link')} Reconnect`, () => ctx.resync && ctx.resync(true)).title = 'Ask the server for the open question again (and reconnect if needed)';
       }
+      if (loopRun && !ctx.gameIsOver) {   // R26 loops: a loop repeating for you on the server: a counter and Stop
+        setPrompt('Repeating', loopText(loopRun), 'tw-idle tw-thinking tw-loop-run');
+        dyn(`${icon('close')} Stop <kbd>Esc</kbd>`, stopLoop, 'tw-btn-cancel tw-loop-stop').title = 'Stop repeating: the next question is yours again';
+      }
       primary(st?.stack?.length ? 'Resolve' : 'Pass', null);
       ctx.dialogs.close();
       ctx.arrows.follow(30);
@@ -631,6 +677,7 @@ export function createDecider(ctx) {
         primary('Answer above', null, { quiet: true });
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
+    if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
     ctx.arrows.follow(30);
   }
 
@@ -670,7 +717,8 @@ export function createDecider(ctx) {
     // the dock says it (and the arrows show it), so the banner stays hidden here
   }
   // #29: cut at a word boundary, never mid-word ("Resolve Ghalta, Primal Hu…" -> "Resolve Ghalta…")
-  const shortName = n => { if (n.length <= 20) return n; const cut = n.slice(0, 19); const sp = cut.lastIndexOf(' '); return (sp > 8 ? cut.slice(0, sp) : cut).replace(/[,\s]+$/, '') + '…'; };
+  const shortName = n => { if (n.length <= 20 || (ctx.phone?.active || ctx.touchText?.('click') === 'tap')) return n;   // R31: never cut on the phone (its buttons wrap)
+    const cut = n.slice(0, 19); const sp = cut.lastIndexOf(' '); return (sp > 8 ? cut.slice(0, sp) : cut).replace(/[,\s]+$/, '') + '…'; };
   let unaffArmed = null;
   /** R15 final-table: the server's "Not enough mana: ... Cancel takes it back." without the Cancel sentence (said by the buttons). */
   const noCancelText = r => String(r).replace(/\s*Cancel takes (?:it|the card) back\.?/i, '').trim();
@@ -786,6 +834,7 @@ export function createDecider(ctx) {
   function act(o, cardId) {
     ctx.lastSource = cardId ?? o.card?.id ?? null;
     ctx.lastSourceCard = o.card || null;
+    ctx.lastSourceAt = performance.now();   // R30 (m3)
     choose(o.id);
   }
 
@@ -825,6 +874,13 @@ export function createDecider(ctx) {
       m.append(b);
     }
     m.hidden = false;
+    // R23 table: on a phone the menu is an action sheet at the bottom (table.css) titled with the card's name; a tap outside
+    // it only closes it (it used to fall through and play / open the card under the finger)
+    if (root.classList.contains('tw-m')) {
+      const name = opts.find(o => o.card)?.card?.name || ctx.findCard?.(cardId)?.name || '';
+      if (name) m.prepend(el('div', 'tw-menu-h', esc(name)));
+      setTimeout(() => root.addEventListener('click', e => { if (!m.hidden && !e.target.closest('.tw-menu')) { e.stopPropagation(); e.preventDefault(); closeMenu(); } }, { capture: true, once: true }), 0);
+    }
     const R = root.getBoundingClientRect();
     let cx = ev.clientX, cy = ev.clientY;
     if (!cx && !cy) { const r = cardEl(cardId)?.getBoundingClientRect(); if (r) { cx = r.right; cy = r.top + r.height / 2; } }
@@ -867,8 +923,13 @@ export function createDecider(ctx) {
         mark(e.closest('.tw-sitem'), 'tw-stack-target');
       } else if (o.card) { ctx.expandFor(o.card.id); e = cardEl(o.card.id); }
       else if (o.player) e = playerEl(o.player);
-      if (e) { mark(e, 'tw-choosable'); optOf.set(e, o.id); targets.push(e); }
-      if (o.player) { const p = panelOf(o.player); if (p) mark(p, 'tw-targetable'); }
+      // R26 targeting: an opponent whose board is not shown is reached through their tab, and during a target question a tab
+      // only opens that board (table.js onTab): it is not marked as a target. Tab / Space can still pick that player.
+      // R29 phone: there the chip IS the player (ctx.playerAnchor): it is marked and one tap on it picks them
+      const p2 = !!ctx.phone?.active;
+      const inTab = !p2 && !!e?.closest?.('.tw-otab');
+      if (e) { if (!inTab) mark(e, 'tw-choosable'); optOf.set(e, o.id); targets.push(e); }
+      if (o.player) { const p = panelOf(o.player); if (p && (p2 || !p.classList.contains('tw-otab'))) mark(p, 'tw-targetable'); }
     }
     const ok = d.options.find(o => o.button === 'ok');
     const cancel = d.options.find(o => o.button === 'cancel');
@@ -877,7 +938,11 @@ export function createDecider(ctx) {
     // in a card gallery with full, readable images; cards on the battlefield keep the click-on-the-table arrow
     const off = d.options.filter(o => o.card && !o.button && !targets.some(t => optOf.get(t) === o.id));
     if (targetSession && d.source?.id != null && targetSession.srcCard != null && targetSession.srcCard !== d.source.id) targetSession = null;   // another spell
-    if (!targetSession) targetSession = { sourceId: null, picked: [], names: [], srcCard: d.source?.id ?? null, seqs: [] };
+    // R26 loops (owner: "Chosen: Ashling, Ashling, Ashling, …"): the server's "chain" counts stack resolutions, so the next
+    // trigger of the same card (Vito, once per drain) starts its own question instead of adding to the last one's picks
+    if (targetSession && d.chain != null && targetSession.chain != null && targetSession.chain !== d.chain) targetSession = null;
+    if (!targetSession) targetSession = { sourceId: null, picked: [], names: [], srcCard: d.source?.id ?? null, seqs: [], chain: d.chain ?? null };
+    if (loopPick && loopPick.seq === d.seq && d.loopOffer?.players) { renderLoopPick(d); return; }   // R26 loops: drain order
     const pickedNames = targetSession.names || [];
     // R15 table-prompts (G-9): after Forge refuses a click, its prompt becomes the error ("Rampaging Yao Guai - Cannot target
     // this card (mana value limit exceeded)") and the instruction was lost: keep the instruction, show the error beside it
@@ -925,7 +990,20 @@ export function createDecider(ctx) {
     const what = whatOf(d);
     const instr = what && !d.retarget ? targetInstr(tp0, d) : null;
     const tp = instr ? '' : tp0;
-    const why = d.retarget ? 'New targets?' : instr ? instr.replace(/\.$/, '') + (d._slots ? ` (${d._step} of ${d._slots})` : '') : d._slots ? `Choose a target (${d._step} of ${d._slots})` : 'Choose a target';
+    let why = d.retarget ? 'New targets?' : instr ? instr.replace(/\.$/, '') + (d._slots ? ` (${d._step} of ${d._slots})` : '') : d._slots ? `Choose a target (${d._step} of ${d._slots})` : 'Choose a target';
+    // R29 phone (owner: "I couldn't target a player"): the banner says plainly what to tap
+    const pOpts = ctx.phone?.active && !d.retarget ? d.options.filter(o => o.player && !o.button && !ctx.player(o.player)?.eliminated) : [];
+    if (pOpts.length) {
+      const meToo = pOpts.some(o => o.player === ctx.me), them = pOpts.some(o => o.player !== ctx.me);
+      const cards = targets.some(t => t.closest?.('.tw-card'));
+      // R30 (B2): a lit chip picks the player; holding a chip shows that board (its creatures) without picking
+      const hiddenBoard = n => !root.querySelector(`.tw-opp[data-name="${CSS.escape(n)}"]:not([hidden])`);
+      const elsewhere = them && (ctx.state?.players || []).some(p => p.name !== ctx.me && !p.eliminated && hiddenBoard(p.name) && d.options.some(o => o.card && !o.button && ctx.controllerOf(o.card.id) === p.name));
+      why = (!them ? (cards ? 'Tap a lit card or your chip' : 'Tap your own chip')
+        : cards && elsewhere ? 'Tap a target, or hold a chip to see that board'
+        : elsewhere ? 'Tap a player, or hold one to see their creatures'
+        : cards || d.options.some(o => o.card && !o.button) ? 'Tap a lit card or a player' : `Tap a player at the top${meToo ? ' (or yours)' : ''}`) + (d._slots ? ` (${d._step} of ${d._slots})` : '');
+    }
     setPrompt(why, ((d.retarget ? rtLead(d, tp) : '') + (d.retarget && !off.length ? '' : off.length
       ? (targets.length ? `${tp} Pick a card in the window, or click a highlighted target on the table (View battlefield).` : tp)
       : `${tp}${!targets.length ? ' (no target is on the table: use the buttons)' : onStack ? ' Targets on the stack are marked in the stack column.' : ''}${parked ? `${!tp || /[.!?)]\s*$/.test(tp) ? '' : '.'} Arrow put away: click a highlighted target (Tab brings the arrow back). Esc ${d.retarget ? 'keeps the current target' : 'cancels'}.` : ''}`)).trim(), 'tw-aim-prompt', what);
@@ -944,6 +1022,8 @@ export function createDecider(ctx) {
         c.onmouseenter = () => els_().forEach(x => x.classList.add('tw-snap'));
         c.onmouseleave = () => els_().forEach(x => x.classList.remove('tw-snap'));
       }
+    } else if (cancel && ctx.phone?.active && !ok && /\b(?:when|whenever|at)\b[^.]*\byou may\b/i.test(`${what?.text || ''} ${srcText}`) && !spellT) {
+      dyn(`${icon('close')} Skip`, () => choose(cancel.id), 'tw-btn-cancel tw-btn-skip').title = 'Use no target: the "you may" ability does nothing';   // R29 (m10): an optional trigger's target step can be skipped, and says so
     } else if (cancel) dyn(`${icon('close')} Cancel <kbd>Esc</kbd>`, () => choose(cancel.id), 'tw-btn-cancel');
     // R14 table (Reconstruct History returned nothing; engine.md E3): on an "up to one" slot Forge's OK means "no
     // target here". It was the big "Done (OK)" button that Space presses, so a selected-but-not-sent card was
@@ -962,7 +1042,7 @@ export function createDecider(ctx) {
     const srcName = !ok && !d.retarget && (d.max ?? 1) <= 1 && !multiTargetSource(d) ? targetSourceName(d) : null;   // R15 live-owner: see multiTargetSource
     const last = srcName ? lastTargetBySource.get(srcName) : null;
     const lastOpt = last && d.options.find(o => !o.button && (last.player ? o.player === last.player : o.card && o.card.name === last.card));
-    if (lastOpt && !ctx.settings.rememberedTargets[srcName]) {
+    if (lastOpt && !ctx.settings.rememberedTargets[srcName] && !d.loopOffer) {   // R30b (F1): not beside a loop offer (no room; the offer repeats it)
       const nm = last.player ? (last.player === ctx.me ? 'yourself' : last.player) : last.card;
       const lab = el('label', 'tw-check tw-alwaystarget', `<input type="checkbox"> <span>Always target <b>${esc(nm)}</b> with ${esc(srcName)}${/s$/i.test(srcName) ? '’' : '’s'} ability</span>`);
       lab.title = 'Picks it now, and from now on this card targets it for you automatically (when legal). Undo in settings (S).';
@@ -1006,13 +1086,19 @@ export function createDecider(ctx) {
     const hurts = harmful(d);
     const ownHarm = t => hurts && mineT(t);
     const tabOrder = hurts ? [...targets.filter(t => !mineT(t)), ...targets.filter(mineT)] : targets;
+    const p2 = !!ctx.phone?.active;   // R29 phone: a chip is the player; the board around their cards is not
     ctx.arrows.startAim(src || els.primary, {
       targetOf: node => {
+        const tab = node.closest?.('.tw-otab');
+        if (tab) { if (!p2) return null; const a = tab.querySelector('[data-anchor]'); return a && valid.has(a) ? a : null; }   // R26 targeting: on a desktop a tab opens that board (table.js onTab), never a target
         const t = node.closest?.('.tw-card, [data-anchor]');
         if (t && valid.has(t)) return t;
         const si = node.closest?.('.tw-sitem');          // R3: anywhere on a targetable stack item (its text too)
         if (si && !node.closest('button')) { const c = si.querySelector('.tw-card'); if (c && valid.has(c)) return c; }
-        const pan = node.closest?.('.tw-opp, .tw-me-chip');
+        // 2026-12-18 final QA (w10): a click on a card that is not a legal target (already chosen, hexproof...) never aims at
+        // its controller: onMiss says why. The player is their panel / avatar / life / name / empty board.
+        if (node.closest?.('.tw-card')) return null;
+        const pan = node.closest?.(p2 ? '.tw-opp-head, .tw-me-chip' : '.tw-opp, .tw-me-chip');
         if (pan) { const a = pan.querySelector('[data-anchor]'); if (a && valid.has(a)) return a; }
         return null;
       },
@@ -1024,6 +1110,7 @@ export function createDecider(ctx) {
       onSnap: t => { if (ctx.decision !== d) return; if (t) primary(`Target ${esc(shortName(nameOfTarget(t)))} <kbd>Space</kbd>`, () => pickTarget(t), { danger: ownHarm(t) }); else basePrimary(); },
       // N12: a click on something that is not a legal target says why instead of doing nothing
       onMiss: node => {
+        if (node.closest?.('.tw-otab')) return;          // R26 targeting: the commander picture on a tab opens the board, no "can't be targeted"
         const ce = node.closest?.('.tw-card');
         const c = ce?._card;
         if (c && c.name) {
@@ -1031,14 +1118,23 @@ export function createDecider(ctx) {
           const why = kw.includes('hexproof') && ctx.controllerOf(c.id) !== ctx.me ? ' (hexproof)' : kw.includes('shroud') ? ' (shroud)' : kw.includes('protection') ? ' (protection)' : '';
           ctx.anim.shake(ce, 0.6);
           ctx.toast(`${c.name} can't be targeted by this${why}`);
-        } else if (node.closest?.('.tw-opp, .tw-me-chip')) ctx.toast('That player is not a legal target for this');
+        } else if (!p2 && node.closest?.('.tw-opp, .tw-me-chip')) ctx.toast('That player is not a legal target for this');   // R29 phone: a chip that is not lit shows that board / sheet instead
       },
       committed: targetSession.picked.filter(x => x && x.isConnected),
       focusList: () => tabOrder,
     });
     if (ctx.arrows.snap) { const t = ctx.arrows.snap; primary(`Target ${esc(shortName(nameOfTarget(t)))} <kbd>Space</kbd>`, () => pickTarget(t), { danger: ownHarm(t) }); }
+    // R30 (m7): the spell was dragged onto a card (table.js): that card is the target, if it is a legal one
+    const dropped = ctx.dropTarget && performance.now() - ctx.dropTarget.at < 8000 ? ctx.dropTarget : null;
+    if (dropped) {
+      ctx.dropTarget = null;
+      const t = targets.find(x => { const o = d.options.find(o => o.id === optOf.get(x)); return dropped.player ? o?.player === dropped.player && !o.card : o?.card?.id === dropped.id; });   // R31 (B1): or a player
+      if (t) { pickTarget(t); return; }
+    }
     autoPickSingle(d, targets, ok);
   }
+  /** R29 phone: the players already chosen for the spell being targeted (their chip shows a check). */
+  ctx.pickedTargets = () => (ctx.decision?.kind === 'target' && targetSession ? (targetSession.names || []).map(n => n === 'you' ? ctx.me : n) : []);
   let parkedSeq = null;                   // R8: the arrow of this target question was put away (Esc / right-click / empty click)
   /** R15 table-prompts2: the dock line of a retarget question: "The copy of Lightning Bolt (now: Hill Giant): select any target, or keep it." */
   function rtLead(d, tp) {
@@ -1053,8 +1149,19 @@ export function createDecider(ctx) {
     const d = ctx.decision;
     if (!d || d.kind !== 'target' || !optOf.has(t)) return;
     const o = d.options.find(x => x.id === optOf.get(t));
-    targetSession?.picked.push(t);
-    if (o) targetSession?.names.push(o.card ? o.card.name : o.player === ctx.me ? 'you' : o.player);
+    // 2026-12-18 (QA: dividing damage, the same player clicked again and again read "Done: 128 chosen" beside "1 more
+    // allowed"): Forge takes a click on a target its prompt already lists under "Targeted:" as taking that target back,
+    // so the count and the Chosen chip drop it instead of adding it again
+    const listed = (/Targeted:\s*([\s\S]*?)(?:\(\d+ more can be targeted\)|$)/.exec(d._rawPrompt || d.prompt || '') || [, ''])[1].split(/\n/).map(s => s.trim()).filter(Boolean);
+    const nm = o ? (o.card ? o.card.name : o.player === ctx.me ? 'you' : o.player) : null, lnm = o ? (o.card ? o.card.name : o.player) : null;
+    const again = nm && listed.some(s => s === lnm || s.startsWith(lnm + ' (')) && (o.player != null || targetSession?.picked.includes(t));
+    if (again && targetSession) {
+      const i = targetSession.names.lastIndexOf(nm); if (i >= 0) targetSession.names.splice(i, 1);
+      const j = targetSession.picked.lastIndexOf(t); if (j >= 0) targetSession.picked.splice(j, 1);
+    } else {
+      targetSession?.picked.push(t);
+      if (o) targetSession?.names.push(nm);
+    }
     ctx.arrows.stopAim();
     if (targetSrcEl && targetSrcEl !== els.primary) ctx.arrows.settle(targetSrcEl, t);
     choose(optOf.get(t));
@@ -1114,6 +1221,103 @@ export function createDecider(ctx) {
     if (cancel) { choose(cancel.id); return true; }
     ctx.toast('This target is required');
     return true;
+  }
+
+  // ---------------------------------------------------------------- R26 loops: "This looks like a loop. Keep repeating?"
+  /**
+   * R26 loops (owner: Vito + Exquisite Blood, "Ashling" clicked dozens of times while the AI runs the same loop at once).
+   * The server (LoopRepeat.java) marks the 4th repeat of the same question in one chain ("loopOffer": source, count, kind,
+   * answer, answerLabel, players for a player target). One compact banner in the dock offers: repeat until that player is
+   * out, then the next (or an order clicked on the opponents), repeat 10 times, or keep choosing. An accepted loop runs on
+   * the server with no round trip per trigger; the dock then shows a counter and Stop ({"type":"loop"} messages, onLoop).
+   */
+  let loopPick = null;                    // {seq, order: [names]} while the player clicks the opponents in drain order
+  let loopHide = null;                    // offerKey of the offer answered "Keep choosing" (sent with the next answer)
+  let loopRun = null;                     // the server's last {"type":"loop","running":true} while a loop repeats
+  let loopAfter = null;                   // R30b (F1): the loop that last stopped ({source, done}): its next offer says so
+  const offerKey = d => d?.loopOffer ? `${d.loopOffer.source}|${d.loopOffer.kind}` : null;
+  const firstWord = n => String(n || '').split(',')[0].trim();   // "Vito, Thorn of the Dusk Rose" -> "Vito"
+  const who = n => n === ctx.me ? 'you' : n;
+  function loopText(m) {
+    const n = Number(m.done) || 0;
+    const tgt = m.target ? `, targeting ${who(m.target)}` : '';
+    const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
+    return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
+  }
+  function stopLoop() {
+    if (!loopRun) return;
+    ctx.send({ type: 'settings', smartStops: { loopStop: true } });
+    ctx.toast('Stopping the loop…');
+  }
+  function startLoop(d, mode, order) {
+    const lo = d.loopOffer;
+    if (!lo || ctx.decision !== d) return;
+    let id = lo.answer;
+    if (lo.players && order && order.length) id = d.options.find(o => o.player === order[0] && !o.button)?.id ?? -1;
+    if (id == null || id < 0) return;
+    const loop = mode === 'count' ? { mode, n: 10 } : mode === 'untilOut' ? { mode, order: [...order] } : { mode };
+    loopPick = null;
+    loopRun = { source: lo.source, mode, done: 1, limit: mode === 'count' ? 10 : lo.cap, target: lo.players ? order?.[0] : null };
+    reply({ choose: [id], loop });
+  }
+  function renderLoopOffer(d) {
+    const lo = d.loopOffer;
+    if (!lo || loopHide === offerKey(d) || (ctx.isOut && ctx.isOut())) return;
+    const box = el('div', 'tw-loop-offer');
+    const src = firstWord(lo.source);
+    const verb = lo.kind === 'target' ? 'keeps triggering' : 'keeps asking';
+    // R30b (F1): offered again right after a run of it: the server's count is the chain's ("(6×)" after Repeat 10×), so say
+    // what was done instead
+    const again = loopAfter && loopAfter.source === lo.source && loopAfter.done > 0;
+    box.append(el('span', 'tw-loop-what', again ? `<b>${esc(src)}</b> ${lo.kind === 'target' ? 'is still triggering' : 'is still asking'} (repeated ${loopAfter.done}×). Keep repeating?`
+      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating?`));
+    box.title = `${lo.source}: answered for you on the server, with no clicks. It stops by itself when a target can't be chosen, an opponent acts, a new question comes, or after ${lo.cap} times. Stop is in the dock while it runs.`;
+    const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
+    const ps = lo.players || null;
+    if (ps && ps.length) {
+      const rest = ps.length > 1 ? ', then the next' : '';
+      add(`Repeat: ${esc(who(ps[0]))} until out${rest}`, () => startLoop(d, 'untilOut', ps), 'tw-loop-go', `Target ${who(ps[0])} until they're out${ps.length > 1 ? `, then ${ps.slice(1).map(who).join(', then ')}` : ''}`);
+      if (ps.length > 1) add(ctx.phone?.active ? 'Choose the order' : 'Order…', () => { loopPick = { seq: d.seq, order: [] }; render(); }, 'tw-loop-order', 'Click the opponents in the order to drain them');
+    } else {
+      add(`Repeat “${esc(shortLabel(lo.answerLabel || ''))}”`, () => startLoop(d, 'same'), 'tw-loop-go', 'The same answer every time, until something changes');
+    }
+    add('Repeat 10×', () => startLoop(d, 'count', ps ? [ps[0]] : null), 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} 10 times, then ask again`);
+    add('Keep choosing', () => { loopHide = offerKey(d); render(); }, 'tw-loop-no', 'Answer each one yourself (not asked again for this loop)');
+    (els.optrow || els.dyn).append(box);
+  }
+  function renderLoopPick(d) {
+    const lo = d.loopOffer, order = loopPick.order;
+    ctx.arrows.stopAim(); cancelAutoPick();
+    for (const name of lo.players) {
+      const a = playerEl(name), p = panelOf(name);
+      if (a) mark(a, 'tw-choosable');
+      if (p) { mark(p, 'tw-targetable'); const i = order.indexOf(name); if (i >= 0) (p.querySelector('.tw-opp-head') || p).append(el('span', 'tw-loop-n', String(i + 1))); }
+    }
+    setPrompt('Drain order', order.length ? `${order.map(who).join(', then ')}${order.length < lo.players.length ? ', then the others' : ''}. Click more opponents, or Start.`
+      : `Click the opponents in the order ${firstWord(lo.source)} should drain them.`, 'tw-aim-prompt');
+    primary(order.length ? `Start: ${who(order[0])} first` : 'Click an opponent', order.length ? () => startLoop(d, 'untilOut', order) : null, { quiet: !order.length });
+    dyn(`${icon('close')} Back <kbd>Esc</kbd>`, () => { loopPick = null; render(); }, 'tw-btn-cancel');
+  }
+  function loopPickAdd(name) {
+    const d = ctx.decision;
+    if (!loopPick || !d?.loopOffer?.players?.includes(name)) return false;
+    const i = loopPick.order.indexOf(name);
+    if (i >= 0) loopPick.order.splice(i, 1); else loopPick.order.push(name);
+    if (loopPick.order.length === d.loopOffer.players.length) { startLoop(d, 'untilOut', loopPick.order); return true; }
+    render();
+    return true;
+  }
+  /** A {"type":"loop"} message: progress while the server repeats a loop, or why it stopped. */
+  function onLoop(m) {
+    if (m.running) {
+      loopRun = m;
+      if (m.switched) ctx.toast(m.switched);
+    } else {
+      loopRun = null;
+      loopAfter = m.source ? { source: m.source, done: Number(m.done) || 0 } : null;
+      if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 4000);
+    }
+    if (!ctx.decision) render();
   }
 
   // ---------------------------------------------------------------- R17 choices: "choose a source" on the table
@@ -1338,7 +1542,7 @@ export function createDecider(ctx) {
     for (const x of defs) {
       // R18 attack: every creature that can attack x does; a must-attack creature that can't (goaded by x) goes to a legal player
       const n = [...ids].filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
-      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(shortName(x))}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
+      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(x)}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
         atk.clear();
         for (const id of ids) {
           const o = d.options.find(o => o.card.id === id && o.defender === x);
@@ -1349,7 +1553,7 @@ export function createDecider(ctx) {
         defender = x; render();
       }, 'tw-btn-atk').title = `Attack ${x} with every creature that can (${n})` + (ids.size > n && [...mustSet].some(id => !d.options.some(o => o.card.id === id && o.defender === x && o.mustBest !== false)) ? '; creatures that must attack someone else go there' : '');
     }
-    if (atk.size) dyn('Clear', () => { atk.clear(); render(); });
+    if (atk.size) { const cb = dyn(ctx.phone?.active ? icon('close') : 'Clear', () => { atk.clear(); render(); }, 'tw-btn-clear'); if (ctx.phone?.active) { cb.title = 'Clear: no attackers'; cb.setAttribute('aria-label', 'Clear all attackers'); } }   // R30 (M1): an icon on a phone, so the row fits
     // R15 table-prompts (G-10): creatures that must attack if able ("mustAttack"): dashed sword badge + a chip; the reason
     // Forge refused the last declaration ("Last try was invalid: …") is shown instead of being dropped
     const mustIds = [...mustSet];
@@ -1387,7 +1591,7 @@ export function createDecider(ctx) {
     // the dock shows about one line: lead with what to change ("Soldier Token must attack."), the full reason is the tooltip
     const mustSaid = refused && (/Must attack if able:\s*([^.]+)/i.exec(refused) || [])[1];
     const refusedShort = !refused ? '' : mustSaid ? `${mustSaid.trim()} must attack.` : refused.replace(/^Forge says /i, '').split(/(?<=\.)\s/)[0].replace(/\.?$/, '.');
-    setPrompt(refused ? 'Attack refused' : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}Click creatures to attack ${defender}.${defs.length > 1 ? ' Click another player to aim the next ones there.' : ''}`, refused ? 'tw-bad-prompt' : '');
+    setPrompt(refused ? 'Attack refused' : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}Click creatures to attack ${defender}.${defs.length > 1 ? (ctx.phone?.active ? ' Tap another chip to split.' : ' Click another player to aim the next ones there.') : ''}`, refused ? 'tw-bad-prompt' : '');   // R29 phone: the chips
     if (refused) els.prompt.title = 'Forge refused the last attack declaration: ' + refused.trim();
     primary(atk.size ? `Attack (${atk.size})` : 'No attacks', () => {
       // R15 table-prompts: leaving a must-attack creature home is refused by Forge: say so first (a second press sends anyway)
@@ -1462,6 +1666,7 @@ export function createDecider(ctx) {
     if (!d) { queueInput({ type: 'player', name }); return false; }     // R2-14: a click just before the target question
     if (d.kind === 'attack' && defenders(d).includes(name)) { defender = name; render(); return true; }
     if (d.kind === 'target') {
+      if (loopPick && loopPick.seq === d.seq) return loopPickAdd(name);   // R26 loops: a click sets the drain order
       const o = d.options.find(o => o.player === name);
       if (o) { const t = playerEl(name); if (t && optOf.has(t)) { pickTarget(t); return true; } targetSession?.picked.push(t); targetSession?.names.push(name === ctx.me ? 'you' : name); choose(o.id); return true; }
     }
@@ -1646,6 +1851,8 @@ export function createDecider(ctx) {
   function dragStart(cardId) {
     const d = ctx.decision;
     if (d && d.kind === 'priority' && playOptions(cardId).length && (ctx.player(ctx.me)?.hand || []).some(c => c.id === cardId)) return 'play';
+    // R31 (m17): on the phone an attacker dragged onto a player's chip attacks that player
+    if (d && d.kind === 'attack' && ctx.phone?.active && d.options.some(o => o.card?.id === cardId)) return 'attack';
     if (!d || d.kind !== 'block' || !d.options.some(o => o.card.id === cardId)) return false;
     const free = stackOf(cardId).filter(id => !blocks.has(id) && d.options.some(o => o.card.id === id));   // R18 attack: a stack: the next free one
     aimBlock(free.length && stackOf(cardId).length > 1 ? free[0] : cardId);
@@ -1658,6 +1865,13 @@ export function createDecider(ctx) {
     return d.options.filter(o => o.card?.id === cardId && !o.mana && o.kindOf !== 'mana');
   }
   /** A hand card dropped on the board: play it (one way) or offer the ways at the drop point. Targets follow as arrows. */
+  /** R31 (m17): an attacker dropped on a player's chip: that player is the one it attacks (as a chip tap, then the creature). */
+  function dropAttack(cardId, name) {
+    const d = ctx.decision; if (!d || d.kind !== 'attack' || !name) return;
+    if (!d.options.some(o => o.card?.id === cardId && o.defender === name)) { ctx.toast(`It can't attack ${name}`); return; }
+    onPlayerClick(name);
+    if (ctx.decision === d) onCardClick(cardId);
+  }
   function dropPlay(cardId, ev) {
     const real = playOptions(cardId);
     if (!real.length) return false;
@@ -1713,10 +1927,15 @@ export function createDecider(ctx) {
     // already shows what is tapped, and the auto-pay chip's tooltip says how to untap.
     for (const p of d.paidWith || []) { const e = p && p.canUntap && cardEl(p.id); if (e) mark(e, 'tw-paidsrc'); }
     if (taps.length && auto && d.canPay !== false) {
+      // R26 mana: when no way to pay keeps a card you pinned castable, say so first, before you accept (no question: Auto,
+      // tapping other sources yourself and Cancel all still work)
+      if (d.holdWarning) chip(`${icon('warn')} ${esc(d.holdWarning)}`, 'tw-chip-warn tw-holdwarn-chip').title = 'Pay anyway with Auto-pay, tap other sources yourself, or Cancel to keep the mana.';
       const c = chip(`${icon('check')} ${esc(d.autoPayText || ('Auto-pay will tap: ' + taps.map(x => x.name).join(', ')))}`, 'tw-chip-ok tw-chip-hover tw-willtap-chip');
       c.title = 'Space (or Auto-pay) taps exactly these. Click other sources to pay your own way: the plan updates after each tap. Click a source you tapped again to untap it.';   // R17 mana
       c.onmouseenter = () => tapEls.forEach(e => e.classList.add('tw-willtap-hi'));
       c.onmouseleave = () => tapEls.forEach(e => e.classList.remove('tw-willtap-hi'));
+      // R26 mana: the sources left untapped for a held card ("Keeps open: Island ×2 for Counterspell", in the chip's text)
+      for (const k of d.keepOpen || []) for (const x of k.sources || []) mark(cardEl(x.id), 'tw-keepsrc');
     }
     // server (QA3): canPay false = this cost cannot be paid with what you have; Cancel is the recommended answer
     const cant = d.canPay === false;
@@ -1726,7 +1945,9 @@ export function createDecider(ctx) {
     const cancelText = optPay ? shortLabel(cancel.label) : 'Cancel';   // plain text: primary() sets textContent, dyn() gets esc()
     // R15 final-table (acceptance F7): never "Cancel takes ... back" when the button is not called Cancel (or there is none)
     const cantWhy = noCancelText(d.reason || 'not enough mana').replace(/\.\s*$/, '');
-    setPrompt(cant ? "Can't pay this" : 'Pay the cost', payText(d) + (cant ? ` — ${cantWhy}.${optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ' Cancel takes the card back.' : ''}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant ? 'tw-bad-prompt' : '');
+    // R30 (m10): on a phone the payment says what the spell is aimed at ("Pay {R} for Shock -> Brannoc")
+    const aimed = ctx.phone?.active && lastAim && lastAim.src != null && d.source?.id === lastAim.src ? lastAim.names.filter(n => n && n !== '(none)') : [];
+    setPrompt(cant ? "Can't pay this" : 'Pay the cost', payText(d) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant ? ` — ${cantWhy}.${optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ' Cancel takes the card back.' : ''}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant ? 'tw-bad-prompt' : '');
     if (payText(d) !== String(d.prompt || '')) els.prompt.title = d.prompt;   // R17 mana: Forge's whole prompt
     for (const o of d.options.filter(o => !o.card && o !== auto && o !== cancel)) dyn(esc(shortLabel(o.label)), () => choose(o.id));
     if (cant && cancel) {
@@ -1780,6 +2001,11 @@ export function createDecider(ctx) {
   // ---------------------------------------------------------------- pass helpers
   function endTurn() {
     const d = ctx.decision;
+    if (!d && ctx.phone?.active && !ctx.gameIsOver) {   // R30 (M12): armed now, runs at your next stop
+      endArmed = !endArmed; els.endTurn.setAttribute('aria-pressed', String(endArmed));
+      ctx.toast(endArmed ? 'Passing until your turn, from your next stop' : 'Pass until my turn: off');
+      return;
+    }
     if (!d) { if (queueInput({ type: 'endTurn' })) ctx.toast('End turn: as soon as the game asks you'); return; }   // R2-14
     if (d.kind !== 'priority') { ctx.toast('Answer the open question first, then End turn'); return; }
     pending.endTurn = true;
@@ -1795,19 +2021,31 @@ export function createDecider(ctx) {
   }
   function toggleHold() {
     if (ctx.isOut && ctx.isOut()) return;
+    // R31 (7): on the phone, Hold while the AIs play (nothing asked of you) means "stop at my next chance to act": every
+    // step of their turns and every spell stops for you once, then your usual stops come back (render)
+    if (ctx.phone?.active && !ctx.decision && ctx.state?.activePlayer !== ctx.me) {
+      pending.stopNext = !pending.stopNext;
+      const all = PHASES.map(p => p[0]).filter(k => !['UNTAP', 'CLEANUP'].includes(k));
+      ctx.send({ type: 'settings', smartStops: pending.stopNext ? Object.assign({}, ctx.settings.stops, { theirStops: all, stopOnEveryOpponentSpell: true }) : Object.assign({}, ctx.settings.stops) });
+      showHold();
+      ctx.toast(pending.stopNext ? 'The game stops at your next chance to act' : 'Hold off: the game goes on to your usual stops');
+      return;
+    }
     pending.hold = !pending.hold;
     showHold();
     ctx.toast(pending.hold ? 'Hold priority on: you keep priority after your next play' : 'Hold priority off');
   }
   /** Hold armed: the button stays lit and a small banner says so until it is used or switched off (QA #28). */
   function showHold() {
-    const on = !!pending.hold;
+    const on = !!pending.hold || !!pending.stopNext;
     els.hold.classList.toggle('tw-on', on);
     els.hold.setAttribute('aria-pressed', String(on));
     els.hold.innerHTML = `${icon('hold')} ${on ? 'Holding' : 'Hold'}`;
     root.classList.toggle('tw-hold-armed', on);
     const bar = root.querySelector('.tw-holdbar');
     if (bar) bar.hidden = !on;
+    // R31 (M11): the phone's bar says it in its own words (the desktop one ends in a keyboard hint)
+    if (bar && ctx.phone?.active) { const t = pending.stopNext ? 'Stopping at your next chance to act. Tap Hold again to cancel.' : 'Holding priority: you keep priority after your next play. Tap Hold again to cancel.'; if (bar.dataset.p2 !== t) { bar.dataset.p2 = t; bar.innerHTML = `${icon('hold')} ${t}`; } }
   }
   /** Pass the open priority right now (used by "Always let X resolve", QA #19). */
   function passNow() {
@@ -1821,6 +2059,7 @@ export function createDecider(ctx) {
     atk = new Map(); blocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
     pending = {}; bottomPlan = null; confirmLethal = false; queued = null; cancelAutoPick();
+    loopPick = null; loopHide = null; loopRun = null; loopAfter = null;   // R26 loops
     ctx.bottomed = null; ctx.mullAfterBottom = null; ctx.freeMull = false;
     clearMarks(); closeMenu(); showHold();
     ctx.dialogs.resetModes && ctx.dialogs.resetModes();
@@ -1831,6 +2070,8 @@ export function createDecider(ctx) {
   function escape() {
     if (!els.menu.hidden) { closeMenu(); return true; }
     const d = ctx.decision;
+    if (loopPick && d && loopPick.seq === d.seq) { loopPick = null; render(); return true; }   // R26 loops: back to the offer
+    if (!d && loopRun && !ctx.gameIsOver) { stopLoop(); return true; }                     // R26 loops: Stop
     if (ctx.arrows.aiming && d?.kind === 'block') { ctx.arrows.stopAim(); render(); return true; }
     if (d?.kind === 'target') return cancelTarget();
     if (isSourcePick(d) && !(ctx.dialogs.current === d && !ctx.dialogs.minimized)) {   // R17 choices
@@ -1869,8 +2110,9 @@ export function createDecider(ctx) {
 
   return {
     render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, escape,
-    closeMenu, pendingArrows, dragStart, dropPlay, passNow, reset, bottomCount, startBottom, replayQueued,
+    closeMenu, pendingArrows, dragStart, dropPlay, dropAttack, passNow, reset, bottomCount, startBottom, replayQueued,
     queuePrimary: () => queueInput({ type: 'primary' }),
+    onLoop,   // R26 loops: {"type":"loop"} messages (table.js)
     /** R15 table-prompts2: "Choose lands myself" in a pay-or-else window: the window closes, the dock keeps both answers. */
     payManually() { const d = ctx.decision; if (!d || d.kind !== 'payMana') return; manualPay = payAskKey(d); ctx.dialogs.close(); render(); },
     /** R8: Space while aiming: pick the snapped target. Returns true when it did something. */

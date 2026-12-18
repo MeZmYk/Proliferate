@@ -1,4 +1,4 @@
-// Proliferate: legal notices (shown on Support and About). GPL-3.0-or-later.
+// Proliferate: legal notices (shown on Support and About). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 export const LEGAL_HTML = `
   <p><b>Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.</b>
      Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>

@@ -1,4 +1,4 @@
-# Small numpy-only DSP kit for Proliferate's original sounds and music. GPL-3.0-or-later.
+# Small numpy-only DSP kit for Proliferate's original sounds and music. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 # Everything here is synthesis from scratch (oscillators, noise, filters, synthetic reverb) - no samples.
 import os
 import subprocess
@@ -275,6 +275,9 @@ def encode(wav_path, out_path, quality=5, mono=False):
     args = [ffmpeg(), '-y', '-hide_banner', '-loglevel', 'error', '-i', wav_path]
     if mono:
         args += ['-ac', '1']
+    # 2026-12-18: every render carries the maker's tags (tag-only; see NOTICE.md)
+    args += ['-metadata', 'ALBUM=Proliferate', '-metadata', 'ARTIST=Smiles',
+             '-metadata', 'COMMENT=Made for Proliferate by Smiles.']
     args += ['-c:a', 'libvorbis', '-q:a', str(quality), out_path]
     try:
         subprocess.run(args, check=True)

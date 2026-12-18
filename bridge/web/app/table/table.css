@@ -1,4 +1,4 @@
-/* The game table. GPL-3.0-or-later.
+/* The game table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
    Colours and timings come only from the app's design tokens (docs/APP-PLAN.md). The --t-* aliases
    below fall back to built-in values so the table also works on its own (standalone.html).
    Card images are never filtered, blurred or cropped: every state is a ring, tick, badge or overlay. */
@@ -299,10 +299,30 @@
 .tw-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: calc(var(--cw) * 1.396 + 4px); padding: 4px 6px; }
 .tw-row > .tw-card + .tw-card { margin-left: calc(-1 * var(--ov, 0px)); }
 .tw-row.tw-squeezed > .tw-card:hover { z-index: 10; }
+/* 2026-12-18 (QA: in a crowded row, after choosing an attacker the click on the next card deselected the first): in an
+   overlapped row each card clicks / hovers only through its own visible strip (::before, up to where the next card
+   starts), so a raised card (hovered, attacking, selected, with attachments) never takes the next card's strip. The
+   look is unchanged; badges that sit on top (sword, xN, -) keep their own clicks. Desktop rows (no wrapping there). */
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card { pointer-events: none; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card > .tw-countb { pointer-events: auto; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; pointer-events: auto; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card:not(:last-child)::before { width: calc(100% + 6px - var(--ov, 0px)); }
+.tw-table:not(.tw-m) .tw-oppfield .tw-row.tw-squeezed > .tw-card:not(:last-child)::before { width: calc(100% + 4px - var(--ov, 0px)); }
+/* 2026-12-18 (QA: crowded opponents' rows spilled out of their panel): a "tight" opponent row (table.js fitRows) shows
+   every card's strip at one width: a tapped card's extra width slides under the next card */
+.tw-table:not(.tw-m) .tw-oppfield .tw-row.tw-tight > .tw-card.tw-tapped + .tw-card { margin-left: calc(-1 * var(--ov, 0px) - var(--cw) * .396); }
+.tw-table:not(.tw-m) .tw-oppfield .tw-row.tw-tight > .tw-card:not(:last-child)::before { width: calc(var(--cw) + 4px - var(--ov, 0px)); }
+/* 2026-12-18 final QA (w10): a card with attachments is drawn above the cards to its right (.tw-hosting, z 5), so it takes
+   hover / clicks on its whole face (a strip-wide ::before let the tucked attachment under it catch the rest of the face);
+   the attachments keep their visible strips and edges. A tapped card next to the last card of a tight row shows its end
+   past that card: it takes clicks there too. Everywhere: the card you see at a point is the card you hover / click. */
+.tw-table:not(.tw-m) .tw-field .tw-row.tw-squeezed > .tw-card.tw-hosting::before { width: 100%; }
+.tw-table:not(.tw-m) .tw-oppfield .tw-row.tw-tight > .tw-card.tw-tapped:nth-last-child(2)::before { width: 100%; }
 .tw-r-cre { flex: 1 1 auto; justify-content: center; }
 .tw-r-cre.tw-wrap2 { flex-wrap: wrap; align-content: center; row-gap: 6px; }
 .tw-r-pw { flex: none; justify-content: center; position: relative; margin-left: 8px; padding-left: 14px; }
-.tw-r-pw::before { content: ""; position: absolute; left: 0; top: 10%; bottom: 10%; width: 2px; border-radius: 1px; background: linear-gradient(transparent, color-mix(in srgb, var(--t-accent) 45%, var(--t-line)), transparent); }
+/* 2026-12-17 (owner: "weird golden lines on everybody's battlefield ... very distracting"): no divider line before the
+   planeswalker zone any more; the zone keeps its place (R33 layout), it just has no line. */
 .tw-field.tw-nopw .tw-r-pw { display: none; }
 /* R14 table (owner: "any planeswalker should go in its own spot, not where the creatures are"): with no creatures
    the empty creature area keeps its width, so planeswalkers / battles stay in their own area at the right end with
@@ -842,7 +862,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* R17 mana (owner: "Look at the board and Exit sit higher than Rematch; make it symmetrical"): one row of equal columns,
    every button as tall as Rematch (the row stretches them), labels centred on one baseline */
 .tw-over-btns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
-.tw-over-btns > button { min-width: 0; }
+.tw-over-btns > button { min-width: 0; white-space: normal; line-height: 1.2; }   /* 2026-12-18 (QA F9): a long label wraps, never cut */
 .tw-over-btns .tw-btn { height: auto; padding: 0 14px; border-radius: 10px; font-size: 14px; }
 @media (max-width: 520px) { .tw-over-btns { grid-auto-flow: row; grid-auto-rows: 1fr; } }
 
@@ -1119,6 +1139,23 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-optrow .tw-alwaystarget input { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
 .tw-optrow .tw-alwaystarget span { min-width: 0; }
 .tw-actions:has(.tw-optrow:not(:empty)) .tw-ptext { -webkit-line-clamp: 2; }
+/* R26 loops: "Vito keeps triggering (4x). Looks like a loop: keep repeating?" (decide.js renderLoopOffer), one compact row */
+.tw-optrow .tw-loop-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 8px; border-radius: 8px;
+  border: 1px dashed var(--t-target); font-size: 12px; line-height: 1.3; position: relative; z-index: 1; }
+.tw-loop-offer .tw-loop-what { flex: 1 1 100%; min-width: 0; }
+.tw-loop-offer .tw-btn { min-height: 26px; padding: 2px 10px; font-size: 12px; }
+.tw-loop-offer .tw-loop-go { border-color: var(--t-target); font-weight: 600; }
+/* R27 coordinator: on the desktop dock (fixed height) the loop offer pushed the button row out of sight. Compact it
+   (one-line text, smaller buttons, the three side choices on one row) and let only the offer row shrink/scroll, never the buttons. */
+.tw-table:not(.tw-m) .tw-actions > .tw-optrow:has(.tw-loop-offer) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.tw-table:not(.tw-m) .tw-actions > .tw-btnrow { flex-shrink: 0; }
+.tw-table:not(.tw-m) .tw-loop-offer { gap: 2px 4px; padding: 2px 6px; line-height: 1.2; }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-btn { min-height: 0; height: 24px; padding: 0 8px; }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-go { flex: 1 1 100%; }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-order, .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-ten, .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-no { flex: 1 1 auto; padding: 1px 6px; }
+.tw-loop-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 4px;
+  border-radius: 9px; background: var(--t-target); color: #000; font: 700 11px/1 system-ui, sans-serif; vertical-align: middle; }
 .tw-actions .tw-dyn:not(:empty) { flex: 0 1 auto; min-height: 32px; }
 
 /* QA4 A4: notices docked in the stack column (right of your battlefield): never over your creatures or blocks */
@@ -1179,6 +1216,12 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-otab-life { font-size: 19px; font-weight: 850; min-width: 2ch; text-align: center; }
 .tw-otab-hand, .tw-otab-threat { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 700; color: var(--t-dim); }
 .tw-otab-threat.tw-hot { color: var(--t-attack); }
+/* 2026-12-18 (QA F14): commander damage you dealt, on the opponent's tab (same red as .tw-stat-cdmg-out) */
+.tw-otab-cdmg { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--t-ink); border: 1px solid color-mix(in srgb, var(--t-attack) 55%, var(--t-line)); background: color-mix(in srgb, var(--t-attack) 14%, var(--t-bg1)); }
+.tw-otab-cdmg[hidden] { display: none; }
+.tw-otab-cdmg.tw-stat-bad { color: var(--t-bad); }
+.tw-otab-cdmg .tw-ic { width: 12px; height: 12px; }
+.tw-table.tw-p2 .tw-otab-cdmg { display: none; }
 .tw-otab-pin { display: none; position: absolute; top: -8px; right: -6px; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--t-accent); color: var(--t-accent-ink); font-size: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 .tw-otab.tw-pinned .tw-otab-pin { display: grid; }
 .tw-otab.tw-targetable { border-color: var(--t-target); box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-target) 45%, transparent), 0 0 18px color-mix(in srgb, var(--t-target) 35%, transparent); }
@@ -1254,6 +1297,11 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-logtabs button:hover { color: var(--t-ink); }
 .tw-logtabs button.tw-on { background: color-mix(in srgb, var(--t-accent) 22%, var(--t-bg2)); color: var(--t-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-accent) 50%, transparent); }
 .tw-log[data-mode="me"] .tw-logphases { visibility: hidden; }
+/* 2026-12-18 (QA F10): Save log sits left of the close X (every .tw-x is placed top right); the header keeps clear of both */
+.tw-log header { padding-right: 88px; }
+.tw-log header .tw-logdl { right: 46px; }
+.tw-table.tw-touch .tw-log header { padding-right: 104px; }
+.tw-table.tw-touch .tw-log header .tw-logdl { right: 54px; }
 .tw-log .tw-loglines { flex: 1 1 auto; min-height: 0; font-size: 13px; }
 .tw-logturn { text-transform: none; letter-spacing: .02em; font-size: 12px; color: color-mix(in srgb, #e2c38a 70%, var(--t-dim)); }
 .tw-logturn-me { color: var(--t-ink); }
@@ -1456,3 +1504,604 @@ button.tw-stat:hover { border-color: var(--t-dim); }
    row on one line (720p wrapped it onto two lines beside their empty places) */
 .tw-gameover .tw-btnrow > :is(.tw-hold, .tw-endturn), .tw-out-me .tw-btnrow > :is(.tw-hold, .tw-endturn) { display: none; }
 .tw-gameover .tw-btnrow > .tw-primary-btn, .tw-out-me .tw-btnrow > .tw-primary-btn { grid-column: 1 / -1; white-space: nowrap; }
+/* ================================================================== R21 mtable: phones and tablets (touch)
+   Everything below is scoped to classes that table.js (mobileMode) sets on .tw-table, so a desktop window (1280 px and
+   wider) looks exactly as before:
+     tw-m       a phone / tablet layout (one of the two below)
+     tw-m-port  upright: narrower than 900 px and taller than wide (phones 390-412 px, tablets 800 px)
+     tw-m-land  a phone on its side: under 540 px high
+     tw-touch   the main pointer is a finger (pointer: coarse): no hover-only looks, bigger tap targets
+   Layout (upright): top bar (turn, current step, Pause, "More" menu) / ONE opponent's board with its tabs (swipe or tap a
+   tab) / your battlefield (the stack is a chip in its corner) / the decision panel / your life row / your hand. */
+.tw-b-more { display: none; }
+.tw-moremenu { display: none; }
+.tw-table.tw-touch { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.tw-table.tw-touch .tw-card, .tw-table.tw-touch .tw-sitem { -webkit-touch-callout: none; }
+/* a finger never hovers: the raised / grown "hover" look of a hand card would stick after a tap */
+.tw-table.tw-touch .tw-hand > .tw-card:hover { z-index: auto; }
+.tw-table.tw-touch .tw-hand > .tw-card:hover > .tw-face, .tw-table.tw-touch .tw-hand > .tw-card:hover > .tw-ov { transform: none; }
+.tw-table.tw-touch .tw-hand > .tw-card.tw-playable:hover > .tw-face { transform: translateY(-7px); }
+/* board cards: a press is a tap, a long press (preview) or a drag (block / play), never a page pan */
+.tw-table.tw-touch .tw-field .tw-card, .tw-table.tw-touch .tw-opp-cmd .tw-card, .tw-table.tw-touch .tw-me-cmd .tw-card { touch-action: none; }
+.tw-table.tw-touch .tw-hand > .tw-card { touch-action: pan-x; }   /* sideways scrolls the hand, upwards drags a card onto the board */
+/* the long-press preview stays until the next tap; its Details button opens the full panel (the right-click panel) */
+.tw-preview.tw-prev-touch { pointer-events: auto; }
+.tw-prev-more { display: none; }
+.tw-preview.tw-prev-touch .tw-prev-more { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-top: auto; flex: none; border-radius: 9px; border: 1px solid var(--t-accent); background: color-mix(in srgb, var(--t-accent) 14%, transparent); color: var(--t-accent); font-weight: 700; font-size: 13.5px; }
+/* bigger tap targets (about 40 px) where a finger has to hit */
+.tw-table.tw-touch .tw-actions .tw-btn, .tw-table.tw-touch .tw-dlg footer button, .tw-table.tw-touch .tw-ask-btns .tw-btn, .tw-table.tw-touch .tw-over-btns .tw-btn { min-height: 40px; }
+.tw-table.tw-touch .tw-dyn:has(.tw-btn-atk) > .tw-btn { height: 36px; }
+.tw-table.tw-touch .tw-stepper button, .tw-table.tw-touch .tw-numgrid button { min-height: 40px; min-width: 40px; }
+.tw-table.tw-touch .tw-menu button { min-height: 44px; }
+.tw-table.tw-touch .tw-x { min-width: 40px; min-height: 40px; }
+.tw-table.tw-touch .tw-pin-opts button { min-height: 42px; }
+/* a tap shows the whole of a clamped line (table.js) */
+/* key hints are for a keyboard */
+.tw-table.tw-touch button kbd, .tw-table.tw-touch .tw-holdbar kbd { display: none; }
+.tw-table.tw-touch .tw-unclamp { -webkit-line-clamp: unset !important; display: block !important; overflow: visible !important; }
+
+/* ------------------------------------------------------------------ R21 mtable: both phone layouts */
+.tw-table.tw-m .tw-stage { gap: 4px; padding: 0 4px 4px; }
+.tw-table.tw-m .tw-top { gap: 6px; margin: 0 -4px; padding: 0 6px; }
+.tw-table.tw-m .tw-turn { min-width: 84px; max-width: 42%; flex: 0 1 auto; gap: 6px; }
+.tw-table.tw-m .tw-ticker { flex: 1 1 0; min-width: 0; }
+.tw-table.tw-m .tw-turn-txt { min-width: 0; }
+.tw-table.tw-m .tw-turn-who { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-table.tw-m .tw-daynight { display: none; }
+/* the step rail shows the current step only (the stops are set in Settings, or on a desktop) */
+.tw-table.tw-m .tw-rail { flex: 1 1 auto; min-width: 0; }
+.tw-table.tw-m .tw-rail li:not(.tw-now) { display: none; }
+.tw-table.tw-m .tw-rail li { pointer-events: none; padding: 3px 8px; }
+.tw-table.tw-m .tw-rail .tw-stops { display: none; }
+.tw-table.tw-m .tw-rail-l { font-size: 0; }
+.tw-table.tw-m .tw-rail-l::before { content: attr(data-full); font-size: 12px; }
+.tw-table.tw-m .tw-ticker { font-size: 12px; }
+.tw-table.tw-m .tw-topbtns { flex: none; gap: 4px; }
+.tw-table.tw-m .tw-viewsel { display: none; }
+.tw-table.tw-m .tw-playgrp { margin-right: 0; height: 36px; }
+.tw-table.tw-m .tw-playgrp button:not(.tw-pp) { display: none; }
+.tw-table.tw-m .tw-playgrp .tw-pp { min-width: 40px; }
+.tw-table.tw-m .tw-playgrp .tw-pp span { display: none; }
+.tw-table.tw-m .tw-b-more { display: inline-flex; height: 36px; min-width: 40px; }
+.tw-table.tw-m .tw-b-more.tw-on { color: var(--t-ink); border-color: var(--t-accent); }
+.tw-table.tw-m .tw-moremenu:not([hidden]) { display: flex; position: absolute; top: 44px; right: 6px; z-index: 96; flex-direction: column; gap: 4px; min-width: 210px; padding: 6px; border-radius: 12px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); animation: tw-zoomin var(--t-fast) var(--t-ease); }
+.tw-table.tw-m .tw-moremenu .tw-ibtn { height: 44px; justify-content: flex-start; gap: 10px; padding: 0 12px; font-size: 14px; color: var(--t-ink); }
+.tw-table.tw-m .tw-moremenu .tw-ibtn > span:not(.tw-ic) { font-size: 14px; }
+.tw-table.tw-m .tw-moremenu .tw-ibtn[data-mlabel]::after { content: attr(data-mlabel); font-size: 14px; }
+.tw-table.tw-m .tw-moremenu .tw-ibtn.tw-b-metrics { font-size: 15px; }
+
+/* opponents: one board at a time (Focus), the tabs as one compact scrolling row */
+.tw-table.tw-m .tw-opps { touch-action: pan-y pinch-zoom; }
+.tw-table.tw-m .tw-opps.tw-hastabs { row-gap: 4px; }
+.tw-table.tw-m .tw-opptabs { gap: 4px; }
+.tw-table.tw-m .tw-otabs-list { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; gap: 4px; padding-top: 8px; margin-top: -8px; }
+.tw-table.tw-m .tw-otabs-list::-webkit-scrollbar { display: none; }
+.tw-table.tw-m .tw-otab { flex: 1 0 auto; max-width: none; min-width: 0; height: 40px; gap: 5px; padding: 2px 8px 2px 4px; }
+.tw-table.tw-m .tw-otab-cmd, .tw-table.tw-m .tw-otab-sub, .tw-table.tw-m .tw-otab-threat, .tw-table.tw-m .tw-otab-marks { display: none; }
+.tw-table.tw-m .tw-otab-id b { font-size: 12px; max-width: 76px; }
+.tw-table.tw-m .tw-otab-nums { gap: 4px; }
+.tw-table.tw-m .tw-otab-life { font-size: 16px; }
+.tw-table.tw-m .tw-otab-hand { font-size: 11.5px; }
+.tw-table.tw-m .tw-otab-pin { top: -6px; right: -3px; }
+.tw-table.tw-m .tw-otab-auto { height: 40px; padding: 0 10px; }
+.tw-table.tw-m .tw-opp-head { gap: 5px; padding: 4px 6px 2px; }
+.tw-table.tw-m .tw-opp-name { max-width: 7.5em; }
+.tw-table.tw-m .tw-opp-av { width: 28px; height: 28px; }
+.tw-table.tw-m .tw-opp-head .tw-life { font-size: 18px; padding: 2px 6px; }
+.tw-table.tw-m .tw-opp-stats { gap: 3px; flex-wrap: nowrap; overflow: hidden; }
+.tw-table.tw-m .tw-opp-stats .tw-stat { height: 30px; min-width: 30px; padding: 0 5px; gap: 2px; font-size: 12px; }
+.tw-table.tw-m .tw-opp-stats .tw-stat small { display: none; }
+.tw-table.tw-m .tw-opp-stats .tw-stat[data-zone="library"] { display: none; }
+.tw-table.tw-m .tw-opp-cmd { margin: 0 4px 4px 2px; }
+/* a swipe across the board shows the next / previous opponent (table.js) */
+.tw-table.tw-m .tw-opp.tw-swipe-in { animation: tw-m-swipe var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-opp.tw-swipe-in.tw-swipe-back { animation-name: tw-m-swipe-back; }
+@keyframes tw-m-swipe { from { opacity: .35; translate: 36px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes tw-m-swipe-back { from { opacity: .35; translate: -36px 0; } to { opacity: 1; translate: 0 0; } }
+
+/* the middle: your battlefield takes the width; the stack is a chip / sheet in its top-right corner */
+.tw-table.tw-m .tw-mid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.tw-table.tw-m .tw-stack { position: absolute; top: 2px; right: 2px; z-index: 30; width: min(64%, 320px); max-height: calc(100% - 4px); padding: 4px 6px 6px; background: var(--t-panel); box-shadow: var(--t-shadow); }
+.tw-table.tw-m .tw-stack.tw-empty { display: none; }
+.tw-table.tw-m .tw-stack h4 { align-items: center; min-height: 32px; margin: 0; padding: 0 30px 0 4px; cursor: pointer; font-size: 11.5px; position: relative; }
+.tw-table.tw-m .tw-stack h4::after { content: ""; position: absolute; right: 8px; top: 50%; width: 8px; height: 8px; margin-top: -6px; border: solid var(--t-dim); border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate var(--t-fast); }
+.tw-table.tw-m .tw-stack.tw-stack-min h4::after { rotate: -135deg; margin-top: -2px; }
+.tw-table.tw-m .tw-stack.tw-stack-min { width: auto; max-width: 64%; }
+.tw-table.tw-m .tw-stack.tw-stack-min .tw-stack-list { flex-direction: row; overflow: hidden; padding: 0; }
+.tw-table.tw-m .tw-stack.tw-stack-min .tw-sitem:not(:first-child), .tw-table.tw-m .tw-stack.tw-stack-min .tw-sitem-txt { display: none; }
+.tw-table.tw-m .tw-stack.tw-stack-min .tw-sitem { padding: 3px; --cw: 40px; }
+.tw-table.tw-m .tw-sitem { --cw: 40px; gap: 6px; padding: 5px; }
+.tw-table.tw-m .tw-sitem.tw-top-item { --cw: 54px; }
+.tw-table.tw-m .tw-yieldbtn { min-height: 34px; }
+.tw-table.tw-m .tw-banner { max-width: 92%; font-size: 12.5px; padding: 5px 12px; }
+.tw-table.tw-m .tw-holdbar { font-size: 11.5px; padding: 4px 10px; white-space: nowrap; }
+.tw-table.tw-m .tw-holdbar kbd { display: none; }
+.tw-table.tw-m .tw-away { width: 92%; }
+.tw-table.tw-m .tw-toasts { max-width: 92%; }
+
+/* you: a slim row (avatar, life, counts, mana, commander) */
+.tw-table.tw-m .tw-me { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 6px; }
+.tw-table.tw-m .tw-me-main { flex-direction: row; align-items: center; gap: 6px; overflow: hidden; }
+.tw-table.tw-m .tw-me-chip { flex-wrap: nowrap; gap: 5px; min-width: 0; flex: 0 1 auto; }
+.tw-table.tw-m .tw-me-av { width: 30px; height: 30px; font-size: 12px; }
+.tw-table.tw-m .tw-life-big { font-size: 22px; padding: 2px 8px; }
+.tw-table.tw-m .tw-me-stats { flex-basis: auto; flex-wrap: nowrap; min-width: 0; overflow: hidden; gap: 3px; }
+.tw-table.tw-m .tw-me-stats .tw-stat { height: 30px; padding: 0 5px; gap: 2px; font-size: 12px; }
+.tw-table.tw-m .tw-me-stats .tw-stat small { display: none; }
+.tw-table.tw-m .tw-me-stats .tw-stat.tw-nextdraw { display: none; }
+.tw-table.tw-m .tw-me-marks { flex: none; }
+.tw-table.tw-m .tw-pool { flex-wrap: nowrap; min-height: 0; }
+.tw-table.tw-m .tw-me-cmd { --cw: 32px !important; align-self: center; padding: 3px; }
+.tw-table.tw-m .tw-me-cmd::before { display: none; }
+.tw-table.tw-m .tw-me-cmd .tw-cmdcap { display: none; }
+
+/* the hand: big cards in one row that scrolls sideways (no fan), at least 44 px of each card to tap */
+.tw-table.tw-m .tw-hand { padding: 0 4px; align-items: flex-end; overflow: hidden; }
+.tw-table.tw-m .tw-hand.tw-hand-scroll { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 0; }
+.tw-table.tw-m .tw-hand.tw-hand-scroll::-webkit-scrollbar { display: none; }
+.tw-table.tw-m .tw-hand > .tw-card { transform: translateY(2px); scroll-snap-align: start; }
+.tw-table.tw-m .tw-hand > .tw-card:first-child { margin-left: 0; }
+.tw-table.tw-m .tw-hand > .tw-card[data-why]::after { font-size: 10px; }
+.tw-table.tw-m .tw-playzone { --cw: 48px; max-width: 60%; }
+
+/* the decision panel: a sheet above your life row and hand, buttons on one row */
+.tw-table.tw-m .tw-actions { gap: 4px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+.tw-table.tw-m .tw-prompt { min-height: 0; }
+.tw-table.tw-m .tw-what { font-size: 13px; -webkit-line-clamp: 2; }
+.tw-table.tw-m .tw-has-what .tw-ptext { -webkit-line-clamp: 1; }
+.tw-table.tw-m .tw-actions > .tw-undo { top: 4px; right: 4px; height: 32px; padding: 0 8px; }
+.tw-table.tw-m .tw-actions > .tw-prompt { padding-right: 84px; }
+.tw-table.tw-m .tw-actions > .tw-prompt.tw-has-what { padding-right: 0; }
+.tw-table.tw-m .tw-actions > .tw-prompt.tw-has-what > .tw-why { margin-right: 84px; }
+.tw-table.tw-m .tw-btnrow { display: flex; gap: 6px; margin-top: 2px; }
+.tw-table.tw-m .tw-btnrow > .tw-btn { flex: 0 1 auto; height: 44px; min-width: 0; padding: 0 10px; }
+.tw-table.tw-m .tw-btnrow > .tw-primary-btn { order: 5; flex: 1 1 auto; height: 44px; min-width: 96px; font-size: 15px; padding: 0 10px; }
+.tw-table.tw-m .tw-btnrow > .tw-primary-btn kbd { display: none; }
+
+/* overlays: question windows are bottom sheets, panels take the width */
+.tw-table.tw-m .tw-modal { padding: 0; align-items: flex-end; }
+.tw-table.tw-m .tw-dlg { width: 100%; max-height: 94%; border-radius: 16px 16px 0 0; }
+.tw-table.tw-m .tw-dlg header { padding: 10px 12px 2px; gap: 8px; }
+.tw-table.tw-m .tw-dlg h2 { font-size: 16px; }
+.tw-table.tw-m .tw-dlg-prompt { padding: 0 12px 6px; }
+.tw-table.tw-m .tw-dlg-body { padding: 4px 10px 8px; }
+.tw-table.tw-m .tw-dlg footer { padding: 8px 10px; gap: 6px; }
+.tw-table.tw-m .tw-dlg footer > div { gap: 6px; }
+.tw-table.tw-m .tw-dlg footer button { padding: 0 12px; }
+.tw-table.tw-m .tw-keyhint { display: none; }
+.tw-table.tw-m .tw-dlg:has(.tw-mull-sum, .tw-keepgrid) { width: 100%; }
+.tw-table.tw-m .tw-dlg:has(.tw-mull-sum, .tw-keepgrid) .tw-tiles-big { --cw: clamp(72px, calc((100vw - 60px) / 3 - 12px), 150px); }
+.tw-table.tw-m-port .tw-tiles-big.tw-gallery { --cw: clamp(80px, calc((100vw - 60px) / 3 - 12px), 150px); }
+.tw-table.tw-m .tw-pin { left: 6px; right: 6px; width: auto; top: 48px; bottom: 6px; }
+.tw-table.tw-m .tw-pin-img { height: 42%; }
+.tw-table.tw-m .tw-drawer { width: 100%; top: 44px; bottom: 0; }
+.tw-table.tw-m .tw-viewer-box { width: 96%; max-height: 94%; }
+.tw-table.tw-m .tw-menu { min-width: 0; max-width: calc(100% - 12px); }
+.tw-table.tw-m .tw-over-box { padding: 18px 14px 14px; }
+.tw-table.tw-m .tw-over-box h2 { font-size: 24px; }
+.tw-table.tw-m .tw-over-stats { gap: 6px; }
+.tw-table.tw-m .tw-over-box:has(.tw-recap) .tw-over-stats { grid-template-columns: repeat(3, 1fr); }
+.tw-table.tw-m .tw-over-box:has(.tw-recap) .tw-over-btns { margin: 0 -14px -14px; padding: 10px 14px 12px; }
+.tw-table.tw-m .tw-over-btns { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.tw-table.tw-m .tw-metrics { left: 6px; right: 6px; }
+
+/* ------------------------------------------------------------------ R21 mtable: upright (phones and tablets) */
+.tw-table.tw-m-port .tw-stage { grid-template-rows: 44px minmax(140px, min(var(--opp-h, 30%), 30%)) minmax(110px, 1fr) auto; }
+.tw-table.tw-m-port .tw-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto var(--m-hand-h, clamp(112px, 15.5vh, 200px)); gap: 4px; }
+/* your life row right under your board (attack lines at you never cross the panel), then the decision panel, then the hand */
+.tw-table.tw-m-port .tw-me { grid-area: 1 / 1; }
+.tw-table.tw-m-port .tw-actions { grid-area: 2 / 1; max-height: 34vh; }
+.tw-table.tw-m-port .tw-bottom:has(> .tw-hand:empty) { grid-template-rows: auto auto 0; }
+.tw-table.tw-m-port .tw-hand { grid-area: 3 / 1; }
+.tw-table.tw-m-port .tw-playzone { grid-area: 3 / 1; }
+.tw-table.tw-m-port .tw-preview { flex-direction: column; max-width: calc(100% - 12px); }
+.tw-table.tw-m-port .tw-prev-txt { width: auto; max-width: var(--prev-w); max-height: 40vh; overflow-y: auto; padding: 8px 10px; }
+.tw-table.tw-m-port .tw-prev-img { width: var(--prev-w); }
+
+/* ------------------------------------------------------------------ R21 mtable: a phone on its side */
+.tw-table.tw-m-land .tw-stage { grid-template-rows: 36px minmax(0, 1.25fr) minmax(0, 1fr) clamp(100px, 27%, 140px); gap: 3px; }
+.tw-table.tw-m-land .tw-top { gap: 6px; }
+.tw-table.tw-m-land .tw-playgrp, .tw-table.tw-m-land .tw-b-more { height: 32px; }
+.tw-table.tw-m-land .tw-moremenu:not([hidden]) { top: 36px; max-height: calc(100% - 44px); overflow-y: auto; }
+.tw-table.tw-m-land .tw-bottom { grid-template-columns: clamp(150px, 19vw, 210px) minmax(0, 1fr) clamp(250px, 33vw, 330px); gap: 4px; }
+.tw-table.tw-m-land .tw-me { grid-template-columns: minmax(0, 1fr) auto; align-items: start; align-content: start; padding: 4px; }
+.tw-table.tw-m-land .tw-me-main { flex-direction: column; align-items: stretch; gap: 3px; }
+.tw-table.tw-m-land .tw-me-chip { flex-wrap: wrap; row-gap: 3px; }
+.tw-table.tw-m-land .tw-me-stats { flex-wrap: wrap; flex-basis: 100%; }
+.tw-table.tw-m-land .tw-me-stats .tw-stat { height: 24px; }
+.tw-table.tw-m-land .tw-me-cmd { --cw: 38px !important; align-self: start; }
+.tw-table.tw-m-land .tw-btnrow { gap: 4px; }
+.tw-table.tw-m-land .tw-btnrow > .tw-btn { padding: 0 7px; font-size: 12px; }
+.tw-table.tw-m-land .tw-btnrow > .tw-primary-btn { min-width: 84px; font-size: 14px; }
+.tw-table.tw-m-land .tw-otab { height: 30px; }
+.tw-table.tw-m-land .tw-otab-auto { height: 30px; }
+.tw-table.tw-m-land .tw-opps.tw-hastabs { row-gap: 2px; }
+.tw-table.tw-m-land .tw-otab-av { width: 24px; height: 24px; }
+.tw-table.tw-m-land .tw-opp-head { padding: 2px 6px 0; }
+.tw-table.tw-m-land .tw-btnrow > .tw-btn, .tw-table.tw-m-land .tw-btnrow > .tw-primary-btn { height: 40px; }
+.tw-table.tw-m-land .tw-what { -webkit-line-clamp: 1; }
+.tw-table.tw-m-land .tw-ptext { -webkit-line-clamp: 1; }
+.tw-table.tw-m-land .tw-modal { align-items: center; }
+.tw-table.tw-m-land .tw-dlg { width: 96%; max-height: 100%; border-radius: 14px; }
+.tw-table.tw-m-land .tw-pin { top: 42px; }
+.tw-table.tw-m-land .tw-drawer { top: 38px; width: min(420px, 60%); }
+/* ================================================================== R22 mobileux: the table as a phone app
+   (owner, after installing the APK: "clunky ... the windows ... not anywhere close to what I want to release").
+   Phones only (tw-m*, set by table.js from common/device.js): safe areas for the status bar and gesture bar, no
+   floating desktop windows (the More menu is an action sheet; the card preview, log, settings, card details, zone
+   viewer and game over are full-screen pages with a close button in one place), 12 px as the smallest label, 40 px
+   targets. The desktop never gets these classes. */
+.tw-prev-acts { display: none; }
+.tw-table.tw-m { --m-st: env(safe-area-inset-top, 0px); --m-sb: env(safe-area-inset-bottom, 0px); --m-sl: env(safe-area-inset-left, 0px); --m-sr: env(safe-area-inset-right, 0px); }
+.tw-table.tw-m .tw-stage { padding-top: var(--m-st); padding-bottom: calc(4px + var(--m-sb)); padding-left: calc(4px + var(--m-sl)); padding-right: calc(4px + var(--m-sr)); }
+.tw-table.tw-m-port .tw-stage { grid-template-rows: 48px minmax(140px, min(var(--opp-h, 30%), 30%)) minmax(110px, 1fr) auto; }
+/* readable labels (12 px minimum) and finger-sized buttons */
+.tw-table.tw-m .tw-turn-num, .tw-table.tw-m .tw-tax, .tw-table.tw-m .tw-why, .tw-table.tw-m .tw-dim, .tw-table.tw-m .tw-chip,
+.tw-table.tw-m .tw-otab-hand, .tw-table.tw-m .tw-stack h4, .tw-table.tw-m .tw-holdbar, .tw-table.tw-m .tw-over-stats span,
+.tw-table.tw-m .tw-over-elim-h, .tw-table.tw-m .tw-cmdcast, .tw-table.tw-m .tw-cmdwhere { font-size: 12px; }
+.tw-table.tw-m .tw-sitem-txt, .tw-table.tw-m .tw-sitem-txt p, .tw-table.tw-m .tw-sitem-txt b { font-size: 12.5px; }
+.tw-table.tw-m .tw-playgrp, .tw-table.tw-m-port .tw-b-more { height: 40px; }
+.tw-table.tw-m .tw-playgrp .tw-pp, .tw-table.tw-m .tw-b-more { min-width: 44px; }
+.tw-table.tw-m-port .tw-opp-stats .tw-stat, .tw-table.tw-m-port .tw-me-stats .tw-stat { height: 36px; min-width: 36px; font-size: 13px; }
+.tw-table.tw-m .tw-what { font-size: 14px; line-height: 1.3; }
+.tw-table.tw-m .tw-ptext { font-size: 13.5px; }
+/* the decision panel: a sheet docked above the hand (it never overlaps the hand: they share the bottom grid) */
+.tw-table.tw-m-port .tw-actions { border-radius: 16px; background: color-mix(in srgb, var(--t-bg2) 92%, #000); border-color: color-mix(in srgb, var(--t-accent) 22%, var(--t-line)); box-shadow: 0 -10px 24px -16px rgba(0, 0, 0, .9); }
+
+/* galleries (mulligan, choose cards): three big cards per row on an upright phone */
+.tw-table.tw-m-port .tw-tiles { gap: 8px 6px; padding: 6px 0; }
+.tw-table.tw-m-port .tw-tile { padding: 3px; }
+.tw-table.tw-m-port .tw-dlg:has(.tw-mull-sum, .tw-keepgrid) .tw-tiles-big, .tw-table.tw-m-port .tw-tiles-big, .tw-table.tw-m-port .tw-tiles-big.tw-gallery { --cw: clamp(80px, calc((100vw - 80px) / 3), 150px); }
+.tw-table.tw-m .tw-min { min-height: 40px; padding: 6px 12px; font-size: 13px; }
+.tw-table.tw-m .tw-st { font-size: max(11px, 1em); }
+/* notices (While you were away, revealed cards): on a phone the dock is a full-width strip at the bottom of your board,
+   not a 170 px column where the text broke after every word */
+.tw-table.tw-m-port .tw-dock { top: 30%; left: 2px; right: 2px; bottom: 2px; width: auto; justify-content: flex-end; }
+.tw-table.tw-m-port .tw-dock .tw-away, .tw-table.tw-m-port .tw-dock .tw-reveal-box { font-size: 13px; padding: 10px 12px; border-radius: 14px; }
+.tw-table.tw-m-port .tw-dock .tw-away ul, .tw-table.tw-m-port .tw-dock .tw-reveal-txt p { font-size: 13px; }
+.tw-table.tw-m-port .tw-dock .tw-reveal-grid { --cw: 56px; }
+.tw-table.tw-m .tw-dock .tw-x, .tw-table.tw-m .tw-dock .tw-chipped .tw-x, .tw-table.tw-m .tw-dock .tw-reveal-box .tw-x { width: 36px; height: 36px; top: 2px; right: 2px; border: 0; background: transparent; }
+.tw-table.tw-m .tw-dock .tw-chipped { max-height: 40px; }
+.tw-table.tw-m .tw-dock .tw-away.tw-chipped, .tw-table.tw-m .tw-dock .tw-reveal.tw-chipped .tw-reveal-box { padding: 9px 40px 9px 12px; max-height: 40px; }
+.tw-table.tw-m .tw-dock .tw-reveal-box footer, .tw-table.tw-m .tw-dock .tw-away.tw-chipped header::after { font-size: 12px; }
+.tw-table.tw-m-land .tw-dock { width: clamp(200px, 30vw, 300px); }
+/* a phone has no step-rail markers to click (they are hidden); the phone on its side has no room for "No floating mana" */
+.tw-table.tw-m .tw-settings h4 + p.tw-dim:has(+ .tw-stopgrid) { display: none; }
+.tw-table.tw-m-land .tw-pool .tw-dim { display: none; }
+.tw-table.tw-m-land .tw-ptext, .tw-table.tw-m-land .tw-why { font-size: 12px; }
+/* ------------------------------------------------------------------ the More menu: an action sheet from the bottom */
+.tw-table.tw-m .tw-moremenu:not([hidden]) {
+  position: fixed; inset: 0; top: 0; right: 0; z-index: 96; min-width: 0; padding: 0 calc(8px + var(--m-sr)) calc(8px + var(--m-sb)) calc(8px + var(--m-sl));
+  flex-direction: column; justify-content: flex-end; gap: 0; border: 0; border-radius: 0; box-shadow: none;
+  background: rgba(3, 5, 10, .62); animation: tw-fade var(--t-fast) ease-out;
+}
+.tw-table.tw-m .tw-moremenu:not([hidden])::before {
+  content: "Game menu"; display: block; padding: 16px 18px 10px; border-radius: 18px 18px 0 0; background: var(--t-bg2);
+  border: 1px solid var(--t-line); border-bottom: 0; color: var(--t-dim); font-size: 13px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+}
+.tw-table.tw-m .tw-moremenu .tw-ibtn { height: 54px; width: 100%; border-radius: 0; border: 1px solid var(--t-line); border-top-color: transparent; border-bottom-color: color-mix(in srgb, var(--t-line) 60%, transparent); background: var(--t-bg2); font-size: 16px; gap: 14px; padding: 0 18px; animation: tw-m-sheet var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-moremenu .tw-ibtn > span:not(.tw-ic), .tw-table.tw-m .tw-moremenu .tw-ibtn[data-mlabel]::after { font-size: 16px; }
+.tw-table.tw-m .tw-moremenu .tw-ibtn:last-child { border-radius: 0 0 18px 18px; border-bottom-color: var(--t-line); }
+.tw-table.tw-m .tw-moremenu::before { animation: tw-m-sheet var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-moremenu .tw-b-concede, .tw-table.tw-m .tw-moremenu .tw-b-exit { color: #ffb4bd; }
+@keyframes tw-m-sheet { from { transform: translateY(60px); opacity: .4; } }
+
+/* ------------------------------------------------------------------ the long-press card preview: full screen */
+.tw-table.tw-m .tw-preview.tw-prev-touch {
+  position: absolute; inset: 0; translate: none !important; z-index: 99; max-width: none; width: auto; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px; padding: calc(16px + var(--m-st)) calc(16px + var(--m-sr)) calc(14px + var(--m-sb)) calc(16px + var(--m-sl));
+  border: 0; border-radius: 0; background: rgba(4, 6, 12, .94); box-shadow: none; overflow: hidden; backdrop-filter: blur(4px);
+}
+.tw-table.tw-m .tw-preview.tw-prev-touch .tw-prev-img { width: min(86vw, 330px, calc((100dvh - 300px) * 63 / 88)) !important; flex: none; border-radius: 4.5% / 3.3%; overflow: hidden; box-shadow: 0 24px 60px -16px rgba(0, 0, 0, .9); }
+.tw-table.tw-m .tw-preview.tw-prev-touch .tw-prev-txt { width: min(92vw, 460px); max-width: none; max-height: none; flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px; border-radius: 12px; background: var(--t-panel); border: 1px solid var(--t-line); font-size: 14px; }
+.tw-table.tw-m .tw-preview.tw-prev-touch .tw-prev-txt .tw-prev-more { display: none; }
+.tw-table.tw-m .tw-preview.tw-prev-touch .tw-prev-acts { display: flex; gap: 10px; width: min(92vw, 460px); flex: none; }
+.tw-table .tw-preview.tw-prev-touch .tw-prev-acts button { flex: 1 1 0; margin: 0; height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px solid var(--t-line); background: var(--t-bg2); color: var(--t-ink); font-weight: 700; font-size: 15px; }
+.tw-table .tw-preview.tw-prev-touch .tw-prev-acts .tw-prev-more2 { border-color: var(--t-accent); color: var(--t-accent); background: color-mix(in srgb, var(--t-accent) 14%, transparent); }
+.tw-table.tw-m-land .tw-preview.tw-prev-touch { flex-direction: row; flex-wrap: wrap; align-content: center; }
+.tw-table.tw-m-land .tw-preview.tw-prev-touch .tw-prev-img { width: min(40vw, calc((100dvh - 110px) * 63 / 88)) !important; }
+.tw-table.tw-m-land .tw-preview.tw-prev-touch .tw-prev-txt { width: min(46vw, 420px); max-height: calc(100dvh - 120px); }
+.tw-table.tw-m-land .tw-preview.tw-prev-touch .tw-prev-acts { width: 100%; justify-content: center; }
+.tw-table.tw-m-land .tw-preview.tw-prev-touch .tw-prev-acts button { flex: 0 1 200px; }
+
+/* ------------------------------------------------------------------ full-screen pages: log, settings, help, card details, zone viewer */
+.tw-table.tw-m .tw-drawer, .tw-table.tw-m .tw-drawer.tw-log, .tw-table.tw-m .tw-drawer.tw-settings, .tw-table.tw-m .tw-drawer.tw-help, .tw-table.tw-m .tw-drawer.tw-sandbox {
+  inset: 0; top: 0; bottom: 0; width: auto; z-index: 97; border: 0; padding: var(--m-st) var(--m-sr) var(--m-sb) var(--m-sl); background: var(--t-bg1); animation: tw-m-page var(--t-med) var(--t-ease);
+}
+.tw-table.tw-m .tw-drawer header { position: relative; min-height: 56px; padding: 8px 60px 8px 16px; flex-wrap: wrap; gap: 8px; }
+.tw-table.tw-m .tw-drawer h3 { font-size: 18px; }
+.tw-table.tw-m .tw-drawer .tw-x, .tw-table.tw-m .tw-pin .tw-x, .tw-table.tw-m .tw-viewer-box .tw-x { top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--t-ink); }
+.tw-table.tw-m .tw-drawer .tw-x svg, .tw-table.tw-m .tw-pin .tw-x svg, .tw-table.tw-m .tw-viewer-box .tw-x svg { width: 22px; height: 22px; }
+.tw-table.tw-m .tw-drawer-body, .tw-table.tw-m .tw-loglines { font-size: 14px; }
+.tw-table.tw-m .tw-drawer input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+.tw-table.tw-m .tw-drawer label { min-height: 36px; }
+.tw-table.tw-m .tw-drawer small, .tw-table.tw-m .tw-drawer .tw-dim { font-size: 12.5px; }
+.tw-table.tw-m .tw-pin { inset: 0; top: 0; bottom: 0; left: 0; right: 0; width: auto; z-index: 98; border: 0; border-radius: 0; padding: var(--m-st) var(--m-sr) var(--m-sb) var(--m-sl); background: var(--t-bg1); animation: tw-m-page var(--t-med) var(--t-ease); }
+.tw-table.tw-m-port .tw-pin-img { height: 46%; }
+.tw-table.tw-m .tw-viewer { padding: 0; background: var(--t-bg1); }
+.tw-table.tw-m .tw-viewer-box { width: 100%; height: 100%; max-height: 100%; border: 0; border-radius: 0; padding: var(--m-st) var(--m-sr) var(--m-sb) var(--m-sl); animation: tw-m-page var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-viewer-box header { min-height: 56px; align-items: center; padding: 8px 60px 8px 16px; }
+@keyframes tw-m-page { from { transform: translateY(28px); opacity: 0; } }
+
+/* ------------------------------------------------------------------ question sheets: buttons clear of the gesture bar */
+.tw-table.tw-m-port .tw-dlg footer { padding-bottom: calc(8px + var(--m-sb)); }
+.tw-table.tw-m-port .tw-dlg footer button { min-height: 48px; font-size: 15px; }
+.tw-table.tw-m-port .tw-dlg { border: 0; border-top: 1px solid color-mix(in srgb, var(--t-accent) 26%, var(--t-line)); }
+.tw-table.tw-m-port .tw-dlg::before { content: ""; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(255, 255, 255, .16); }
+.tw-table.tw-m-port .tw-dlg header { padding-top: 16px; }
+.tw-table.tw-m .tw-dlg h2 { font-size: 18px; }
+.tw-table.tw-m .tw-dlg-prompt { font-size: 14px; }
+
+/* ------------------------------------------------------------------ the end of the game: a full-screen page */
+.tw-table.tw-m .tw-over:not(.tw-peek) { place-items: stretch; background: var(--t-bg1); }
+.tw-table.tw-m .tw-over:not(.tw-peek) .tw-over-box {
+  width: 100%; height: 100%; max-height: none; display: flex; flex-direction: column; justify-content: center; overflow-y: auto; border: 0; border-radius: 0;
+  padding: calc(20px + var(--m-st)) calc(18px + var(--m-sr)) calc(14px + var(--m-sb)) calc(18px + var(--m-sl)); box-shadow: none;
+}
+.tw-table.tw-m .tw-over:not(.tw-peek) .tw-over-box h2 { font-size: 28px; }
+.tw-table.tw-m .tw-over:not(.tw-peek) .tw-over-btns, .tw-table.tw-m .tw-over-box:has(.tw-recap) .tw-over-btns {
+  margin: auto 0 0; padding: 14px 0 0; display: flex; flex-direction: column; gap: 10px;
+}
+.tw-table.tw-m .tw-over-btns .tw-btn { min-height: 50px; width: 100%; font-size: 16px; }
+.tw-table.tw-m .tw-over-stats b { font-size: 22px; }
+.tw-table.tw-m .tw-over.tw-peek .tw-over-box { left: 8px; right: 8px; bottom: calc(10px + var(--m-sb)); width: auto; }
+.tw-table.tw-m .tw-over.tw-peek .tw-over-btns { display: grid; grid-auto-flow: column; }
+/* ================================================================== R23 table: overnight refine (phones only: tw-m*)
+   A lone button in the dynamic row (Cancel while paying, aiming or choosing) sits on the button row, in the place of
+   the disabled Hold / End turn, so the panel needs one row of buttons instead of two. */
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) { flex-flow: row wrap; align-items: flex-end; align-content: flex-start; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > :not(.tw-dyn, .tw-btnrow, .tw-undo) { flex: 1 0 100%; min-width: 0; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-dyn { flex: none; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-dyn > .tw-btn { height: 44px; padding: 0 14px; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-btnrow { flex: 1 1 0; min-width: 0; margin-top: 0; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child) > .tw-btnrow > :is(.tw-hold, .tw-endturn):disabled { display: none; }
+/* the ×N pile pill (and the chosen-count oval) scale down with a phone's small cards: on 18-26 px lands the 12.5 px
+   minimum made pills wider than the cards, overlapping each other and the creature row */
+.tw-table.tw-m .tw-countb { font-size: clamp(10px, calc(var(--cw, 80px) * .3), 15px); min-width: 2em; padding: 0 .35em; bottom: -.75em; }
+.tw-table.tw-m .tw-stackn { --cbf: clamp(10px, calc(var(--cw, 80px) * .3), 15px); }
+/* the chosen-count oval's "−" (takes one token back) is a 17 px pill: a bigger invisible hit area for a finger */
+.tw-table.tw-touch .tw-stackn-minus { position: relative; }
+.tw-table.tw-touch .tw-stackn-minus::after { content: ""; position: absolute; inset: -12px -6px -6px -12px; }
+/* the attack chip is hidden when the per-player attack buttons show the counts; its row kept a 22 px empty strip */
+.tw-table.tw-m .tw-actions:has(.tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-chips:not(:has(> :not(.tw-chip-atk))) { display: none; }
+@media (max-height: 820px) { .tw-table.tw-m .tw-actions:has(.tw-btn-atk) .tw-chips:not(:has(> :not(.tw-chip-atk))) { display: none; } }
+/* ------------------------------------------------------------------ R23 table: the phone on its side (owner: "cramped")
+   The opponents' tab row took a 30 px band of a 412 px screen, right above the opponent's own header line, whose middle
+   is empty: the tabs now sit IN that header line (between the name / life and the hand / graveyard counts), so both
+   boards gain the height (opponent's cards ~26 -> ~38 px wide on a 3-opponent pod). */
+.tw-table.tw-m-land .tw-opps.tw-hastabs { grid-template-rows: minmax(0, 1fr); position: relative; }
+.tw-table.tw-m-land .tw-opps.tw-hastabs > .tw-opptabs { position: absolute; z-index: 6; top: 2px; left: clamp(190px, 24vw, 240px); right: 132px; height: 32px; justify-content: flex-end; }
+.tw-table.tw-m-land .tw-opps.tw-hastabs > .tw-opptabs .tw-otabs-list { padding-top: 6px; margin-top: -6px; flex: 0 1 auto; }
+.tw-table.tw-m-land .tw-opps.tw-hastabs > .tw-opptabs .tw-otab { flex: 0 1 auto; max-width: 190px; }
+.tw-table.tw-m-land .tw-opps.tw-hastabs > .tw-opp { grid-row: 1; }
+/* your life box (bottom left): the commander sat in its own column, so the counts wrapped two by two and the floating
+   mana pips ran off the bottom edge. Now the commander is a small card in the box's top-right corner, next to your
+   avatar and life, and the counts take the whole width in one line, the pips under them. */
+.tw-table.tw-m-land .tw-me { position: relative; grid-template-columns: minmax(0, 1fr); }
+.tw-table.tw-m-land .tw-me-cmd { position: absolute; top: 2px; right: 3px; --cw: 28px !important; padding: 1px; }
+.tw-table.tw-m-land .tw-me-chip { padding-right: 38px; min-height: 36px; }
+.tw-table.tw-m-land .tw-me-stats { padding-top: 7px; flex: 0 0 calc(100% + 38px); max-width: none; margin-right: -38px; gap: 3px; flex-wrap: nowrap; }
+.tw-table.tw-m-land .tw-me-stats .tw-stat { flex: 1 0 auto; justify-content: center; min-width: 34px; padding: 0 3px; }
+/* the bottom row (life box | hand | decision panel) gives ~12 px back to the two boards */
+.tw-table.tw-m-land .tw-stage { grid-template-rows: 36px minmax(0, 1.3fr) minmax(0, 1fr) clamp(96px, 24%, 126px); }
+/* game over: Rematch (a .tw-primary-btn, not a .tw-btn) was 13 px beside the 16 px Look at the board / Exit */
+.tw-table.tw-m .tw-over-btns .tw-primary-btn { min-height: 50px; width: 100%; font-size: 16px; font-weight: 700; }
+/* full-screen pages and bottom sheets on a phone: no desktop frame (gold edge + corner ornaments) at the very edges of
+   the screen, where a phone's rounded corners cut them (the shell's sheets dropped them in R22 too) */
+.tw-table.tw-m :is(.tw-pin, .tw-preview.tw-prev-touch, .tw-viewer-box, .tw-drawer, .tw-over:not(.tw-peek) .tw-over-box)::before,
+.tw-table.tw-m :is(.tw-pin, .tw-preview.tw-prev-touch, .tw-viewer-box, .tw-drawer, .tw-over:not(.tw-peek) .tw-over-box)::after,
+.tw-table.tw-m-port .tw-dlg::after { display: none; }
+/* zone viewer (graveyard, exile, library choices) on an upright phone: three cards fill the width (they were 96 px) */
+.tw-table.tw-m-port .tw-viewer-box .tw-grid { --cw: clamp(96px, calc((100vw - 56px) / 3), 150px) !important; gap: 10px 8px; justify-content: center; }
+/* the game menu (action sheet) lives in the top bar, inside the stage's stacking context: the attack / target arrows
+   (z 30, over the stage) were drawn across it. They step aside while it is open. */
+.tw-table.tw-m:has(.tw-moremenu:not([hidden])) .tw-arrows { visibility: hidden; }
+/* the game menu's text icons (# and ?) are narrower than the drawn icons: their labels now line up with the others */
+.tw-table.tw-m .tw-moremenu .tw-b-metrics, .tw-table.tw-m .tw-moremenu .tw-b-help { padding-left: 21px; gap: 20px; }
+.tw-table.tw-m .tw-moremenu .tw-b-help { padding-left: 22px; gap: 22px; }
+/* three or more opponents on an upright phone: slimmer tabs (24 px avatar, tighter padding), so three fit beside Auto at
+   384-412 px; the tab of the board shown scrolls into view (table.js) */
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab { padding: 2px 6px 2px 3px; gap: 4px; }
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab-av { width: 24px; height: 24px; font-size: 11px; }
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) { gap: 3px; }
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab { flex: 1 1 auto; min-width: 84px; }
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab-id { min-width: 0; overflow: hidden; }
+.tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab-id b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a card's choice menu (Play land / Activate cycling, Cast / Cast the adventure, abilities): on a phone an action sheet
+   at the bottom over a dimmed table, titled with the card's name, 54 px rows (it floated half over the hand) */
+.tw-menu-h { display: none; }
+.tw-table.tw-m .tw-menu:not([hidden]) { translate: none !important; left: calc(8px + var(--m-sl)); right: calc(8px + var(--m-sr)); top: auto; bottom: calc(8px + var(--m-sb)); max-width: none; max-height: calc(100% - 80px); overflow-y: auto; z-index: 96; gap: 0; padding: 0 0 6px; border-radius: 18px; background: var(--t-bg2); box-shadow: 0 0 0 100vmax rgba(3, 5, 10, .62), 0 -10px 30px -10px rgba(0, 0, 0, .8); animation: tw-m-sheet var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-menu .tw-menu-h { display: block; padding: 14px 18px 8px; color: var(--t-dim); font-size: 13px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-table.tw-m .tw-menu button { min-height: 54px; padding: 8px 18px; border-radius: 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--t-line) 60%, transparent); font-size: 15px; }
+.tw-table.tw-m .tw-menu button b { font-size: 15px; }
+.tw-table.tw-m .tw-menu-detail { font-size: 13px; }
+.tw-table.tw-m .tw-menu button i { font-size: 12.5px; }
+/* the keyboard shortcut list at the end of Stops and settings means nothing on a touch screen */
+.tw-table.tw-touch .tw-settings .tw-keys { display: none; }
+/* "No floating mana" wrapped onto two lines in a full life row (poison, commander damage): on a phone the pips say it */
+.tw-table.tw-m .tw-pool .tw-dim { display: none; }
+/* every battlefield in ONE line on a phone on its side: creatures (and planeswalkers), then the other permanents and the
+   lands, side by side, so the cards use the board's whole height (table.js sizeField "line1"); no empty right zone */
+.tw-table.tw-m-land .tw-field.tw-line1 { flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
+.tw-table.tw-m-land .tw-field.tw-line1 > .tw-band-front { flex: 0 1 auto; min-width: 0; }
+.tw-table.tw-m-land .tw-field.tw-line1 > .tw-band-back { flex: 0 1 auto; min-width: 0; grid-template-columns: auto auto; margin: 0 !important; }
+.tw-table.tw-m-land .tw-field.tw-line1.tw-nocre.tw-nopw > .tw-band-front { display: none; }
+.tw-table.tw-m-land .tw-myfield.tw-line1 > .tw-band-front, .tw-table.tw-m-land .tw-myfield.tw-line1 > .tw-band-back { margin-top: 0; }
+.tw-table.tw-m-land .tw-myfield.tw-line1::after { display: none; }
+/* narrow phones (360-380 px): three tabs left only "Play..." of each name; the name matters more than its initials */
+@media (max-width: 380px) { .tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab-av { display: none; } .tw-table.tw-m-port .tw-otabs-list:has(> .tw-otab:nth-child(3)) .tw-otab { padding-left: 8px; } }
+/* toasts on a phone: compact, and at most the two newest at once (three or four big chips covered the middle of the board
+   and the reveal box at 360 px) */
+.tw-table.tw-m .tw-toast { padding: 6px 12px; font-size: 13px; }
+.tw-table.tw-m .tw-toasts > .tw-toast:nth-last-child(n+3) { display: none; }
+/* the game menu on a phone on its side: a 440 px sheet at the right (it spanned the whole 915 px screen) */
+.tw-table.tw-m-land .tw-moremenu:not([hidden]) { padding-left: max(8px, calc(100% - 456px)); }
+/* the log's "new for you" count: inside the menu it sits at the end of the Log row (it floated over the row above), and
+   the ⋯ button shows a red dot while the menu hides it */
+.tw-table.tw-m .tw-moremenu .tw-b-log .tw-feed-n { position: static; order: 9; margin-left: auto; min-width: 24px; height: 24px; line-height: 24px; border-radius: 12px; font-size: 12.5px; text-align: center; }
+.tw-table.tw-m .tw-b-more { position: relative; }
+.tw-table.tw-m .tw-top:has(.tw-moremenu .tw-feed-n:not([hidden])) .tw-b-more::after { content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--t-bad); box-shadow: 0 0 0 2px var(--t-bg1); }
+/* game over page: "justify-content: center" on a scrolling column cut its top (the result and title) off when the
+   stats and the life chart were taller than the screen (a phone on its side); on its side the three buttons share a row */
+.tw-table.tw-m .tw-over:not(.tw-peek) .tw-over-box { justify-content: safe center; }
+.tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-btns { flex-direction: row; }
+.tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-btns .tw-btn, .tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-btns .tw-primary-btn { flex: 1 1 0; min-height: 48px; }
+.tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-btns { position: sticky; bottom: calc(-14px - var(--m-sb)); margin-bottom: calc(-14px - var(--m-sb)); padding: 10px 0 calc(10px + var(--m-sb)); background: linear-gradient(transparent, var(--t-bg1) 12px); z-index: 2; }
+.tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tw-table.tw-m-land .tw-over:not(.tw-peek) .tw-over-box h2 { font-size: 24px; }
+/* the table's own confirmations (Concede this game?, ...) were a floating desktop box mid-screen: on an upright phone a
+   bottom sheet like every other question, with two 48 px buttons side by side */
+.tw-table.tw-m-port .tw-ask { place-items: end stretch; }
+.tw-table.tw-m-port .tw-ask-box { width: 100%; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 20px 16px calc(12px + var(--m-sb)); animation: tw-m-sheet var(--t-med) var(--t-ease); }
+.tw-table.tw-m .tw-ask-btns .tw-btn { height: 48px; flex: 1 1 0; font-size: 15px; justify-content: center; }
+.tw-table.tw-m-port .tw-ask-box::after { display: none; }
+/* "Leave the table" asks for a second tap: in the game menu the row itself says so (only a toast behind the dimmed table did) */
+.tw-table.tw-m .tw-moremenu .tw-b-exit.tw-armed { background: color-mix(in srgb, var(--t-bad) 22%, var(--t-bg2)); color: #fff; }
+.tw-table.tw-m .tw-moremenu .tw-b-exit.tw-armed[data-mlabel]::after { content: "Tap again to leave"; font-weight: 700; }
+/* Watch the AI on an upright phone: the caption (what the AI just did and why) had flex-basis 0 in a panel of auto
+   height, so it was 0 px tall: only "Show all hands / Leave" showed. It gets its own lines now, at phone sizes. */
+.tw-table.tw-m-port.tw-watching .tw-actions > .tw-wcap { flex: none; min-height: 40px; max-height: 104px; font-size: 13.5px; }
+.tw-table.tw-m.tw-watching .tw-wcap-h, .tw-table.tw-m.tw-watching .tw-wcap-line small, .tw-table.tw-m.tw-watching .tw-wcap-line.tw-wcap-old { font-size: 12.5px; }
+.tw-table.tw-m.tw-watching .tw-wcap-h b { font-size: 13.5px; }
+/* R23 table2: the stack while an opponent's spell waits. Upright it was a sheet over the right two thirds of your
+   battlefield (and over the card the spell targeted); folded it was still a chip in the corner. Now it is a one-line BAR
+   across the top of your battlefield, and the battlefield gives it that room (your cards get a little smaller while
+   something is on the stack, never covered): the item that resolves next (its card, who, Spell / Ability, two lines of
+   its text) and the count. A tap on the bar opens the full sheet as before; a tap on the sheet's title folds it back.
+   On its side the sheet is a narrow column at the right of your battlefield, again with its own room. */
+.tw-table.tw-m-port .tw-mid:has(> .tw-stack:not(.tw-empty)) { padding-top: 64px; }
+.tw-table.tw-m-port .tw-mid .tw-stack { padding-bottom: 6px !important; }   /* the room for the docked chips under the stack column (44 / 84 px) squeezed the bar to 11 px; upright the chips sit at the board's bottom */
+.tw-table.tw-m-port .tw-mid .tw-stack:not(.tw-stack-open) { padding-bottom: 3px !important; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) { left: 2px; right: 2px; width: auto; max-width: none; height: 60px; max-height: 60px; flex-direction: row-reverse; align-items: stretch; gap: 4px; padding: 3px 4px; cursor: pointer; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) h4 { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 1px; min-width: 50px; min-height: 0; padding: 0 4px 14px; font-size: 11px; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) h4 .tw-stack-n { font-size: 15px; line-height: 1; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) h4::after { right: auto; left: 50%; top: auto; bottom: 7px; margin: 0 0 0 -4px; rotate: 45deg; }
+.tw-table.tw-m-port .tw-stack.tw-stack-open h4::after { rotate: -135deg; margin-top: -2px; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-stack-list { flex: 1 1 auto; flex-direction: row; overflow: hidden; padding: 0; gap: 0; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem:not(:first-child), .tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-yieldbtn { display: none; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem { flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; padding: 1px 8px 1px 3px; --cw: 35px; box-shadow: none; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt { flex: 1 1 auto; line-height: 1.25; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt, .tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt b, .tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt p { font-size: 12px; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt .tw-chip { font-size: 10.5px; padding: 0 5px; }
+.tw-table.tw-m-port .tw-stack:not(.tw-stack-open):where(:not(.tw-p2-sopen)) .tw-sitem-txt p { margin: 1px 0 0; -webkit-line-clamp: 2 !important; }
+.tw-table.tw-m-land .tw-mid:has(> .tw-stack:not(.tw-empty)) { padding-right: 216px; }
+.tw-table.tw-m-land .tw-stack:not(.tw-stack-min) { width: 212px; }
+.tw-table.tw-m-land .tw-stack h4 { min-height: 28px; }
+.tw-table.tw-m-land .tw-mid:has(> .tw-stack:not(.tw-empty)) .tw-dock { width: 212px; right: 2px; }   /* the docked chips stay inside the stack column */
+.tw-table.tw-m-land .tw-sitem { --cw: 34px; padding: 4px; }
+.tw-table.tw-m-land .tw-sitem.tw-top-item { --cw: 40px; }
+.tw-table.tw-m-land .tw-sitem-txt, .tw-table.tw-m-land .tw-sitem-txt b, .tw-table.tw-m-land .tw-sitem-txt p { font-size: 12px; }
+.tw-table.tw-m-land .tw-sitem .tw-yieldbtn { min-height: 30px; font-size: 11.5px; padding: 2px 8px; }
+/* R23 table2: board overview (phones). The magnifier chip shows on a phone when that board's cards are under ~46 px
+   (creatures) / ~36 px (lands, other permanents); it opens the board as a page of big cards (table.js renderBoard). */
+.tw-table .tw-bzoom { display: none; }
+.tw-table.tw-m :is(.tw-opp.tw-crowded, .tw-mid.tw-crowded) .tw-bzoom { display: inline-flex; color: var(--t-accent); border-color: color-mix(in srgb, var(--t-accent) 55%, var(--t-line)); }
+.tw-table.tw-m .tw-viewer { grid-template-rows: minmax(0, 100%); }   /* the page grew with its cards (auto row): a long graveyard / board never scrolled */
+.tw-table.tw-m .tw-mid .tw-bzoom-me { position: absolute; right: 4px; bottom: 4px; z-index: 31; height: 36px; padding: 0 8px; gap: 3px; background: var(--t-panel); box-shadow: var(--t-shadow); font-size: 13px; }
+.tw-table.tw-m-land .tw-mid .tw-bzoom-me { right: auto; left: 4px; }   /* on its side the stack column and the docked chips are at the right */
+.tw-table.tw-m-port .tw-mid:has(> .tw-dock > :not([hidden])) .tw-bzoom-me { bottom: 52px; }   /* above a docked away / reveal chip */
+.tw-table.tw-m .tw-boardov .tw-bo-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 12px; }
+.tw-table.tw-m .tw-boardov .tw-bo-h { margin: 14px 16px 2px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--t-dim); }
+.tw-table.tw-m .tw-boardov .tw-bo-h span { color: var(--t-accent); margin-left: 4px; }
+.tw-table.tw-m .tw-boardov .tw-grid { overflow: visible; padding: 8px 12px; }
+.tw-table.tw-m-port .tw-boardov .tw-grid.tw-bo-small { --cw: clamp(72px, calc((100vw - 64px) / 4), 120px) !important; }
+.tw-table.tw-m-land .tw-boardov .tw-grid { --cw: 104px; gap: 10px 8px; }
+.tw-table.tw-m-land .tw-boardov .tw-grid.tw-bo-small { --cw: 84px; }
+.tw-table.tw-m .tw-boardov .tw-card { position: relative; }
+.tw-table.tw-m .tw-boardov .tw-bo-n { position: absolute; top: -6px; right: -6px; z-index: 3; min-width: 28px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--t-accent); color: #1a1206; font-size: 13px; line-height: 24px; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.tw-table.tw-m .tw-boardov .tw-bo-empty { padding: 24px 16px; }
+.tw-table.tw-m .tw-boardov header { flex-wrap: wrap; row-gap: 0; }
+.tw-table.tw-m .tw-boardov header h3 { white-space: nowrap; }
+.tw-table.tw-m .tw-boardov header > .tw-dim { flex-basis: 100%; font-size: 13px; }
+.tw-table.tw-m .tw-boardov .tw-grid { padding-top: 12px; }
+.tw-table.tw-m .tw-boardov .tw-bo-foot { display: flex; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--t-line); }
+.tw-table.tw-m .tw-boardov .tw-bo-foot .tw-btn { flex: 1 1 0; min-height: 48px; justify-content: center; font-size: 15px; }
+.tw-table.tw-m .tw-boardov .tw-card.tw-tapped > .tw-face { filter: brightness(.62) saturate(.8); }
+.tw-table.tw-m .tw-boardov .tw-tapbadge { top: 34%; font-size: 12px; padding: 1px 9px; }
+/* R23 table2: 360-380 px upright: library, graveyard, exile, commander damage and three floating mana pips did not fit
+   your life row (the last count was cut off) */
+@media (max-width: 380px) {
+  .tw-table.tw-m-port .tw-me-stats .tw-stat { min-width: 0; padding: 0 3px; gap: 1px; }
+  .tw-table.tw-m-port .tw-me-stats .tw-stat .tw-ic { width: 1.1em; height: 1.1em; }
+  .tw-table.tw-m-port .tw-pool .tw-pip { font-size: 11px; }
+}
+/* R23 table2: upright, the turn banner ("Corvina's turn / Turn 5") sat exactly where the toasts start, so "Nothing to
+   play: turn passed" was written across it on every passed turn: the banner sits a little lower, over your board */
+.tw-table.tw-m-port .tw-turnbanner { top: 57%; }
+/* R23 table2: an aura / equipment shows as a name strip above its host. On a phone a host in the top row of a board
+   (an opponent's land with Abundant Growth) put that strip over the player's name and life in the board's header. The
+   board starts that much lower then. */
+.tw-table.tw-m .tw-field:has(> .tw-band-front .tw-hosting), .tw-table.tw-m .tw-field.tw-nocre.tw-nopw:has(> .tw-band-back .tw-hosting) { margin-top: 20px; }
+/* R23 table2: a creature pile's ×N pill sat bottom-centre, right over the left half of its own P/T box on a phone
+   (58 px cards read "×3 3"): in creature / planeswalker rows it sits left of centre, clear of P/T (the very corner
+   would sit under the P/T of the card before it in a squeezed row) */
+.tw-table.tw-m :is(.tw-r-cre, .tw-r-pw) .tw-countb { translate: -82% 0; min-width: 1.8em; }
+/* R23 table2: the opening hand on a phone on its side showed 4 cards and put the other 3 (and "7 cards · 3 lands")
+   below the fold: the hand is one row there */
+.tw-table.tw-m-land .tw-dlg:has(.tw-mull-sum, .tw-keepgrid) .tw-tiles-big { --cw: clamp(72px, calc((100vw - 140px) / 7 - 24px), 120px); }
+/* R26 targeting: during a target question a tab opens that board (it never targets the player). A tab whose board holds
+   legal targets glows in the target colour, with their count in a badge top left (mirroring the pin badge top right, so
+   the tab keeps its size and nothing moves). The player is targeted on their own board: avatar, name and life total. */
+.tw-otab.tw-tgtnav { cursor: pointer; }
+.tw-otab.tw-hastgt { border-color: var(--t-target); box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-target) 45%, transparent), 0 0 18px color-mix(in srgb, var(--t-target) 35%, transparent); }
+.tw-otab.tw-hastgt.tw-on { box-shadow: inset 0 -3px 0 var(--t-info), 0 0 0 2px color-mix(in srgb, var(--t-target) 45%, transparent), 0 0 18px color-mix(in srgb, var(--t-target) 35%, transparent); }
+.tw-otab.tw-hastgt:hover { background: color-mix(in srgb, var(--t-target) 12%, var(--t-panel)); }
+.tw-otab-tgtn { position: absolute; top: -8px; left: -6px; z-index: 1; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center;
+  border-radius: 10px; background: var(--t-target); color: #06101c; font-size: 11.5px; font-weight: 850; font-variant-numeric: tabular-nums; line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: auto; }
+.tw-table.tw-m .tw-otab-tgtn { top: -6px; left: -3px; }
+.tw-opp.tw-targetable .tw-opp-head { cursor: crosshair; }
+.tw-opp.tw-targetable .tw-life { border-color: var(--t-target); box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-target) 30%, transparent); }
+.tw-opp.tw-targetable .tw-opp-head:hover .tw-life, .tw-opp:has(.tw-opp-av.tw-snap) .tw-life { background: color-mix(in srgb, var(--t-target) 22%, var(--t-bg1)); box-shadow: 0 0 0 3px var(--t-target), 0 0 16px var(--t-target); }
+
+/* ------------------------------------------------------------------ R30b: desktop dock (F1 / F2)
+   The dock's row takes what the dock holds when that is more than the usual row (table.js fitDock sets --dock-row and
+   .tw-dock-grow only then); the loop offer's line wraps instead of ending in "..."; dock scroll areas get a dark bar */
+/* R33 layout (owner: "the windows and the borders around there, they'll move up and down"): the grown dock no longer
+   changes the table's rows (every board above moved up and shrank for one long question). It rises over the corner
+   of your board instead, like a pop-up, and goes back to its usual size with the next decision. */
+.tw-table:not(.tw-m) .tw-bottom { position: relative; }
+/* R33 layout: a desktop row is one card high whether it holds cards or not (an empty row was 4 px shorter) */
+.tw-table:not(.tw-m) .tw-field .tw-row { box-sizing: border-box; height: calc(var(--cw) * 1.396 + 8px); min-height: 0; }
+.tw-table.tw-dock-grow:not(.tw-m) .tw-actions { position: absolute; right: 0; bottom: 0; width: clamp(250px, 23vw, 340px); height: var(--dock-row);
+  z-index: 40; box-shadow: 0 -12px 28px rgba(0, 0, 0, .5); }
+/* 2026-12-18 (QA: the "While you were away" chip covered the grown dock's heading): the notices column ends above it */
+.tw-table.tw-dock-grow:not(.tw-m) .tw-dock { bottom: var(--dock-lift, 0px); }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: normal; overflow: visible; text-overflow: clip; }
+.tw-table:not(.tw-m) .tw-actions > .tw-optrow:has(.tw-loop-offer) { flex: none; overflow: visible; }
+.tw-actions, .tw-actions * { scrollbar-color: color-mix(in srgb, var(--t-ink) 28%, transparent) transparent; scrollbar-width: thin; }
+.tw-table:not(.tw-m) .tw-actions > :is(.tw-chips, .tw-dyn) { max-height: 30vh; flex: none; }
+.tw-table:not(.tw-m) .tw-actions > .tw-dyn > .tw-btn-atk:has(.tw-atk-n) { clip-path: none; }   /* R31 (P1): its count badge was cut at the top */
+/* R31 (P2 / P5): the dock's extra buttons wrap onto more lines and a long label wraps inside its button (no sideways
+   scroll, no "...": "Keep the current target: Soldier Token", "All -> Ajani Goldmane") */
+.tw-table:not(.tw-m) .tw-actions > .tw-dyn { flex-wrap: wrap; overflow-x: hidden; }
+.tw-table:not(.tw-m) .tw-actions > .tw-dyn > .tw-btn { max-width: 100%; white-space: normal; height: auto; min-height: 30px; text-align: center; }
+.tw-table:not(.tw-m) .tw-actions > .tw-dyn .tw-all-t { white-space: normal; overflow: visible; text-overflow: clip; }
+/* R31 (P3): next to a commander box your counters and the "Next draw" chip wrap inside your panel (the chip ran under the
+   commander and its name ended in "...") */
+.tw-table:not(.tw-m) .tw-me:has(.tw-me-cmd:not(.tw-cmd-none)) .tw-me-stats { flex-wrap: wrap; }
+.tw-table:not(.tw-m) .tw-me:has(.tw-me-cmd:not(.tw-cmd-none)) .tw-stat.tw-nextdraw { height: auto; min-height: 22px; flex-wrap: wrap; row-gap: 0; }
+.tw-table:not(.tw-m) .tw-me:has(.tw-me-cmd:not(.tw-cmd-none)) .tw-stat.tw-nextdraw b { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* 2026-12-17 house rules: "House rules: banned cards allowed" next to the turn (table.js houseChip). In the top bar's
+   flow, never over the board; shorter on narrow tables, a badge on phones (phone.css). */
+.tw-hr-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--t-warn, #e8b04a) 55%, var(--t-line)); background: color-mix(in srgb, var(--t-warn, #e8b04a) 12%, var(--t-bg1));
+  color: var(--t-ink); font-size: 12px; font-weight: 650; cursor: default; }
+.tw-hr-chip .tw-hr-i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 9px; letter-spacing: 0.02em;
+  color: var(--t-bg0, #0b1020); background: var(--t-warn, #e8b04a); }
+.tw-hr-chip .tw-hr-short { display: none; }
+@media (max-width: 1400px) { .tw-hr-chip .tw-hr-long { display: none; } .tw-hr-chip .tw-hr-short { display: inline; } }
+@media (max-width: 1180px) { .tw-hr-chip .tw-hr-short { display: none; } .tw-hr-chip { padding: 0 3px; } }
+/* 2026-12-17: the label a player-corner counter shows on hover (table.js statTip) */
+.tw-stat-tip { position: fixed; z-index: 90; max-width: 260px; padding: 6px 10px; border-radius: 8px; pointer-events: none;
+  background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); color: var(--t-ink);
+  font-size: 12.5px; font-weight: 500; line-height: 1.35; opacity: 0; visibility: hidden; transition: opacity .12s; }
+.tw-stat-tip.tw-on { opacity: 1; visibility: visible; }
+.tw-stat[data-tip] { cursor: help; }
+button.tw-stat[data-tip] { cursor: pointer; }
+/* 2026-12-17: commander damage YOUR commander dealt this opponent (their panel), tinted red so it stands out */
+.tw-stat-cdmg-out { border-color: color-mix(in srgb, var(--t-attack) 55%, var(--t-line)); background: color-mix(in srgb, var(--t-attack) 14%, var(--t-bg1)); }
+/* 2026-12-18 (QA F10): phone drawer: Save log left of the round close button */
+.tw-table.tw-m .tw-log header { padding-right: 108px; }
+.tw-table.tw-m .tw-log header .tw-logdl { right: 54px; }

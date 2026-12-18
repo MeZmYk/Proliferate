@@ -1,0 +1,48 @@
+---
+import release from '../release.json'
+const discussionUrl=import.meta.env.PUBLIC_DISCUSSIONS_LIVE==='1'?'https://github.com/'+release.repo+'/discussions':''
+const live=!!import.meta.env.PUBLIC_FEEDBACK_URL
+const topics = ['Table controls', 'More formats', 'Better AI', 'Online', 'Deck tools', 'Other'];
+---
+
+<form method="post" class="feedback-form" aria-label="Send product feedback">
+  <fieldset>
+    <legend>How likely are you to try it again?</legend>
+    <div class="rating-options">
+      {Array.from({ length: 5 }, (_, i) => i + 1).map((rating) => (
+        <label><input type="radio" name="rating" value={rating} required /> <span>{rating}</span></label>
+      ))}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>What should we build next? <small>Choose at least one</small></legend>
+    <div class="topic-options">
+      {topics.map((topic) => (
+        <label><input type="checkbox" name="wants" value={topic} /> <span>{topic}</span></label>
+      ))}
+    </div>
+  </fieldset>
+  <label class="comment-label" for="feedback-comment">Your suggestion <small>Optional</small></label>
+  <textarea id="feedback-comment" name="comment" rows="4" maxlength="2000" placeholder="What would you like to do in a game?"></textarea>
+  <button class="btn primary" type="submit">{live?'Send feedback':'Copy feedback'}</button>
+  <p class="feedback-note">{live?'Feedback goes to Formspree. Your comment stays out of analytics.':'The feedback inbox is not open yet. Copy your answers and post them where you found this page. Nothing is sent from here.'}</p>
+  <p class="feedback-status" data-feedback-status role="status" aria-live="polite"></p>
+  {discussionUrl&&<a class="discussion-link" href={discussionUrl} data-outbound target="_blank" rel="noopener noreferrer">Open a discussion on GitHub</a>}
+</form>
+
+<style>
+  .feedback-form { display: grid; gap: 1.25rem; color: var(--ink); }
+  fieldset { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg2); min-width:0; padding: .8rem; }
+  legend, .comment-label { font-weight: 650; }
+  small { color: var(--ink-dim); font-weight: 400; }
+  .rating-options, .topic-options { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .8rem; }
+  .rating-options label, .topic-options label { cursor: pointer; }
+  .rating-options input, .topic-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .rating-options span, .topic-options span { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: .45rem .75rem; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-dim); }
+  .rating-options input:checked + span, .topic-options input:checked + span { color: var(--ink); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .rating-options input:focus-visible + span, .topic-options input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
+  textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: .8rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg2); color: var(--ink); font: inherit; }
+  textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .feedback-note, .feedback-status { color: var(--ink-dim); font-size: .9rem; margin: 0; }
+  .discussion-link { color: var(--accent); }
+</style>

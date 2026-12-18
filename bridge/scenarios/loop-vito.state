@@ -1,0 +1,19 @@
+# R26 loops: the owner's game. Vito, Thorn of the Dusk Rose + Exquisite Blood vs three opponents: an infinite drain loop
+# where every Vito trigger asks "target opponent". You cast Chaplain's Blessing (gain 5) to start it. LoopTests sets the
+# opponents' life (p1life / p2life / p3life) for the loop's length.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chaplain's Blessing
+p0battlefield=Vito, Thorn of the Dusk Rose;Exquisite Blood;Plains;Plains;Swamp
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=20
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p3life=20
+p3battlefield=Mountain
+p3library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

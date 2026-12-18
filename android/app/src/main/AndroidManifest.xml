@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Proliferate for Android (docs/ANDROID-PLAN.md). One Activity with a WebView that loads the bundled web app from the
+     app's own server on 127.0.0.1 (same process). No storage permissions: decks come in through the share sheet or the
+     system file picker, one file at a time. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Play with friends on a home network: the phone's Wi-Fi address and router port forwarding (UPnP) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <application
+        android:name=".ProliferateApp"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Proliferate"
+        android:largeHeap="true"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- a deck list shared from another app (text) or a deck file shared / opened with Proliferate -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <!-- R22 p2p: a friend's invite link (http://<address>:<port>/r/CODE, from the host's QR code or a message)
+             opens Play with friends > Join with it filled in. Not an App Link (no domain to verify): Android 12+
+             opens such links in the browser unless the user picks Proliferate, so the browser's join page also
+             offers "Open in the Proliferate app" (proliferate://join/<address:port>/<CODE>, below).
+             2026-12-17: on an alias that exists only in the friends build (app/build.gradle.kts -Pfriends=true sets
+             onlineLinks); the public build does not offer to open invite links at all. -->
+        <activity-alias
+            android:name=".InviteLinks"
+            android:targetActivity=".MainActivity"
+            android:enabled="${onlineLinks}"
+            android:exported="true">
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:host="*" />
+                <data android:pathPattern="/r/.*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="proliferate" />
+                <data android:host="join" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

@@ -1,0 +1,15 @@
+# R33 rules: Norin the Wary as your commander; the OPPONENT casts Shock on their own turn. Norin's trigger exiles him;
+# the command-zone question is important; No -> he returns at that turn's end step (no tax, still cast 0 times).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=
+p0battlefield=Norin the Wary|IsCommander;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=Shock
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Mountain;Mountain;Mountain
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

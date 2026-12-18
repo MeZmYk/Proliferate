@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Viscera Seer sacrifices Doomed Traveler (scry 1, Spirit token), then Raise Dead returns it to your hand.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Raise Dead
+p0battlefield=Viscera Seer;Doomed Traveler;Swamp
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

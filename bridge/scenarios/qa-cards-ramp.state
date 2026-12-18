@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 ramp: Rampant Growth (basic, tapped), Cultivate and Kodama's Reach (two basics: one tapped onto the battlefield, one to hand), Farseek (Plains/Island/Swamp/Mountain card, tapped: Breeding Pool qualifies, a Forest does not).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Rampant Growth;Cultivate;Kodama's Reach;Farseek
+p0battlefield=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Plains;Island;Swamp;Mountain;Breeding Pool;Forest;Forest;Plains;Island;Mountain;Forest;Forest
+p1life=40
+p1hand=
+p1battlefield=Swamp
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

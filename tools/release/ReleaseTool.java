@@ -1,4 +1,4 @@
-// Proliferate release signing. GPL-3.0-or-later. Needs only a JDK 17+ (run as a single file: java ReleaseTool.java ...).
+// Proliferate release signing. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. Needs only a JDK 17+ (run as a single file: java ReleaseTool.java ...).
 //
 //   java tools/release/ReleaseTool.java keygen [--dir <folder outside the repository>] [--force]
 //        Makes the Ed25519 release key pair. Default folder: %USERPROFILE%\.proliferate-release\

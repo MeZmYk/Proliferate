@@ -1,0 +1,21 @@
+# QA a6 (M2): partner commanders deal commander damage SEPARATELY (CR 903.10a, 702.124). Tymna 11/11 and Thrasios 10/12 hit
+# Alice for 21 in all on turn 1: she lives (19 life, 11 + 10 commander damage). On turn 4 Tymna alone hits for 11 more:
+# 22 from Tymna, so Alice loses.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=
+p0battlefield=Tymna the Weaver|IsCommander|Counters:P1P1=9;Thrasios, Triton Hero|IsCommander|Counters:P1P1=9;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

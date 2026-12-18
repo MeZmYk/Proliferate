@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Servant of the Conduit enters: you get two energy counters (CR 107.14).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Servant of the Conduit
+p0battlefield=Forest;Forest
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

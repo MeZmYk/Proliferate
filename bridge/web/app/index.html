@@ -1,9 +1,9 @@
 <!doctype html>
-<!-- Proliferate app shell. GPL-3.0-or-later. Served by TesterServer at /app/ (see docs/APP-PLAN.md). -->
+<!-- Proliferate app shell. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. Served by TesterServer at /app/ (see docs/APP-PLAN.md). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><!-- R21 mscreens: viewport-fit for phone notches (safe-area insets in mobile.css) -->
 <meta name="color-scheme" content="dark">
 <script>
   // Relative paths need a trailing slash: /app -> /app/ (keeps ?api= and the #route).
@@ -17,8 +17,21 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="online.css"><!-- R10: Play with friends (views/online.js) -->
 <link rel="stylesheet" href="common/a11y.css"><!-- R10: text size + high contrast for the shell and the table (keyed on <html>) -->
+<link rel="stylesheet" href="mobile.css"><!-- R21 mscreens: phone / tablet / touch layout, scoped to html.mobile / .phone / .tablet / .touch (common/device.js) -->
 <script src="common/prefsync.js"></script><!-- R9: saved settings mirror; must run before any module reads localStorage -->
-<script type="module" src="shell.js"></script>
+<script type="module" src="common/device.js"></script><!-- R21 mscreens: sets html.mobile / .phone / .tablet / .touch before the shell draws -->
+<script type="module">
+  // R24 final: the app starts once the saved settings are in (common/prefsync.js, at most ~1.5 s: no blank page while the
+  // server is slow). A failed fetch of shell.js is tried again with a fresh URL (the browser keeps a failed module's error).
+  await (window.__prefsReady || null);
+  for (let n = 0; ; n++) {
+    try { await import(n ? `./shell.js?retry=${n}` : './shell.js'); break; } catch (e) {
+      console.warn(e);
+      if (n >= 3 || !/fetch|import|load/i.test(String(e && e.message))) { document.getElementById('main').innerHTML = '<div class="view"><div class="notice bad">Proliferate could not start. <button type="button" class="btn sm" onclick="location.reload()">Reload</button></div></div>'; break; }
+      await new Promise(r => setTimeout(r, 1000 * (n + 1)));
+    }
+  }
+</script>
 </head>
 <body>
 <a href="#main" class="sr-only" id="skip">Skip to content</a>
@@ -30,13 +43,15 @@
     </a>
     <a class="nav-item" href="#/home" data-route="home"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#home"></use></svg><span class="label">Home</span></a>
     <a class="nav-item" href="#/play" data-route="play"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#play"></use></svg><span class="label">Play</span></a>
-    <a class="nav-item" href="#/online" data-route="online"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#users"></use></svg><span class="label">Play with friends</span></a>
-    <a class="nav-item" href="#/decks" data-route="decks"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#decks"></use></svg><span class="label">Deck Library</span></a>
-    <a class="nav-item" href="#/lab" data-route="lab"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#lab"></use></svg><span class="label">Deck Lab</span></a>
+    <a class="nav-item" href="#/online" data-route="online"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#users"></use></svg><span class="label">Play with friends</span><span class="label-short" aria-hidden="true">Friends</span></a>
+    <a class="nav-item" href="#/decks" data-route="decks"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#decks"></use></svg><span class="label">Deck Library</span><span class="label-short" aria-hidden="true">Decks</span></a>
+    <a class="nav-item" href="#/lab" data-route="lab"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#lab"></use></svg><span class="label">Deck Lab</span><span class="label-short" aria-hidden="true">Lab</span></a>
     <div class="nav-sep" role="separator"></div>
     <a class="nav-item" href="#/settings" data-route="settings"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#settings"></use></svg><span class="label">Settings</span></a>
     <a class="nav-item" href="#/support" data-route="support"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#heart"></use></svg><span class="label">Support</span></a>
-    <a class="nav-item" href="#/about" data-route="about"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#info"></use></svg><span class="label">About &amp; Help</span></a>
+    <a class="nav-item" href="#/about" data-route="about"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#info"></use></svg><span class="label">About &amp; Help</span><span class="label-short" aria-hidden="true">About</span></a>
+    <!-- R21 mscreens: phones show a bottom tab bar; "More" (hidden on the desktop) opens Settings, Support and About as a sheet -->
+    <button type="button" class="nav-more" id="navMore" aria-haspopup="dialog" aria-expanded="false" aria-controls="moreSheet"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="label-short">More</span></button>
     <div class="nav-foot">
       <div class="server-dot" id="serverDot">Connecting…</div>
       <div class="tiny" style="margin-top:6px;opacity:.7">Unofficial fan project</div>

@@ -1,0 +1,20 @@
+# QA a6 (M2): commander damage follows the commander through zone changes (CR 903.10a "the same commander"). Ghalta (12/12) hits
+# Alice for 12, dies (Beast Within, Yes: command zone), is recast; on turn 4 it hits her for 12 more: 24 from Ghalta, she loses.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Beast Within
+p0command=
+p0battlefield=Ghalta, Primal Hunger|IsCommander;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

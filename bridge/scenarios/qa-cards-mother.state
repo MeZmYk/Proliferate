@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 Mother of Runes: the opponent's Lightning Bolt at your Grizzly Bears; Mother gives it protection from red in response: the Bolt fizzles.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0battlefield=Plains;Mother of Runes;Grizzly Bears
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=Lightning Bolt
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

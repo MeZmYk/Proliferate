@@ -1,0 +1,25 @@
+# QA a6 (M7): "each opponent" in a 4-player game. Bolt Carol (3 life: she leaves), then Exsanguinate X=3: Alice (2 life) and
+# Bob each lose 3 (Alice to -1, she leaves), Carol is gone and not counted; you gain 6 (the life actually lost, CR 119.3).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Lightning Bolt;Exsanguinate
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Mountain;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=2
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Plains
+p2library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p3life=3
+p3hand=
+p3command=Mister Fantastic|IsCommander
+p3battlefield=Plains
+p3library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

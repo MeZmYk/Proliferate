@@ -108,7 +108,10 @@ final class OptimizerPool {
         if (stats != null) return true;
         if (loadError != null) return false;
         try {
-            Map<String, List<Map.Entry<PaperCard, Integer>>> m = forge.deck.io.CardThemedMatrixIO.loadMatrix("Commander");
+            // 2026-12-17 speed: Forge already loaded this at start (deck generation); reading the 7 MB file again,
+            // unbuffered, made the first Optimize take 7-9 s. Read it here only if Forge did not.
+            Map<String, List<Map.Entry<PaperCard, Integer>>> m = forge.deck.CardRelationMatrixGenerator.cardPools.get("Commander");
+            if (m == null || m.isEmpty()) m = forge.deck.io.CardThemedMatrixIO.loadMatrix("Commander");
             if (m == null || m.isEmpty()) { loadError = "Forge's Commander deck data (res/deckgendecks/Commander.dat) is missing"; return false; }
             Map<String, Map<String, Integer>> bc = new HashMap<>();
             Map<String, Integer> nn = new HashMap<>(), masks = new HashMap<>(), cardMask = new HashMap<>();

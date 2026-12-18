@@ -1,5 +1,5 @@
 // Proliferate: R13 "Online deck insights" (Deck Lab). One place for the switch, the one-time notice, the shared
-// insights request and store links. GPL-3.0-or-later.
+// insights request and store links. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // The switch lives in app.settings.onlineInsights (mirrored by prefsync like every app.settings key):
 //   undefined/null = never asked (the Deck Lab shows the one-time notice), true = on, false = off.
@@ -111,6 +111,7 @@ export function mountConsent(host) {
   }
   host.innerHTML = `<div class="ins-ask" role="region" aria-label="Online deck insights">
     <p><b>Online deck insights:</b> Proliferate can look up today's card prices (Scryfall, which includes a background download of its card data at most once a day) plus combos and a second-opinion bracket (Commander Spellbook). Only card names are sent. You can change this in Settings.</p>
+    <p class="ins-short ph-only"><b>Look up prices and combos online?</b> Only card names are sent (Scryfall, Commander Spellbook). Change it any time in Settings.</p><!-- R29 screens: a phone gets this short line instead (mobile.css) -->
     <div class="acts"><button type="button" class="btn sm primary" data-ins="on">${icon('check', 'sm')} Turn on</button><button type="button" class="btn sm ghost" data-ins="off">Not now</button></div></div>`;
   host.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { host.innerHTML = ''; setInsights(b.dataset.ins === 'on'); });
   return true;

@@ -1,4 +1,4 @@
-// Card inspection in three tiers: hover preview, pinned detail panel, zone viewers. GPL-3.0-or-later.
+// Card inspection in three tiers: hover preview, pinned detail panel, zone viewers. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Reading a card never pauses or blocks the game.
 
 import { el, esc, icon, manaPips, richText, isCreature, shortLabel } from './util.js';
@@ -7,6 +7,7 @@ import { chosenLines } from './cards.js';   // R15 table-prompts2
 import { keywordHtml } from './keywords.js';   // R15 newcomer: Forge's keyword reminders in the details panel
 
 const HOVER_MS = 450;          // QA #12: long enough that sweeping over cards never pops previews
+const LONG_MS = 430;           // R21 mtable: a finger held still this long on a card shows its preview
 
 export function createInspector(ctx) {
   const { root } = ctx;
@@ -14,6 +15,7 @@ export function createInspector(ctx) {
   const pin = root.querySelector('.tw-pin');
   const viewer = root.querySelector('.tw-viewer');
   let timer = 0, hovered = null, pinnedId = null;
+  let touchPrev = false, lpTimer = 0, lpUpAt = 0;   // R21 mtable: the long-press preview (it stays until the next tap)
   const oracle = new Map();          // name -> lookup answer (or pending promise)
 
   /** Rules text: card.text, then a cached lookup, then the decision options' ability text. */
@@ -92,28 +94,77 @@ export function createInspector(ctx) {
     e.addEventListener('pointerenter', ev => {
       if (ev.pointerType === 'touch') return;
       hovered = e; clearTimeout(timer);
+      prefetchLarge(e._card);   // 2026-12-18 perf: the big picture is on its way while the hover delay runs
       if (quiet(e)) return;
-      timer = setTimeout(() => show(e), ctx.arrows.aiming && !e.closest('.tw-modal, .tw-pin, .tw-viewer') ? HOVER_MS * 2.2 : HOVER_MS);
+      const aiming = ctx.arrows.aiming && !e.closest('.tw-modal, .tw-pin, .tw-viewer');
+      // 2026-12-18 perf: a preview already showing (or just left for this card) switches to this card at once
+      if (!aiming && isWarm()) { show(e); return; }
+      timer = setTimeout(() => show(e), aiming ? HOVER_MS * 2.2 : HOVER_MS);
     });
     e.addEventListener('pointerleave', ev => {
+      if (ev.pointerType === 'touch' || ev.pointerType === 'pen') return;   // R21 mtable: the finger lifting keeps the long-press preview
       if (hovered === e) hovered = null;
+      if (!preview.hidden && !touchPrev) warmUntil = performance.now() + WARM_MS;
       hide();
       // R9: from an attachment's strip back onto its host card (which never saw a new pointerenter): preview the host
       const to = ev.relatedTarget?.closest?.('.tw-card');
       if (to && to !== e && to.contains(e) && !quiet(to) && ev.pointerType !== 'touch') {
         hovered = to;
-        timer = setTimeout(() => show(to), HOVER_MS);
+        if (isWarm() && !ctx.arrows.aiming) show(to);
+        else timer = setTimeout(() => show(to), HOVER_MS);
       }
     });
     // R8: a press (click or the start of a drag) hides the preview at once and cancels a pending one
     e.addEventListener('pointerdown', () => hide());
+    // R21 mtable: a finger has no hover. Held still on a card for ~0.43 s it shows the same big preview, in the same spot;
+    // the preview stays after the finger lifts, with a Details button (the right-click panel), and the next tap anywhere
+    // closes it. Lifting the finger plays nothing (table.js checks e._lpAt); moving it first scrolls / drags as before.
+    e.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+      clearTimeout(lpTimer);
+      const x0 = ev.clientX, y0 = ev.clientY, id = ev.pointerId;
+      const off = () => { clearTimeout(lpTimer); e._touchPress = false; removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', off, true); };
+      const mv = m => { if (m.pointerId === id && Math.hypot(m.clientX - x0, m.clientY - y0) > 10) off(); };
+      const up = u => { if (u.pointerId !== id) return; if (e._lpAt && Date.now() - e._lpAt < 5000) lpUpAt = Date.now(); off(); };
+      e._touchPress = true;
+      addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', off, true);
+      lpTimer = setTimeout(() => longPress(e), LONG_MS);
+    });
     // R8 (owner): right-click opens the detail panel; right-click on the same card again (or anywhere else) closes it,
     // another card switches to it. While an arrow is live the arrow layer puts it away first (arrows.js), then this runs.
     e.addEventListener('contextmenu', ev => {
+      // R21 mtable: a phone's own long press (Android fires contextmenu) is the long-press preview, never a second panel
+      if (ev.pointerType === 'touch' || e._touchPress || Date.now() - (e._lpAt || 0) < 1500) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (!(Date.now() - (e._lpAt || 0) < 1500)) { clearTimeout(lpTimer); longPress(e); }
+        return;
+      }
       if (ctx.arrows.aiming && !e.closest('.tw-modal, .tw-pin, .tw-viewer')) return;
       ev.preventDefault(); ev.stopPropagation(); hide(); togglePin(e._card);
     });
   }
+
+  /** R21 mtable: the long-press preview (see bind). */
+  function longPress(e) {
+    if (ctx.dragging || !e.isConnected || quiet(e)) return;
+    e._lpAt = root._lpAt = Date.now();
+    clearTimeout(timer);
+    // R27 touch: a tap already shows the card (touch.js); a long press is the right-click: the details panel
+    if (e._card && !e.closest('.tw-pin, .tw-preview') && ctx.touchLongPress?.(e)) { try { navigator.vibrate?.(10); } catch { /* not allowed */ } return; }
+    hovered = e; touchPrev = true;
+    show(e);
+    try { navigator.vibrate?.(10); } catch { /* not allowed */ }
+  }
+  // the next tap anywhere but the preview closes it; that tap still does what it does (like the right-click panel)
+  root.addEventListener('pointerdown', ev => { if (touchPrev && !preview.hidden && !ev.target.closest?.('.tw-preview')) hide(); }, true);
+  preview.addEventListener('click', ev => {
+    const b = ev.target.closest?.('.tw-prev-more');
+    const c = hovered?._card;
+    hide();
+    if (b && c) openPin(ctx.findCard(c.id) || c);
+  });
+  // a click that comes from the finger that ended a long press does nothing (Android may still send one)
+  addEventListener('click', ev => { if (Date.now() - lpUpAt < 450) { lpUpAt = 0; ev.stopPropagation(); ev.preventDefault(); } }, { capture: true, signal: ctx.signal });
 
   /**
    * No preview while dragging, or for table cards behind an open question dialog. Cards inside the dialog (galleries,
@@ -129,11 +180,12 @@ export function createInspector(ctx) {
     const c = e._card;
     if (!c || !e.isConnected || quiet(e) || hovered !== e) return;
     fetchOracle(c, () => { if (hovered === e && !preview.hidden) show(e); });
-    if (!cachedUrl(c)) imageUrl(c).then(() => { if (hovered === e && !preview.hidden) fill(); });
+    if (!cachedUrl(c)) imageUrl(c).then(u => { if (u && hovered === e && !preview.hidden) fill(); });
     const fill = () => {
-      preview.innerHTML = `<div class="tw-prev-img ${cachedUrl(c) ? '' : 'tw-noimg'}">${imgHtml(c, true) || `<div class="tw-prev-frame">${esc(c.name)}</div>`}</div><div class="tw-prev-txt">${detailsHtml(c, false)}</div>`;
+      preview.innerHTML = `<div class="tw-prev-img ${cachedUrl(c) ? '' : 'tw-noimg'}">${imgHtml(c, true) || `<div class="tw-prev-frame">${esc(c.name)}</div>`}</div><div class="tw-prev-txt">${detailsHtml(c, false)}${touchPrev ? `<button class="tw-prev-more" type="button">${icon('eye')} Details</button>` : ''}</div>${touchPrev ? `<div class="tw-prev-acts"><button class="tw-prev-close" type="button">${icon('close')} Close</button><button class="tw-prev-more tw-prev-more2" type="button">${icon('eye')} Details</button></div>` : ''}`;   // R21 mtable: Details (touch); R22 mobileux: + a Close / Details row (a phone shows the preview full screen)
     };
     fill();
+    preview.classList.toggle('tw-prev-touch', touchPrev);   // R21 mtable
     preview.hidden = false;
     place(e);
     preview.classList.remove('tw-in'); void preview.offsetWidth; preview.classList.add('tw-in');
@@ -192,21 +244,37 @@ export function createInspector(ctx) {
     preview.classList.toggle('tw-prev-high', high);
     preview.style.translate = `${x2}px ${Math.round(y)}px`;
   }
-  function hide() { clearTimeout(timer); preview.hidden = true; }
+  function hide() { clearTimeout(timer); preview.hidden = true; if (touchPrev) { touchPrev = false; preview.classList.remove('tw-prev-touch'); } }
+  // 2026-12-18 perf: moving from a previewed card to the next one (within WARM_MS) shows the next one without the delay;
+  // the first preview still waits HOVER_MS, so sweeping over the table pops nothing
+  const WARM_MS = 400;
+  let warmUntil = 0;
+  const isWarm = () => (!preview.hidden && !touchPrev) || performance.now() < warmUntil;
+  const prefetched = new Set();
+  function prefetchLarge(c) {
+    const u = c && cachedUrl(c), big = u && largeUrl(u);
+    if (!big || big === u || prefetched.has(big)) return;   // a local picture is already the full one (and loaded)
+    if (prefetched.size > 400) prefetched.clear();
+    prefetched.add(big);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = big;
+  }
 
   // ---------------------------------------------------------------- tier 2: pinned panel
   function openPin(c) {
     if (!c) return;
     pinnedId = c.id;
     fetchOracle(c, () => { if (pinnedId === c.id) openPin(ctx.findCard(c.id) || c); });
-    if (!cachedUrl(c)) imageUrl(c).then(() => { if (pinnedId === c.id) openPin(ctx.findCard(c.id) || c); });
+    if (!cachedUrl(c)) imageUrl(c).then(u => { if (u && cachedUrl(c) && pinnedId === c.id) openPin(ctx.findCard(c.id) || c); });   // R29: no picture (face-down, hidden): resolves null at once; re-opening looped forever
     const opts = (ctx.decision?.options || []).filter(o => o.card?.id === c.id);
     const text = textFor(c);
     const related = relatedTokens(c, text);
     // R8: a card in your own graveyard / exile is yours too (no "Always let … resolve" for it)
     const meP = ctx.player?.(ctx.me);
     const mine = ctx.controllerOf(c.id) === ctx.me || ['graveyard', 'exile'].some(z => (meP?.[z] || []).some(x => x.id === c.id));
-    const optLabel = o => ctx.decision?.kind === 'target' ? 'Choose as the target' : esc(o.ability && o.kindOf === 'ability' ? o.ability : shortLabel(o.label));
+    // R30 (p3): the cost is drawn as pips in front of the label: the label does not say "{1}{U}{B}:" again
+    const optLabel = o => ctx.decision?.kind === 'target' ? 'Choose as the target' : esc(String(o.ability && o.kindOf === 'ability' ? o.ability : shortLabel(o.label)).replace(/^\s*(?:\{[^}]+\}\s*,?\s*)+:\s*/, ''));
     const yielded = ctx.settings.stops.yieldTo.includes(c.name);
     pin.innerHTML = `<button class="tw-x" title="Close (Esc)">${icon('close')}</button>
       <div class="tw-pin-img">${imgHtml(c, true) || `<div class="tw-prev-frame">${esc(c.name)}</div>`}</div>
@@ -214,7 +282,9 @@ export function createInspector(ctx) {
         ${opts.length ? `<h4>Available now</h4><div class="tw-pin-opts">${opts.map(o => `<button data-oid="${o.id}" class="${o.affordable === false ? 'tw-unaff' : ''}">${manaPips(o.cost)}<span>${optLabel(o)}</span>${o.affordable === false ? (o.maybe === false ? '<i>Not enough mana now</i>' : '<i>May not be affordable</i>') : ''}</button>`).join('')}</div>` : ''}
         ${related.length ? `<h4>Related</h4><div class="tw-pin-rel"></div>` : ''}
         ${!mine && c.name ? `<h4>Stops</h4><label class="tw-check"><input type="checkbox" class="tw-yield" ${yielded ? 'checked' : ''}> Always let ${esc(c.name)} resolve <i class="tw-dim">(still stops if it targets you)</i></label>` : ''}
+        ${ctx.holdUp ? ctx.holdUp.detailsHtml(c, esc) : ''}
       </div>`;
+    ctx.holdUp?.bindDetails(pin, c);   // R26 mana: "Keep mana open for <card>" (a card in your hand)
     const relBox = pin.querySelector('.tw-pin-rel');
     for (const t of related) relBox.append(ctx.cards.copy(t));
     pin.querySelector('.tw-x').onclick = closePin;

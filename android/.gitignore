@@ -1,0 +1,13 @@
+# Proliferate for Android: build outputs and machine-specific files (the root .gitignore has the rest)
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+signing.properties
+.idea/
+.cxx/
+captures/

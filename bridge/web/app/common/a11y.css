@@ -1,5 +1,5 @@
 /* Proliferate R10 value pack: Settings › Display "Text size" and "High contrast", for the shell AND the game table.
-   GPL-3.0-or-later. Keyed only on <html> (common/store.js applyA11y): data-text-size="115|130" and class="high-contrast",
+   Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. Keyed only on <html> (common/store.js applyA11y): data-text-size="115|130" and class="high-contrast",
    so app.css and table/*.css stay untouched. Linked from index.html after app.css.
 
    Text size: the screens are sized in px, so the text-heavy boxes are scaled with CSS zoom (text and the box grow

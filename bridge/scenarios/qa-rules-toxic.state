@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Pestilent Syphoner (1/1 flying toxic 1) unblocked: 1 damage AND 1 poison counter (CR 702.164b).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Pestilent Syphoner
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

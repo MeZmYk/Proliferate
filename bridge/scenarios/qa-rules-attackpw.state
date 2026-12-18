@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Hill Giant attacks the Opponent's Garruk Wildspeaker (loyalty 3): 3 damage removes 3 loyalty, Garruk goes to the graveyard; the player takes nothing (CR 306.8, 704.5i).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Hill Giant
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Garruk Wildspeaker|Counters:LOYALTY=3
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

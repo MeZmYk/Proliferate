@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Proliferate</string>
+    <string name="unpacking">Getting the card database ready (first start after an install or update)…</string>
+    <string name="loading">Starting Proliferate…</string>
+    <string name="start_failed">Proliferate could not start: %1$s</string>
+</resources>

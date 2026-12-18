@@ -153,6 +153,58 @@ public final class Release {
         return new Config(repo, channel.isEmpty() ? "stable" : channel, key, url == null || url.isBlank() ? null : url.trim());
     }
 
+    // ------------------------------------------------------------------ build flavour: online play (2026-12-17)
+
+    /**
+     * The build's own release.properties "online=" (bridge.jar's copy, else the project's): true = the friends build
+     * (Play with friends works), false = the public build ("Coming soon", no online networking). Missing = off.
+     * tools/package-app.ps1 -Friends and the Android build with -Pfriends=true write online=on into their copy only.
+     */
+    static boolean onlineInBuild() {
+        return on(property("online", "off"));
+    }
+
+    /**
+     * Whether online play (OnlineHost: hosting, joining, the relay link, Wi-Fi discovery, UPnP) is on in this process:
+     * the system property proliferate.online (tests: LiveTests sets "on"; the online-off tests set "off"), else the
+     * build's release.properties
+     * (onlineInBuild). Local games against the AI over the local WebSocket never depend on it.
+     */
+    static boolean onlineEnabled() {
+        // R35 review: only the test JVM's system property may override the build (no environment variable: a public build
+        // must not be switched to the untested online play by anyone who sets one)
+        String p = System.getProperty("proliferate.online");
+        if (p != null && !p.isBlank()) return on(p);
+        return onlineInBuild();
+    }
+
+    /** "friends" (online=on in this build's release.properties) or "public": the updater keeps it (AppUpdate). */
+    static String flavour() { return onlineInBuild() ? "friends" : "public"; }
+
+    private static boolean on(String v) {
+        String s = v == null ? "" : v.trim().toLowerCase(Locale.ROOT);
+        return s.equals("on") || s.equals("true") || s.equals("yes") || s.equals("1");
+    }
+
+    /** One value of release.properties (bridge.jar's copy, else the project's), or def. */
+    static String property(String name, String def) {
+        Properties p = new Properties();
+        String text = readResource("release.properties");
+        try {
+            if (text == null) {
+                Path f = findUp("release.properties");
+                if (f != null) text = Files.readString(f);
+            }
+            if (text != null) {
+                try (Reader r = new StringReader(text)) { p.load(r); }
+            }
+        } catch (IOException e) {
+            return def;
+        }
+        String v = p.getProperty(name);
+        return v == null ? def : v.trim();
+    }
+
     private static String env(String name, String def) {
         String v = System.getenv(name);
         return v == null || v.isBlank() ? def : v;
@@ -160,7 +212,7 @@ public final class Release {
 
     private static String readResource(String name) {
         try (InputStream in = Release.class.getResourceAsStream(name)) {
-            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return in == null ? null : new String(IoCompat.readAll(in), StandardCharsets.UTF_8);   // R21 android: IoCompat (Android 8-12)
         } catch (IOException e) {
             return null;
         }

@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Serra Angel (4/4 flying vigilance) attacks: Grizzly Bears can't block it, Giant Spider (reach) can (CR 702.9b, 702.17b); vigilance: it stays untapped (702.20b). (The Plains in hand only makes the bridge give You priority in the second main phase, so the test sees marked damage.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains
+p0battlefield=Serra Angel
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Grizzly Bears;Giant Spider
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Fencing Ace (1/1 double strike) wearing Basilisk Collar, unblocked: it deals damage twice, lifelink gains twice (CR 702.4b, 702.15b): Opponent 18, you 22.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Fencing Ace|Id:302;Basilisk Collar|AttachedTo:302
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

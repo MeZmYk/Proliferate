@@ -1,0 +1,15 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 recursion: Eternal Witness (Lightning Bolt back to hand), Reanimate (the opponent's Serra Angel, lose 5), Animate Dead (your Shivan Dragon, 4/5).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Eternal Witness;Reanimate;Animate Dead
+p0battlefield=Forest;Forest;Forest;Swamp;Swamp;Swamp
+p0graveyard=Lightning Bolt;Shivan Dragon
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Plains
+p1graveyard=Serra Angel
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

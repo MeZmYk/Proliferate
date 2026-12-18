@@ -1,4 +1,4 @@
-// R10 formats: the table's variant layer. GPL-3.0-or-later.
+// R10 formats: the table's variant layer. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Planechase: the current plane as a wide card at the top centre (hover = preview, click = details) and the planar die
 // button ({cost} = rolls already taken this turn). Archenemy: who the Archenemy is, the ongoing schemes and the scheme
 // just set in motion. Team battle (Two-Headed Giant): the teams with their shared life, shown once per team, and an
@@ -57,9 +57,15 @@ export function createVariants(ctx, root) {
     return wrap;
   }
 
+  let collapseChecked = false, collapseTries = 0;
   function render(s) {
     const v = s && s.variant;
     decorate(s, v);
+    // R29 (M9): on a phone the panel starts folded (it covered your chip, commander and hand); ▾ opens it
+    if (!collapseChecked && v && (v.planechase || v.archenemyGame || v.teams)) {
+      if (root.classList.contains('tw-p2')) { collapseChecked = true; collapsed = true; }
+      else if (++collapseTries > 4) collapseChecked = true;   // (the phone classes come with the first layout)
+    }
     if (!v || (!v.planechase && !v.archenemyGame && !v.teams)) { if (!bar.hidden) { bar.hidden = true; reserve(); } lastSig = ''; return; }
     const die = dieOption();
     const sig = JSON.stringify([v.planes?.map(p => p.id), v.planarController, v.dieRollsThisTurn, v.lastRoll, v.archenemy,
@@ -176,7 +182,8 @@ export function createVariants(ctx, root) {
         host.after(b);
       } else if (!ally && b) b.remove();
       const life = e.querySelector('.tw-otab-life, .tw-life');
-      if (life) life.title = dup ? `Shared team life (${t.players.join(' + ')})` : 'Life';
+      // 2026-12-18 (QA): an opponent tab's life labels itself at once (table.js data-tip); no slow "Life" tooltip on top
+      if (life) { if (dup) life.title = `Shared team life (${t.players.join(' + ')})`; else if (life.classList.contains('tw-otab-life')) life.removeAttribute('title'); else life.title = 'Life'; }
     });
     const me = root.querySelector('.tw-me');
     if (me) me.classList.toggle('tw-vteam-me', teamOf.size > 0);
@@ -192,5 +199,9 @@ export function createVariants(ctx, root) {
   }
 
   // R15 table-visual: table.js calls refit() when its stylesheet has loaded and when the window changes size (top strip or side strip)
-  return { render, captionHtml, roll, refit: () => { if (!bar.hidden) reserve(); } };
+  return { render, captionHtml, roll, refit: () => {
+    // R29 (M9): the phone classes arrive with the first layout: a panel drawn before them folds now
+    if (!collapseChecked && !bar.hidden && root.classList.contains('tw-p2')) { collapseChecked = true; collapsed = true; lastSig = ''; render(ctx.state); return; }
+    if (!bar.hidden) reserve();
+  } };
 }

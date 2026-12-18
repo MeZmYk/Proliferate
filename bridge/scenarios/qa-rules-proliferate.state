@@ -1,0 +1,13 @@
+# QA 0.2.1 a7 (QaRulesTests): Steady Progress: proliferate (choose your Grizzly Bears and the Opponent, not the Opponent's Runeclaw Bear), draw a card (CR 701.27a).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Steady Progress
+p0battlefield=Grizzly Bears|Counters:P1P1=1;Island;Island;Island
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Runeclaw Bear|Counters:P1P1=1
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1counters=POISON=1

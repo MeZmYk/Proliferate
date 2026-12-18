@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Charging Monstrosaur (5/5 trample, red) blocked by Paladin en-Vec (pro red): lethal (2) must still be assigned to the Paladin, only 3 tramples over (CR 702.19c); the Paladin's damage is prevented. (The Plains in hand only makes the bridge give You priority in the second main phase, so the test sees marked damage.)
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Plains
+p0battlefield=Charging Monstrosaur
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Paladin en-Vec
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

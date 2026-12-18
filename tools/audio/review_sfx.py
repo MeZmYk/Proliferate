@@ -1,4 +1,4 @@
-# Listen-by-analysis for Proliferate's sound effects. GPL-3.0-or-later.
+# Listen-by-analysis for Proliferate's sound effects. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 #   python tools/audio/review_sfx.py BEFORE_DIR AFTER_DIR [OUT_DIR]
 # Decodes every <name>_<n>.ogg in both folders (ffmpeg), measures loudness (same ~LUFS estimate as render_sfx.py),
 # duration, peak, DC offset, first/last sample level (clicks), the 2-5 kHz share of the energy and the sharpest

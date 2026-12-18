@@ -1,7 +1,7 @@
 // Proliferate: Deck Lab "Real curve" tab (R10 real curve). "Your mana curve on paper isn't your real game plan":
 // printed vs effective curve stacked by role, role counts, plain advice and what the deck really did in test games.
 // Data: POST /api/curve (RealCurve.java static analysis + CurveStats.java measured games). Everything is estimated.
-// GPL-3.0-or-later.
+// Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { esc, icon, cardName, toast } from '../common/ui.js';
 import { api, post } from '../common/api.js';
 
@@ -69,7 +69,7 @@ export function renderCurve(body, ctx) {
           <section class="rc-roles" aria-label="Roles">
             <h3>Roles</h3>
             <div class="rc-role-list">${ROLE_ORDER.filter(k => counts[k]).map(k => `<button type="button" class="rc-role${role === k ? ' on' : ''}" data-role="${k}" aria-pressed="${role === k}"><i class="sw ${groupOf(k)}"></i>${ROLE_LABEL[k]}<b>${counts[k]}</b></button>`).join('')}</div>
-            <div class="rc-cards" id="rcCards">${role ? roleCards(role) : '<p class="tiny dim">Click a role to see its cards and why (hover a name for the card).</p>'}</div>
+            <div class="rc-cards" id="rcCards">${role ? roleCards(role) : `<p class="tiny dim">${document.documentElement.classList.contains('touch') ? 'Tap a role to see its cards and why (tap a name for the card).' : 'Click a role to see its cards and why (hover a name for the card).'}</p>`}</div>
           </section>
         </div>
         <div class="rc-bottom">
@@ -136,7 +136,8 @@ function measuredHtml(m, older) {
 
 /** Original SVG: per mana value a faded printed bar and a solid effective bar, both stacked by group. */
 function chartSvg(printed, effective) {
-  const W = 560, H = 218, padL = 26, padB = 22, padT = 16;   // R17 lab: room for the tallest bar's total (it was cut off)
+  // R23 shell: a phone held upright draws this ~300 px wide; at 560 units its numbers shrank to ~6 px, so it gets a narrower drawing
+  const W = document.documentElement.classList.contains('phone') && innerWidth < 600 ? 340 : 560, H = 218, padL = 26, padB = 22, padT = 16;   // R17 lab: room for the tallest bar's total (it was cut off)
   const n = Math.max(printed.length, effective.length) || 8;
   const max = Math.max(1, ...printed.map(b => b.total || 0), ...effective.map(b => b.total || 0));
   const step = Math.max(2, Math.ceil(max / 4));

@@ -1,0 +1,13 @@
+# QA 0.2.1 a8 (QaCardsTests): M10 Teferi's Protection: the opponent casts Lava Axe at you; in response: your life can't change, protection from everything, your permanents phase out (back at your untap).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Teferi's Protection
+p0battlefield=Plains;Plains;Plains;Grizzly Bears
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=Lava Axe
+p1battlefield=Mountain;Mountain;Mountain;Mountain;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

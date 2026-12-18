@@ -1,0 +1,13 @@
+# QA 0.2.1 a7 (QaRulesTests): Think Twice from your graveyard by flashback: draw a card, then it is exiled (CR 702.34a).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Island;Island;Island
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0graveyard=Think Twice

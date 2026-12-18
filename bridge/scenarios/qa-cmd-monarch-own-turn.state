@@ -1,0 +1,21 @@
+# QA a6 (M7): the monarch leaves during their OWN turn (CR 724.4: the active player is leaving, so the next player in turn order
+# becomes the monarch) and the turn order goes on (CR 800.4). T1 you pass. T2 Alice casts Palace Jailer (monarch), Bob Bolts
+# her at her end step (3 life): Bob is the monarch, turn 3 is Bob's, turn 4 yours.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Grizzly Bears;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=3
+p1hand=Palace Jailer
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Plains;Plains;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p2life=40
+p2hand=Lightning Bolt
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

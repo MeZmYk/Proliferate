@@ -1,4 +1,4 @@
-// R10 goldfish: the Practice (goldfish) table's sandbox tools and session summary. GPL-3.0-or-later.
+// R10 goldfish: the Practice (goldfish) table's sandbox tools and session summary. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Shown ONLY when the server marks the game as practice (state.practice, SandboxSupport.java); a normal game never
 // builds any of this. Every tool is a {"type":"sandbox","op":...} message, applied by the server on Forge's game thread
 // while you have priority (docs/PROTOCOL.md "Practice (goldfish) and sandbox tools"); the server logs it as "[Sandbox] ...".
@@ -33,15 +33,20 @@ export function createSandbox(ctx, { signal, recap } = {}) {
   const priorityOpen = () => !!(ctx.decision && ctx.decision.kind === 'priority' && !ctx.gameIsOver && !(ctx.isOut && ctx.isOut()));
   const dummy = () => info?.dummy || 'Dummy';
   // R15 live-modes: these are YOUR turns; "Turn 7" stood next to the game's "Turn 13" in the top bar
-  const turnText = p => `Your turn ${p.turn || 0} · ${p.damageTotal || 0} damage to the dummy`;
+  // 2026-12-18 (QA F16): "Your 4th turn" (your own turn count), so it does not read against the top bar's game "Turn 9"
+  const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const turnText = p => `Your ${ordinal(p.turn || 0)} turn · ${p.damageTotal || 0} damage to the dummy`;
 
   function build() {
-    built = true;
     btn = el('button', 'tw-ibtn tw-b-sandbox', `${IC.flask}<span>Practice</span>`);
     btn.title = 'Practice tools: add cards, draw, set life, untap, mana, extra turns, reset (P)';
     btn.setAttribute('aria-label', 'Practice tools');
     const bar = $('.tw-topbtns');
-    bar.insertBefore(btn, $('.tw-b-log') || bar.firstChild);
+    // R29 (M9): on a phone the Log button lives in the More menu (table.js foldTop), not in this bar: inserting before
+    // it threw (a blank practice table); Practice then goes into More too
+    const lg = bar.querySelector(':scope > .tw-b-log');
+    bar.insertBefore(btn, lg || bar.firstChild);
+    ctx.refold?.();
     btn.onclick = () => toggle();
     chip = el('button', 'tw-sbx-chip');
     chip.title = 'Practice session: your turns and the damage dealt to the dummy. Click for the summary.';
@@ -72,12 +77,13 @@ export function createSandbox(ctx, { signal, recap } = {}) {
       if (!root.isConnected || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
       if (e.key === 'p' || e.key === 'P') { e.preventDefault(); toggle(); }
     }, { signal });
+    built = true;   // R29 (M9): only once it all stands (a throw above used to leave a half-built tool that threw on every state)
   }
 
   function toggle(force) {
     if (!built) return;
     drawer.hidden = force != null ? !force : !drawer.hidden;
-    if (!drawer.hidden) { $('.tw-log').hidden = true; $('.tw-settings').hidden = true; const h = $('.tw-help'); if (h) h.hidden = true; renderDrawer(); setTimeout(() => drawer.querySelector('[data-name]')?.focus(), 30); }   // R15 final-table: the help drawer too
+    if (!drawer.hidden) { $('.tw-log').hidden = true; $('.tw-settings').hidden = true; const h = $('.tw-help'); if (h) h.hidden = true; renderDrawer(); if (!ctx.phone?.active) setTimeout(() => drawer.querySelector('[data-name]')?.focus(), 30); }   // R31 (minor 12): not on a phone (its keyboard would cover the screen)   // R15 final-table: the help drawer too
     syncBtn();
   }
   function syncBtn() { if (btn) btn.setAttribute('aria-pressed', String(!drawer.hidden)); }
@@ -266,7 +272,8 @@ export function createSandbox(ctx, { signal, recap } = {}) {
       ${lastSession && info && lastSession !== info ? `<p class="tw-dim tw-sbx-note">Before the last reset: ${lastSession.turn} turns, ${lastSession.damageTotal} damage.</p>` : ''}
       <div class="tw-over-btns"><button class="tw-btn" data-sum-close>Close</button></div></div>`;
     modal.hidden = false;
-    modal.querySelector('[data-sum-close]').focus();
+    // R31 (minor 11): on a phone the summary opens at its top (focusing Close scrolled it to the bottom)
+    if (ctx.phone?.active) { modal.querySelector('.tw-sbx-sumbox')?.scrollTo?.(0, 0); modal.querySelector('[data-sum-close]').focus({ preventScroll: true }); } else modal.querySelector('[data-sum-close]').focus();
   }
 
   // ---------------------------------------------------------------- hooks from table.js

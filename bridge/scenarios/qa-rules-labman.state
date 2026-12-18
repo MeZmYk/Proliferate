@@ -1,0 +1,12 @@
+# QA 0.2.1 a7 (QaRulesTests): Laboratory Maniac: drawing from an empty library (Opt) wins instead (CR 121.4 replaced).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Opt
+p0battlefield=Laboratory Maniac;Island
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p0library=

@@ -1,5 +1,5 @@
 // R10 goldfish: "Practice (goldfish)" in the Play setup. Your deck against a dummy that does nothing (keeps its hand,
-// never casts, blocks or attacks, 999 life) with the sandbox tools at the table. GPL-3.0-or-later.
+// never casts, blocks or attacks, 999 life) with the sandbox tools at the table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { h, esc } from '../common/ui.js';
 import { loadLobby } from '../common/store.js';
 
@@ -26,7 +26,8 @@ export function mountPractice(view, st, { persist, summary, params = {} } = {}) 
 
   function draw() {
     btn.setAttribute('aria-pressed', String(st.practice));
-    if (st.practice) (seg || view).querySelectorAll('button[data-count]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    // 2026-12-18 QA m1: leaving Practice presses the rival count again (clicking 3 after Practice left none pressed)
+    (seg || view).querySelectorAll('button[data-count]').forEach(b => b.setAttribute('aria-pressed', String(!st.practice && +b.dataset.count === st.oppCount)));
     const opps = $('#opps');
     if (opps) opps.hidden = st.practice;
     note.hidden = !st.practice;

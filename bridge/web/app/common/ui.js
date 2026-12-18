@@ -1,4 +1,4 @@
-// Proliferate: small UI helpers (DOM, icons, toasts, dialogs, pips, hover preview). GPL-3.0-or-later.
+// Proliferate: small UI helpers (DOM, icons, toasts, dialogs, pips, hover preview). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { cardImage } from './images.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -127,7 +127,10 @@ export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true
     d.addEventListener('close', () => { resolve(result); setTimeout(() => d.remove(), 50); });
     d.showModal();
     const inp = d.querySelector('input, textarea, select');
-    if (inp) { inp.focus(); if (inp.select) inp.select(); }
+    // R21 mscreens: on a phone, focusing a field opens the keyboard over a paste box: not for dialogs with a big text box
+    const touchPaste = document.documentElement.classList.contains('touch') && d.querySelector('textarea');
+    if (inp && !touchPaste) { inp.focus(); if (inp.select) inp.select(); }
+    else if (touchPaste) { d.tabIndex = -1; d.focus(); }   // showModal() itself focuses the first field
     onOpen && onOpen(d);
   });
 }
@@ -183,7 +186,11 @@ function hidePreview() {
 }
 
 export function installCardPreview() {
+  // R21 mscreens: a finger gets the touch preview of common/mobile.js (tap a card name, long-press a card) instead
+  let touchAt = 0;
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchAt = Date.now(); }, true);
   document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch') return;
     const t = e.target.closest && e.target.closest('[data-card]');
     if (!t || t.dataset.nopreview != null) return;
     clearTimeout(previewTimer);
@@ -198,6 +205,7 @@ export function installCardPreview() {
     if (t && !t.contains(e.relatedTarget)) hidePreview();
   });
   document.addEventListener('focusin', e => {
+    if (Date.now() - touchAt < 800) return;   // R21 mscreens: focus that a tap moved (not the keyboard)
     const t = e.target.closest && e.target.closest('[data-card]');
     if (t && t.dataset.nopreview == null) { const r = t.getBoundingClientRect(); showPreview(t, r.right, r.top + r.height / 2); }
   });

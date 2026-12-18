@@ -1,0 +1,18 @@
+# R26 loops: NOT a loop. Vito, Thorn of the Dusk Rose (no Exquisite Blood) and four Chaplain's Blessings cast one after the
+# other: four separate Vito triggers in one turn, each after a spell you chose to cast. No "keep repeating?" offer.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Chaplain's Blessing;Chaplain's Blessing;Chaplain's Blessing;Chaplain's Blessing
+p0battlefield=Vito, Thorn of the Dusk Rose;Plains;Plains;Plains;Plains;Swamp
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=20
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p3life=20
+p3battlefield=Mountain
+p3library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

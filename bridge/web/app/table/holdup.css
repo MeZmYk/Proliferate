@@ -1,0 +1,15 @@
+/* R26 mana: "Keep mana open for this card" (holdup.js) and the payment preview's kept-open sources (decide.js). */
+
+/* a pinned hand card: a small open-ring badge, top left (the will-tap dot sits top right) */
+.tw-card.tw-holdup::before {
+  content: ''; position: absolute; top: 4px; left: 4px; width: 9px; height: 9px; border-radius: 50%;
+  border: 2px solid var(--t-sel); background: var(--t-bg1); box-shadow: 0 0 0 2px var(--t-bg1);
+  pointer-events: none; z-index: 3;
+}
+
+/* while paying: the sources auto-pay leaves untapped for a held card (an outline, quieter than the will-tap glow) */
+.tw-card.tw-keepsrc > .tw-face > .tw-ring { --rc: var(--t-sel); opacity: 1; border-style: dashed; border-width: 2px; }
+.tw-card.tw-keepsrc > .tw-face > .tw-ring::after { animation: none; }
+
+/* the payment's "This leaves you unable to cast ..." line */
+.tw-holdwarn-chip { max-width: 100%; white-space: normal; text-align: left; }

@@ -1,0 +1,14 @@
+# R33 rules sweep: Edgar Markov's Eminence: casting a Vampire while Edgar is in the command zone makes a 1/1 Vampire token
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Vampire Interloper
+p0command=Edgar Markov|IsCommander
+p0battlefield=Plains;Plains;Island;Island;Forest;Forest;Swamp;Swamp;Swamp;Mountain
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,5 +1,5 @@
 // R19 pause: Pause / Play and the game's speed (Slow / Normal / Fast), one compact group in the top bar beside
-// Focus / Split / All. GPL-3.0-or-later.
+// Focus / Split / All. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Owner: "I'm trying to talk to you right now but the AI keeps playing in the background" (fix #3). The group replaces the
 // old animation-speed button (1×) and Watch the AI's Pause / speed row, so there is one speed control in every game.
 //   - Pause / Play (P; Space too in Watch the AI): a normal game sends {"type":"settings","smartStops":{"pause":bool}}
@@ -13,6 +13,7 @@
 //     or "Paused by Ashling"); pointing at the bar shows the steps.
 
 import { el, esc } from './util.js';
+import { device } from '../common/device.js';   // R23 table: touch wording before the table's own tw-touch class is set
 
 // plain play / pause glyphs (the table's icon set has none)
 const PAUSE_IC = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></svg>';
@@ -56,6 +57,7 @@ export function createPace(ctx, { root, signal, send, anim, watch, isRemote, toa
    */
   const canPause = () => !over && (watching() || (!isRemote && !practice));
   const key = () => (watching() ? 'Space or P' : 'P');
+  const keyHint = () => (device.touch ? '' : ` (${key()})`);   // R23 table: no keys on a phone
 
   function speedNow() {
     if (watching()) return watch.speed();
@@ -80,7 +82,7 @@ export function createPace(ctx, { root, signal, send, anim, watch, isRemote, toa
   /** The action panel's line while paused and nothing is asked of you (decide.js). */
   ctx.pausedText = () => {
     const mine = watching() || !by || by === ctx.me;
-    return mine ? `Paused: press Play (${key()}) to go on` : `Paused by ${by}: the game goes on when they press Play`;
+    return mine ? `Paused: press Play${keyHint()} to go on` : `Paused by ${by}: the game goes on when they press Play`;
   };
   const isPaused = () => (watching() ? watch.isPaused() : paused);
 
@@ -111,11 +113,16 @@ export function createPace(ctx, { root, signal, send, anim, watch, isRemote, toa
     chip.hidden = !p || over;
     if (p) {
       const mine = watching() || !by || by === ctx.me;
-      chip.innerHTML = `<span class="tw-pc-in">${PAUSE_IC}<b>Paused</b>${mine ? (canPause() ? `<span>${esc(key())} to play</span>` : '') : `<span>by ${esc(by)}</span>`}</span>`;
+      chip.innerHTML = `<span class="tw-pc-in">${PAUSE_IC}<b>Paused</b>${mine ? (canPause() ? `<span>${device.touch ? 'Tap to play' : esc(key()) + ' to play'}</span>` : '') : `<span>by ${esc(by)}</span>`}</span>`;
       chip.title = mine ? 'The game waits until you press Play' : `${by} paused the game; it goes on when they press Play`;
     }
   }
 
+  // R23 table: on a touch screen the chip says "Tap to play" (no P key): a tap on it plays, like the Play button
+  chip.addEventListener('click', e => {
+    if (!device.touch || !isPaused() || !canPause() || !(watching() || !by || by === ctx.me)) return;
+    e.stopPropagation(); toggle();
+  }, { signal });
   grp.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -158,6 +165,15 @@ export function createPace(ctx, { root, signal, send, anim, watch, isRemote, toa
     },
     /** Game over (or a new game at the same table). */
     gameOver(isOver) { over = !!isOver; if (over) paused = false; draw(); },
+    /**
+     * R21 android: the app went to the background (docs/ANDROID-PLAN.md 3.10): pause a game this table may pause (vs the
+     * AI, Watch the AI, a game it hosts). No auto-resume: the player presses Play when back. True = it paused now.
+     */
+    pauseForBackground() {
+      if (!canPause() || !ctx.state || isPaused()) return false;
+      setPaused(true);
+      return true;
+    },
     /** Before conceding: a held game must go on, or the concession waits for Play. */
     release() { if (paused && !watching() && !isRemote) setPaused(false); },
     draw,

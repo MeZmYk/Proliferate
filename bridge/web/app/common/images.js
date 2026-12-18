@@ -1,4 +1,4 @@
-// Proliferate: card image loader for the app shell. GPL-3.0-or-later.
+// Proliferate: card image loader for the app shell. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Same rules as the table (table/images.js, QA #36):
 //   1. the local Forge/NeoForge cache (/pic?set=&name=&art=) on this server only, tried once per card;
 //   2. Scryfall's API for that exact printing (set + collector number), used only when the printing is English;
@@ -39,13 +39,14 @@ function scryfallSlot() {
   return new Promise(res => setTimeout(res, at - now));
 }
 
-async function scryJson(path) {
+// t = {transient}: set when the answer was no answer (network error, Scryfall busy 429 or failing 5xx), not "not found"
+async function scryJson(path, t) {
   await scryfallSlot();
   try {
     const r = await fetch('https://api.scryfall.com' + path, { headers: { Accept: 'application/json' } });
-    if (!r.ok) return null;
+    if (!r.ok) { if (t && (r.status === 429 || r.status >= 500)) t.transient = true; return null; }
     return await r.json();
-  } catch { return null; }
+  } catch { if (t) t.transient = true; return null; }
 }
 
 function imageOf(j, name, version) {
@@ -103,7 +104,7 @@ function tokenMatches(j, c) {
   if (th != null && String(face.toughness ?? '') !== String(th)) return false;
   return sameRulesText(c.tokenText ?? c.text ?? '', face.oracle_text ?? j.oracle_text ?? '');
 }
-async function resolveToken(c, version) {
+async function resolveToken(c, version, t) {
   const name = tokenName(c.name);
   if (version === 'normal' && c.imageKey && (picDead < 6 || picOk)) {   // Forge's own token picture, by its image key
     const u = apiUrl(`/pic?token=${encodeURIComponent(c.imageKey)}`);
@@ -111,14 +112,14 @@ async function resolveToken(c, version) {
     picDead++;
   }
   if (c.tokenSet && c.tokenNumber) {   // Scryfall's token printing ("t" + set), only if it really is this token
-    const j = await scryJson(`/cards/t${encodeURIComponent(String(c.tokenSet).toLowerCase())}/${encodeURIComponent(c.tokenNumber)}`);
+    const j = await scryJson(`/cards/t${encodeURIComponent(String(c.tokenSet).toLowerCase())}/${encodeURIComponent(c.tokenNumber)}`, t);
     if (tokenMatches(j, c)) { const u = imageOf(j, name, version); if (u) return u; }
   }
   const [pw, th] = tokenPT(c);
   let q = `t:token !"${name.replace(/"/g, '')}" c=${(c.colors && c.colors.length ? c.colors.join('') : 'c').toLowerCase()}`;
   if (pw != null && /^\d+$/.test(String(pw))) q += ` pow=${pw}`;
   if (th != null && /^\d+$/.test(String(th))) q += ` tou=${th}`;
-  const res = await scryJson(`/cards/search?include_extras=true&q=${encodeURIComponent(q)}`);
+  const res = await scryJson(`/cards/search?include_extras=true&q=${encodeURIComponent(q)}`, t);
   for (const j of (res && res.data) || []) if (tokenMatches(j, c)) { const u = imageOf(j, name, version); if (u) return u; }
   return null;
 }
@@ -140,8 +141,8 @@ function printing(card) {
   };
 }
 
-async function resolve(c, version) {
-  if (c.scriptToken) return resolveToken(c, version);
+async function resolve(c, version, t) {
+  if (c.scriptToken) return resolveToken(c, version, t);
   // 1. the local image cache (full card images only), one origin, one try
   if (version === 'normal' && c.set && (picDead < 6 || picOk)) {
     const u = apiUrl(`/pic?set=${encodeURIComponent(c.set)}&name=${encodeURIComponent(c.name)}&art=${c.art || ''}`);
@@ -150,12 +151,24 @@ async function resolve(c, version) {
   }
   // 2. this exact printing, if it is English
   if (c.set && c.collectorNumber) {
-    const j = await scryJson(`/cards/${encodeURIComponent(c.set.toLowerCase())}/${encodeURIComponent(c.collectorNumber)}`);
+    const j = await scryJson(`/cards/${encodeURIComponent(c.set.toLowerCase())}/${encodeURIComponent(c.collectorNumber)}`, t);
     if (j && (j.lang || 'en') === 'en') { const u = imageOf(j, c.name, version); if (u) return u; }
   }
   if (c.token) return null;
   // 3. Scryfall's default printing for the name (English)
-  return imageOf(await scryJson(`/cards/named?exact=${encodeURIComponent(c.name)}`), c.name, version);
+  return imageOf(await scryJson(`/cards/named?exact=${encodeURIComponent(c.name)}`, t), c.name, version);
+}
+
+// 2026-12-18: a lookup that got no answer (network error, Scryfall busy or failing) is tried again a little later, a few
+// times; only a real "not found" is remembered as 'none' (any failure used to leave the card without art all session)
+const RETRY_MS = [2000, 6000, 15000];
+async function resolveRetry(c, version) {
+  for (let i = 0; ; i++) {
+    const t = { transient: false };
+    const u = await resolve(c, version, t);
+    if (u || !t.transient || i >= RETRY_MS.length) return { u, transient: !u && t.transient };
+    await new Promise(r => setTimeout(r, RETRY_MS[i]));
+  }
 }
 
 /** Resolve the image URL for a card ({name, set?, collectorNumber?, art?}); null if none. version: normal | art_crop. */
@@ -168,7 +181,7 @@ export function imageUrl(card, version = 'normal') {
   const known = cache.get(key);
   if (known) return Promise.resolve(known === 'none' ? null : known);
   if (waiting.has(key)) return waiting.get(key);
-  const p = resolve(c, version).then(u => { cache.set(key, u || 'none'); persist(); return u || null; },
+  const p = resolveRetry(c, version).then(({ u, transient }) => { if (u || !transient) { cache.set(key, u || 'none'); persist(); } return u || null; },
     () => { cache.set(key, 'none'); persist(); return null; });
   waiting.set(key, p);
   p.finally(() => waiting.delete(key));

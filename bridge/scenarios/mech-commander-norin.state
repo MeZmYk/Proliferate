@@ -1,0 +1,15 @@
+# R33 rules: Norin the Wary as commander. Casting Shock exiles Norin (its own trigger); the "command zone?" question must
+# be important (never auto-answered) and say it comes back at the next end step; No -> Norin returns at end of turn, no tax.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Shock
+p0command=
+p0battlefield=Norin the Wary|IsCommander;Mountain;Mountain;Mountain;Mountain;Command Tower
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

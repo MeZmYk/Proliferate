@@ -8,4 +8,43 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
 - `cardsfolder/upcoming/*.txt`: hand-written scripts for Dune cards that Forge didn't have yet.
 - `forge-core/.../token/TokenDb.java` (R15 release, 2026-12-10): every method that reads or fills the token cache is `synchronized`, and `iterator()` returns a copy. Forge fills that cache lazily and unsynchronised; Proliferate runs several games at once (the deck tester's parallel games, a live game beside them), and two games creating tokens together corrupted the cache: ConcurrentModificationException, or all game threads spinning forever inside `HashMultimap.containsKey` (reproduced with 8 threads: unpatched it hung at 100% CPU; patched, 20,472 lookups in 28 s with no error besides Forge's own deterministic `wrong token name:w_3_3_angel_flying_vigilance`). Only `synchronized` keywords and one copy were added; no behaviour change. (Internal QA round 14, finding G-8.)
 
+- `forge-game/.../ability/effects/SacrificeEffect.java` (copied here 2026-12-12, R22): our earlier local change to the
+  sacrifice message, plus R22 artsweep's Android fix (no `Matcher.replaceAll(Function)`, which needs Android 14). It had
+  only been made in the local engine/forge; the Android build patches it into forge-game's jar
+  (`android/app/build.gradle.kts`: `compileForgePatches`, `forgeGamePatched`).
+
 When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file still applies cleanly. Forge may have changed the same class, or added the card itself.
+
+- `forge-gui/res/formats/Casual/Commander.txt` (2026-12-16, Commander banned list of December 14 2026): Griselbrand and
+  Sylvan Primordial removed from the `Banned:` line (Wizards unbanned them; no new bans). Everything else is Forge's line
+  as it was (Iona, Shield of Emeria, Sundering Titan, Jeweled Lotus stay banned; Biorhythm was already legal). Setup copies
+  it over `engine/forge/forge-gui/res`, deletes `forge-run/PACKED_FROM.txt` and packs again, which copies `res/formats`
+  into `forge-run/res` (the folder the app and the Android build read). Oathbreaker, Brawl and PreDH keep their own ban
+  lists (different rules committees / a frozen format), so they are unchanged. Original in
+  `backups/2026-12-16_brackets/engine/forge/forge-gui/res/formats/Casual/Commander.txt`.
+
+- `forge-game/.../player/Player.java` (2026-12-17): Lutri, the Spellchaser may not be a COMPANION in Commander
+  (`Player.assignCompanion` skips it when the game has the Commander variant; new `Player.isBannedCompanion`). Wizards'
+  Commander rules ban Lutri as a companion only (reaffirmed Feb 9 2026): it stays legal as a commander and in the 99,
+  so it is NOT on the `Banned:` line of `formats/Casual/Commander.txt` (that would ban it everywhere). Forge offered it
+  as a companion from the sideboard of any singleton deck. Other formats are unchanged (Brawl bans Lutri outright via its
+  own list). Test: `LiveTests lutriNotCompanionInCommander` (bridge/test/mtgar/bridge/HouseRulesTests.java). The Android
+  build gets it through forge-game's rebuilt jar (no Android-only API involved). Original in
+  `backups/2026-12-17_houserules/engine/forge/forge-game/src/main/java/forge/game/player/Player.java`.
+
+- `forge-ai/.../AiController.java`, `forge-ai/.../ability/PermanentAi.java`, `forge-ai/.../ComputerUtilAbility.java`
+  (2026-12-18, QA 0.2.1): AI seats cast their commander. In 10 AI-vs-AI 4-player precon games (QaCmdTests qaCmdAiPods,
+  seeds 5000-5009) 8-11 of 40 seats never cast it. Cause, traced per decision: `PermanentAi.checkPhaseRestrictions`
+  holds every permanent for the second main phase, and there the hand's spells (sorted first) and mana spent in combat
+  (e.g. Kessig Wolf Run) had used the mana, so the commander was `CantAfford` turn after turn; and a commander whose
+  script says `AI:RemoveDeck:All` (Winter, Cynical Opportunist; Ghoulcaller Gisa) was dropped from the AI's list
+  altogether. Now a spell that casts the commander from the command zone (new
+  `ComputerUtilAbility.isCommanderCastFromCommandZone`) is not held for main 2, is tried first
+  (`putCommanderCastsFirst` in `chooseSpellAbilitiesToPlayFromList`) and is kept despite `AI:RemoveDeck:All`; every
+  other AI check (mana, tax, timing, bad ETB, curse effects) still applies. Same seeds afterwards: 2 of 40 (The
+  Mimeoplasm, a 0/0 without creature cards in graveyards, and Derevi, which its own ability puts onto the battlefield).
+  Also in `ComputerUtilAbility.paysOffFor`: a trigger's comma-separated `ValidCard` (Sevinne, the Chronoclasm) is split
+  before `isValid`, which threw "No element named Graveyard,Sorcery.YouCtrl" and lost the AI that whole decision.
+- `forge-gui/.../deck/io/CardThemedMatrixIO.java`, `CardThemedLDAIO.java` (2026-12-18): the deck-generation data read
+  at every start goes through a 64 KB `BufferedInputStream` (it was read unbuffered: 7.4 s, now about 0.3 s). Same data.
+  Originals of all five in `backups/2026-12-18_engine/engine/forge/`.

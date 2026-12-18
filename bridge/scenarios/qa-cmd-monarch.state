@@ -1,0 +1,21 @@
+# QA a6 (M7): the monarch (CR 724). T1 you cast Palace Jailer: you are the monarch (Alice's Bears exiled until an opponent
+# becomes the monarch), you draw at your end step. T2 Alice's Hill Giant deals you combat damage: she is the monarch, her Bears
+# come back. T3 Bob Bolts Alice (3 life): she leaves, the active player (Bob) becomes the monarch (CR 724.4).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Palace Jailer
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Plains;Plains;Plains;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=3
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Grizzly Bears;Hill Giant;Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=40
+p2hand=Lightning Bolt
+p2command=Mister Fantastic|IsCommander
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -1,0 +1,15 @@
+# QA 0.2.1 a8 (QaCardsTests): M8 commander colour identity: Niv-Mizzet (UR) in the command zone; Command Tower, Arcane Signet, Commander's Sphere make U/R only, Exotic Orchard makes what the opponent's lands make (G). Niv-Mizzet {U}{U}{U}{R}{R}{R} is castable only through them; Swords (W) is not; Rampant Growth (G via Orchard) is.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Swords to Plowshares;Rampant Growth
+p0command=Niv-Mizzet, Parun|IsCommander
+p0battlefield=Command Tower;Arcane Signet;Commander's Sphere;Exotic Orchard;Island;Island;Mountain
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Forest;Forest
+p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

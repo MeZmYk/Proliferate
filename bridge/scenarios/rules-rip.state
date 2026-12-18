@@ -1,0 +1,14 @@
+# R33 rules sweep: Rest in Peace + Murder your commander: it is exiled; asked; Yes -> command zone
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Murder
+p0command=
+p0battlefield=Krenko, Mob Boss|IsCommander;Rest in Peace;Plains;Plains;Plains;Plains;Plains;Plains;Island;Island;Island;Island;Swamp;Swamp;Swamp;Swamp;Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
