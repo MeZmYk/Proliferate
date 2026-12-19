@@ -43,7 +43,8 @@ const data={precons,formats:labels('FORMATS'),variants:labels('VARIANTS'),sounds
 const set={table:docs+'/edhrec-pitch/5-game-table.png',lab:docs+'/edhrec-pitch/2-decklab-overview.png',curve:docs+'/edhrec-pitch/3-decklab-real-curve.png',optimize:docs+'/edhrec-pitch/4-decklab-optimize.png',hand:screens+'/lab-hand-1280.png',test:screens+'/lab-test-1280.png',setup:screens+'/screens/play-1920-after.png',online:screens+'/screens/online-1920-after.png',home:screens+'/screens/home-1920-after.png',split:screens+'/live-30-split-attack.png'}
 for(const key of ['combat','stack','target','pay'])if(fs.existsSync('captures/'+key+'.png'))set[key]='captures/'+key+'.png'
 // 2026-12-17: screens captured from the current build (fixed table layout, Dec 2026 brackets, house rules) replace the older shots
-for(const key of ['table','lab','setup','split','home'])if(fs.existsSync('captures/app-'+key+'.png'))set[key]='captures/app-'+key+'.png'
+// 2026-12-19: 4K captures of real games from the master footage bank (captures/remaster.py) replace these, plus Test vs AI
+for(const key of ['table','lab','setup','split','home','test'])if(fs.existsSync('captures/app-'+key+'.png'))set[key]='captures/app-'+key+'.png'
 for(const [name,source] of Object.entries(set)){
  if(["table","lab","curve","setup","online","split"].includes(name))copy(source,name+".png")
  const dest=out+'/'+name

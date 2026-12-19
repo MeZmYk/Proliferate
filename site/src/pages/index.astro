@@ -46,7 +46,7 @@ const chapters=[
 <div class="visual">{media==='lab'?<Gallery items={[['lab','Deck overview'],['curve','Real mana curve'],['hand','Sample hand'],['optimize','Suggestions'],['test','Test vs AI']]}/>:
 media==='audio'?<div class="panel player-panel"><div class="wave" aria-hidden="true">{Array.from({length:55},(_,k)=><i class={'wave'+Math.round(Math.abs(Math.sin(k*5.22)*Math.cos(k/8))*8)}></i>)}</div>
 <button class="btn secondary" data-theme><Icon name="music"/><span>Hear the menu theme</span></button><div class="pads">{['cast_instant','attack','resolve','draw','shuffle','victory'].map((sound,k)=><button data-sample={sound}><Icon name="play" size={13}/>{['Cast','Attack','Resolve','Draw','Shuffle','Victory'][k]}</button>)}</div></div>:
-<div class={media==='online'?'frame soon-frame':'frame'}><Shot name={media} alt={['Two attackers and their targets','Game table and stack','','Format and opponent selection','Online lobby, coming soon'][i]}/>{media==='online'&&<div class="soon-ribbon" aria-hidden="true"><span class="soon-title">Coming soon</span><span class="soon-sub">In private testing</span></div>}</div>}</div>
+<div class={media==='online'?'frame soon-frame':'frame'}><Shot name={media} alt={['Three attackers declared at one opponent','Game table and stack','','Format and opponent selection','Online lobby, coming soon'][i]}/>{media==='online'&&<div class="soon-ribbon" aria-hidden="true"><span class="soon-title">Coming soon</span><span class="soon-sub">In private testing</span></div>}</div>}</div>
 </article>)}
 </section>
 <section class="wrap block narrow" data-section="comparison"><div class="kicker">At a glance</div><h2>Why Proliferate?</h2>
