@@ -178,6 +178,16 @@ public final class Release {
         return onlineInBuild();
     }
 
+    /**
+     * 2026-12-18 Microsoft Store: release.properties "store=on" (tools/package-store.ps1 writes it into the Store
+     * package's bridge.jar copy only). The Store installs and updates this build: the app's own updater is off
+     * (AppUpdate), and the install folder is read-only, so Forge runs from a copy in dataDir()/forge-run
+     * (ProliferateMain.storeForgeRun), where card updates (CardSync) can be written.
+     */
+    static boolean storeBuild() {
+        return on(property("store", "off"));
+    }
+
     /** "friends" (online=on in this build's release.properties) or "public": the updater keeps it (AppUpdate). */
     static String flavour() { return onlineInBuild() ? "friends" : "public"; }
 

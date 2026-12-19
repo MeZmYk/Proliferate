@@ -43,6 +43,9 @@ import forge.game.GameType;
  * One game at a time; a new start ends the old game first.
  */
 public final class AppServer {
+    /** 2026-12-18: started by the Proliferate launcher (--restartable true), which restarts the server on RESTART_EXIT. */
+    static volatile boolean restartable;
+
     static final String WS_HOST = "127.0.0.1";
     static final int DEFAULT_WS_PORT = 7779;
 
@@ -103,6 +106,30 @@ public final class AppServer {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
             }
             json(ex, out);
+        } else if (path.equals("/api/app/restart") && method.equals("POST")) {
+            // 2026-12-18 (owner): "Restart now" after a card update. The launcher (ProliferateMain) starts the server
+            // again when it ends with RESTART_EXIT; staged card updates go in as it starts (CardSync.applyPending).
+            if (!restartable) {
+                json(ex, error("Close Proliferate and start it again to finish (this copy was not started by the Proliferate launcher)."));
+                return true;
+            }
+            JsonObject out = new JsonObject();
+            out.addProperty("ok", true);
+            out.addProperty("restarting", true);
+            json(ex, out);
+            Thread q = new Thread(() -> {
+                try {
+                    OnlineHost o = online;
+                    if (o != null) {
+                        try { o.stopHosting("The host restarted Proliferate."); } catch (RuntimeException e) { System.err.println("restart: " + e); }
+                    }
+                    stop("Proliferate is restarting.");
+                } finally {
+                    System.out.println("App server: restart requested, exiting with " + ProliferateMain.RESTART_EXIT + ".");
+                    Platform.exit(ProliferateMain.RESTART_EXIT);
+                }
+            }, "app-restart");
+            q.start();
         } else if (path.equals("/api/app/quit") && method.equals("POST")) {
             JsonObject out = new JsonObject();
             out.addProperty("ok", true);

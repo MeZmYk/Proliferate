@@ -58,6 +58,9 @@ public final class ProliferateMain {
         try { return Integer.parseInt(env(name).trim()); } catch (Exception e) { return def; }
     }
 
+    /** 2026-12-18: the server's exit code for "Restart now" (/api/app/restart): the launcher starts it again. */
+    static final int RESTART_EXIT = 75;
+
     /** PROLIFERATE_NO_WINDOW (or the old STACKWISE_NO_WINDOW) set: start the server only, no window (tests). */
     static boolean noWindow() { return env("NO_WINDOW") != null; }
 
@@ -87,7 +90,7 @@ public final class ProliferateMain {
         Path home = root.resolve("home");
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
-        Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater)
+        if (!Release.storeBuild()) Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater); a Store install has none
         Path docs = userFolder();   // R14 release: Documents\Proliferate (OneDrive-aware; PROLIFERATE_DOCS_DIR for tests)
         Path prefs = docs.resolve("prefs.json");   // Round 9: the page's settings mirror (see Launcherless.openAppWindow)
         Path logs = logsFolder(home);   // R14 release: home\logs, or %LOCALAPPDATA%\Proliferate\logs when the install folder is read-only
@@ -150,13 +153,16 @@ public final class ProliferateMain {
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
         Path windowLock = noWindow() ? null : Launcherless.ownProfileLock();   // 2026-12-17 evening: see TesterServer.startIdleExit
         if (windowLock != null) cmd.addAll(List.of("--window-lock", windowLock.toString()));
+        cmd.addAll(List.of("--restartable", "true"));   // 2026-12-18: this launcher restarts the server on RESTART_EXIT
         if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
         Path log = logs.resolve("server.log");
         rotate(log);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
         lastLog = log;
-        Process server = new ProcessBuilder(cmd).directory(home.resolve("forge-run").toFile())
+        Path forgeRun = Release.storeBuild() ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
+        Process server = new ProcessBuilder(cmd).directory(forgeRun.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
-        Runtime.getRuntime().addShutdownHook(new Thread(server::destroy));
+        java.util.concurrent.atomic.AtomicReference<Process> current = new java.util.concurrent.atomic.AtomicReference<>(server);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> { Process p = current.get(); if (p != null) p.destroy(); }));
 
         boolean up = false;
         // up to six minutes: the first start reads the cards, and a virus scanner checking the new files can slow it a lot
@@ -185,6 +191,14 @@ public final class ProliferateMain {
             w.start();
         }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
+        while (code == RESTART_EXIT) {   // 2026-12-18: "Restart now" (/api/app/restart): the same server again, same ports
+            System.out.println("Restart requested: starting the server again.");
+            for (int t = 0; t < 40 && !portFree(port); t++) Thread.sleep(250);   // the old process lets go of the port
+            rotate(log);
+            server = new ProcessBuilder(cmd).directory(forgeRun.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            current.set(server);
+            code = server.waitFor();
+        }
         // Quit, idle exit and "restart to update" end with 0; anything else is a crash (or out of memory)
         if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
                 + (code == 3 ? " It ran out of memory." : ""), log);
@@ -219,6 +233,49 @@ public final class ProliferateMain {
             }
         }
         return classic.resolve("Proliferate");
+    }
+
+    /**
+     * 2026-12-18 Microsoft Store build (Release.storeBuild): the install folder is read-only, but Forge writes beside
+     * res/ (card updates: cardsync-pending/, backups/, res/cardsync.json). Forge runs from <data folder>\forge-run, a
+     * copy of the installed home\forge-run made on the first start and again whenever the installed version changes
+     * (a Store update brings newer cards). The copy is built beside the old one and swapped in, so a stopped copy is
+     * never used. On failure the installed folder is used (the game still runs; card updates then can't be saved).
+     */
+    static Path storeForgeRun(Path installed) {
+        Path target = Release.dataDir().resolve("forge-run");
+        Path stamp = target.resolve(".installed-from");
+        String want = Release.current();
+        try {
+            if (Files.isDirectory(target.resolve("res")) && Files.exists(stamp) && want.equals(Files.readString(stamp).trim())) return target;
+            System.out.println("Store build: copying the card data to " + target + " (first start of " + want + ")");
+            Path tmp = target.resolveSibling("forge-run.new");
+            deleteTree(tmp);
+            try (var walk = Files.walk(installed)) {
+                for (Path p : (Iterable<Path>) walk::iterator) {
+                    Path to = tmp.resolve(installed.relativize(p).toString());
+                    if (Files.isDirectory(p)) Files.createDirectories(to);
+                    else Files.copy(p, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            Files.writeString(tmp.resolve(".installed-from"), want);
+            Path old = target.resolveSibling("forge-run.old");
+            deleteTree(old);
+            if (Files.exists(target)) Files.move(target, old);
+            Files.move(tmp, target);
+            deleteTree(old);
+            return target;
+        } catch (IOException e) {
+            System.out.println("Store build: could not prepare " + target + " (" + e + "); using the installed card data");
+            return installed;
+        }
+    }
+
+    static void deleteTree(Path p) throws IOException {
+        if (!Files.exists(p)) return;
+        try (var walk = Files.walk(p)) {
+            for (Path x : (Iterable<Path>) walk.sorted(java.util.Comparator.reverseOrder())::iterator) Files.deleteIfExists(x);
+        }
     }
 
     /** home\logs when it can be written, else <data folder>\logs (an install in Program Files is read-only). */

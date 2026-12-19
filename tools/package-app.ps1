@@ -7,10 +7,14 @@
 #                Without it the build is the public one (online=off: Play with friends says "Coming soon").
 #   -OwnerDecks  include everything in my-decks\ as starter decks (default: only the public example deck)
 #   -OutDir      R14 release: build into another folder instead of dist\ (test builds; make-release.ps1 reads dist\)
+#   -Store       2026-12-18: the Microsoft Store build (release.properties store=on in bridge.jar's copy only): the
+#                Store installs and updates it (no self-updater; Forge runs from %LOCALAPPDATA%\Proliferate\forge-run).
+#                tools\package-store.ps1 calls this with -Store and wraps the result as an MSIX package.
 #   -Version     normally left out: version.txt (project root) is the single source of truth for the version
 # Also copies version.txt and release.properties (where app updates come from) into bridge.jar. For a release, run
 # tools\release\make-release.ps1 afterwards (signs the zip, writes latest.json).
-param([switch]$Zip, [switch]$OwnerDecks, [string]$Version = "", [string]$OutDir = "", [switch]$Friends)
+param([switch]$Zip, [switch]$OwnerDecks, [string]$Version = "", [string]$OutDir = "", [switch]$Friends, [switch]$Store)
+if ($Store -and $Friends) { throw "-Store and -Friends can't be combined (the Store build is the public one)" }
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim() }
@@ -37,10 +41,11 @@ Write-Host "== 2/6 stage jars (with version.txt and release.properties inside br
 Copy-Item (Join-Path $root "version.txt") "$stage\classes\mtgar\bridge\version.txt"
 # 2026-12-17: the build flavour (Release.onlineEnabled): online=on only in the friends build, online=off otherwise,
 # whatever the project file says (a line is added when the file has none)
-$relLines = @(Get-Content (Join-Path $root "release.properties") | Where-Object { $_ -notmatch '^\s*online\s*=' })
+$relLines = @(Get-Content (Join-Path $root "release.properties") | Where-Object { $_ -notmatch '^\s*(online|store)\s*=' })
 $relLines += "online=" + $(if ($Friends) { "on" } else { "off" })
+$relLines += "store=" + $(if ($Store) { "on" } else { "off" })   # 2026-12-18: Release.storeBuild
 [IO.File]::WriteAllText("$stage\classes\mtgar\bridge\release.properties", (($relLines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
-Write-Host ("   build flavour: " + $(if ($Friends) { "friends (online play on)" } else { "public (online play off: Coming soon)" }))
+Write-Host ("   build flavour: " + $(if ($Friends) { "friends (online play on)" } elseif ($Store) { "Microsoft Store (public; the Store installs updates)" } else { "public (online play off: Coming soon)" }))
 & "$jdk\bin\jar.exe" --create --file "$stage\lib\bridge.jar" -C "$stage\classes" .
 Copy-Item $forgeJar.FullName "$stage\lib\forge.jar"
 
@@ -94,12 +99,10 @@ $onlineNote = if ($Friends) { ", online rooms (only when you host or join one)" 
 Proliferate $Version - free, unofficial fan-made card game table (rules engine: Forge, GPL-3.0).
 Original Proliferate by Smiles. Copyright (C) 2026 Smiles; credits and the attribution term: NOTICE.txt.
 Double-click Proliferate.exe. The first start reads the card database (up to a minute).
-Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.
+$(if ($Store) { "Installed from the Microsoft Store." } else { 'Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.' })
 Your decks: Documents\Proliferate\decks   Test reports: Documents\Proliferate\results   Logs: home\logs
 (or %LOCALAPPDATA%\Proliferate\logs if this folder is read-only). If it does not start, a message shows the log.
-Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).
-The previous version is kept in previous-version\ after an update.
-Updating by hand: close Proliferate, wait about 20 seconds, then unzip the new version over this folder.
+$(if ($Store) { "Updates: the Microsoft Store installs new versions; Proliferate checks for new cards by itself (Settings > Card updates)." } else { "Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).`nThe previous version is kept in previous-version\ after an update.`nUpdating by hand: close Proliferate, wait about 20 seconds, then unzip the new version over this folder." })
 Upgrading from Stackwise: your old Documents\Stackwise folder is copied (not moved) to Documents\Proliferate.
 Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
 Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.

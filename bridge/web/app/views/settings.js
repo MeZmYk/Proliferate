@@ -8,7 +8,7 @@ import { applyAppSettings } from '../shell.js';
 import { get, post } from '../common/api.js';
 import { mountAudioControls } from '../common/audioui.js';
 import { resetAudio } from '../common/audio.js';
-import { mountAppUpdates, mountAutoCards } from '../common/updates.js';
+import { mountAppUpdates, mountAutoCards, restartApp } from '../common/updates.js';
 import { insightsOn, setInsights } from '../common/insights.js';   // R13 online deck insights
 import { reenable as reenableNudge } from '../common/supportnudge.js';   // R15 screens-settings
 import { beginnerTipsOn, setBeginnerTips } from '../table/tips.js';   // R15 newcomer
@@ -348,9 +348,11 @@ function cardUpdates(view) {
     let note = $('#cuRestartNote');
     const noteHtml = st.inUseAsLooseFiles
       ? `${icon('info')}<div><b>The new cards are in use.</b> <span class="dim">Another Forge window kept the packed card file open, so the update finishes by itself at a later start.</span></div>`
-      : `${icon('hourglass')}<div><b>Installed: restart Proliferate to finish.</b> <span class="dim">Close Proliferate and start it again; the new cards are applied as it starts.</span></div>`;
+      : `${icon('hourglass')}<div><b>Installed: restart Proliferate to finish.</b> <span class="dim">The new cards are applied as it starts.</span>
+         <div style="margin-top:8px"><button class="btn primary" id="cuRestartNow">Restart now</button></div></div>`;
     if (st.pendingRestart && !note) {
       $('#cuResult').insertAdjacentHTML('beforeend', `<div class="notice ${st.inUseAsLooseFiles ? 'info' : 'warn'}" id="cuRestartNote" style="margin:4px 0 10px">${noteHtml}</div>`);
+      if ($('#cuRestartNow')) $('#cuRestartNow').onclick = () => restartApp();
     } else if (!st.pendingRestart && note) note.remove();
     lastJob = job || null;
     return running;
