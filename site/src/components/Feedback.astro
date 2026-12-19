@@ -34,6 +34,9 @@ const topics = ['Table controls', 'More formats', 'Better AI', 'Online', 'Deck t
   .feedback-form { display: grid; gap: 1.25rem; color: var(--ink); }
   fieldset { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg2); min-width:0; padding: .8rem; }
   legend, .comment-label { font-weight: 650; }
+  /* Dec 19: the question sits inside its box, not across the top border */
+  legend { float: left; width: 100%; padding: 0; margin: 0 0 .7rem; }
+  legend + * { clear: both; }
   small { color: var(--ink-dim); font-weight: 400; }
   .rating-options, .topic-options { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .8rem; }
   .rating-options label, .topic-options label { cursor: pointer; }

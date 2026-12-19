@@ -180,3 +180,4 @@ body.playing #sound{box-shadow:0 0 0 3px #f4b86026,0 0 16px #f4b86040}
 .store-fallback{margin:.7rem 0 0}
 .store-fallback a{color:inherit;text-decoration:underline}
 .download-panel .package .get .btn{width:100%;justify-content:center}
+.download-panel h3{white-space:nowrap}
