@@ -79,6 +79,29 @@ function openCombat(){
  open(v,'Combat capture · Attackers are declared and the red arrows point at the defending player. Rowan blocks, and the blocker dies.')
  v.play().catch(()=>{})
 }
+// "Watch it play" (owner Dec 19): the real gameplay recording, full size with controls, not the interactive demo
+function openGameplay(){
+ const v=document.createElement('video');v.controls=true;v.muted=true;v.playsInline=true
+ const small=innerWidth<=700,webm=!v.canPlayType('video/mp4')
+ v.src='/media/gameplay'+(small?'-960':'')+(webm?'.webm':'.mp4');v.poster='/media/gameplay-poster.webp'
+ v.onplay=()=>window.siteEvent('video_play',{chapter:'gameplay'})
+ open(v,'Real gameplay, recorded in the app: a four-player Commander turn against AI rivals.')
+ v.play().catch(()=>{})
+}
+all('[data-watch]').forEach(a=>a.onclick=e=>{e.preventDefault();openGameplay()})
+// phones, tablets and Macs can't install a Windows app: offer to send the page to their PC instead
+const onWindowsPC=/Windows NT/.test(navigator.userAgent)&&!/Mobile|Xbox/.test(navigator.userAgent)
+if(!onWindowsPC){
+ all('[data-not-windows]').forEach(el=>el.hidden=false)
+ all('[data-cta="get-store"]').forEach(a=>a.classList.replace('primary','secondary'))
+}
+all('[data-send-link]').forEach(b=>b.onclick=async()=>{
+ const url=b.dataset.sendLink,label=$('span',b)
+ try{
+  if(navigator.share){await navigator.share({title:'Proliferate: free Commander for Windows',text:'Install this on my PC:',url});return}
+  await navigator.clipboard.writeText(url);label.textContent='Link copied. Paste it to yourself'
+ }catch(e){if(e&&e.name!=='AbortError')label.textContent=url}
+})
 const film=$('[data-video]')
 if(film)film.onclick=openCombat
 const search=$('input[type=search]')

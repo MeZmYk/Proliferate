@@ -14,7 +14,6 @@ const ic={
 const icon=(name:keyof typeof ic)=>`<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true">${ic[name]}</svg>`
 const phases=[['Untap','Untap'],['Upkeep','Upk'],['Draw','Draw'],['Main 1','M1'],['Combat','Cmb'],['Attackers','Atk'],['Blockers','Blk'],['Damage','Dmg'],['End combat','EoC'],['Main 2','M2'],['End step','End'],['Cleanup','Cln']]
 const card=(slug:string,alt:string,sizes:string)=>`<picture><source type="image/avif" srcset="/media/cards/${slug}-244.avif 244w, /media/cards/${slug}-488.avif 488w" sizes="${sizes}"/><img src="/media/cards/${slug}-244.webp" srcset="/media/cards/${slug}-244.webp 244w, /media/cards/${slug}-488.webp 488w" sizes="${sizes}" width="244" height="340" alt="${alt}" draggable="false" decoding="async" loading="lazy"/></picture>`
-const land=(name:string,type:string,add:string)=>`<div class="tw-frame tw-col-L"><div class="tw-fr-top"><b>${name}</b></div><div class="tw-fr-art"></div><div class="tw-fr-type">${type}</div><div class="tw-fr-text">(T: Add ${add}.)</div></div>`
 const stat=(name:keyof typeof ic,n:number,title:string,attr='')=>`<span class="tw-stat tw-zone${n?'':' tw-zero'}" title="${title}" ${attr}>${icon(name)}<span>${n}</span></span>`
 ---
 <section class="taste pd-demo" aria-label="Try the table">
@@ -51,8 +50,8 @@ const stat=(name:keyof typeof ic,n:number,title:string,attr='')=>`<span class="t
       <div class="tw-band tw-band-back">
        <div class="tw-row tw-r-oth"></div>
        <div class="tw-row tw-r-land">
-        <div class="tw-card tw-pile2 pd-land" aria-label="Swamp, five of them"><div class="tw-face"><Fragment set:html={land('Swamp','Basic Land — Swamp','B')}/><i class="tw-ring"></i></div><span class="tw-countb">×5</span></div>
-        <div class="tw-card pd-land" aria-label="Island"><div class="tw-face"><Fragment set:html={land('Island','Basic Land — Island','U')}/><i class="tw-ring"></i></div></div>
+        <div class="tw-card tw-has-img tw-pile2 pd-land" role="img" aria-label="Swamp, five of them"><div class="tw-face"><Fragment set:html={card('swamp','','(max-width: 640px) 84px, 112px')}/><i class="tw-ring"></i></div><span class="tw-countb">×5</span></div>
+        <div class="tw-card tw-has-img pd-land" role="img" aria-label="Island"><div class="tw-face"><Fragment set:html={card('island','','(max-width: 640px) 84px, 112px')}/><i class="tw-ring"></i></div></div>
        </div>
       </div>
      </div>
@@ -65,8 +64,8 @@ const stat=(name:keyof typeof ic,n:number,title:string,attr='')=>`<span class="t
     <div class="tw-band tw-band-back">
      <div class="tw-row tw-r-oth"></div>
      <div class="tw-row tw-r-land" data-my-lands>
-      <div class="tw-card tw-pile pd-land" data-plains-pile aria-label="Plains, three of them"><div class="tw-face"><Fragment set:html={land('Plains','Basic Land — Plains','W')}/><i class="tw-ring"></i></div><span class="tw-countb" data-plains-count>×3</span></div>
-      <div class="tw-card tw-tapped pd-land" data-plains-tapped aria-label="Plains, tapped" hidden><div class="tw-face"><Fragment set:html={land('Plains','Basic Land — Plains','W')}/><i class="tw-ring"></i></div></div>
+      <div class="tw-card tw-has-img tw-pile pd-land" data-plains-pile role="img" aria-label="Plains, three of them"><div class="tw-face"><Fragment set:html={card('plains','','(max-width: 640px) 84px, 112px')}/><i class="tw-ring"></i></div><span class="tw-countb" data-plains-count>×3</span></div>
+      <div class="tw-card tw-has-img tw-tapped pd-land" data-plains-tapped role="img" aria-label="Plains, tapped" hidden><div class="tw-face"><Fragment set:html={card('plains','','(max-width: 640px) 84px, 112px')}/><i class="tw-ring"></i></div></div>
      </div>
     </div>
    </div>

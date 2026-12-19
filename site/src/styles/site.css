@@ -174,3 +174,9 @@ body.playing #sound{box-shadow:0 0 0 3px #f4b86026,0 0 16px #f4b86040}
 .soon-ribbon{position:absolute;left:-12%;right:-12%;top:50%;transform:translateY(-50%) rotate(-9deg);z-index:2;display:flex;flex-direction:column;align-items:center;gap:2px;padding:clamp(10px,1.6vw,18px) 0;background:linear-gradient(90deg,#f4b86000,#e9b56ae6 18%,#f6d08ff2 50%,#e9b56ae6 82%,#f4b86000);border-block:1px solid #fff1cf8c;box-shadow:0 14px 40px -10px #000d,0 0 46px #f4b86033;pointer-events:none}
 .soon-title{font-family:var(--font-heading);font-size:clamp(22px,3.4vw,46px);line-height:1;letter-spacing:.14em;text-transform:uppercase;color:#1a1306;text-shadow:0 1px 0 #fff3d680}
 .soon-sub{font-size:clamp(10px,.95vw,13px);font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:#3b2a0e}
+/* Dec 19: download block on phones and the Store fallback line */
+.pc-only-note{border:1px solid var(--line-strong);border-radius:14px;padding:1rem 1.1rem;margin:0 0 1.2rem;display:grid;gap:.8rem}
+.pc-only-note p{margin:0}
+.store-fallback{margin:.7rem 0 0}
+.store-fallback a{color:inherit;text-decoration:underline}
+.download-panel .package .get .btn{width:100%;justify-content:center}

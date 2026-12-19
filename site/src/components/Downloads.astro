@@ -4,14 +4,21 @@ import store from '../store.json'
 import Icon from './Icon.astro'
 const assets=release.assets as Array<{platform:string;size:number;version:string;url:string;sha256:string}>
 const asset=assets.find(a=>a.platform==='windows')
-// Microsoft Store Web Installer (learn.microsoft.com/windows/apps/distribute-through-store/how-to-use-store-web-installer-for-distribution):
-// a small installer from Microsoft that installs the signed Store build without opening the Store app, then launches it.
+// Owner Dec 19: one press, no installer file. The Store badge link in "mini" launch mode opens a small Microsoft Store
+// window on Windows with one Install button (elsewhere it shows the Store web page). The Web Installer
+// (learn.microsoft.com/windows/apps/distribute-through-store/how-to-use-store-web-installer-for-distribution) stays as
+// the fallback for PCs whose Store app won't open.
+const storeMini=`https://apps.microsoft.com/detail/${store.id}?referrer=appbadge&mode=mini&cid=proliferate_site`
 const installer=`https://get.microsoft.com/installer/download/${store.id}?referrer=appbadge&source=proliferate-site`
+const page='https://proliferatemtg.com/download/'
 ---
 <article id="platforms" class="panel platform download-panel" data-section="download">
 <div class="row"><Icon name="windows" size={29}/><h3>Windows 10 & 11</h3><span class="tag">Microsoft Store</span></div>
-<div class="package"><div><p>Click once: a small installer from Microsoft downloads, installs Proliferate and opens it. Signed by Microsoft, so Windows won't warn you, and it updates itself.</p><p class="small">Free · 64-bit Windows · 8 GB RAM recommended · 4 GB minimum</p></div>
-<a class="btn primary" data-cta="get-store" data-platform="windows" href={installer}><Icon name="download"/>Download for Windows</a></div>
+<div class="pc-only-note" data-not-windows hidden><p><strong>Not at your PC right now?</strong> Proliferate runs on Windows PCs. Send this page to yourself, then open it there.</p>
+<button type="button" class="btn primary" data-send-link={page} data-cta="send-to-pc"><Icon name="arrow"/><span>Send it to my PC</span></button></div>
+<div class="package"><div><p>Free on the Microsoft Store. Press the button, then <strong>Install</strong> in the small Store window that opens. Proliferate installs, opens, and keeps itself up to date.</p><p class="small">Free · Windows 10 & 11, 64-bit · 8 GB RAM recommended, 4 GB minimum</p></div>
+<div class="get"><a class="btn primary" data-cta="get-store" data-platform="windows" href={storeMini}><Icon name="windows"/>Get it free on Microsoft Store</a>
+<p class="small store-fallback">Store window didn't open? <a href={installer} data-cta="get-installer" data-platform="windows">Download Microsoft's installer instead</a>.</p></div></div>
 </article>
 {asset&&<details id="portable"><summary>Advanced: portable ZIP (no installer)</summary>
 <p>The same app as a ZIP from GitHub, for PCs without the Microsoft Store. It isn't signed, so Windows may warn that it can't verify the publisher, and it doesn't update through the Store.</p>
