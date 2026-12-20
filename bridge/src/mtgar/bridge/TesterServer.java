@@ -72,6 +72,7 @@ public final class TesterServer {
         t.start(port);
         // 2026-12-17 evening: the app window's profile lockfile (ProliferateMain passes it): held while that browser runs
         if (opt.containsKey("window-lock")) t.windowLock = java.nio.file.Path.of(opt.get("window-lock"));
+        AppServer.restartable = Boolean.parseBoolean(opt.getOrDefault("restartable", "false"));   // 2026-12-18: "Restart now"
         t.startIdleExit(Integer.parseInt(opt.getOrDefault("idle-exit-seconds", "0")));
         t.quiet = Boolean.parseBoolean(opt.getOrDefault("quiet", "false"));   // --quiet true: automated tests, no sound in the page
         if (appMode) AppUpdate.startBackground(port);   // automatic card + app update checks (background, after a pause)
@@ -401,6 +402,7 @@ public final class TesterServer {
             st.addProperty("platform", Platform.name());   // R21 android: the web app hides desktop-only items on "android"
             st.addProperty("online", Release.onlineEnabled());   // 2026-12-17: false = public build, Play with friends says "Coming soon"
             st.addProperty("flavour", Release.flavour());        // "public" | "friends" (release.properties online=)
+            st.addProperty("restartable", AppServer.restartable);   // 2026-12-18: the launcher can restart the server
             if (Platform.ANDROID) {   // R21 android: what a phone allows (docs/ANDROID-PLAN.md 3.9)
                 JsonObject lim = new JsonObject();
                 lim.addProperty("maxGames", Platform.ANDROID_MAX_GAMES);

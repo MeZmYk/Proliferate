@@ -62,6 +62,36 @@ export async function applyUpdate(version) {
   setTimeout(() => { try { window.close(); } catch { /* not allowed: the message stays */ } }, 4000);
 }
 
+/** 2026-12-18 (owner): "Restart now" after a card update: the launcher starts the server again (the new cards go in as
+ *  it starts) and this page reloads when it answers. Without the launcher (a dev server) it says to restart by hand. */
+export async function restartApp() {
+  let playing = false;
+  try { playing = !!(await get('/api/game/status')).running; } catch { /* no game info */ }
+  const ok = await confirmDialog('Restart Proliferate now?',
+    (playing ? 'A game is in progress: it will end. ' : '') + 'Proliferate restarts and installs the new cards. Your decks, results and settings are kept. This takes about a minute.',
+    'Restart now');
+  if (!ok) return;
+  const r = await post('/api/app/restart', {});
+  if (r.ok === false) { toast(r.error, 'warn', 8000); return; }
+  document.body.insertAdjacentHTML('beforeend', `<div id="restartVeil" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(8,10,16,.88)">
+    <div class="panel" style="max-width:440px;text-align:center"><h2>Restarting Proliferate…</h2>
+    <p class="dim">Installing the new cards. This window reloads by itself when it's ready.</p></div></div>`);
+  const started = Date.now();
+  let wentDown = false;
+  const tick = async () => {
+    try {
+      const st = await fetch('/api/status', { cache: 'no-store' });
+      if (st.ok && (wentDown || Date.now() - started > 8000)) { location.reload(); return; }
+    } catch { wentDown = true; }
+    if (Date.now() - started > 6 * 60 * 1000) {
+      document.querySelector('#restartVeil .panel').innerHTML = '<h2>Still starting…</h2><p class="dim">If nothing happens, close this window and start Proliferate again.</p>';
+      return;
+    }
+    setTimeout(tick, 1000);
+  };
+  setTimeout(tick, 1500);
+}
+
 // ------------------------------------------------------------------ quiet notices (shell)
 let box = null, timer = null, busyKey = null;
 const hiddenNow = new Set();   // R8: progress notices closed with × stay away for this session
@@ -175,7 +205,7 @@ function render(st) {
   } else if (cards.pendingRestart && cards.pendingCommit) {
     const k = 'cards-restart:' + cards.pendingCommit;
     const n = cards.pendingNewCards || cards.pendingCards || 0;
-    if (!done.includes(k)) items.push({ key: k, kind: 'good', line: 'Card updates: restart to use', tip: `Installed ${plural(n, cards.pendingNewCards ? 'new card' : 'card')}. Quit Proliferate and start it again; the cards go in as it starts.`, actions: [ok(k)] });
+    if (!done.includes(k)) items.push({ key: k, kind: 'good', line: 'Card updates: restart to use', tip: `Installed ${plural(n, cards.pendingNewCards ? 'new card' : 'card')}. Restart Proliferate to use them; the cards go in as it starts.`, actions: [{ label: 'Restart now', run: restartApp }, ok(k)] });
   } else if (cards.available && cards.upstreamCommit && !firstRunQuiet()) {
     const k = 'cards:' + cards.upstreamCommit;
     if (!done.includes(k)) {
@@ -245,10 +275,10 @@ export function mountAppUpdates(el) {
   const draw = st => {
     const app = st.app || {};
     const v = app.latest && app.latest.version;
-    const notSetUp = !st.configured;
+    const notSetUp = !st.configured && !st.store;
     const state = notSetUp ? 'Updates not set up yet.' : (app.message || '');
     const btn = [];
-    btn.push(`<button class="btn" id="auCheck" ${notSetUp || app.state === 'checking' || app.state === 'downloading' ? 'disabled' : ''}>${icon('search', 'sm')} Check now</button>`);
+    if (!st.store) btn.push(`<button class="btn" id="auCheck" ${notSetUp || app.state === 'checking' || app.state === 'downloading' ? 'disabled' : ''}>${icon('search', 'sm')} Check now</button>`);
     if (v && app.state === 'available') btn.push(`<button class="btn primary" id="auDownload">${icon('import', 'sm')} Download ${esc(v)}</button>`);
     if (v && app.state === 'error') btn.push(`<button class="btn primary" id="auDownload">Try again</button>`);
     if (app.canApply) btn.push(`<button class="btn primary" id="auApply">Restart to update</button>`);
@@ -261,7 +291,7 @@ export function mountAppUpdates(el) {
         ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet (or the project is still private).${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
-      ${st.releasesPage ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
+      ${st.releasesPage && !st.store ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
     const $ = s => el.querySelector(s);
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
     if ($('#auDownload')) $('#auDownload').onclick = async () => { await downloadUpdate(); refresh(); };

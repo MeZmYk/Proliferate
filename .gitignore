@@ -32,6 +32,7 @@ bridge/build/
 bridge/build-*/
 bridge/out/
 dist/
+dist-store/
 releases/
 
 # ---- Logs, caches, test output ------------------------------------------------------------------

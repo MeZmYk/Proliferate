@@ -32,6 +32,13 @@ import com.google.gson.JsonParser;
  * ("buy": TCGplayer / Card Kingdom / Cardmarket links, as-is). When no fresh price was fetched, cached() falls back to
  * the Scryfall bulk index (ScryfallBulk, at most 7 days old) so upgrade candidates get prices without per-card calls;
  * quote() gives the newest known price of any age (offline: "Prices from <date>").
+ * 2026-12-18 paper prices: for some cards the printing Scryfall returns for a name is a digital-only Magic Online one with
+ * no USD price at all (Mox Diamond, Humility and Lotus Petal come back as Tempest Remastered, Lion's Eye Diamond as
+ * Vintage Masters), so Bracket 4-5 upgrade plans showed "4 cards have no known price" and a total far below what the
+ * cards cost. When the returned printing has no USD price, one search finds the cheapest PAPER printing that has one
+ * (/cards/search, q = !"name" game:paper usd>0, order=usd asc, unique=prints) and that price is used ("paper": the set).
+ * A cached "no USD price" entry made before this check, and a bulk index entry without a price, no longer count as
+ * fresh, so the next "Load prices" asks again.
  */
 final class OptimizerPrices {
     private OptimizerPrices() {}
@@ -51,6 +58,11 @@ final class OptimizerPrices {
     static final Fetcher HTTP_FETCHER = OptimizerPrices::httpPost;
     static volatile Fetcher fetcher = HTTP_FETCHER;
     private static long lastCall;
+    /** GET for the paper-price search (2026-12-18); swapped out by the tests. */
+    interface Getter { String get(String url) throws Exception; }
+    static final Getter HTTP_GETTER = OptimizerPrices::httpGet;
+    static volatile Getter getter = HTTP_GETTER;
+    static final String SEARCH = "https://api.scryfall.com/cards/search";
 
     static synchronized void setDir(Path dir) {
         Path f = dir == null ? null : dir.resolve("optimizer-prices.json");
@@ -111,8 +123,10 @@ final class OptimizerPrices {
         loadOnce();
         JsonObject o = CACHE.get(name);
         long now = System.currentTimeMillis();
-        if (o != null && now - o.get("at").getAsLong() <= DAY) return true;
-        return ScryfallBulk.card(name) != null && now - ScryfallBulk.cardsAt() <= DAY;
+        // 2026-12-18: "no USD price" counts as fresh only after the paper-printing search ran for it
+        if (o != null && now - o.get("at").getAsLong() <= DAY && (!o.get("usd").isJsonNull() || o.has("paperChecked"))) return true;
+        ScryfallBulk.Info b = ScryfallBulk.card(name);
+        return b != null && b.usd() != null && now - ScryfallBulk.cardsAt() <= DAY;
     }
 
     /** R13: a price of any age, with when it was fetched; usd null = no USD price known. null = never priced. */
@@ -196,6 +210,22 @@ final class OptimizerPrices {
                 }
                 for (String n : part) if (!got.contains(n)) put(n, null, now, null);   // not found: remember for a day, no retry storm
                 fetched += got.size();
+                // 2026-12-18: a printing without a USD price (often a Magic Online-only one): the cheapest paper printing
+                for (String n : part) {
+                    JsonObject o = CACHE.get(n);
+                    if (o == null || !o.get("usd").isJsonNull()) continue;
+                    JsonObject paper = paperPrinting(n);
+                    requests++;
+                    JsonObject buy = o.has("buy") ? o.getAsJsonObject("buy") : null;
+                    if (paper != null) {
+                        put(n, price(paper), now, buyOf(paper, buy));
+                        CACHE.get(n).addProperty("paper", paper.has("set") ? paper.get("set").getAsString() : "");
+                        if (!got.contains(n)) fetched++;
+                    } else {
+                        put(n, null, now, buy);
+                    }
+                    CACHE.get(n).addProperty("paperChecked", true);
+                }
             }
         } catch (java.net.ConnectException | java.net.UnknownHostException off) {   // R21 android: a connect timeout is a Net.ConnectTimeoutException (a ConnectException)
             out.addProperty("ok", false);
@@ -210,6 +240,39 @@ final class OptimizerPrices {
         out.addProperty("requests", requests);
         out.addProperty("asked", list.size());
         return out;
+    }
+
+    /**
+     * 2026-12-18: the cheapest paper printing of a card that has a USD price, or null (none, or Scryfall's 404 for "no
+     * cards found"). Double-faced names search the front face.
+     */
+    static JsonObject paperPrinting(String name) throws Exception {
+        String front = name.contains(" // ") ? name.substring(0, name.indexOf(" // ")) : name;
+        String q = "!\"" + front.replace("\"", "") + "\" game:paper usd>0";
+        String url = SEARCH + "?q=" + java.net.URLEncoder.encode(q, StandardCharsets.UTF_8) + "&unique=prints&order=usd&dir=asc";
+        String res;
+        synchronized (OptimizerPrices.class) {
+            long wait = lastCall + GAP_MS - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(wait);
+            lastCall = System.currentTimeMillis();
+        }
+        res = getter.get(url);
+        if (res == null) return null;
+        JsonObject r = JsonParser.parseString(res).getAsJsonObject();
+        if (!r.has("data")) return null;
+        for (JsonElement e : r.getAsJsonArray("data")) {
+            JsonObject c = e.getAsJsonObject();
+            if (price(c) != null) return c;
+        }
+        return null;
+    }
+
+    private static JsonObject buyOf(JsonObject card, JsonObject fallback) {
+        JsonObject buy = new JsonObject();
+        if (card.has("purchase_uris") && card.get("purchase_uris").isJsonObject())
+            for (String k : new String[] { "tcgplayer", "cardkingdom", "cardmarket" })
+                if (card.getAsJsonObject("purchase_uris").has(k)) buy.add(k, card.getAsJsonObject("purchase_uris").get(k));
+        return buy.size() > 0 ? buy : fallback;
     }
 
     private static void put(String name, Double usd, long at, JsonObject buy) {
@@ -258,6 +321,21 @@ final class OptimizerPrices {
         throw new java.io.IOException("Scryfall asked us to slow down (HTTP 429); try again in a minute");
     }
 
+    /** GET with the same headers and 429 handling as httpPost; Scryfall's 404 ("no cards found") -> null. */
+    private static String httpGet(String url) throws Exception {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Net.Request rq = Net.Request.get(url).timeout(Duration.ofSeconds(20))
+                    .header("User-Agent", userAgent()).header("Accept", "application/json;q=0.9,*/*;q=0.8");
+            Net.Response res = HTTP.send(rq);
+            String body = res.string();
+            if (res.statusCode() == 429) { Thread.sleep(2000L * (attempt + 1)); continue; }
+            if (res.statusCode() == 404) return null;
+            if (res.statusCode() / 100 != 2) throw new java.io.IOException("HTTP " + res.statusCode());
+            return body;
+        }
+        throw new java.io.IOException("Scryfall asked us to slow down (HTTP 429); try again in a minute");
+    }
+
     /** For tests: forget everything (memory only). */
-    static synchronized void resetForTests() { CACHE.clear(); file = null; loaded = true; lastCall = 0; }
+    static synchronized void resetForTests() { CACHE.clear(); file = null; loaded = true; lastCall = 0; getter = HTTP_GETTER; }
 }

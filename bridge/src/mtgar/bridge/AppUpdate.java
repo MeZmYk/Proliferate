@@ -237,6 +237,7 @@ final class AppUpdate {
             case "offline" -> "Could not reach the update server; Proliferate tries again at the next start.";
             case "untrusted" -> "The update information did not pass the signature check, so it was ignored.";
             case "upToDate" -> "You have the latest version.";
+            case "store" -> "This copy came from the Microsoft Store, which installs Proliferate's updates for you.";
             default -> "";
         };
     }
@@ -252,6 +253,11 @@ final class AppUpdate {
 
     /** Fetches latest.json (direct link, then the GitHub API). Sets state; persists the time unless offline. */
     static void check() {
+        if (Release.storeBuild()) {   // 2026-12-18: the Microsoft Store installs this build's updates
+            state = "store";
+            message = messageFor("store");
+            return;
+        }
         Release.Config c = Release.config();
         if (c.notReady() != null) {
             state = "notConfigured";
@@ -446,6 +452,7 @@ final class AppUpdate {
     }
 
     static void startDownload() {
+        if (Release.storeBuild()) throw new IllegalStateException(messageFor("store"));
         Manifest m = latest;
         Release.Config c = Release.config();
         if (m == null || !Release.isNewer(m.version, Release.current())) throw new IllegalStateException("No newer version to download. Check for updates first.");
@@ -483,6 +490,7 @@ final class AppUpdate {
 
     /** "Restart to update": starts the Updater from a copy of the runtime, then quit (stops the game) ends this server. */
     static JsonObject apply(Runnable quit) throws IOException {
+        if (Release.storeBuild()) return AppServer.error(messageFor("store"));
         Path root = packagedRoot();
         if (root == null) return AppServer.error("Installing updates works in the packaged app only.");
         String v = stagedVersion(root);
@@ -682,7 +690,7 @@ final class AppUpdate {
             try {
                 Thread.sleep(wait * 1000);
                 checkCards(false);
-                if (Release.config().configured() && dueForCheck()) check();
+                if (Release.config().configured() && dueForCheck() && !Release.storeBuild()) check();
             } catch (Throwable e) {
                 System.out.println("[update] background check stopped: " + e);
             }
@@ -707,6 +715,7 @@ final class AppUpdate {
         o.addProperty("ok", true);
         o.addProperty("version", Release.current());
         o.addProperty("flavour", Release.flavour());   // 2026-12-17: "public" | "friends"; an update keeps it
+        o.addProperty("store", Release.storeBuild());   // 2026-12-18: updates come from the Microsoft Store
         o.addProperty("channel", c.channel());
         o.addProperty("repo", c.placeholder() ? null : c.repo());
         o.addProperty("releasesPage", c.releasesPage());
@@ -715,8 +724,8 @@ final class AppUpdate {
         Path root = packagedRoot();
         o.addProperty("packaged", root != null);
         JsonObject app = new JsonObject();
-        app.addProperty("state", state);
-        app.addProperty("message", message);
+        app.addProperty("state", Release.storeBuild() ? "store" : state);
+        app.addProperty("message", Release.storeBuild() ? messageFor("store") : message);
         app.addProperty("lastCheck", lastCheck);
         Manifest m = latest;
         if (m != null) {

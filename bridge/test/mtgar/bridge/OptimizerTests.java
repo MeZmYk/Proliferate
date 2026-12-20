@@ -152,6 +152,42 @@ final class OptimizerTests {
         }
     }
 
+    /**
+     * 2026-12-18 (owner: "$24 to get to bracket 5 is unrealistic with the unpriced cards"): /cards/collection returns
+     * Mox Diamond as its Magic Online-only Tempest Remastered printing (no USD price). The cheapest paper printing is
+     * used instead, a "no price" answer is only fresh after that search ran, and a card with no paper price stays unpriced.
+     */
+    static void paperPrices() throws Exception {
+        OptimizerPrices.resetForTests();
+        int[] searches = {0};
+        OptimizerPrices.fetcher = json -> "{\"data\":[{\"name\":\"Mox Diamond\",\"set\":\"tpr\",\"prices\":{\"usd\":null,\"usd_foil\":null,\"tix\":\"12.0\"}},"
+                + "{\"name\":\"Sol Ring\",\"set\":\"c21\",\"prices\":{\"usd\":\"1.50\"}},"
+                + "{\"name\":\"Digital Only Thing\",\"set\":\"pz2\",\"prices\":{\"usd\":null}}]}";
+        OptimizerPrices.getter = url -> {
+            searches[0]++;
+            LiveTests.check(url.contains("game%3Apaper") && url.contains("order=usd") && url.contains("dir=asc"), "paper search asks for the cheapest paper printing: " + url);
+            if (url.contains("Mox+Diamond")) return "{\"data\":[{\"name\":\"Mox Diamond\",\"set\":\"sth\",\"prices\":{\"usd\":\"1153.34\"},"
+                    + "\"purchase_uris\":{\"tcgplayer\":\"https://www.tcgplayer.com/product/5382\"}}]}";
+            return null;   // Scryfall's 404: no paper printing with a price
+        };
+        try {
+            JsonObject r = OptimizerPrices.fetchMissing(java.util.List.of("Mox Diamond", "Sol Ring", "Digital Only Thing"));
+            LiveTests.check(r.get("ok").getAsBoolean(), "prices ok: " + r);
+            LiveTests.check(OptimizerPrices.cached("Mox Diamond") == 1153.34, "Mox Diamond priced from its paper printing: " + OptimizerPrices.cached("Mox Diamond"));
+            LiveTests.check(OptimizerPrices.cached("Sol Ring") == 1.50, "a printing with a USD price is used as it is");
+            LiveTests.check(Double.isNaN(OptimizerPrices.cached("Digital Only Thing")), "no paper price anywhere: still unpriced");
+            LiveTests.check(searches[0] == 2, "one paper search per unpriced card, none for priced ones: " + searches[0]);
+            LiveTests.check(OptimizerPrices.buy("Mox Diamond").get("tcgplayer").getAsString().contains("5382"), "the buy link points at the paper printing");
+            LiveTests.check(OptimizerPrices.fresh("Mox Diamond") && OptimizerPrices.fresh("Digital Only Thing"), "both are fresh after the paper search");
+            int before = searches[0];
+            OptimizerPrices.fetchMissing(java.util.List.of("Mox Diamond", "Digital Only Thing"));
+            LiveTests.check(searches[0] == before, "no second search within a day");
+        } finally {
+            OptimizerPrices.resetForTests();
+            OptimizerPrices.fetcher = OptimizerPrices.HTTP_FETCHER;
+        }
+    }
+
     /** Scryfall stubbed: every card costs $1, except names starting with A-F cost $30 (so a budget has to choose). */
     static void stubPrices() {
         OptimizerPrices.resetForTests();
