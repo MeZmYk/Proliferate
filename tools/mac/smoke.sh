@@ -18,10 +18,28 @@ MNT="$WORK/mnt"; mkdir -p "$MNT"
 hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null || { echo "FAIL could not mount $DMG"; exit 1; }
 ls -la "$MNT"
 [ -L "$MNT/Applications" ] && ok "the disk image has the Applications shortcut" || bad "no Applications shortcut"
-mkdir -p "$WORK/Applications"
-cp -R "$MNT/Proliferate.app" "$WORK/Applications/"
 hdiutil detach "$MNT" >/dev/null
+
+step "install with the one-line installer (tools/mac/install.sh) from a local latest.json"
+DMG_ABS="$(cd "$(dirname "$DMG")" && pwd)/$(basename "$DMG")"
+VER="$(basename "$DMG" | sed -E 's/^Proliferate-(.*)-mac\.dmg$/\1/')"
+printf '{"name":"Proliferate","version":"%s","url":"https://example.invalid/zip","size":1,"sha256":"x","signature":"x","mac":{"url":"file://%s","size":%s,"sha256":"%s","signature":"x"}}\n' \
+  "$VER" "$DMG_ABS" "$(stat -f%z "$DMG_ABS")" "$(shasum -a 256 "$DMG_ABS" | cut -d' ' -f1)" > "$WORK/latest.json"
+mkdir -p "$WORK/Applications"
+PROLIFERATE_LATEST="file://$WORK/latest.json" PROLIFERATE_INSTALL_DIR="$WORK/Applications" PROLIFERATE_NO_OPEN=1 \
+  bash "$(dirname "$0")/install.sh" && ok "install.sh installed the app" || bad "install.sh failed"
 APP="$WORK/Applications/Proliferate.app"
+[ -d "$APP" ] || { echo "FAIL no app installed"; exit 1; }
+# a wrong SHA-256 must stop it
+sed -E 's/"sha256":"[0-9a-f]{64}"/"sha256":"0000000000000000000000000000000000000000000000000000000000000000"/' "$WORK/latest.json" > "$WORK/bad.json"
+mkdir -p "$WORK/BadApps"
+if PROLIFERATE_LATEST="file://$WORK/bad.json" PROLIFERATE_INSTALL_DIR="$WORK/BadApps" PROLIFERATE_NO_OPEN=1 bash "$(dirname "$0")/install.sh" >/dev/null 2>&1; then
+  bad "install.sh accepted a download with the wrong SHA-256"
+elif [ -d "$WORK/BadApps/Proliferate.app" ]; then
+  bad "install.sh installed despite a SHA-256 mismatch"
+else
+  ok "install.sh refuses a wrong SHA-256"
+fi
 
 step "seal and architecture"
 codesign --verify --deep --strict --verbose=2 "$APP" && ok "codesign --verify --deep --strict" || bad "the app's seal is broken (macOS would call it damaged)"
@@ -35,6 +53,17 @@ echo "this runner: $(uname -m)"
 cp -R "$APP" "$WORK/Quarantined.app"
 xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$WORK/Quarantined.app"
 spctl --assess --type execute --verbose=4 "$WORK/Quarantined.app" 2>&1 | tee "$OUT/gatekeeper.txt" || true
+spctl --status 2>&1 | tee -a "$OUT/gatekeeper.txt" || true
+# best effort, for the website's first-open steps: what a user sees when opening a downloaded copy
+open "$WORK/Quarantined.app" 2>/dev/null || true
+sleep 6; screencapture -x "$OUT/first-open-dialog.png" 2>/dev/null || true
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Security" 2>/dev/null \
+  || open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null || true
+sleep 6; screencapture -x "$OUT/privacy-security.png" 2>/dev/null || true
+osascript -e 'tell application "System Settings" to quit' 2>/dev/null || true
+curl -s -m 3 -X POST "http://127.0.0.1:7778/api/app/quit" >/dev/null 2>&1 || true
+pkill -f "Quarantined.app" 2>/dev/null; pkill -f "mtgar.bridge" 2>/dev/null; pkill -f "Proliferate/window-profile" 2>/dev/null
+sleep 3
 rm -rf "$WORK/Quarantined.app"
 
 DOCS="$WORK/Documents/Proliferate"
