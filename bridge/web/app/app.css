@@ -1416,3 +1416,9 @@ html.phone .bk-table td { white-space: normal; }
 .settings .step-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
 #s-sound .sw-audio .sw-line > label > select { min-width: 0; flex: 0 1 auto; }
 .settings .panel code { overflow-wrap: anywhere; }
+
+/* 2026-12-20 owner: Home's quiet links to the walkthrough video and the YouTube channel (views/home.js) */
+.home .hero-videos { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
+.home .hero-videos .btn { gap: 6px; }
+.home .hero-videos .ico { width: 14px; height: 14px; }
+.home .hero-videos .hv-short { display: none; }   /* phone labels (mobile.css) */

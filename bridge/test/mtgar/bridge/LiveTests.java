@@ -58,6 +58,8 @@ public class LiveTests {
         run("testerServer", only, LiveTests::testerServer);
         run("labTilesSumToGames", only, MirrorSeatTests::labTilesSumToGames);     // 2026-12-19: Won + Lost + Draw = games (MirrorSeatTests)
         run("randomSkipsYourDeck", only, MirrorSeatTests::randomSkipsYourDeck);   // 2026-12-19: a random opponent is never the deck under test
+        run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
+        run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
         run("speedShortcuts", only, LiveTests::speedShortcuts);
         run("valuePackBrackets", only, ValuePackTests::brackets);   // R10 value pack: ValuePackTests
         run("bracketsDec2026", only, ValuePackTests::bracketsDec2026);   // Brackets Beta update of Dec 14 2026: new limits, checklist, step down, caches

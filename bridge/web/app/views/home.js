@@ -1,6 +1,6 @@
 // Proliferate: Home screen. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, decksSnapshot } from '../common/api.js';
-import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby } from '../common/store.js';
+import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
 import { fillDeckMeta, deckMeta, saveDeckFlow } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
 import { markCommanders } from '../common/deckeditor.js';   // 2026-12-18 QA F19
@@ -64,6 +64,8 @@ export async function render(view) {
           <button class="btn lg" data-quick ${last ? '' : 'disabled'}>${icon('bolt')} ${quickLabel(last)}</button>
         </div>
         <div class="quick">${last ? `Last deck: <b>${esc(last.name)}</b> · ${timeAgo(last.at)}` : 'Play or test a deck once and it shows up here for one-click games.'}</div>
+        <!-- 2026-12-20 owner: the way to the walkthrough video and the channel (plain links: open only when clicked) -->
+        <div class="hero-videos"><a class="btn sm ghost" href="${WALKTHROUGH_URL}" target="_blank" rel="noopener" data-walkthrough aria-label="Watch the walkthrough">${icon('play', 'sm')} <span class="hv-long" aria-hidden="true">Watch the walkthrough</span><span class="hv-short" aria-hidden="true">Walkthrough</span></a><a class="btn sm ghost" href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener" aria-label="Proliferate on YouTube"><span class="hv-long" aria-hidden="true">Proliferate on YouTube</span><span class="hv-short" aria-hidden="true">YouTube</span> ${icon('external', 'sm')}</a></div>
       </div>
       <div class="hero-art hero-emblem" aria-hidden="true">
         <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>

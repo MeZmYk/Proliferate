@@ -3,7 +3,7 @@
 import { get, post } from './api.js';
 import { esc, icon, toast, dialog, confirmDialog } from './ui.js';
 import { gameMounted } from './game.js';
-import { sessionCount } from './store.js';   // R15 shell-polish: no card reminder in a stranger's first minutes
+import { sessionCount, YOUTUBE_CHANNEL_URL } from './store.js';   // 2026-12-20: + the channel (What's new)   // R15 shell-polish: no card reminder in a stranger's first minutes
 
 const SEEN_KEY = 'updates.dismissed';   // notice keys the player closed ("Later"): shown again only for something newer
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -36,7 +36,8 @@ export function notesHtml(md) {
 
 export function showNotes(latest) {
   dialog({ title: `What's new in Proliferate ${latest.version}`, wide: true,
-    body: `<div class="small dim" style="margin-bottom:8px">${latest.date ? esc(latest.date) + ' · ' : ''}${esc(latest.sizeText || '')}</div>${notesHtml(latest.notes)}`,
+    body: `<div class="small dim" style="margin-bottom:8px">${latest.date ? esc(latest.date) + ' · ' : ''}${esc(latest.sizeText || '')}</div>${notesHtml(latest.notes)}`
+      + `<p class="small dim" style="margin-top:12px">See what's new in action: <a href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener">Proliferate on YouTube</a></p>`,
     buttons: [{ label: 'Close', value: true, kind: 'primary' }] });
 }
 

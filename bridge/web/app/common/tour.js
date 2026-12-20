@@ -20,7 +20,8 @@ import { api, decks } from './api.js';
 import { dialog, isDeckFile, deckTitle, esc } from './ui.js';
 import { gameMounted } from './game.js';
 import { device } from './device.js';   // R21 mscreens: phone wording and card placement
-import { loadDraft, saveDraft } from './store.js';
+import { loadDraft, saveDraft, WALKTHROUGH_URL } from './store.js';
+import { claimLaunchPrompt } from './welcome.js';   // 2026-12-20: one prompt per launch (this question, or the walkthrough one)
 
 const SEEN_KEY = 'app.tourSeen';
 // what visiting the Lab / Play / Test vs AI may write, and the shell's two-time "right-click to go back" tip (the tour
@@ -437,9 +438,12 @@ async function maybeOffer() {
   await sleep(900);   // let the first screen draw
   for (let i = 0; i < 1800 && !calm(); i++) await sleep(1000);
   if (!calm() || seen()) return;
+  claimLaunchPrompt('tour');
   const r = await dialog({
     title: 'Welcome to Proliferate',
-    body: '<p>Would you like to take a quick tour of how Proliferate works?</p><p class="small dim tour-sub">Ten short steps. You can also take it later from Settings.</p>',
+    body: '<p>Would you like to take a quick tour of how Proliferate works?</p><p class="small dim tour-sub">Ten short steps. You can also take it later from Settings.</p>'
+      // 2026-12-20 owner: the video for people who would rather watch (a link: it opens only when clicked)
+      + `<p class="small dim tour-video">Prefer a video? <a href="${WALKTHROUGH_URL}" target="_blank" rel="noopener" data-walkthrough>Watch the walkthrough on YouTube</a></p>`,
     buttons: [{ label: 'No thanks', value: false }, { label: 'Take the tour', value: true, kind: 'primary' }],
     onOpen: d => { d.classList.add('tour-ask'); const p = d.querySelector('[data-primary]'); if (p) p.focus(); },
   });
