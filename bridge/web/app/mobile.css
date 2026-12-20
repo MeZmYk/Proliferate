@@ -1043,3 +1043,9 @@ html.phone .dtile-sub .t { flex: 1 1 auto; min-width: 9em; }
 html.phone :is(details.op-more, .bk-notes, .opt-more) > summary::before { content: "▸"; flex: none; width: 1em; margin-right: 6px; color: var(--ink-dim); transition: transform var(--fast) var(--ease-out); }
 html.phone :is(details.op-more, .bk-notes, .opt-more)[open] > summary::before { transform: rotate(90deg); }
 html.phone .op-buy, html.touch.phone .op-buy { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 8px; margin: -12px -8px; box-sizing: border-box; }
+
+/* 2026-12-20: Home's walkthrough + YouTube links side by side on a phone (44 px touch height kept) */
+html.phone .home .hero-videos { flex-wrap: nowrap; gap: 6px; margin-top: 8px; }
+html.phone .home .hero-videos .btn { flex: 1 1 0; min-width: 0; padding: 6px 10px; justify-content: center; }
+html.phone .home .hero-videos .hv-long { display: none; }
+html.phone .home .hero-videos .hv-short { display: inline; }

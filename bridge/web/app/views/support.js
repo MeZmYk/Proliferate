@@ -1,5 +1,5 @@
 // Proliferate: Support page. Free forever; optional tips via Ko-fi (primary) or GitHub Sponsors. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { loadAppSettings, linkIsSet, KOFI_PLACEHOLDER, SPONSORS_PLACEHOLDER } from '../common/store.js';
+import { loadAppSettings, linkIsSet, KOFI_PLACEHOLDER, SPONSORS_PLACEHOLDER, YOUTUBE_CHANNEL_URL } from '../common/store.js';
 import { icon } from '../common/ui.js';
 import { LEGAL_HTML } from '../common/legal.js';
 import { openDonate } from './home.js';
@@ -32,7 +32,7 @@ export function render(view) {
       ${kofiSet ? `<div class="panel"><h3>${icon('coffee', 'sm')} Ko-fi</h3><p class="dim small">One-off tips of any size, with no platform fee — the whole tip (minus the payment processor's cut) goes to development.</p></div>` : ''}
       ${ghSet ? `<div class="panel" style="margin-top:0"><h3>${icon('heart', 'sm')} GitHub Sponsors</h3><p class="dim small">One-time or monthly support from your GitHub account, for those who prefer it.</p></div>` : ''}
       <div class="panel" style="margin-top:0"><h3>${icon('heart', 'sm')} Where a tip goes</h3><p class="dim small">Keeping the website and downloads online, and the time behind each update: rules fixes, new cards and new features. Any amount is noticed and appreciated.</p></div><!-- 2026-12-17: say plainly what tips pay for -->
-      <div class="panel" style="margin-top:0"><h3>${icon('star', 'sm')} Free ways to help</h3><p class="dim small"><a href="https://github.com/cmiles7888/Proliferate/issues" target="_blank" rel="noopener">Report bugs</a>, share decks the AI struggles with, star the project, or tell a friend. It all helps.</p><!-- R15 screens-firstrun: say where to report (same repository as common/legal.js) --></div>
+      <div class="panel" style="margin-top:0"><h3>${icon('star', 'sm')} Free ways to help</h3><p class="dim small"><a href="https://github.com/cmiles7888/Proliferate/issues" target="_blank" rel="noopener">Report bugs</a>, share decks the AI struggles with, star the project, <a href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener">subscribe on YouTube</a>, or tell a friend. It all helps.</p><!-- 2026-12-20 owner: the channel --><!-- R15 screens-firstrun: say where to report (same repository as common/legal.js) --></div>
     </div>
 
     <section class="panel" style="margin-top:22px">

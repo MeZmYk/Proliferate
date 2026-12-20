@@ -28,6 +28,12 @@ export function loadPlaySettings() {
 export function savePlaySettings(s) { write('play.settings', s); }
 
 // ------------------------------------------------------------------ shell preferences (app.settings)
+// 2026-12-20 owner: the way back to the Proliferate YouTube channel (Home, About & Help, Support, What's new and the
+// walkthrough prompt, common/welcome.js). Plain links that open only when clicked; no embeds, nothing is counted.
+export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@ProliferateMTG';
+// The 3-minute how-to video (unlisted on the Proliferate channel).
+export const WALKTHROUGH_URL = 'https://youtu.be/RpMZd9-9kKg';
+
 export const KOFI_PLACEHOLDER = 'https://ko-fi.com/';
 export const SPONSORS_PLACEHOLDER = 'https://github.com/sponsors/';
 

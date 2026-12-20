@@ -1416,3 +1416,14 @@ html.phone .bk-table td { white-space: normal; }
 .settings .step-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
 #s-sound .sw-audio .sw-line > label > select { min-width: 0; flex: 0 1 auto; }
 .settings .panel code { overflow-wrap: anywhere; }
+
+/* 2026-12-20 owner: Home's quiet links to the walkthrough video and the YouTube channel (views/home.js) */
+/* v2 (owner: "the other buttons look faded out"): real secondary buttons with a gold outline, full-contrast text and
+   gold icons, a clear hover; Play stays the one filled button. .alive is also the quick-start button's look. */
+.home .hero-videos { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 14px; }
+.home .hero .btn.alive { --b-bg: rgba(244, 184, 96, 0.1); border-color: rgba(244, 184, 96, 0.72); color: var(--ink); }
+.home .hero .btn.alive .ico { color: var(--accent); }
+.home .hero .btn.alive:hover { --b-bg: rgba(244, 184, 96, 0.18); background: var(--b-bg); border-color: var(--accent); color: #fff; }
+.home .hero-videos .btn { gap: 8px; }
+.home .hero-videos .ico { width: 16px; height: 16px; }
+.home .hero-videos .hv-short { display: none; }   /* phone labels (mobile.css) */
