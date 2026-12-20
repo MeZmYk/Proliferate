@@ -28,6 +28,22 @@ final class Report {
         final List<Integer> winTurns = new ArrayList<>(), lossTurns = new ArrayList<>();
         final Map<String, Integer> how = new TreeMap<>();   // how it lost -> count
 
+        /** One game of seat i (round = the game's round). */
+        void count(DeckTester.GameRecord g, int i, int round, int seats) {
+            games++;
+            if (i == g.winner()) {
+                wins++;
+                if (g.early()) earlyWins++;
+                winTurns.add(round);
+            } else if (g.winner() < 0 && g.lostTurn().get(i) == null) {
+                draws++;
+                how.merge(g.how().get(i), 1, Integer::sum);
+            } else {
+                lossTurns.add(g.lostTurn().get(i) == null ? round : round(g.lostTurn().get(i), seats));
+                how.merge(g.how().get(i) == null ? "another player won" : g.how().get(i), 1, Integer::sum);
+            }
+        }
+
         JsonObject json(String name) {
             JsonObject o = new JsonObject();
             o.addProperty("deck", name);
@@ -57,6 +73,9 @@ final class Report {
 
         // ---- per deck (every seat counts for its deck)
         Map<String, Tally> decks = new LinkedHashMap<>();
+        // ---- your seat only (2026-12-19: the "decks" row of your deck also counts any opponent seat that played the same
+        // list, so the Deck Lab's Won/Lost/Draw tiles read 101 + 105 + 1 = 207 for 200 games; they read this instead)
+        Tally you = new Tally();
         // ---- head-to-head: your deck vs each opponent deck it met
         Map<String, int[]> h2h = new TreeMap<>();   // opponent deck -> {games, your wins, their wins, others/draws}
         // ---- your cards: card -> {games cast, wins when cast}
@@ -78,21 +97,8 @@ final class Report {
             csv.append(',').append(q(g.error() == null ? "" : g.error())).append('\n');
             if (g.error() != null) continue;   // errors are listed, not counted as games
 
-            for (int i = 0; i < seats; i++) {
-                Tally t = decks.computeIfAbsent(g.decks().get(i), k -> new Tally());
-                t.games++;
-                if (i == g.winner()) {
-                    t.wins++;
-                    if (g.early()) t.earlyWins++;
-                    t.winTurns.add(round);
-                } else if (g.winner() < 0 && g.lostTurn().get(i) == null) {
-                    t.draws++;
-                    t.how.merge(g.how().get(i), 1, Integer::sum);
-                } else {
-                    t.lossTurns.add(g.lostTurn().get(i) == null ? round : round(g.lostTurn().get(i), seats));
-                    t.how.merge(g.how().get(i) == null ? "another player won" : g.how().get(i), 1, Integer::sum);
-                }
-            }
+            for (int i = 0; i < seats; i++) decks.computeIfAbsent(g.decks().get(i), k -> new Tally()).count(g, i, round, seats);
+            you.count(g, 0, round, seats);   // your seat alone: a random opponent on the same deck is not you
             boolean youWon = g.winner() == 0;
             if (youWon) yourWins++;
             if (youWon && g.early()) yourLikelyWins++;
@@ -158,6 +164,7 @@ final class Report {
         JsonArray deckArr = new JsonArray();
         decks.forEach((k, v) -> deckArr.add(v.json(k)));
         s.add("decks", deckArr);
+        s.add("you", you.json(mine));   // wins + losses + draws = games, always
         JsonArray h2hArr = new JsonArray();
         h2h.forEach((k, v) -> {
             JsonObject o = new JsonObject();
