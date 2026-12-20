@@ -4,6 +4,8 @@ import store from '../store.json'
 import Icon from './Icon.astro'
 const assets=release.assets as Array<{platform:string;size:number;version:string;url:string;sha256:string}>
 const asset=assets.find(a=>a.platform==='windows')
+// 2026-12-20 Mac app: shown only once a release carries the .dmg (scripts/sync-release.mjs finds and verifies it)
+const mac=assets.find(a=>a.platform==='mac')
 // Owner Dec 19: one press, no installer file. The Store badge link in "mini" launch mode opens a small Microsoft Store
 // window on Windows with one Install button (elsewhere it shows the Store web page). The Web Installer
 // (learn.microsoft.com/windows/apps/distribute-through-store/how-to-use-store-web-installer-for-distribution) stays as
@@ -14,12 +16,23 @@ const page='https://proliferatemtg.com/download/'
 ---
 <article id="platforms" class="panel platform download-panel" data-section="download">
 <div class="row"><Icon name="windows" size={29}/><h3>Windows 10 & 11</h3></div>
-<div class="pc-only-note" data-not-windows hidden><p><strong>Not at your PC right now?</strong> Proliferate runs on Windows PCs. Send this page to yourself, then open it there.</p>
+<div class="pc-only-note" data-not-windows hidden><p><strong>Not at your computer right now?</strong> Proliferate runs on Windows PCs{mac?' and Macs':''}. Send this page to yourself, then open it there.</p>
 <button type="button" class="btn primary" data-send-link={page} data-cta="send-to-pc"><Icon name="arrow"/><span>Send it to my PC</span></button></div>
 <div class="package"><div><p>Free on the Microsoft Store. Press the button, then <strong>Install</strong> in the small Store window that opens. Proliferate installs, opens, and keeps itself up to date.</p><p class="small">Free · Windows 10 & 11, 64-bit · 8 GB RAM recommended, 4 GB minimum</p></div>
 <div class="get"><a class="btn primary" data-cta="get-store" data-platform="windows" href={storeMini}><Icon name="windows"/>Get it free on Microsoft Store</a>
 <p class="small store-fallback">Store window didn't open? <a href={installer} data-cta="get-installer" data-platform="windows">Download Microsoft's installer instead</a>.</p></div></div>
 </article>
+{mac&&<article id="mac" class="panel platform download-panel" data-section="download-mac" data-mac-panel>
+<div class="row"><Icon name="laptop" size={29}/><h3>Mac</h3></div>
+<div class="package"><div><p>Free for macOS 11 or later, on Apple silicon and Intel Macs. Open the downloaded file and drag <strong>Proliferate</strong> into <strong>Applications</strong>.</p><p class="small">Free · macOS 11 or later · 8 GB RAM recommended · plays best with Chrome or Edge installed</p></div>
+<div class="get"><a class="btn primary" data-cta="get-mac" data-platform="mac" data-version={mac.version} data-size={mac.size/1e6} href={mac.url}><Icon name="download"/>Download for Mac · {(mac.size/1e6).toFixed(0)} MB</a></div></div>
+<details class="mac-first-open"><summary>Opening it the first time</summary>
+<ol><li>Open <strong>Proliferate</strong> from Applications.</li>
+<li>macOS checks apps that come from outside the App Store. If it says it can't check Proliferate, press <strong>Done</strong>.</li>
+<li>Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>, scroll down, and press <strong>Open Anyway</strong> next to Proliferate. Confirm once more.</li></ol>
+<p>You only do this once. After that Proliferate opens like any other app. It tells you in Settings when a new version is out.</p>
+<p class="small">SHA-256: <code>{mac.sha256}</code></p></details>
+</article>}
 {asset&&<details id="portable"><summary>Advanced: portable ZIP (no installer)</summary>
 <p>The same app as a ZIP from GitHub, for PCs without the Microsoft Store. It isn't signed, so Windows may warn that it can't verify the publisher, and it doesn't update through the Store.</p>
 <p><a class="btn secondary" data-cta="get-windows" data-platform="windows" data-version={asset.version} data-size={asset.size/1e6} href={asset.url}><Icon name="download"/>Download ZIP · {(asset.size/1e6).toFixed(1)} MB</a></p>

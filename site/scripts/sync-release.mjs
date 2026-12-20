@@ -38,6 +38,15 @@ if (process.env.RELEASE_ONLINE === '1') {
     if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`Release asset verification failed: ${name}`);
     result.assets.push({ platform, url, version: String(metadata.version ?? release.tag_name.replace(/^v/, '')), size, sha256 });
   }
+  // 2026-12-20 Mac app: the .dmg is not in latest.json (that describes the Windows zip the app updater installs): take it
+  // from the release itself and record its SHA-256 from the downloaded bytes (same size cap and URL checks)
+  const dmg = release.assets.find(a => /-mac\.dmg$/i.test(a.name));
+  if (dmg && validAssetUrl(dmg.browser_download_url, repo, release.tag_name) && Number.isSafeInteger(dmg.size) && dmg.size > 0 && dmg.size <= 300*1024*1024) {
+    await new Promise(r=>setTimeout(r,1050));
+    const bytes = await fetchBytes(dmg.browser_download_url);
+    if (bytes.length !== dmg.size) throw new Error(`Release asset verification failed: ${dmg.name}`);
+    result.assets.push({ platform: 'mac', url: dmg.browser_download_url, version: String(metadata.version ?? release.tag_name.replace(/^v/, '')), size: dmg.size, sha256: createHash('sha256').update(bytes).digest('hex') });
+  }
   if(!result.assets.length)throw Error('No verified release assets')
   result.version = String(metadata.version ?? release.tag_name.replace(/^v/, ''));
 }

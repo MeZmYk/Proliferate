@@ -10,7 +10,7 @@ const {title,description='Play Commander with AI rivals, and explore your deck i
 const path=Astro.url.pathname
 const canonical=Astro.site && new URL(path,Astro.site).href
 const links=[['Features','/features/'],['Download','/download/'],['Guide','/guide/'],['Feedback','/feedback/'],['Support','/#support']]
-const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'Proliferate',applicationCategory:'GameApplication',operatingSystem:'Windows',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},softwareVersion:release.version,url:Astro.site?.href}
+const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'Proliferate',applicationCategory:'GameApplication',operatingSystem:release.assets.some((a:any)=>a.platform==='mac')?'Windows, macOS':'Windows',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},softwareVersion:release.version,url:Astro.site?.href}
 ---
 <!doctype html>
 <html lang="en"><head>

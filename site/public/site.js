@@ -104,7 +104,13 @@ all('[data-yt]').forEach(a=>a.onclick=e=>{
 })
 // phones, tablets and Macs can't install a Windows app: offer to send the page to their PC instead
 const onWindowsPC=/Windows NT/.test(navigator.userAgent)&&!/Mobile|Xbox/.test(navigator.userAgent)
-if(!onWindowsPC){
+// 2026-12-20 Mac app: a Mac (not a touch tablet that reports itself as one) gets the Mac download when there is one
+const onMac=/Macintosh/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1)&&!!$('[data-mac-panel]')
+if(onMac){
+ all('[data-cta="get-store"]').forEach(a=>a.classList.replace('primary','secondary'))
+ const p=$('[data-mac-panel]');p.parentNode.insertBefore(p,$('#platforms'))
+ all('[data-install]').forEach(a=>{a.href='/download/#mac';a.querySelector('svg')?.remove();const s=a.querySelector('span');if(s)s.textContent='Download for Mac'})
+}else if(!onWindowsPC){
  all('[data-not-windows]').forEach(el=>el.hidden=false)
  all('[data-cta="get-store"]').forEach(a=>a.classList.replace('primary','secondary'))
 }

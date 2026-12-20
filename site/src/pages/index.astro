@@ -9,6 +9,8 @@ import Feedback from '../components/Feedback.astro'
 import FAQ from '../components/FAQ.astro'
 import Videos from '../components/Videos.astro'
 import data from '../generated.json'
+import release from '../release.json'
+const hasMac=(release.assets as Array<{platform:string}>).some(a=>a.platform==='mac')   // 2026-12-20 Mac app
 const proof=[['decks',data.precons,'Prebuilt decks'],['swords',data.formats.length,'Formats'],['heart','100%','Free to play'],['users','1–3','AI opponents']]
 const chapters=[
 ['The table','Four seats. Your turn.','Follow each attack across the table. Set your own priority stops and hold up a response until the moment is right.','Commander tax and damage|Attack arrows and stack|Undo and end turn','split'],
@@ -18,14 +20,14 @@ const chapters=[
 ['Coming soon','Play with friends.','Online lobbies are in private testing with a small group right now. They will arrive in a free update once they are ready for everyone.','Host and join a pod|Spectator seats|Reconnect mid-game','online'],
 ['Sound','Hear the table.','Listen to Gathering Light, the original menu theme. Try six of the '+data.sounds+' sounds that carry a match from the first shuffle to the final spell.','Original score|Individual spell and combat cues|Silent until you press play','audio']]
 ---
-<Layout title="Free Commander simulator for Windows">
+<Layout title={hasMac?"Free Commander simulator for Windows and Mac":"Free Commander simulator for Windows"}>
 <section class="hero" data-section="hero">
 <div class="dial" aria-hidden="true"></div><div class="dust" aria-hidden="true"></div>
 <div class="wrap hero-grid">
 <div class="intro">
 <div class="kicker">Free Commander simulator</div>
 <h1>Your Commander<br/>pod, <em>any time.</em></h1>
-<p class="lead">Play four-player Commander against smart AI rivals, and test your decks over hundreds of games. Free on Windows. No ads. No account.</p>
+<p class="lead">Play four-player Commander against smart AI rivals, and test your decks over hundreds of games. Free on Windows{hasMac?" and Mac":""}. No ads. No account.</p>
 <div class="actions"><a href="/download/#platforms" class="btn primary" data-install data-cta="hero"><Icon name="windows"/><span>Download for Windows</span></a>
 <a class="btn secondary" href="/media/gameplay.mp4" data-watch data-cta="watch"><Icon name="play" size={16}/>Watch it play</a></div>
 <p class="micro">Free forever <span>·</span> Optional tips never unlock anything</p>
@@ -54,7 +56,7 @@ media==='audio'?<div class="panel player-panel"><div class="wave" aria-hidden="t
 <section class="wrap block narrow" data-section="comparison"><div class="kicker">At a glance</div><h2>Why Proliferate?</h2>
 <table><thead><tr><th>Feature</th><th>Proliferate</th><th>Solo paper play</th><th>Other free simulators</th></tr></thead>
 <tbody>{[['Opponents','Up to 3 AI','Play each seat'],['Deck tests','Batch AI games','By hand'],['Account','None','None'],['Cost','Free','Your own cards']].map(([feature,us,paper])=><tr><th scope="row">{feature}</th><td>{us}</td><td>{paper}</td><td>{feature==='Cost'?'Free':'Varies'}</td></tr>)}</tbody></table></section>
-<section class="wash" data-section="get"><div class="wrap block narrow"><div class="kicker">Windows 10 & 11</div><h2>Get Proliferate</h2><Downloads/><a class="textlink" href="/download/">Installation guide <Icon name="arrow" size={17}/></a></div></section>
+<section class="wash" data-section="get"><div class="wrap block narrow"><div class="kicker">{hasMac?"Windows & Mac":"Windows 10 & 11"}</div><h2>Get Proliferate</h2><Downloads/><a class="textlink" href="/download/">Installation guide <Icon name="arrow" size={17}/></a></div></section>
 <section class="wrap block split" data-section="feedback"><div><div class="kicker">Feedback</div><h2>Tell us what to build next.</h2><p>What would make you deal another hand?</p><a class="textlink" href="/feedback/">Suggest a feature or report a bug <Icon name="arrow" size={17}/></a></div><Feedback/></section>
 <section class="wrap block split" data-section="support" id="support"><div><div class="kicker">Support</div><h2>Free for the community. Kept going by it.</h2><p>Every feature is free and always will be. Proliferate is an independent project built in spare hours, and keeping the site and downloads online is not free. If it earns a place in your rotation, a tip helps it keep growing.</p></div>
 <div class="panel support-panel"><h3>Where a tip goes</h3><ul class="ticks"><li>Keeping this website and the downloads online</li><li>The time behind each update: rules fixes, new cards and new features</li></ul>
