@@ -1,0 +1,27 @@
+---
+// 2026-12-20 "Watch it in action": the launch video and the 3-minute how-to. Privacy (the site promises no tracking):
+// only local thumbnails load with the page. The promo plays here only after a click, from youtube-nocookie.com
+// (public/site.js, [data-yt]); without scripts, or with Ctrl/middle click, it opens on YouTube in a new tab.
+import Icon from './Icon.astro'
+import {YOUTUBE} from '../youtube'
+const pic=(name:string,widths:number[],sizes:string,alt:string)=>{
+ const set=(type:string)=>widths.map(w=>'/media/yt-'+name+'-'+w+'.'+type+' '+w+'w').join(', ')
+ return {avif:set('avif'),webp:set('webp'),src:'/media/yt-'+name+'-'+widths[1]+'.webp',sizes,alt}
+}
+const promo=pic('promo',[640,960,1280],'(max-width: 960px) 92vw, 720px','Commander vs AI: a four-player Commander game in Proliferate')
+const howto=pic('howto',[480,960],'(max-width: 960px) 92vw, 380px','How to play Proliferate in under three minutes')
+---
+<section class="wrap block videos" id="watch" data-section="videos">
+<div class="videos-words"><div class="kicker">Watch it in action</div><h2>See a real game first.</h2>
+<p>Four-player Commander against AI rivals, recorded in the app. Press play to watch it here.</p>
+<a class="howto" href={YOUTUBE.howto} target="_blank" rel="noopener" data-outbound>
+<picture><source type="image/avif" srcset={howto.avif} sizes={howto.sizes}/><img src={howto.src} srcset={howto.webp} sizes={howto.sizes} width="480" height="270" loading="lazy" alt=""/></picture>
+<span class="howto-text"><strong>New here? 3-minute how-to</strong><span>A game, the Deck Lab and Test vs AI, step by step. Opens on YouTube.</span></span>
+<Icon name="external" size={18}/></a>
+<a class="textlink" href={YOUTUBE.channel} target="_blank" rel="noopener" data-outbound>More on the Proliferate YouTube channel <Icon name="arrow" size={17}/></a>
+</div>
+<div class="frame yt-frame"><a class="yt" href={YOUTUBE.promo} target="_blank" rel="noopener" data-yt={YOUTUBE.promoId} data-outbound aria-label="Play the video: Commander vs AI, free (plays from YouTube)">
+<picture><source type="image/avif" srcset={promo.avif} sizes={promo.sizes}/><img src={promo.src} srcset={promo.webp} sizes={promo.sizes} width="1280" height="720" loading="lazy" alt={promo.alt}/></picture>
+<span class="yt-play" aria-hidden="true"><Icon name="play" size={30}/></span>
+<span class="yt-note">Plays from YouTube when you press play</span></a></div>
+</section>

@@ -109,3 +109,6 @@ td,th{padding:14px 4px;hyphens:auto}
 @media(max-width:359px){.visual .dots{width:100%;justify-content:center}.proof svg{display:none}.tag{font-size:.7rem}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 }
+/* 2026-12-20 Watch it in action: one column; heading, then the video, then the how-to */
+@media(max-width:960px){.videos{display:flex;flex-direction:column;align-items:stretch;max-width:740px}.videos-words{display:contents}.videos .yt-frame{order:1;margin-top:24px}.videos .howto{order:2}.videos .textlink{order:3;align-self:flex-start}}
+@media(max-width:510px){.howto{grid-template-columns:96px minmax(0,1fr);gap:12px;padding:8px 12px 8px 8px}.howto img{width:96px}.howto>svg{display:none}.yt-play{width:66px;height:66px;margin:-33px 0 0 -33px}.yt-note{display:none}}

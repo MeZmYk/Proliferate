@@ -13,6 +13,7 @@ let peak=0
 for(const file of files){
  const html=fs.readFileSync('dist/'+file,'utf8')
  assert(!/\b(android|ios|iphone|apk|mobile|phone)\b/i.test(html),file+' includes an unapproved platform')
+ assert(!/<iframe|(?:src|srcset|poster)="[^"]*(?:youtube|ytimg)/i.test(html),file+' loads a YouTube player or image with the page (it must wait for a click)')
  const report=await validator.validateString(html)
  if(!report.valid){console.error(file,report.results[0].messages.slice(0,4).map(m=>m.message));process.exitCode=1}
  peak=Math.max(peak,gz('dist/'+file)+bytes)

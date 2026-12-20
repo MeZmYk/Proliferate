@@ -58,6 +58,16 @@ for(const [name,source] of Object.entries(set)){
 for(const f of fs.readdirSync('captures').filter(n=>/\.(mp4|webm)$/.test(n)))copy('captures/'+f,f)
 // 2026-12-17 hero: the home page gameplay clip (recorded from the real app: captures/gameplay/record.mjs + make-clip.mjs)
 for(const f of fs.readdirSync('captures/gameplay/web').filter(n=>/^gameplay[\w-]*\.(mp4|webm|webp|avif)$/.test(n)))copy('captures/gameplay/web/'+f,f)
+// 2026-12-20 "Watch it in action": the YouTube video thumbnails (local copies; nothing loads from YouTube until a click)
+for(const [name,widths] of [['promo',[640,960,1280]],['howto',[480,960]]]){
+ const source='captures/youtube/'+name+'.jpg'
+ for(const width of widths)for(const ext of ['webp','avif']){
+  const file=out+'/yt-'+name+'-'+width+'.'+ext
+  if(fs.existsSync(file)&&fs.statSync(file).mtimeMs>fs.statSync(source).mtimeMs)continue
+  const im=sharp(source).resize({width,withoutEnlargement:true})
+  await (ext==='webp'?im.webp({quality:84}):im.avif({quality:62,effort:2})).toFile(file)
+ }
+}
 // The illustrated replay uses consecutive full frames from the desktop combat audit.
 const timeline=['29','30-split-attack','31-split-attack','32-assign','33-use-ability','34'].map(n=>screens+'/live-'+n+'.png')
 const film=out+'/turn.mp4'

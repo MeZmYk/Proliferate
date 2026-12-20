@@ -7,6 +7,7 @@ import Demo from '../components/Demo/Demo.astro'
 import Downloads from '../components/Downloads.astro'
 import Feedback from '../components/Feedback.astro'
 import FAQ from '../components/FAQ.astro'
+import Videos from '../components/Videos.astro'
 import data from '../generated.json'
 const proof=[['decks',data.precons,'Prebuilt decks'],['swords',data.formats.length,'Formats'],['heart','100%','Free to play'],['users','1–3','AI opponents']]
 const chapters=[
@@ -32,6 +33,7 @@ const chapters=[
 <Gallery hero items={[['gameplay','Real gameplay, recorded in the app'],['combat','Combat replay'],['lab','Inside Deck Lab'],['table','Four-player Commander']]}/>
 </div></section>
 <div class="proof"><div class="wrap">{proof.map(([icon,stat,label])=><div><Icon name={icon} size={28}/><div><strong data-count={typeof stat==='number'?stat:undefined}>{stat}</strong><span>{label}</span></div></div>)}</div></div>
+<Videos/>
 <section id="demo" class="block wrap center" data-section="demo"><div class="kicker">Interactive preview</div><h2>Try the table</h2>
 <p>One spell. One opponent. See how a turn unfolds.</p>
 <Demo/>

@@ -20,7 +20,7 @@ if(root){
 fs.writeFileSync('dist/robots.txt',root?'User-agent: *\nAllow: /\nSitemap: '+root+'/sitemap.xml\n':'User-agent: *\nDisallow: /\n')
 fs.writeFileSync('dist/_headers',[
 '/*',
-"  Content-Security-Policy: default-src 'self'; script-src 'self' "+[...hashes].join(' ')+"; style-src 'self'; img-src 'self' data:; connect-src 'self' https://us.i.posthog.com https://formspree.io; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';",
+"  Content-Security-Policy: default-src 'self'; script-src 'self' "+[...hashes].join(' ')+"; style-src 'self'; img-src 'self' data:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://us.i.posthog.com https://formspree.io; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';",
 '  Referrer-Policy: strict-origin-when-cross-origin',
 '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
 '  Strict-Transport-Security: max-age=31536000',

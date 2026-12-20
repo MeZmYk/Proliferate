@@ -89,6 +89,19 @@ function openGameplay(){
  v.play().catch(()=>{})
 }
 all('[data-watch]').forEach(a=>a.onclick=e=>{e.preventDefault();openGameplay()})
+// "Watch it in action" (2026-12-20): nothing loads from YouTube until this click, then the privacy-enhanced
+// youtube-nocookie.com player replaces the local thumbnail. Ctrl/middle click still opens YouTube in a new tab.
+all('[data-yt]').forEach(a=>a.onclick=e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey||e.button)return
+ e.preventDefault()
+ const f=document.createElement('iframe')
+ f.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(a.dataset.yt)+'?autoplay=1&rel=0&modestbranding=1'
+ f.title=a.getAttribute('aria-label').replace(/^Play the video: /,'').replace(/ \(plays from YouTube\)$/,'')
+ f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin'
+ f.className='yt-player'
+ a.replaceWith(f);f.focus()
+ window.siteEvent?.('video_play',{chapter:'promo'})
+})
 // phones, tablets and Macs can't install a Windows app: offer to send the page to their PC instead
 const onWindowsPC=/Windows NT/.test(navigator.userAgent)&&!/Mobile|Xbox/.test(navigator.userAgent)
 if(!onWindowsPC){

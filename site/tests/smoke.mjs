@@ -86,6 +86,13 @@ await go('/',1440,950)
 await page.evaluate(()=>window.scrollTo(0,document.querySelector('#demo').offsetTop-78))
 await page.click('.spell');await page.click('[data-target]')
 await shot('guided1440')
+// 2026-12-20 Watch it in action: no player with the page; a click loads the youtube-nocookie embed (answered locally here)
+await ctx.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({status:200,contentType:'text/html',body:'<title>player</title>'}))
+await go('/',1440,950)
+assert.equal(await page.locator('iframe').count(),0)
+await page.click('[data-yt]')
+assert((await page.locator('iframe.yt-player').getAttribute('src')).startsWith('https://www.youtube-nocookie.com/embed/mx7Fyy-DBVQ'))
+assert.equal(await page.locator('a.howto[target=_blank][rel=noopener]').count(),1)
 console.log('Browser findings',JSON.stringify([...new Set(errors)]))
 if(errors.length)process.exitCode=1
 }finally{await browser.close();server.close()}

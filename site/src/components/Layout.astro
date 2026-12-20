@@ -5,6 +5,7 @@ import '../styles/adaptive.css'
 import Icon from './Icon.astro'
 import info from '../generated.json'
 import release from '../release.json'
+import {YOUTUBE} from '../youtube'
 const {title,description='Play Commander with AI rivals, and explore your deck in Deck Lab. A free fan-made simulator for Windows.'}=Astro.props
 const path=Astro.url.pathname
 const canonical=Astro.site && new URL(path,Astro.site).href
@@ -26,7 +27,7 @@ const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'P
 <body><a href="#main" class="skip">Skip to content</a>
 <header><div class="wrap nav">
 <a href="/" class="brand"><img src="/media/lockup-h-gold.svg" width="215" height="38" alt="Proliferate home"/></a>
-<nav id="nav" aria-label="Main">{links.map(([label,url])=><a href={url} aria-current={path===url?'page':undefined}>{label}</a>)}</nav>
+<nav id="nav" aria-label="Main">{links.map(([label,url])=><a href={url} aria-current={path===url?'page':undefined}>{label}</a>)}<a class="nav-yt" href={YOUTUBE.channel} target="_blank" rel="noopener" data-outbound>YouTube<Icon name="external" size={14}/></a></nav>
 <div class="sound-area"><button id="sound" class="circle" aria-pressed="true" aria-label="Music and sounds" title="Music and sounds are on. They start with your first click"><Icon name="mute"/><Icon name="sound"/></button>
 <div class="pop" hidden><button data-theme><Icon name="music"/> <span>Play the menu theme</span></button></div></div>
 <a class="btn primary compact" href="/download/#platforms" data-cta="header"><Icon name="download" size={17}/>Download free</a>
@@ -35,7 +36,7 @@ const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'P
 <main id="main"><slot/></main>
 <footer><div class="wrap">
 <div class="foot"><a class="brand" href="/"><img src="/media/lockup-h-gold.svg" width="215" height="38" loading="lazy" alt="Proliferate home"/></a>
-<div>{[...links,['Changelog','/changelog/'],['Privacy','/privacy/'],['Terms','/terms/'],['Press kit','/press/'],['Source & licence','/download/#source']].map(([label,url])=><a href={url}>{label}</a>)}</div></div>
+<div>{[...links,['Changelog','/changelog/'],['Privacy','/privacy/'],['Terms','/terms/'],['Press kit','/press/'],['Source & licence','/download/#source']].map(([label,url])=><a href={url}>{label}</a>)}<a href={YOUTUBE.channel} target="_blank" rel="noopener" data-outbound>YouTube</a></div></div>
 <p>Powered by <a data-outbound href="https://github.com/Card-Forge/forge">Forge</a> · GPL-3.0 · Card images via <a href="https://scryfall.com/" data-outbound>Scryfall</a> · <a href="/#support">Support the project (optional)</a></p>
 <p>Proliferate is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" data-outbound>Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
 </div></footer>
