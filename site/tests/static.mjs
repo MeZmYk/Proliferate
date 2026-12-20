@@ -7,7 +7,7 @@ const gz=p=>gzipSync(fs.readFileSync(p)).length
 const bytes=fs.readdirSync('dist/_astro').filter(f=>f.endsWith('.css')).reduce((n,f)=>n+gz('dist/_astro/'+f),0)
 const js=['site','measure','demo'].reduce((n,f)=>n+gz('dist/'+f+'.js'),0)
 const files=fs.readdirSync('dist',{recursive:true}).filter(f=>f.endsWith('.html'))
-assert.equal(files.length,9)
+assert.equal(files.length,10)
 assert(!fs.readdirSync('dist/media').some(f=>/^(phone|landscape)-/.test(f)))
 let peak=0
 for(const file of files){
