@@ -34,11 +34,11 @@ const oneLiner=`curl -fsSL https://github.com/${release.repo}/releases/latest/do
 </div>
 {mac&&<div class="choice-col" id="mac" data-os="mac" data-mac-panel>
 <a class="btn primary dl-btn" data-cta="get-mac" data-platform="mac" data-version={mac.version} data-size={mac.size/1e6} href={mac.url}><Icon name="laptop"/><span>Download for Mac</span></a>
-<p class="small choice-meta">macOS 11 or later · Apple silicon &amp; Intel · beta</p>
+<p class="small choice-meta">macOS 11 or later · Apple silicon &amp; Intel</p>
 <details class="dl-more"><summary>Installing on Mac</summary>
 <ol><li>Open the downloaded file and drag <strong>Proliferate</strong> into <strong>Applications</strong>.</li>
 <li>Open Proliferate. If macOS says it can't check the app, press <strong>Done</strong>.</li>
-<li>Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>, scroll down and press <strong>Open Anyway</strong>. You only do this once.</li></ol>
+<li>Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>, scroll down and press <strong>Open Anyway</strong>, then confirm with your Mac password. You only do this once.</li></ol>
 {openAnyway&&<img class="mac-shot" src="/mac-open-anyway.png" alt="Privacy & Security in System Settings, with the Open Anyway button next to Proliferate" loading="lazy"/>}
 <p><strong>Prefer Terminal?</strong> This line installs it with no Open Anyway step. It checks the download first, and you can <a href={`https://github.com/${release.repo}/releases/latest/download/install.sh`} data-outbound>read the script</a>.</p>
 <pre><code>{oneLiner}</code></pre>
