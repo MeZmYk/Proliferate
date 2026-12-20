@@ -456,7 +456,9 @@ function resultsView(s, opt = {}) {
     document.head.appendChild(st);
   }
   const m = s.summary, x = m.yourMana || {};
-  const you = (m.decks || []).find(d => d.deck === m.yourDeck) || (m.decks || [])[0] || {};
+  // 2026-12-19: m.you = your seat alone, so Won + Lost + Draw = the games played. The per-deck row (older summaries only)
+  // also counted opponent seats that played the same deck: 101 + 105 + 1 = 207 tiles for a 200-game run.
+  const you = m.you || (m.decks || []).find(d => d.deck === m.yourDeck) || (m.decks || [])[0] || {};
   const range = m.yourWinRange && m.yourWinRange.length ? m.yourWinRange : wilson(m.yourWins, m.games - (m.errors || 0));
   const rate = m.yourWinRate ?? 0;
   // QA3 N5: games stopped by the round cap / time limit (older summaries: your draws counted as "timeout/draw")

@@ -56,6 +56,8 @@ public class LiveTests {
         run("deckFileRoutes", only, ShellQaTests::deckRoutes);         // R14 shell: deck routes stay inside the decks folder
         run("deckTesterBatch", only, LiveTests::deckTesterBatch);
         run("testerServer", only, LiveTests::testerServer);
+        run("labTilesSumToGames", only, MirrorSeatTests::labTilesSumToGames);     // 2026-12-19: Won + Lost + Draw = games (MirrorSeatTests)
+        run("randomSkipsYourDeck", only, MirrorSeatTests::randomSkipsYourDeck);   // 2026-12-19: a random opponent is never the deck under test
         run("speedShortcuts", only, LiveTests::speedShortcuts);
         run("valuePackBrackets", only, ValuePackTests::brackets);   // R10 value pack: ValuePackTests
         run("bracketsDec2026", only, ValuePackTests::bracketsDec2026);   // Brackets Beta update of Dec 14 2026: new limits, checklist, step down, caches

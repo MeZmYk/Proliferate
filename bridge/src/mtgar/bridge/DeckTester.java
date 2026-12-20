@@ -149,10 +149,15 @@ public final class DeckTester {
 
     /** Turn a spec into a deck. random specs pick with the given Random. Throws with a clear message on problems. */
     Deck resolve(String spec, Random random) {
+        return resolve(spec, random, null);
+    }
+
+    /** Same; a random spec never picks the precon named notThis (the deck under test), unless it is the only one with the colors. */
+    Deck resolve(String spec, Random random, String notThis) {
         String s = spec.trim();
         if (s.toLowerCase().startsWith("random")) {
             String colors = s.contains(":") ? s.substring(s.indexOf(':') + 1).trim() : "";
-            List<String> pool = preconsWith(colors);
+            List<String> pool = randomPool(colors, notThis);
             if (pool.isEmpty()) throw new IllegalArgumentException("no precon has the colors " + colors);
             return resolve("precon:" + pool.get(random.nextInt(pool.size())), random);
         }
@@ -174,6 +179,18 @@ public final class DeckTester {
             loaded.put(s, deck);
             return deck;
         }
+    }
+
+    /** 2026-12-19: the precons a random opponent picks from: those with the colors, minus the deck under test (a 200-game
+     *  run of a precon met itself in 7 seats, and the Deck Lab counted those seats as the tested deck's games). */
+    static List<String> randomPool(String colors, String notThis) {
+        List<String> pool = preconsWith(colors);
+        if (notThis != null && pool.size() > 1) {
+            List<String> rest = new ArrayList<>(pool);
+            rest.removeIf(n -> n.equalsIgnoreCase(notThis.trim()));
+            if (!rest.isEmpty()) pool = rest;
+        }
+        return pool;
     }
 
     private File findFile(String s) {
@@ -309,7 +326,7 @@ public final class DeckTester {
         List<LiveGame.Seat> seats = new ArrayList<>();
         try {
             for (int i = 0; i < names.length; i++) {
-                Deck d = resolve(cfg.seats.get(i), random);
+                Deck d = resolve(cfg.seats.get(i), random, i == 0 ? null : decks.get(0));   // a random opponent is never your deck
                 // R35 review: opponents never play a card banned since their precon was printed (house rules: as printed)
                 if (i > 0 && cfg.commander && !cfg.houseRules) d = HouseRules.legalForRival("commander", d);
                 decks.add(d.getName());
