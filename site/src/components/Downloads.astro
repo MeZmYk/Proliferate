@@ -1,4 +1,5 @@
 ---
+import fs from 'node:fs'
 import release from '../release.json'
 import store from '../store.json'
 import Icon from './Icon.astro'
@@ -6,35 +7,43 @@ const assets=release.assets as Array<{platform:string;size:number;version:string
 const asset=assets.find(a=>a.platform==='windows')
 // 2026-12-20 Mac app: shown only once a release carries the .dmg (scripts/sync-release.mjs finds and verifies it)
 const mac=assets.find(a=>a.platform==='mac')
+// a real screenshot of macOS's Privacy & Security "Open Anyway" button, when one has been added (public/mac-open-anyway.png)
+const openAnyway=fs.existsSync('public/mac-open-anyway.png')
 // Owner Dec 19: one press, no installer file. The Store badge link in "mini" launch mode opens a small Microsoft Store
 // window on Windows with one Install button (elsewhere it shows the Store web page). The Web Installer
 // (learn.microsoft.com/windows/apps/distribute-through-store/how-to-use-store-web-installer-for-distribution) stays as
 // the fallback for PCs whose Store app won't open.
+// Owner Dec 20: one button for Windows and one for Mac, the same in every way; install details fold away under each.
 const storeMini=`https://apps.microsoft.com/detail/${store.id}?referrer=appbadge&mode=mini&cid=proliferate_site`
 const installer=`https://get.microsoft.com/installer/download/${store.id}?referrer=appbadge&source=proliferate-site`
 const page='https://proliferatemtg.com/download/'
+const oneLiner=`curl -fsSL https://github.com/${release.repo}/releases/latest/download/install.sh | bash`
 ---
-<article id="platforms" class="panel platform download-panel" data-section="download">
-<div class="row"><Icon name="windows" size={29}/><h3>Windows 10 & 11</h3></div>
-<div class="pc-only-note" data-not-windows hidden><p><strong>Not at your computer right now?</strong> Proliferate runs on Windows PCs{mac?' and Macs':''}. Send this page to yourself, then open it there.</p>
-<button type="button" class="btn primary" data-send-link={page} data-cta="send-to-pc"><Icon name="arrow"/><span>Send it to my PC</span></button></div>
-<div class="package"><div><p>Free on the Microsoft Store. Press the button, then <strong>Install</strong> in the small Store window that opens. Proliferate installs, opens, and keeps itself up to date.</p><p class="small">Free · Windows 10 & 11, 64-bit · 8 GB RAM recommended, 4 GB minimum</p></div>
-<div class="get"><a class="btn primary" data-cta="get-store" data-platform="windows" href={storeMini}><Icon name="windows"/>Get it free on Microsoft Store</a>
-<p class="small store-fallback">Store window didn't open? <a href={installer} data-cta="get-installer" data-platform="windows">Download Microsoft's installer instead</a>.</p></div></div>
+<article id="platforms" class="panel download-panel" data-section="download">
+<div class="pc-only-note" data-not-desktop hidden><p><strong>Not at your computer right now?</strong> Proliferate runs on Windows PCs{mac?' and Macs':''}. Send this page to yourself, then open it there.</p>
+<button type="button" class="btn primary" data-send-link={page} data-cta="send-to-pc"><Icon name="arrow"/><span>Send it to my computer</span></button></div>
+<div class:list={['choice',{single:!mac}]} data-choice>
+<div class="choice-col" id="windows" data-os="windows">
+<a class="btn primary dl-btn" data-cta="get-store" data-platform="windows" href={storeMini}><Icon name="windows"/><span>Download for Windows</span></a>
+<p class="small choice-meta">Windows 10 &amp; 11 · free on the Microsoft Store · updates itself</p>
+<details class="dl-more"><summary>Installing on Windows</summary>
+<p>Press <strong>Download for Windows</strong>, then <strong>Install</strong> in the small Store window that opens, then <strong>Open</strong>. Proliferate keeps itself up to date.</p>
+<p class="small">Store window didn't open? <a href={installer} data-cta="get-installer" data-platform="windows">Download Microsoft's installer instead</a>.</p>
+{asset&&<p class="small" id="portable">No Microsoft Store? <a data-cta="get-windows" data-platform="windows" data-version={asset.version} data-size={asset.size/1e6} href={asset.url}>Download the portable ZIP ({(asset.size/1e6).toFixed(0)} MB)</a>. It isn't signed, so Windows may say it can't verify the publisher. SHA-256: <code>{asset.sha256}</code></p>}
+</details>
+</div>
+{mac&&<div class="choice-col" id="mac" data-os="mac" data-mac-panel>
+<a class="btn primary dl-btn" data-cta="get-mac" data-platform="mac" data-version={mac.version} data-size={mac.size/1e6} href={mac.url}><Icon name="laptop"/><span>Download for Mac</span></a>
+<p class="small choice-meta">macOS 11 or later · Apple silicon &amp; Intel · beta</p>
+<details class="dl-more"><summary>Installing on Mac</summary>
+<ol><li>Open the downloaded file and drag <strong>Proliferate</strong> into <strong>Applications</strong>.</li>
+<li>Open Proliferate. If macOS says it can't check the app, press <strong>Done</strong>.</li>
+<li>Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>, scroll down and press <strong>Open Anyway</strong>. You only do this once.</li></ol>
+{openAnyway&&<img class="mac-shot" src="/mac-open-anyway.png" alt="Privacy & Security in System Settings, with the Open Anyway button next to Proliferate" loading="lazy"/>}
+<p><strong>Prefer Terminal?</strong> This line installs it with no Open Anyway step. It checks the download first, and you can <a href={`https://github.com/${release.repo}/releases/latest/download/install.sh`} data-outbound>read the script</a>.</p>
+<pre><code>{oneLiner}</code></pre>
+<p class="small">Chrome or Edge gives the best window; without them it opens in Safari. Something not working on your Mac? <a href="/feedback/">Tell us</a>. SHA-256: <code>{mac.sha256}</code></p>
+</details>
+</div>}
+</div>
 </article>
-{mac&&<article id="mac" class="panel platform download-panel" data-section="download-mac" data-mac-panel>
-<div class="row"><Icon name="laptop" size={29}/><h3>Mac</h3></div>
-<div class="package"><div><p>Free for macOS 11 or later, on Apple silicon and Intel Macs. Open the downloaded file and drag <strong>Proliferate</strong> into <strong>Applications</strong>.</p><p class="small">Free · macOS 11 or later · 8 GB RAM recommended · plays best with Chrome or Edge installed</p></div>
-<div class="get"><a class="btn primary" data-cta="get-mac" data-platform="mac" data-version={mac.version} data-size={mac.size/1e6} href={mac.url}><Icon name="download"/>Download for Mac · {(mac.size/1e6).toFixed(0)} MB</a></div></div>
-<details class="mac-first-open"><summary>Opening it the first time</summary>
-<ol><li>Open <strong>Proliferate</strong> from Applications.</li>
-<li>macOS checks apps that come from outside the App Store. If it says it can't check Proliferate, press <strong>Done</strong>.</li>
-<li>Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>, scroll down, and press <strong>Open Anyway</strong> next to Proliferate. Confirm once more.</li></ol>
-<p>You only do this once. After that Proliferate opens like any other app. It tells you in Settings when a new version is out.</p>
-<p class="small">SHA-256: <code>{mac.sha256}</code></p></details>
-</article>}
-{asset&&<details id="portable"><summary>Advanced: portable ZIP (no installer)</summary>
-<p>The same app as a ZIP from GitHub, for PCs without the Microsoft Store. It isn't signed, so Windows may warn that it can't verify the publisher, and it doesn't update through the Store.</p>
-<p><a class="btn secondary" data-cta="get-windows" data-platform="windows" data-version={asset.version} data-size={asset.size/1e6} href={asset.url}><Icon name="download"/>Download ZIP · {(asset.size/1e6).toFixed(1)} MB</a></p>
-<p>Verify it before opening: compare this SHA-256 with the hash of the file you saved. In PowerShell, in that folder, run <code>Get-FileHash .\\your-file.zip -Algorithm SHA256</code> using its actual name. Stop if the values differ.</p>
-<code>{asset.sha256}</code></details>}

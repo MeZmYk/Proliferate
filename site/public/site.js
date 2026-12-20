@@ -104,16 +104,11 @@ all('[data-yt]').forEach(a=>a.onclick=e=>{
 })
 // phones, tablets and Macs can't install a Windows app: offer to send the page to their PC instead
 const onWindowsPC=/Windows NT/.test(navigator.userAgent)&&!/Mobile|Xbox/.test(navigator.userAgent)
-// 2026-12-20 Mac app: a Mac (not a touch tablet that reports itself as one) gets the Mac download when there is one
-const onMac=/Macintosh/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1)&&!!$('[data-mac-panel]')
-if(onMac){
- all('[data-cta="get-store"]').forEach(a=>a.classList.replace('primary','secondary'))
- const p=$('[data-mac-panel]');p.parentNode.insertBefore(p,$('#platforms'))
- all('[data-install]').forEach(a=>{a.href='/download/#mac';a.querySelector('svg')?.remove();const s=a.querySelector('span');if(s)s.textContent='Download for Mac'})
-}else if(!onWindowsPC){
- all('[data-not-windows]').forEach(el=>el.hidden=false)
- all('[data-cta="get-store"]').forEach(a=>a.classList.replace('primary','secondary'))
-}
+// 2026-12-20 owner: both download buttons always show and look the same; a Mac (not a touch tablet that reports
+// itself as one) only gets its Mac button first. Phones and tablets get the "send it to my computer" note.
+const onMac=/Macintosh/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1)
+if(onMac)all('[data-choice]').forEach(c=>{const m=$('[data-os="mac"]',c);if(m)c.prepend(m)})
+if(!onWindowsPC&&!onMac)all('[data-not-desktop]').forEach(el=>el.hidden=false)
 all('[data-send-link]').forEach(b=>b.onclick=async()=>{
  const url=b.dataset.sendLink,label=$('span',b)
  try{

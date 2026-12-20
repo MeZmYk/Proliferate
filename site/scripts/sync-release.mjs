@@ -45,7 +45,9 @@ if (process.env.RELEASE_ONLINE === '1') {
     await new Promise(r=>setTimeout(r,1050));
     const bytes = await fetchBytes(dmg.browser_download_url);
     if (bytes.length !== dmg.size) throw new Error(`Release asset verification failed: ${dmg.name}`);
-    result.assets.push({ platform: 'mac', url: dmg.browser_download_url, version: String(metadata.version ?? release.tag_name.replace(/^v/, '')), size: dmg.size, sha256: createHash('sha256').update(bytes).digest('hex') });
+    const dmgSha = createHash('sha256').update(bytes).digest('hex');
+    if (metadata.mac?.sha256 && String(metadata.mac.sha256).toLowerCase() !== dmgSha) throw new Error(`Release asset verification failed: ${dmg.name} (SHA-256 differs from latest.json)`);
+    result.assets.push({ platform: 'mac', url: dmg.browser_download_url, version: String(metadata.version ?? release.tag_name.replace(/^v/, '')), size: dmg.size, sha256: dmgSha });
   }
   if(!result.assets.length)throw Error('No verified release assets')
   result.version = String(metadata.version ?? release.tag_name.replace(/^v/, ''));

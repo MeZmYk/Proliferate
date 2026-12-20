@@ -6,7 +6,8 @@ import Icon from './Icon.astro'
 import info from '../generated.json'
 import release from '../release.json'
 import {YOUTUBE} from '../youtube'
-const {title,description='Play Commander with AI rivals, and explore your deck in Deck Lab. A free fan-made simulator for Windows.'}=Astro.props
+const hasMac=release.assets.some((a:any)=>a.platform==='mac')   // 2026-12-20 Mac app
+const {title,description='Play Commander with AI rivals, and explore your deck in Deck Lab. A free fan-made simulator for Windows'+(hasMac?' and Mac.':'.')}=Astro.props
 const path=Astro.url.pathname
 const canonical=Astro.site && new URL(path,Astro.site).href
 const links=[['Features','/features/'],['Download','/download/'],['Guide','/guide/'],['Feedback','/feedback/'],['Support','/#support']]
@@ -40,6 +41,6 @@ const ld={ '@context':'https://schema.org','@type':'SoftwareApplication',name:'P
 <p>Powered by <a data-outbound href="https://github.com/Card-Forge/forge">Forge</a> · GPL-3.0 · Card images via <a href="https://scryfall.com/" data-outbound>Scryfall</a> · <a href="/#support">Support the project (optional)</a></p>
 <p>Proliferate is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" data-outbound>Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
 </div></footer>
-{path==='/'&&<a class="sticky-cta btn primary" href="/download/#platforms" data-cta="sticky-windows" hidden><Icon name="windows"/>Get it for Windows</a>}
+{path==='/'&&<a class="sticky-cta btn primary" href="/download/#platforms" data-cta="sticky-windows" hidden><Icon name="windows"/>{hasMac?'Get it free':'Get it for Windows'}</a>}
 <dialog aria-label="Table gallery"><div class="lightbox"><button class="circle" aria-label="Close gallery" autofocus><Icon name="close"/></button><div id="enlarged"></div><p id="caption"></p></div></dialog>
 </body></html>

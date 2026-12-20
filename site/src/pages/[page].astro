@@ -13,7 +13,7 @@ export function getStaticPaths(){
 return [
 ['features','Explore the features','Find a tool, a format or a way to play.'],
 ['guide','How to play in Proliferate','From choosing your deck to passing priority, here’s how to play your first game.'],
-['download','Download for Windows','Free on Windows. No account, subscription or paid features.'],
+release.assets.some((a:any)=>a.platform==='mac')?['download','Download for Windows & Mac','Free on Windows and Mac. No account, subscription or paid features.']:['download','Download for Windows','Free on Windows. No account, subscription or paid features.'],
 ['changelog','Release notes','What changed in each version of Proliferate.'],
 ['feedback','Suggest a feature','Tell us what you’d change, how you’d use it and what it would improve.'],
 ['privacy','Privacy & controls','What this site records, what stays on your device and what happens when you leave.'],
@@ -49,7 +49,7 @@ const photos=[['table','Four-player table'],['split','Declaring attackers'],['se
 <div class="steps">{steps.map(([name,body],i)=><article><span>0{i+1}</span><div><h2>{name}</h2><p>{body}</p></div></article>)}</div>
 <h2>Desktop controls</h2><dl>{shortcuts.map(([key,value])=><div><dt><kbd>{key}</kbd></dt><dd>{value}</dd></div>)}</dl><h2>Common questions</h2><FAQ/></>}
 {page==='download'&&<><Downloads/><div class="prose"><p class="support-note">Proliferate is free, with nothing to unlock. If you end up enjoying it, you can <a href="/#support">support the project</a> whenever you like.</p><h2>Installation</h2>
-<p>Click <strong>Get it free on Microsoft Store</strong>. A small Store window opens: press <strong>Install</strong>, then <strong>Open</strong>. Updates arrive by themselves. Everything is included. Take the optional tour or <a href="/guide/">start a game</a>.</p>
+<p>On Windows, press <strong>Download for Windows</strong>. A small Microsoft Store window opens: press <strong>Install</strong>, then <strong>Open</strong>. Updates arrive by themselves. Everything is included. Take the optional tour or <a href="/guide/">start a game</a>.</p>
 {release.assets.some((a:any)=>a.platform==='mac')&&<p id="mac-install">On a Mac, press <strong>Download for Mac</strong>, open the file and drag <strong>Proliferate</strong> into <strong>Applications</strong>. The first time you open it, macOS may ask you to confirm it in <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong> → <strong>Open Anyway</strong>. That's a one-time step for apps from outside the App Store.</p>}
 <h2 id="source">Source & licence</h2><p>Proliferate builds on <a href="https://github.com/Card-Forge/forge" data-outbound>Forge</a>. Read the <a href="/media/LICENSE.txt">GNU GPL licence</a> or the <a href="/changelog/">release notes</a>.</p>
 {live?<a href={'https://github.com/'+release.repo} class="textlink" data-outbound>View project source</a>:<p>The public source link is pending release verification.</p>}</div></>}
@@ -67,7 +67,7 @@ const photos=[['table','Four-player table'],['split','Declaring attackers'],['se
 <h2>Our social posting tool</h2><p>Proliferate MTG uses a private tool to publish its own videos to its own YouTube, TikTok, Instagram and Facebook accounts. The tool only connects to accounts we own. It uploads our videos and captions and reads view counts for our own posts. It does not collect, store or share information about other people, and it is not offered to anyone else. Access tokens are stored only on our own computer and can be revoked at any time from each platform’s settings.</p>
 </div>}
 {page==='terms'&&<div class="prose">
-<h2>Using Proliferate</h2><p>Proliferate is free, fan-made software for Windows. You may download, use and share it at no cost. There are no paid features, ads or accounts.</p>
+<h2>Using Proliferate</h2><p>Proliferate is free, fan-made software for Windows{release.assets.some((a:any)=>a.platform==='mac')?' and Mac':''}. You may download, use and share it at no cost. There are no paid features, ads or accounts.</p>
 <h2>Licence</h2><p>Proliferate is built on the Forge rules engine and is distributed under the GNU General Public License, version 3. The full source code is available; see <a href="/download/#source">Source &amp; licence</a>.</p>
 <h2>No warranty</h2><p>Proliferate is provided “as is”, without warranty of any kind. Card coverage depends on Forge and some interactions may be incomplete. To the extent the law allows, we are not liable for any loss arising from using the app or this website.</p>
 <h2>Fan content</h2><p>Proliferate and the Proliferate MTG channels are unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. They are not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card images are provided by Scryfall.</p>

@@ -28,7 +28,8 @@ const chapters=[
 <div class="kicker">Free Commander simulator</div>
 <h1>Your Commander<br/>pod, <em>any time.</em></h1>
 <p class="lead">Play four-player Commander against smart AI rivals, and test your decks over hundreds of games. Free on Windows{hasMac?" and Mac":""}. No ads. No account.</p>
-<div class="actions"><a href="/download/#platforms" class="btn primary" data-install data-cta="hero"><Icon name="windows"/><span>Download for Windows</span></a>
+<div class="actions"><div class:list={['hero-dl',{single:!hasMac}]} data-choice><a href="/download/#windows" class="btn primary" data-os="windows" data-install data-cta="hero"><Icon name="windows"/><span>Download for Windows</span></a>
+{hasMac&&<a href="/download/#mac" class="btn primary" data-os="mac" data-install data-cta="hero-mac"><Icon name="laptop"/><span>Download for Mac</span></a>}</div>
 <a class="btn secondary" href="/media/gameplay.mp4" data-watch data-cta="watch"><Icon name="play" size={16}/>Watch it play</a></div>
 <p class="micro">Free forever <span>·</span> Optional tips never unlock anything</p>
 </div>
