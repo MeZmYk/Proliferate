@@ -62,10 +62,32 @@ async function pageCheck() {
     await page.screenshot({ path: join(OUT, 'deck-lab.png') });
     const lab = await page.evaluate(() => document.body.innerText.slice(0, 300));
     report('page: Deck Lab opens', lab.length > 50, lab.replace(/\s+/g, ' ').slice(0, 80));
+    // the first-run question (a fresh browser profile; ?tour=1 because the tour stays quiet for automated browsers)
+    await page.goto(BASE + '/app/?tour=1#/home', { waitUntil: 'domcontentloaded' });
+    let tour = false;
+    try { await page.waitForFunction(() => /Welcome to Proliferate/.test(document.body.innerText) && !!document.querySelector('dialog[open]'), null, { timeout: 30_000 }); tour = true; } catch { /* reported below */ }
+    await page.screenshot({ path: join(OUT, 'first-run-tour.png') });
+    report('page: the first-run tour question shows', tour);
     report('page: no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   } finally {
     await browser.close();
   }
+}
+
+async function libraryCheck() {
+  const d = await json('/api/decks');
+  const precons = d.precons || d.precon || [];
+  const mine = d.mine || d.decks || d.files || [];
+  report('precons load', Array.isArray(precons) ? precons.length > 50 : Object.keys(precons).length > 50, `${Array.isArray(precons) ? precons.length : Object.keys(precons).length} precons, ${Array.isArray(mine) ? mine.length : '?'} own decks`);
+  report('starter deck is in the decks folder', JSON.stringify(mine).includes('example-mutant-menace'));
+  // Deck Lab import: a pasted list saved to the decks folder, then the bracket check of it
+  const list = '1 Atraxa, Praetors\' Voice\n1 Sol Ring\n1 Arcane Signet\n1 Command Tower\n1 Evolution Sage\n1 Thrummingbird\n1 Contagion Clasp\n1 Swords to Plowshares\n10 Forest\n10 Island\n10 Plains\n10 Swamp';
+  const chk = await json('/api/check', { text: list, format: 'commander', commanders: ["Atraxa, Praetors' Voice"], name: 'CI import' });
+  report('Deck Lab: a pasted list is read', Array.isArray(chk.lines) && chk.lines.every(l => l.ok), (chk.problems || []).slice(0, 3).join(' | '));
+  const save = await json('/api/deck/save', { name: 'CI import', text: '1 Atraxa, Praetors\' Voice *CMDR*\n' + list.split('\n').slice(1).join('\n'), overwrite: true });
+  report('Deck Lab: import saves the deck', save.ok !== false, save.error || save.file || '');
+  const b = await json('/api/bracket', { file: save.file || 'CI import.txt' });
+  report('Deck Lab: bracket check of the imported deck', b.ok !== false && b.bracket !== undefined, `bracket ${JSON.stringify(b.bracket)}${b.error ? ' error: ' + b.error : ''}`);
 }
 
 async function bracketCheck() {
@@ -130,7 +152,8 @@ try {
   const s = await waitReady();
   report('server answers and the cards are loaded', true, `version ${s.appVersion}, os ${s.os || '?'}`);
   report('server says os = mac', s.os === 'mac', String(s.os));
-  for (const step of [pageCheck, bracketCheck, gameCheck]) {
+  const steps = process.env.SMOKE_LIGHT ? [bracketCheck] : [pageCheck, libraryCheck, bracketCheck, gameCheck];
+  for (const step of steps) {
     try { await step(); } catch (e) { report(step.name, false, e.stack || String(e)); }
   }
 } catch (e) {

@@ -2,7 +2,7 @@
 #
 #   build  (macos-15, Apple silicon): builds Forge, runs the bridge's rules test suite on macOS, packages the app
 #          (tools/package-mac.sh) and uploads the .dmg as a build artifact (Actions -> this run -> Artifacts).
-#   smoke  (macos-15 = Apple silicon, macos-15-intel = Intel): installs the .dmg and runs tools/mac/smoke.sh on it:
+#   smoke  (macos-14 + macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
 #          the app starts, serves its pages (checked in headless Chrome), the Deck Lab bracket check, a game against
 #          1 AI, the app window opened like a user opens the app, and Quit.
 # Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
@@ -108,7 +108,12 @@ jobs:
             # networkVsAi and friends can clash over ports on a busy machine: run the failed ones once more, alone
             failed=$(grep -oE '^FAIL [A-Za-z0-9_]+' live-tests.txt | awk '{print $2}' | tr '\n' ' ')
             echo "Retrying: $failed"
-            java bridge/Launcher.java test $failed || exit 1
+            java bridge/Launcher.java test $failed 2>&1 | tee retry-tests.txt
+            # tests built on the owner's own deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
+            real=$(grep -E '^FAIL ' retry-tests.txt | grep -v 'my-decks/firesong-v6b.txt exists' || true)
+            skipped=$(grep -cE '^FAIL .*my-decks/firesong-v6b.txt exists' retry-tests.txt || true)
+            if [ -n "$real" ]; then echo "Still failing:"; echo "$real"; exit 1; fi
+            echo "All rules tests passed on macOS, except $skipped that need the owner's own deck (my-decks/firesong-v6b.txt): skipped on CI"
           fi
           jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
           java -cp "bridge/build:$jar" mtgar.bridge.UpdateTests
@@ -132,7 +137,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rules-tests-mac
-          path: live-tests.txt
+          path: |
+            live-tests.txt
+            retry-tests.txt
           retention-days: 14
 
   smoke:
@@ -140,9 +147,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        # Apple silicon on macOS 14 and 15; Intel on macOS 15 (GitHub's last Intel image; macos-13 is retired)
+        runner: [macos-14, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - name: Get the source (for the smoke scripts)
         uses: actions/checkout@v4
@@ -157,12 +165,18 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Java 17 (only for the updater check: it signs a test latest.json with tools/release/ReleaseTool.java)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Playwright (drives the Chrome that is installed on the runner; downloads no browser)
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1
           ls "/Applications/Google Chrome.app/Contents/MacOS/" || true
 
-      - name: Smoke test
+      - name: End-user test (tools/mac/smoke.sh)
         env:
           PW_DIR: ${{ runner.temp }}/pw
         run: bash tools/mac/smoke.sh "dmg/Proliferate-${{ needs.build.outputs.version }}-mac.dmg" smoke-out

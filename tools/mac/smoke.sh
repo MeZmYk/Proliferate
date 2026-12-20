@@ -1,122 +1,208 @@
 #!/bin/bash
-# CI smoke test of the Mac disk image (.github/workflows/mac.yml). Usage: tools/mac/smoke.sh <Proliferate-x.y.z-mac.dmg> <out dir>
-# Part 1: the app's seal, then the app started from its launcher with no window: tools/mac/smoke.mjs checks the server,
-#         the pages in headless Chrome, the Deck Lab bracket check and a game against 1 AI; then Quit.
-# Part 2: the app opened like a user does (open Proliferate.app): its Chrome app window opens, and Quit closes everything.
+# CI end-user test of the Mac release files (.github/workflows/mac.yml), on Apple silicon and Intel runners.
+# Usage: tools/mac/smoke.sh <Proliferate-x.y.z-mac.dmg> <out dir>      (needs: node 22, PW_DIR with playwright-core,
+#        a JDK on PATH for the updater check)
+# Every scenario starts from a clean state (no Proliferate app, data or Documents folder) and opens the app the way a
+# user does (open / Finder), never the developer way:
+#   A. the .dmg as a browser download (quarantined): what macOS says, then "Open Anyway" (quarantine removed) and open
+#      it from /Applications; the full first-run check (tools/mac/smoke.mjs); Quit leaves nothing running; a second
+#      launch works, and its updater reads the Mac entry of a test latest.json
+#   B. the Terminal one-liner (curl ... | bash) from a local web server: SHA-256 checked, installed, opened, full check
+#   C. no Chrome and no Edge: the app opens in the default browser (Safari) and the page reaches the app
+#   D. install paths: a folder with spaces, ~/Applications, straight from the mounted .dmg
+# PASS/FAIL lines; exit code 0 only when every check passed. Screenshots and logs go to <out dir>.
 set -uo pipefail
 DMG="$1"; OUT="$2"
-mkdir -p "$OUT"
-OUT="$(cd "$OUT" && pwd)"
-WORK="$(mktemp -d)"
-fail=0
-step() { echo; echo "=== $*"; }
-ok() { echo "PASS $*"; }
-bad() { echo "FAIL $*"; fail=1; }
-
-step "mount the disk image"
-MNT="$WORK/mnt"; mkdir -p "$MNT"
-hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null || { echo "FAIL could not mount $DMG"; exit 1; }
-ls -la "$MNT"
-[ -L "$MNT/Applications" ] && ok "the disk image has the Applications shortcut" || bad "no Applications shortcut"
-hdiutil detach "$MNT" >/dev/null
-
-step "install with the one-line installer (tools/mac/install.sh) from a local latest.json"
-DMG_ABS="$(cd "$(dirname "$DMG")" && pwd)/$(basename "$DMG")"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
+DMG="$(cd "$(dirname "$DMG")" && pwd)/$(basename "$DMG")"
 VER="$(basename "$DMG" | sed -E 's/^Proliferate-(.*)-mac\.dmg$/\1/')"
-printf '{"name":"Proliferate","version":"%s","url":"https://example.invalid/zip","size":1,"sha256":"x","signature":"x","mac":{"url":"file://%s","size":%s,"sha256":"%s","signature":"x"}}\n' \
-  "$VER" "$DMG_ABS" "$(stat -f%z "$DMG_ABS")" "$(shasum -a 256 "$DMG_ABS" | cut -d' ' -f1)" > "$WORK/latest.json"
-mkdir -p "$WORK/Applications"
-PROLIFERATE_LATEST="file://$WORK/latest.json" PROLIFERATE_INSTALL_DIR="$WORK/Applications" PROLIFERATE_NO_OPEN=1 \
-  bash "$(dirname "$0")/install.sh" && ok "install.sh installed the app" || bad "install.sh failed"
-APP="$WORK/Applications/Proliferate.app"
-[ -d "$APP" ] || { echo "FAIL no app installed"; exit 1; }
-# a wrong SHA-256 must stop it
-sed -E 's/"sha256":"[0-9a-f]{64}"/"sha256":"0000000000000000000000000000000000000000000000000000000000000000"/' "$WORK/latest.json" > "$WORK/bad.json"
-mkdir -p "$WORK/BadApps"
-if PROLIFERATE_LATEST="file://$WORK/bad.json" PROLIFERATE_INSTALL_DIR="$WORK/BadApps" PROLIFERATE_NO_OPEN=1 bash "$(dirname "$0")/install.sh" >/dev/null 2>&1; then
-  bad "install.sh accepted a download with the wrong SHA-256"
-elif [ -d "$WORK/BadApps/Proliferate.app" ]; then
-  bad "install.sh installed despite a SHA-256 mismatch"
-else
-  ok "install.sh refuses a wrong SHA-256"
-fi
-
-step "seal and architecture"
-codesign --verify --deep --strict --verbose=2 "$APP" && ok "codesign --verify --deep --strict" || bad "the app's seal is broken (macOS would call it damaged)"
-codesign -dv "$APP" 2>&1 | sed -n '1,12p'
-for a in arm64 x64; do
-  f="$APP/Contents/runtime-$a/bin/java"
-  if [ -x "$f" ]; then echo "runtime-$a: $(file -b "$f")"; else bad "no runtime-$a"; fi
-done
-echo "this runner: $(uname -m)"
-# what macOS says about a downloaded copy (quarantined): expected "rejected" without a Developer ID, never "damaged"
-cp -R "$APP" "$WORK/Quarantined.app"
-xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$WORK/Quarantined.app"
-spctl --assess --type execute --verbose=4 "$WORK/Quarantined.app" 2>&1 | tee "$OUT/gatekeeper.txt" || true
-spctl --status 2>&1 | tee -a "$OUT/gatekeeper.txt" || true
-# best effort, for the website's first-open steps: what a user sees when opening a downloaded copy
-open "$WORK/Quarantined.app" 2>/dev/null || true
-sleep 6; screencapture -x "$OUT/first-open-dialog.png" 2>/dev/null || true
-open "x-apple.systempreferences:com.apple.preference.security?Privacy_Security" 2>/dev/null \
-  || open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null || true
-sleep 6; screencapture -x "$OUT/privacy-security.png" 2>/dev/null || true
-osascript -e 'tell application "System Settings" to quit' 2>/dev/null || true
-curl -s -m 3 -X POST "http://127.0.0.1:7778/api/app/quit" >/dev/null 2>&1 || true
-pkill -f "Quarantined.app" 2>/dev/null; pkill -f "mtgar.bridge" 2>/dev/null; pkill -f "Proliferate/window-profile" 2>/dev/null
-sleep 3
-rm -rf "$WORK/Quarantined.app"
-
-DOCS="$WORK/Documents/Proliferate"
+WORK="$(mktemp -d)"
 DATA="$HOME/Library/Application Support/Proliferate"
-rm -rf "$DATA"
+DOCS="$HOME/Documents/Proliferate"
+BASE="http://127.0.0.1:7778"
+fail=0; results=()
+step() { echo; echo "=== $*"; }
+ok() { echo "PASS $*"; results+=("PASS $*"); }
+bad() { echo "FAIL $*"; results+=("FAIL $*"); fail=1; }
+shot() { screencapture -x "$OUT/$1.png" 2>/dev/null || true; }
 
-step "part 1: start from the launcher (no window), run tools/mac/smoke.mjs"
-PROLIFERATE_NO_WINDOW=1 PROLIFERATE_QUIET=1 PROLIFERATE_NO_AUTO_UPDATE=1 PROLIFERATE_DOCS_DIR="$DOCS" \
-  "$APP/Contents/MacOS/Proliferate" &
-LAUNCHER=$!
-OUT_DIR="$OUT" node "$(dirname "$0")/smoke.mjs" || fail=1
-curl -s -X POST "http://127.0.0.1:7778/api/app/quit" >/dev/null || true
-for i in $(seq 1 60); do kill -0 $LAUNCHER 2>/dev/null || break; sleep 1; done
-if kill -0 $LAUNCHER 2>/dev/null; then bad "the app did not end after Quit"; kill $LAUNCHER; else wait $LAUNCHER; code=$?; [ $code = 0 ] && ok "Quit ended the app (exit 0)" || bad "the app ended with exit code $code"; fi
-[ -f "$DOCS/decks/example-mutant-menace.txt" ] && ok "starter deck copied to Documents/Proliferate/decks" || bad "no starter deck in $DOCS/decks"
-[ -f "$DATA/forge-run/.installed-from" ] && ok "card data copied to Application Support (the app bundle stays untouched)" || bad "no $DATA/forge-run"
-codesign --verify --deep --strict "$APP" 2>/dev/null && ok "the app is unchanged after running (seal still valid)" || bad "running the app changed the bundle"
-cp "$DATA/logs/server.log" "$OUT/server-part1.log" 2>/dev/null
-cp "$DATA/logs/launcher.log" "$OUT/launcher-part1.log" 2>/dev/null
+running() { pgrep -f "mtgar.bridge.ProliferateMain|mtgar.bridge.TesterServer|Proliferate/window-profile" >/dev/null; }
+clean_state() {   # no app, no data, no decks: a Mac that never had Proliferate
+  curl -s -m 3 -X POST "$BASE/api/app/quit" >/dev/null 2>&1 || true
+  sleep 1
+  pkill -f "mtgar.bridge" 2>/dev/null; pkill -f "Proliferate/window-profile" 2>/dev/null
+  rm -rf "/Applications/Proliferate.app" "$HOME/Applications/Proliferate.app" "$DATA" "$DOCS"
+}
+wait_up() {   # wait_up <seconds>: the server answers /app/
+  for _ in $(seq 1 "$1"); do curl -sf "$BASE/app/" >/dev/null && return 0; sleep 1; done; return 1
+}
+page_connected() {   # a browser (not Java, not this script) holds a connection to the app: the page is open
+  for _ in $(seq 1 "$1"); do
+    if lsof -nP -iTCP:7778 -sTCP:ESTABLISHED 2>/dev/null | awk 'NR>1 && $1 !~ /^(java|curl|node)$/ {f=1} END {exit !f}'; then
+      lsof -nP -iTCP:7778 -sTCP:ESTABLISHED 2>/dev/null | awk 'NR>1 {print $1}' | sort -u | tr '\n' ' '; echo; return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+quit_check() {   # quit_check <label>: Quit (the app's own button) ends the server, the launcher and the app window
+  curl -s -m 5 -X POST "$BASE/api/app/quit" >/dev/null 2>&1 || true
+  for _ in $(seq 1 45); do running || { ok "$1: Quit left nothing running"; return 0; }; sleep 1; done
+  bad "$1: still running after Quit: $(pgrep -fl 'ProliferateMain|TesterServer|window-profile' | cut -c1-120 | tr '\n' ';')"
+  pkill -f "mtgar.bridge"; pkill -f "Proliferate/window-profile"
+}
+save_logs() {
+  cp "$DATA/logs/server.log" "$OUT/server-$1.log" 2>/dev/null; cp "$DATA/logs/launcher.log" "$OUT/launcher-$1.log" 2>/dev/null; true
+}
+open_app() {   # open_app <path to Proliferate.app> [open(1) options]: like a double-click in Finder
+  local app="$1"; shift
+  open "$@" -a "$app" || open -a "$app"
+}
 
-step "part 2: open Proliferate.app like a user (Chrome app window)"
-pkill -f "Proliferate/window-profile" 2>/dev/null; sleep 1
-open --env PROLIFERATE_DOCS_DIR="$DOCS" --env PROLIFERATE_QUIET=1 --env PROLIFERATE_NO_AUTO_UPDATE=1 "$APP" \
-  || open "$APP"
-up=0
-for i in $(seq 1 240); do
-  if curl -sf "http://127.0.0.1:7778/app/" >/dev/null; then up=1; break; fi
-  sleep 1
-done
-[ $up = 1 ] && ok "opened with open(1): the server answers" || bad "the app opened with open(1) did not answer in 4 minutes"
-win=0
-for i in $(seq 1 30); do
-  if pgrep -f -- "--app=http://127.0.0.1:7778/app/" >/dev/null; then win=1; break; fi
-  sleep 1
-done
-[ $win = 1 ] && ok "the app window opened (Chrome --app, own profile)" || bad "no app window process"
-pgrep -fl -- "--app=http://127.0.0.1" | head -3
-sleep 8
-ls -la "$DATA/window-profile/SingletonLock" 2>&1 | head -1
-screencapture -x "$OUT/desktop-with-app-window.png" 2>/dev/null || true
-curl -s -X POST "http://127.0.0.1:7778/api/app/quit" >/dev/null || true
-gone=0
-for i in $(seq 1 40); do
-  if ! pgrep -f -- "--app=http://127.0.0.1:7778/app/" >/dev/null && ! curl -sf "http://127.0.0.1:7778/app/" >/dev/null \
-     && ! pgrep -f "mtgar.bridge.ProliferateMain" >/dev/null; then gone=1; break; fi
-  sleep 1
-done
-[ $gone = 1 ] && ok "Quit closed the server, the launcher and the app window" || { bad "something kept running after Quit"; pgrep -fl "ProliferateMain|TesterServer|window-profile" | head; }
-cp "$DATA/logs/server.log" "$OUT/server-part2.log" 2>/dev/null
-cp "$DATA/logs/launcher.log" "$OUT/launcher-part2.log" 2>/dev/null
-pkill -f "Proliferate/window-profile" 2>/dev/null
-pkill -f "mtgar.bridge" 2>/dev/null
+echo "runner: $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m); version under test: $VER"
+echo "browsers: $(ls -d /Applications/*Chrome*.app /Applications/*Edge*.app /Applications/Safari.app 2>/dev/null | tr '\n' ' ')"
+spctl --status 2>&1 | tee "$OUT/gatekeeper.txt"
 
-echo
-[ $fail = 0 ] && echo "ALL MAC SMOKE CHECKS PASSED" || echo "SOME MAC SMOKE CHECKS FAILED"
+# ------------------------------------------------------------------ A. the .dmg path
+step "A. the .dmg as downloaded by a browser"
+clean_state
+cp "$DMG" "$WORK/Proliferate-$VER-mac.dmg"
+QDMG="$WORK/Proliferate-$VER-mac.dmg"
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$QDMG"
+MNT="$WORK/mnt"; mkdir -p "$MNT"
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null || { bad "A: the .dmg does not mount"; exit 1; }
+[ -L "$MNT/Applications" ] && ok "A: the disk image shows Proliferate and an Applications shortcut" || bad "A: no Applications shortcut"
+ditto "$MNT/Proliferate.app" "/Applications/Proliferate.app"   # Finder's copy keeps the quarantine flag too
+hdiutil detach "$MNT" >/dev/null
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "/Applications/Proliferate.app"
+APP="/Applications/Proliferate.app"
+codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
+[ "${PIPESTATUS[0]}" = 0 ] && ok "A: codesign --verify --deep --strict: valid (macOS will not call it damaged)" || bad "A: the app's seal is broken"
+echo "--- spctl --assess -vv (quarantined, no Developer ID: 'rejected' is expected, never 'damaged')" | tee -a "$OUT/gatekeeper.txt"
+spctl --assess -vv --type execute "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
+for a in arm64 x64; do echo "runtime-$a: $(file -b "$APP/Contents/runtime-$a/bin/java" | head -1)"; done
+# what the user sees on the first double-click (best effort: runners may have Gatekeeper turned off)
+open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
+open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
+  || open "x-apple.systempreferences:com.apple.preference.security" 2>/dev/null; sleep 6; shot "A2-privacy-security"
+osascript -e 'tell application "System Settings" to quit' 2>/dev/null; osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
+clean_state
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null
+ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
+# "Open Anyway": macOS lifts the quarantine for this app
+xattr -dr com.apple.quarantine "$APP"
+open_app "$APP"
+wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
+page_connected 90 && ok "A: the app window opened and its page reached the app" || bad "A: no app window page"
+sleep 6; shot "A3-first-launch-window"
+[ -d "$DATA/window-profile" ] && ok "A: window profile created in Application Support" || bad "A: no window profile"
+[ -f "$DOCS/decks/example-mutant-menace.txt" ] && ok "A: Documents/Proliferate/decks created with the starter deck" || bad "A: no Documents/Proliferate/decks"
+OUT_DIR="$OUT/A" node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/A-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "A: full first-run check (smoke.mjs)" || bad "A: smoke.mjs reported failures"
+[ -f "$DATA/forge-run/.installed-from" ] && ok "A: card data copied to Application Support" || bad "A: no card data copy"
+shot "A4-after-checks"
+quit_check "A"
+codesign --verify --deep --strict "$APP" 2>/dev/null && ok "A: the app is unchanged after running" || bad "A: running changed the app bundle"
+save_logs A1
+
+step "A. second launch (with a test latest.json: the updater must read the Mac entry)"
+if command -v java >/dev/null; then
+  K="$WORK/key"; java "$HERE/../release/ReleaseTool.java" keygen --dir "$K" >/dev/null
+  PUB="$(tr -d '\r\n' < "$K/proliferate-release-public.txt")"
+  printf 'test' > "$WORK/fake-windows.zip"; cp "$DMG" "$WORK/Proliferate-9.9.9-mac.dmg"
+  java "$HERE/../release/ReleaseTool.java" sign --zip "$WORK/fake-windows.zip" --mac "$WORK/Proliferate-9.9.9-mac.dmg" \
+    --version 9.9.9 --repo cmiles7888/Proliferate --key-file "$K/proliferate-release-private.key" --public-key "$PUB" --out "$WORK/upd/latest.json" >/dev/null
+  (cd "$WORK/upd" && python3 -m http.server 8766 --bind 127.0.0.1 >/dev/null 2>&1) & UPD=$!
+  open_app "$APP" --env PROLIFERATE_UPDATE_URL=http://127.0.0.1:8766/latest.json --env PROLIFERATE_UPDATE_KEY="$PUB"
+else
+  open_app "$APP"
+fi
+wait_up 240 && ok "A: second launch: the server answers" || bad "A: second launch did not answer"
+page_connected 60 && ok "A: second launch: the app window opened" || bad "A: second launch: no app window page"
+if [ -n "${UPD:-}" ]; then
+  curl -s -X POST -H 'Content-Type: application/json' -d '{"what":"app"}' "$BASE/api/update/check" >/dev/null
+  sleep 5; curl -s "$BASE/api/update/status" > "$OUT/A-update-status.json"
+  node -e '
+    const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.app || {}, l = a.latest || {};
+    const dmg = +process.argv[2];
+    const ok = a.state === "available" && l.version === "9.9.9" && l.size === dmg && s.manual === true && /proliferatemtg\.com\/download/.test(s.downloadPage || "");
+    console.log(JSON.stringify({ state: a.state, message: a.message, version: l.version, size: l.size, manual: s.manual, page: s.downloadPage }));
+    process.exit(ok ? 0 : 1);' "$OUT/A-update-status.json" "$(stat -f%z "$DMG")" \
+    && ok "A: updater: sees the Mac entry (the .dmg's size), offers the download page, not the Windows zip" \
+    || bad "A: updater did not offer the Mac entry"
+  r=$(curl -s -X POST "$BASE/api/update/download"); echo "$r" | grep -q '"ok":false' && ok "A: updater: never downloads the Windows zip on a Mac" || bad "A: update download was not refused: $r"
+  kill $UPD 2>/dev/null
+fi
+quit_check "A second launch"
+save_logs A2
+
+# ------------------------------------------------------------------ B. the Terminal one-liner
+step "B. curl -fsSL .../install.sh | bash (from a local web server)"
+clean_state
+SRV="$WORK/srv"; mkdir -p "$SRV"
+cp "$DMG" "$SRV/Proliferate-$VER-mac.dmg"; cp "$HERE/install.sh" "$SRV/install.sh"
+printf '{"name":"Proliferate","version":"%s","url":"https://example.invalid/x.zip","size":1,"sha256":"%s","signature":"x","mac":{"url":"http://127.0.0.1:8765/Proliferate-%s-mac.dmg","size":%s,"sha256":"%s","signature":"x"}}\n' \
+  "$VER" "$(printf 'a%.0s' $(seq 64))" "$VER" "$(stat -f%z "$DMG")" "$(shasum -a 256 "$DMG" | cut -d' ' -f1)" > "$SRV/latest.json"
+(cd "$SRV" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & HTTP=$!
+sleep 2
+curl -fsSL http://127.0.0.1:8765/install.sh | PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json bash 2>&1 | tee "$OUT/B-install.txt"
+[ "${PIPESTATUS[1]}" = 0 ] && ok "B: the one-liner finished" || bad "B: the one-liner failed"
+grep -q "SHA-256 checked" "$OUT/B-install.txt" && ok "B: SHA-256 checked" || bad "B: no SHA-256 check"
+[ -d /Applications/Proliferate.app ] && ok "B: installed in /Applications" || bad "B: not installed"
+[ -z "$(xattr -p com.apple.quarantine /Applications/Proliferate.app 2>/dev/null)" ] && ok "B: no quarantine flag (no Open Anyway step)" || bad "B: the installed app is quarantined"
+wait_up 300 && ok "B: the installer opened the app: the server answers" || bad "B: the app did not start after install"
+page_connected 90 && ok "B: the app window opened" || bad "B: no app window page"
+sleep 4; shot "B1-first-launch-after-install-sh"
+OUT_DIR="$OUT/B" node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/B-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "B: full first-run check (smoke.mjs)" || bad "B: smoke.mjs reported failures"
+quit_check "B"
+save_logs B
+# a tampered download must stop it
+sed -E 's/"sha256":"[0-9a-f]{64}","signature":"x"}}/"sha256":"0000000000000000000000000000000000000000000000000000000000000000","signature":"x"}}/' "$SRV/latest.json" > "$SRV/bad.json"
+rm -rf "$WORK/BadApps"; mkdir -p "$WORK/BadApps"
+if curl -fsSL http://127.0.0.1:8765/install.sh | PROLIFERATE_LATEST=http://127.0.0.1:8765/bad.json PROLIFERATE_INSTALL_DIR="$WORK/BadApps" PROLIFERATE_NO_OPEN=1 bash >/dev/null 2>&1 \
+   || [ -d "$WORK/BadApps/Proliferate.app" ]; then bad "B: a download with the wrong SHA-256 was installed"; else ok "B: a wrong SHA-256 stops the installer"; fi
+
+# ------------------------------------------------------------------ C. no Chrome, no Edge
+step "C. without Chrome and Edge: the default browser (Safari)"
+clean_state
+PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json PROLIFERATE_NO_OPEN=1 bash "$HERE/install.sh" >/dev/null 2>&1
+HID="$WORK/hidden-browsers"; mkdir -p "$HID"
+for b in "/Applications/Google Chrome.app" "/Applications/Microsoft Edge.app" "/Applications/Chromium.app" "/Applications/Brave Browser.app"; do
+  [ -d "$b" ] && sudo mv "$b" "$HID/" 2>/dev/null
+done
+echo "hidden: $(ls "$HID" | tr '\n' ' ')"
+open_app /Applications/Proliferate.app
+wait_up 300 && ok "C: the server answers" || bad "C: the server did not answer"
+page_connected 120 && ok "C: the page opened in the default browser and reached the app" || bad "C: no browser page reached the app"
+sleep 5; shot "C1-default-browser-fallback"
+quit_check "C"
+osascript -e 'tell application "Safari" to quit' 2>/dev/null
+for b in "$HID"/*.app; do [ -d "$b" ] && sudo mv "$b" /Applications/; done
+save_logs C
+
+# ------------------------------------------------------------------ D. install paths
+step "D. a folder with spaces, ~/Applications, straight from the .dmg"
+for where in "$HOME/Proliferate Apps/My Games" "$HOME/Applications"; do
+  clean_state; mkdir -p "$where"
+  PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json PROLIFERATE_INSTALL_DIR="$where" PROLIFERATE_NO_OPEN=1 bash "$HERE/install.sh" >/dev/null 2>&1
+  open_app "$where/Proliferate.app"
+  if wait_up 300 && page_connected 90; then ok "D: runs from '$where'"; else bad "D: does not run from '$where'"; fi
+  SMOKE_LIGHT=1 OUT_DIR="$OUT/D" node "$HERE/smoke.mjs" >/dev/null 2>&1 && ok "D: '$where': cards load, bracket check works" || bad "D: '$where': checks failed"
+  quit_check "D '$where'"
+  rm -rf "$where/Proliferate.app"
+done
+clean_state
+hdiutil attach -nobrowse -readonly "$DMG" -mountpoint "/Volumes/Proliferate" >/dev/null
+open_app "/Volumes/Proliferate/Proliferate.app"
+if wait_up 300 && page_connected 90; then ok "D: runs straight from the mounted .dmg"; else bad "D: does not run from the mounted .dmg"; fi
+quit_check "D dmg"
+hdiutil detach "/Volumes/Proliferate" >/dev/null 2>&1 || hdiutil detach -force "/Volumes/Proliferate" >/dev/null 2>&1
+save_logs D
+
+kill $HTTP 2>/dev/null
+clean_state
+echo; echo "=== summary ($(sw_vers -productVersion), $(uname -m))"
+printf '%s\n' "${results[@]}" | tee "$OUT/summary.txt"
+[ $fail = 0 ] && echo "ALL MAC END-USER CHECKS PASSED" || echo "SOME MAC END-USER CHECKS FAILED"
 exit $fail

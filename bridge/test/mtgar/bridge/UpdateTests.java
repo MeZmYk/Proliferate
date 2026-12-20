@@ -37,6 +37,7 @@ public class UpdateTests {
         Path tmp = Files.createTempDirectory("proliferate-update-tests");
         System.setProperty("proliferate.data", tmp.resolve("data").toString());
         Updater.retryMillis = 1000;
+        System.setProperty("proliferate.updatePlatform", "zip");   // 2026-12-20: the zip's updater, also on a Mac runner
         run("versionCompare", UpdateTests::versionCompare);
         run("manifestParsing", UpdateTests::manifestParsing);
         run("signatures", UpdateTests::signatures);
@@ -51,6 +52,7 @@ public class UpdateTests {
         run("cardNoticeSkipsFailed", UpdateTests::cardNoticeSkipsFailed);
         run("recoverNoteDuringInstall", () -> recoverNoteDuringInstall(tmp.resolve("note")));   // R15 release (D18)
         run("relaunchFollowsMovedPort", () -> relaunchFollowsMovedPort(tmp.resolve("port")));   // R15 release (D19)
+        run("macReadsMacEntry", UpdateTests::macReadsMacEntry);   // 2026-12-20 Mac app
         Updater.deleteTree(tmp);
         System.out.println(failures == 0 ? "ALL UPDATE TESTS PASSED (" + passed + ")" : failures + " UPDATE TEST(S) FAILED");
         System.exit(failures == 0 ? 0 : 1);
@@ -118,6 +120,36 @@ public class UpdateTests {
             } catch (IOException expected) {
                 // fine
             }
+        }
+    }
+
+    /** 2026-12-20 Mac app: the Mac's updater takes the "mac" entry (the .dmg), never the top-level Windows zip; a
+     *  release without one is not offered; the zip's updater ignores the entry. */
+    static void macReadsMacEntry() throws Exception {
+        String zipSha = "a".repeat(64), dmgSha = "b".repeat(64);
+        String both = "{\"version\":\"0.4.0\",\"url\":\"https://github.com/a/b/releases/download/v0.4.0/P-windows.zip\",\"size\":100,"
+                + "\"sha256\":\"" + zipSha + "\",\"signature\":\"zipsig\",\"mac\":{\"url\":\"https://github.com/a/b/releases/download/v0.4.0/P-mac.dmg\","
+                + "\"size\":200,\"sha256\":\"" + dmgSha + "\",\"signature\":\"dmgsig\"}}";
+        String windowsOnly = manifestJson("0.4.0", "https://github.com/a/b/releases/download/v0.4.0/P-windows.zip", 100, zipSha, "zipsig");
+        try {
+            System.setProperty("proliferate.updatePlatform", "mac");
+            AppUpdate.Manifest m = AppUpdate.parseManifest(both, false);
+            check(m.url().endsWith(".dmg") && m.size() == 200 && m.sha256().equals(dmgSha) && m.signature().equals("dmgsig"), "mac entry: " + m);
+            try {
+                AppUpdate.parseManifest(windowsOnly, false);
+                throw new AssertionError("the Mac took a Windows-only release");
+            } catch (AppUpdate.NoMacBuild expected) {
+                // fine
+            }
+            com.google.gson.JsonObject stored = m.json();
+            stored.addProperty("platform", "mac");
+            check(AppUpdate.parseManifest(stored.toString(), false).url().endsWith(".dmg"), "stored mac entry reads back");
+            check(AppUpdate.status().get("manual").getAsBoolean(), "status says manual on the Mac");
+            System.setProperty("proliferate.updatePlatform", "zip");
+            AppUpdate.Manifest w = AppUpdate.parseManifest(both, false);
+            check(w.url().endsWith(".zip") && w.sha256().equals(zipSha), "the zip's updater ignores the mac entry: " + w);
+        } finally {
+            System.setProperty("proliferate.updatePlatform", "zip");
         }
     }
 
