@@ -82,6 +82,44 @@ codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/gatekee
 echo "--- spctl --assess -vv (quarantined, no Developer ID: 'rejected' is expected, never 'damaged')" | tee -a "$OUT/gatekeeper.txt"
 spctl --assess -vv --type execute "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
 for a in arm64 x64; do echo "runtime-$a: $(file -b "$APP/Contents/runtime-$a/bin/java" | head -1)"; done
+
+step "P. packaging checks (Mac practice for a Java desktop app)"
+C="$APP/Contents"
+for k in CFBundleIdentifier CFBundleExecutable CFBundleName CFBundleShortVersionString CFBundleVersion CFBundleIconFile \
+         CFBundlePackageType LSMinimumSystemVersion NSHighResolutionCapable LSApplicationCategoryType; do
+  v="$(plutil -extract "$k" raw -o - "$C/Info.plist" 2>/dev/null)"
+  [ -n "$v" ] && echo "  $k = $v" || bad "P: Info.plist has no $k"
+done
+[ "$(plutil -extract CFBundleIdentifier raw -o - "$C/Info.plist")" = "com.proliferatemtg.Proliferate" ] && ok "P: bundle id com.proliferatemtg.Proliferate"
+[ "$(plutil -extract CFBundleShortVersionString raw -o - "$C/Info.plist")" = "${VER%%-*}" ] && ok "P: Info.plist version = $VER" || bad "P: Info.plist version is not $VER"
+[ "$(plutil -extract NSHighResolutionCapable raw -o - "$C/Info.plist")" = "true" ] && ok "P: Retina (NSHighResolutionCapable)" || bad "P: NSHighResolutionCapable is not true"
+plutil -lint "$C/Info.plist" >/dev/null && ok "P: Info.plist is valid" || bad "P: Info.plist does not lint"
+EXE="$C/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$C/Info.plist")"
+[ -x "$EXE" ] && ok "P: the main executable is there and executable (exec bit kept by the .dmg)" || bad "P: $EXE is missing or not executable"
+[ -f "$C/Resources/$(plutil -extract CFBundleIconFile raw -o - "$C/Info.plist").icns" ] && ok "P: the app icon (.icns) is there" || bad "P: no .icns"
+for a in arm64 x64; do
+  for f in bin/java lib/jspawnhelper; do
+    [ -x "$C/runtime-$a/$f" ] && echo "  runtime-$a/$f executable" || bad "P: runtime-$a/$f is missing or not executable"
+  done
+done
+file -b "$C/runtime-arm64/bin/java" | grep -q arm64 && file -b "$C/runtime-x64/bin/java" | grep -q x86_64 \
+  && ok "P: one runtime per CPU (arm64 + x86_64)" || bad "P: the runtimes are not arm64 + x86_64"
+NATIVE="$C/runtime-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)/bin/java"
+"$NATIVE" -version 2>&1 | head -1 && ok "P: this Mac's runtime runs (java -version)" || bad "P: this Mac's runtime does not run"
+codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc" && ok "P: the app is ad-hoc signed (needed on Apple silicon; no Apple account)" || bad "P: the app is not ad-hoc signed"
+unsigned=0; hardened=0
+while IFS= read -r -d '' f; do
+  if file -b "$f" | grep -q 'Mach-O'; then
+    codesign --verify --strict "$f" 2>/dev/null || { echo "  not validly signed: $f"; unsigned=$((unsigned+1)); }
+    codesign -dv "$f" 2>&1 | grep -q 'flags=.*runtime' && hardened=$((hardened+1))
+  fi
+done < <(find "$C" -type f -print0)
+[ $unsigned = 0 ] && ok "P: every Mach-O file in the app carries a valid signature" || bad "P: $unsigned Mach-O files without a valid signature"
+# an ad-hoc signature with the hardened runtime would forbid the JVM's JIT (it needs entitlements only a Developer ID
+# signature can carry), so the ad-hoc build must have no hardened-runtime flag anywhere
+[ $hardened = 0 ] && ok "P: no hardened-runtime flag under ad-hoc signing (the JVM's JIT is allowed)" || bad "P: $hardened files have the hardened runtime flag without entitlements"
+[ -z "$(find "$APP" -name '._*' -o -name '.DS_Store' | head -1)" ] && ok "P: no ._ or .DS_Store files in the app" || bad "P: stray ._/.DS_Store files"
+[ -z "$(find "$APP" -type l | head -1)" ] && ok "P: no symbolic links inside the app" || echo "  links: $(find "$APP" -type l | head -3)"
 # what the user sees on the first double-click (best effort: runners may have Gatekeeper turned off)
 open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
@@ -93,11 +131,14 @@ ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
 # "Open Anyway": macOS lifts the quarantine for this app
 xattr -dr com.apple.quarantine "$APP"
+sleep 1; touch "$WORK/launch-marker"; sleep 1
 open_app "$APP"
 wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
 page_connected 90 && ok "A: the app window opened and its page reached the app" || bad "A: no app window page"
 sleep 6; shot "A3-first-launch-window"
 [ -d "$DATA/window-profile" ] && ok "A: window profile created in Application Support" || bad "A: no window profile"
+[ -f "$DATA/logs/server.log" ] && [ -f "$DATA/logs/launcher.log" ] && ok "A: logs in ~/Library/Application Support/Proliferate/logs" || bad "A: logs not in Application Support"
+[ -z "$(find "$APP" -newer "$WORK/launch-marker" -type f | head -1)" ] && ok "A: nothing written inside the app while it runs" || bad "A: files written inside the app: $(find "$APP" -newer "$WORK/launch-marker" -type f | head -3)"
 [ -f "$DOCS/decks/example-mutant-menace.txt" ] && ok "A: Documents/Proliferate/decks created with the starter deck" || bad "A: no Documents/Proliferate/decks"
 OUT_DIR="$OUT/A" node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/A-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "A: full first-run check (smoke.mjs)" || bad "A: smoke.mjs reported failures"
 [ -f "$DATA/forge-run/.installed-from" ] && ok "A: card data copied to Application Support" || bad "A: no card data copy"
@@ -180,6 +221,30 @@ quit_check "C"
 osascript -e 'tell application "Safari" to quit' 2>/dev/null
 for b in "$HID"/*.app; do [ -d "$b" ] && sudo mv "$b" /Applications/; done
 save_logs C
+
+# ------------------------------------------------------------------ E. App Translocation
+step "E. opened from ~/Downloads while still quarantined (macOS runs it from a random read-only copy)"
+clean_state
+mkdir -p "$HOME/Downloads"; rm -rf "$HOME/Downloads/Proliferate.app"
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null && ditto "$MNT/Proliferate.app" "$HOME/Downloads/Proliferate.app"; hdiutil detach "$MNT" >/dev/null
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$HOME/Downloads/Proliferate.app"
+if spctl --status 2>&1 | grep -q enabled; then
+  echo "  Gatekeeper is on here: a quarantined ad-hoc app waits for Open Anyway (a person's click); not testable on CI"
+  open "$HOME/Downloads/Proliferate.app" 2>/dev/null; sleep 8; shot "E1-gatekeeper-on-first-open"
+  running && bad "E: a quarantined app started without Open Anyway" || ok "E: Gatekeeper holds the quarantined app until Open Anyway"
+else
+  open "$HOME/Downloads/Proliferate.app"
+  if wait_up 300 && page_connected 90; then
+    where="$(ps -axo command | grep -m1 'mtgar.bridge.ProliferateMain' | sed -E 's/ -.*//')"
+    echo "  launcher: $where"
+    echo "$where" | grep -q AppTranslocation && ok "E: runs translocated (read-only random path) and works" || ok "E: runs from ~/Downloads (not translocated here) and works"
+  else
+    bad "E: does not run when opened quarantined from ~/Downloads"
+  fi
+  quit_check "E"
+fi
+rm -rf "$HOME/Downloads/Proliferate.app"
+save_logs E
 
 # ------------------------------------------------------------------ D. install paths
 step "D. a folder with spaces, ~/Applications, straight from the .dmg"
