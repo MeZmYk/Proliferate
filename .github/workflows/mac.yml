@@ -165,7 +165,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Java 17 (only for the updater check: it signs a test latest.json with tools/release/ReleaseTool.java)
+      - name: Java 17 (only for the updater check, which signs a test latest.json with tools/release/ReleaseTool.java)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
