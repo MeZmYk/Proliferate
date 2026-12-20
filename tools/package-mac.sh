@@ -62,7 +62,7 @@ for arch in arm64 x64; do
   [ -d "$target/jmods" ] || { echo "$target has no jmods (a full JDK is needed, not a JRE)"; exit 1; }
   cds=(); [ "$native" = y ] && cds=(--generate-cds-archive)   # the CDS archive is made by running the target's java
   "$JAVA_HOME/bin/jlink" --module-path "$target/jmods" --add-modules "$MODULES" \
-      --strip-debug --no-header-files --no-man-pages "${cds[@]}" --output "$C/runtime-$arch"
+      --strip-debug --no-header-files --no-man-pages ${cds[@]+"${cds[@]}"} --output "$C/runtime-$arch"
   file "$C/runtime-$arch/bin/java"
 done
 
