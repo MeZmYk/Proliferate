@@ -27,7 +27,16 @@
   let lastTick = lastActivity;
   const seenSections = new Set();
   const sentScroll = new Set();
-  const page = () => /^\/(features|guide|changelog|feedback|privacy|press|download)?\/?$/.test(location.pathname)?location.pathname:'/404';
+  // Which site sent the visitor: the other site's address only (e.g. https://www.youtube.com), never the page or search
+  // words; '$direct' when there is none or the visitor came from another page of this site.
+  const cameFrom = (() => {
+    try {
+      const u = new URL(document.referrer);
+      if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) throw 0;
+      return { url: u.origin, domain: u.hostname };
+    } catch { return { url: '$direct', domain: '$direct' }; }
+  })();
+  const page = () => /^\/(features|guide|changelog|feedback|privacy|terms|press|download)?\/?$/.test(location.pathname)?location.pathname:'/404';
 
   function safeValue(name, value) {
     if (!allowlistedProps.has(name)) return undefined;
@@ -47,7 +56,7 @@
 
   function track(event, properties = {}) {
     if (blocked || !allowedEvents.has(event)) return;
-    const props = { page: page(), $current_url: location.origin + page() };
+    const props = { page: page(), $current_url: location.origin + page(), $referrer: cameFrom.url, $referring_domain: cameFrom.domain };
     for (const [name, value] of Object.entries(properties)) {
       const safe = safeValue(name, value);
       if (safe !== undefined) props[name] = safe;

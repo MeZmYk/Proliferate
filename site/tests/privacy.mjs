@@ -32,6 +32,10 @@ for(const signal of ['doNotTrack','globalPrivacyControl','optout','enabled']){
  await page.waitForFunction(()=>document.querySelector('[data-feedback-status]').textContent.includes('sent.'))
  assert(feedback[0]?.includes('sensitive-test'))
  if(signal==='enabled'){
+ assert(sent.some(e=>e.event==='$pageview'&&e.properties.$referring_domain==='$direct'))
+ await page.goto(url+'/',{referer:'https://www.google.com/search?q=secret-words'});await page.waitForTimeout(150)
+ assert(sent.some(e=>e.event==='$pageview'&&e.properties.$referring_domain==='www.google.com'&&e.properties.$referrer==='https://www.google.com'))
+ assert(!JSON.stringify(sent).includes('secret-words'))
  await page.goto(url+'/privacy/')
  await page.click('[data-analytics-toggle]')
  await page.waitForTimeout(150)
