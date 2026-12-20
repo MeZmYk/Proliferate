@@ -133,6 +133,18 @@ final class AppUpdate {
     /** This app's flavour: true = the friends build (release.properties online=on in bridge.jar). */
     static boolean friendsBuild() { return "friends".equals(Release.flavour()); }
 
+    /**
+     * 2026-12-20 Mac app: the Mac build checks for new versions like the zip does (latest.json, signature checked), but
+     * does not install them itself: a new Proliferate.app comes from the download page (an app bundle replaced in
+     * place would break macOS's checks on it). Settings shows "Get the new version" instead of Download / Restart.
+     */
+    static boolean manualInstall() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
+    }
+
+    /** Where the Mac build sends you for a new version. */
+    static final String DOWNLOAD_PAGE = "https://proliferatemtg.com/download/";
+
     /** Parses latest.json for this app's own flavour (see the two-argument form). */
     static Manifest parseManifest(String text) throws IOException {
         return parseManifest(text, friendsBuild());
@@ -453,6 +465,7 @@ final class AppUpdate {
 
     static void startDownload() {
         if (Release.storeBuild()) throw new IllegalStateException(messageFor("store"));
+        if (manualInstall()) throw new IllegalStateException("Get the new version from " + DOWNLOAD_PAGE + " (the Mac app is replaced, not updated in place).");
         Manifest m = latest;
         Release.Config c = Release.config();
         if (m == null || !Release.isNewer(m.version, Release.current())) throw new IllegalStateException("No newer version to download. Check for updates first.");
@@ -491,6 +504,7 @@ final class AppUpdate {
     /** "Restart to update": starts the Updater from a copy of the runtime, then quit (stops the game) ends this server. */
     static JsonObject apply(Runnable quit) throws IOException {
         if (Release.storeBuild()) return AppServer.error(messageFor("store"));
+        if (manualInstall()) return AppServer.error("Get the new version from " + DOWNLOAD_PAGE + ".");
         Path root = packagedRoot();
         if (root == null) return AppServer.error("Installing updates works in the packaged app only.");
         String v = stagedVersion(root);
@@ -716,6 +730,8 @@ final class AppUpdate {
         o.addProperty("version", Release.current());
         o.addProperty("flavour", Release.flavour());   // 2026-12-17: "public" | "friends"; an update keeps it
         o.addProperty("store", Release.storeBuild());   // 2026-12-18: updates come from the Microsoft Store
+        o.addProperty("manual", manualInstall());   // 2026-12-20 Mac app: a new version comes from the download page
+        if (manualInstall()) o.addProperty("downloadPage", DOWNLOAD_PAGE);
         o.addProperty("channel", c.channel());
         o.addProperty("repo", c.placeholder() ? null : c.repo());
         o.addProperty("releasesPage", c.releasesPage());

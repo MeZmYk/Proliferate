@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Proliferate.app's Info.plist (tools/package-mac.sh fills in @VERSION@ / @FULL_VERSION@). -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Proliferate</string>
+  <key>CFBundleDisplayName</key><string>Proliferate</string>
+  <key>CFBundleIdentifier</key><string>com.proliferatemtg.Proliferate</string>
+  <key>CFBundleExecutable</key><string>Proliferate</string>
+  <key>CFBundleIconFile</key><string>Proliferate</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleSignature</key><string>????</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleGetInfoString</key><string>Proliferate @FULL_VERSION@</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.card-games</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Original Proliferate by Smiles. Free software (GPL-3.0). Unofficial Fan Content, not approved/endorsed by Wizards.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Proliferate keeps your decks and test reports in Documents/Proliferate.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Proliferate's game window talks to the game engine on this Mac.</string>
+</dict>
+</plist>

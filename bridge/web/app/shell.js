@@ -246,7 +246,7 @@ async function pollServer() {
   try {
     const s = await api.status();
     pollFails = 0;
-    markPlatform(s.platform);   // R21 android: "android" hides the PC-only items (mobile.css)
+    markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
     markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
     else { dot.className = 'server-dot loading'; dot.textContent = 'Loading cards…'; }
@@ -264,9 +264,11 @@ function typing(e) {
 }
 document.addEventListener('keydown', e => {
   if (gameMounted()) return;   // the table owns the keyboard during a game
-  if (e.altKey && !e.ctrlKey && /^[1-7]$/.test(e.key)) {
+  // 2026-12-20 Mac app: Option+1 types "¡" on a Mac keyboard, so the digit comes from the key's code (Digit1..Digit7)
+  const digit = /^[1-7]$/.test(e.key) ? e.key : (/^Digit([1-7])$/.exec(e.code || '') || [])[1];
+  if (e.altKey && !e.ctrlKey && !e.metaKey && digit) {
     e.preventDefault();
-    go('#/' + ORDER[+e.key - 1]);
+    go('#/' + ORDER[+digit - 1]);
     return;
   }
   // R9: Alt+Left, or Backspace when not typing, = Back (not while a dialog is open)

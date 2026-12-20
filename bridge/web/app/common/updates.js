@@ -42,6 +42,11 @@ export function showNotes(latest) {
 }
 
 export async function downloadUpdate() {
+  // 2026-12-20 Mac app (AppUpdate.manualInstall): a new Proliferate.app comes from the download page
+  try {
+    const st = await getUpdateStatus();
+    if (st.manual && st.downloadPage) { window.open(st.downloadPage, '_blank', 'noopener'); toast('Opening the download page…'); return null; }
+  } catch { /* the server answers below */ }
   const r = await post('/api/update/download', {});
   if (r.ok === false) { toast(r.error, 'bad'); return null; }
   toast('Downloading the update…');
@@ -280,7 +285,7 @@ export function mountAppUpdates(el) {
     const state = notSetUp ? 'Updates not set up yet.' : (app.message || '');
     const btn = [];
     if (!st.store) btn.push(`<button class="btn" id="auCheck" ${notSetUp || app.state === 'checking' || app.state === 'downloading' ? 'disabled' : ''}>${icon('search', 'sm')} Check now</button>`);
-    if (v && app.state === 'available') btn.push(`<button class="btn primary" id="auDownload">${icon('import', 'sm')} Download ${esc(v)}</button>`);
+    if (v && app.state === 'available') btn.push(`<button class="btn primary" id="auDownload">${icon('import', 'sm')} ${st.manual ? 'Get' : 'Download'} ${esc(v)}</button>`);
     if (v && app.state === 'error') btn.push(`<button class="btn primary" id="auDownload">Try again</button>`);
     if (app.canApply) btn.push(`<button class="btn primary" id="auApply">Restart to update</button>`);
     if (v && ['available', 'ready', 'verified', 'downloading', 'error'].includes(app.state)) btn.push(`<button class="btn" id="auNotes">What's new</button>`);
@@ -292,7 +297,7 @@ export function mountAppUpdates(el) {
         ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet (or the project is still private).${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
-      ${st.releasesPage && !st.store ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
+      ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
     const $ = s => el.querySelector(s);
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
     if ($('#auDownload')) $('#auDownload').onclick = async () => { await downloadUpdate(); refresh(); };
