@@ -185,6 +185,8 @@ public class LiveTests {
         run("labDownNote", only, LabQaTests::downNote);
         run("labDamagedCaches", only, LabQaTests::damagedCaches);
         run("labRecords20k", only, LabQaTests::records20k);
+        run("labAudit033Plan", only, LabQaTests::audit033Plan);     // 0.3.3: the optimize audit (budget, combos, blended style, notes)
+        run("labAudit033Curve", only, LabQaTests::audit033Curve);   // 0.3.3: the lab audit (games of another deck, comparisons, combos, roles)
         run("labResultsPrune", only, LabVerifyTests::resultsPrune);   // R15 lab-verify: results folder cap
         run("labAdviceStaples", only, LabAdviceTests::staples);   // R15 lab-advice: role classifier vs ~200 staples
         run("labAdviceStyles", only, LabAdviceTests::styles);     // R15 lab-advice: inferred style follows the commander
