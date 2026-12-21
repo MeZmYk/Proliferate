@@ -45,13 +45,15 @@ export function renderCurve(body, ctx) {
     const prac = (r.measured && r.measured.practice) || { games: 0 };
     // 2-4 lines: the turn-2 line, the biggest "plays more like" card, then role-count lines (vs the precons), then the rest
     const all = r.advice || [];
-    const pick = [all[0], all.find(a => / plays more like a /.test(a)), ...all.slice(1).filter(a => /bundled precons/.test(a)), ...all.slice(1)];
+    const pick = [all[0], all.find(a => / plays more like an? /.test(a)), ...all.slice(1).filter(a => /bundled precons/.test(a)), ...all.slice(1)];
     const advice = [...new Set(pick.filter(Boolean))].slice(0, 4);
     // R17 lab: the tiles already show the measured numbers; keep only the advice lines that add something (the precon
     // comparison, "only N games", the commander turn, the practice line)
     const mAdvice = (r.measuredAdvice || []).filter(a => !(/^(On turns 1–6 you spent|You used|First proactive play)/.test(a) && !/bundled precons/.test(a)) && !/ sat in hand .* turns on average/.test(a));
+    const leftOut = r.leftOut || [];   // 0.3.3 (lab audit): unrecognized lines were left out without a word
     body.innerHTML = `
       <div class="rc">
+        ${leftOut.length ? `<div class="notice warn" style="margin-bottom:10px">${icon('warn')}<div>Not counted: ${leftOut.length} line${leftOut.length === 1 ? '' : 's'} the game does not recognise (${leftOut.slice(0, 5).map(n => esc(n)).join(', ')}${leftOut.length > 5 ? '…' : ''}). Every number here leaves ${leftOut.length === 1 ? 'it' : 'them'} out.</div></div>` : ''}
         <div class="rc-head">
           <p class="dim small" style="margin:0">What each card really costs to do its thing (an equipment's cast plus its equip, X spells at a useful X, kicker when cheap) and what it does once it's out. <b class="rc-est">Estimated</b> from Forge's card scripts.</p>
           <div class="rc-chips">
