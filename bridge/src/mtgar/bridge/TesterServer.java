@@ -842,8 +842,24 @@ public final class TesterServer {
         tc.threads = req.has("threads") ? Math.max(1, Math.min(maxGameThreads(), req.get("threads").getAsInt())) : Math.min(2, maxGameThreads());
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
         b.seats.addAll(tc.decks);
+        LiveGame.initForge();   // 0.3.3: the checks below need the cards (started in the first seconds, they were skipped)
         JsonObject refused = checkSeats(b, fmt, out, true);
         if (refused != null) return refused;
+        // 0.3.3: every deck is read once, here, and the whole event plays that list: a deck renamed, deleted or edited
+        // while the event runs changes nothing (each pod used to read the file again, and a missing one ended the event).
+        // Precons lose the cards banned since they were printed in every seat (seat 1 of a pod used to keep them).
+        for (String spec : tc.decks) {
+            try {
+                forge.deck.Deck d = new DeckTester(b, new DeckTester.Progress()).resolve(spec, new java.util.Random(0));
+                if (b.commander && !b.houseRules) d = HouseRules.legalForRival("commander", d);
+                b.inline.put(spec, d);
+            } catch (RuntimeException e) {
+                String why = e.getMessage() == null ? e.toString() : e.getMessage();
+                out.addProperty("error", "The deck " + seatLabel(spec) + " can't be used: "
+                        + (why.startsWith("No deck or precon called") ? "it was not found (renamed or deleted?)" : why) + ". Fix it or take it out, then start again.");
+                return out;
+            }
+        }
         b.seats.clear();
         Tournament t = new Tournament(tc);
         tournament = t;

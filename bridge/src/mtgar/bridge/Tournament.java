@@ -106,12 +106,13 @@ final class Tournament {
 
     // ------------------------------------------------------------------ live state, read by /api/tournament/status
 
-    private final Config cfg;
+    final Config cfg;
     private final List<Row> rows = new ArrayList<>();
     private final JsonArray roundsLog = new JsonArray();
     private JsonObject finalLog;
     volatile String status = "starting", error, warning, resultsDir, phase = "";
     volatile int gamesCounted;   // games in the standings
+    volatile int gamesFailed;    // 0.3.3: games the engine failed on: in no deck's numbers, and the screen says so
     volatile int gamesDone, gamesTotal, round, podsDone, podsInRound;
     volatile long startedMs;
     volatile boolean paused, cancelled;
@@ -155,6 +156,7 @@ final class Tournament {
         o.addProperty("gamesDone", gamesDone);
         o.addProperty("gamesCounted", gamesCounted);
         o.addProperty("gamesTotal", gamesTotal);
+        if (gamesFailed > 0) o.addProperty("gamesFailed", gamesFailed);
         o.addProperty("startedMs", startedMs);
         o.addProperty("decks", rows.size());
         o.addProperty("gamesPerPod", cfg.gamesPerPod);
@@ -230,17 +232,17 @@ final class Tournament {
                 // the final table's winner: most wins at the final table, then the standings. 0.3.3: no winner is named when the
                 // final was cancelled part-way or none of its games finished
                 if (!cancelled && fin.has("games") && fin.get("games").getAsInt() > 0) {
-                List<Row> finalists = new ArrayList<>(top);
-                Map<String, Integer> finalWins = new LinkedHashMap<>();
-                for (JsonElement e : fin.getAsJsonArray("seats")) {
-                    JsonObject s = e.getAsJsonObject();
-                    finalWins.put(s.get("spec").getAsString(), s.get("wins").getAsInt());
-                }
-                finalists.sort(Comparator.comparingInt((Row x) -> -finalWins.getOrDefault(x.spec, 0)).thenComparing(RANK));
-                synchronized (this) {
-                    fin.addProperty("champion", finalists.get(0).name);
-                    fin.addProperty("championSpec", finalists.get(0).spec);
-                }
+                    List<Row> finalists = new ArrayList<>(top);
+                    Map<String, Integer> finalWins = new LinkedHashMap<>();
+                    for (JsonElement e : fin.getAsJsonArray("seats")) {
+                        JsonObject s = e.getAsJsonObject();
+                        finalWins.put(s.get("spec").getAsString(), s.get("wins").getAsInt());
+                    }
+                    finalists.sort(Comparator.comparingInt((Row x) -> -finalWins.getOrDefault(x.spec, 0)).thenComparing(RANK));
+                    synchronized (this) {
+                        fin.addProperty("champion", finalists.get(0).name);
+                        fin.addProperty("championSpec", finalists.get(0).spec);
+                    }
                 }
             }
             end = cancelled ? "cancelled" : "done";
@@ -344,6 +346,12 @@ final class Tournament {
             log.add("seats", named);
             log.addProperty("games", s.get("games").getAsInt());
             gamesCounted += s.get("games").getAsInt();
+            int failed = s.has("errors") ? s.get("errors").getAsInt() : 0;
+            if (failed > 0) {   // 0.3.3: a failed game gives nobody points: the pod says it, with the reason
+                gamesFailed += failed;
+                log.addProperty("errors", failed);
+                if (s.has("errorReasons")) log.add("errorReasons", s.get("errorReasons"));
+            }
             podsDone++;
         }
     }
@@ -364,6 +372,7 @@ final class Tournament {
         for (String k : List.of("finishedAt", "savedAt")) if (st.has(k)) sum.add(k, st.get(k));
         sum.addProperty("games", gamesCounted);   // the games in the standings (the live count can be ahead of it)
         sum.addProperty("gamesPlanned", gamesTotal);
+        if (gamesFailed > 0) sum.addProperty("gamesFailed", gamesFailed);
         sum.addProperty("players", Math.min(4, rows.size()));
         sum.addProperty("decks", rows.size());
         sum.addProperty("rounds", cfg.rounds);
@@ -379,20 +388,22 @@ final class Tournament {
     // ------------------------------------------------------------------ estimate from this PC's own runs
 
     /**
-     * Seconds one 4-player AI game takes on this PC on one thread, from the newest Test vs AI runs (3+ players) in the
-     * results folder: seconds x threads / games of each, averaged over up to 8 runs. Measured 2026-12-21 on the owner's PC:
+     * Seconds one 4-player AI game takes on this PC on one thread, from the newest finished 4-player Test vs AI runs in the
+     * results folder (0.3.3: 3-player runs, cancelled runs and the quick low-cap runs saved before 0.3.2, which have no
+     * "source", are left out; Strong AI runs are averaged on their own: "strongGameThreadSeconds"):
+     * seconds x threads / games of each, averaged over up to 8 runs. Measured 2026-12-21 on the owner's PC:
      * 8 games, 2 at once, 351 s = about 88 s per game-thread; used when there is no run yet.
      */
     static final double DEFAULT_GAME_THREAD_SECONDS = 88;
 
     static JsonObject estimateBasis(File results) {
-        double sum = 0;
-        int n = 0;
+        double[] sum = new double[2];   // [0] Standard AI, [1] Strong AI
+        int[] n = new int[2];
         File[] dirs = results.listFiles(File::isDirectory);
         if (dirs != null) {
             java.util.Arrays.sort(dirs, (a, b) -> b.getName().compareTo(a.getName()));
             for (File d : dirs) {
-                if (n >= 8) break;
+                if (n[0] >= 8 && n[1] >= 8) break;
                 File f = new File(d, "summary.json");
                 if (!f.isFile()) continue;
                 try {
@@ -401,15 +412,24 @@ final class Tournament {
                     int games = s.has("games") ? s.get("games").getAsInt() : 0, players = s.has("players") ? s.get("players").getAsInt() : 0;
                     double secs = s.has("seconds") ? s.get("seconds").getAsDouble() : 0;
                     int threads = s.has("threads") ? Math.max(1, s.get("threads").getAsInt()) : 1;
-                    if (games < 2 || players < 3 || secs <= 0) continue;
-                    sum += secs * Math.min(threads, games) / games;
-                    n++;
+                    int cap = s.has("maxRounds") ? s.get("maxRounds").getAsInt() : 0;
+                    boolean quick = !s.has("source") && cap > 0 && cap < 15;   // the Real curve's and Optimize's runs before 0.3.2
+                    if (games < 2 || players != 4 || secs <= 0 || quick || s.has("partial")) continue;
+                    JsonElement sp = s.get("speedUps");
+                    int k = sp != null && sp.isJsonObject() && sp.getAsJsonObject().has("strongAi") && sp.getAsJsonObject().get("strongAi").getAsBoolean() ? 1 : 0;
+                    if (n[k] >= 8) continue;
+                    sum[k] += secs * Math.min(threads, games) / games;
+                    n[k]++;
                 } catch (Exception ignored) { /* an unreadable summary */ }
             }
         }
         JsonObject o = new JsonObject();
-        o.addProperty("gameThreadSeconds", n == 0 ? DEFAULT_GAME_THREAD_SECONDS : Math.round(sum / n));
-        o.addProperty("fromRuns", n);
+        o.addProperty("gameThreadSeconds", n[0] == 0 ? DEFAULT_GAME_THREAD_SECONDS : Math.round(sum[0] / n[0]));
+        o.addProperty("fromRuns", n[0]);
+        if (n[1] > 0) {
+            o.addProperty("strongGameThreadSeconds", Math.round(sum[1] / n[1]));
+            o.addProperty("strongFromRuns", n[1]);
+        }
         o.addProperty("maxThreads", TesterServer.maxGameThreads());
         return o;
     }
