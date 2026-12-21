@@ -48,6 +48,8 @@ find "$ROOT/bridge/src" -name '*.java' > "$STAGE/sources.txt"
 
 echo "== 2/6 jars (version.txt and release.properties inside bridge.jar, as tools/package-app.ps1 does)"
 cp "$ROOT/version.txt" "$STAGE/classes/mtgar/bridge/version.txt"
+# 0.3.2: this version's release notes, for the one-time "What's new" panel after an update (Release.notes)
+[ -f "$ROOT/docs/release-notes/$VERSION.md" ] && cp "$ROOT/docs/release-notes/$VERSION.md" "$STAGE/classes/mtgar/bridge/release-notes.md"
 { grep -vE '^\s*(online|store)\s*=' "$ROOT/release.properties" | tr -d '\r'; echo "online=off"; echo "store=off"; } > "$STAGE/classes/mtgar/bridge/release.properties"
 "$JAVA_HOME/bin/jar" --create --file "$C/app/bridge.jar" -C "$STAGE/classes" .
 cp "$FORGE_JAR" "$C/app/forge.jar"

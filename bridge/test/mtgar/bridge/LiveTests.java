@@ -72,6 +72,7 @@ public class LiveTests {
         run("aiVsAiSeatStandings", only, AiVsAiTests::aiVsAiSeatStandings);      // 0.3.2: one standings row per seat, mirrors included (AiVsAiTests)
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
+        run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
         run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
         run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);

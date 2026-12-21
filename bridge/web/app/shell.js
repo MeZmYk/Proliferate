@@ -371,6 +371,7 @@ const lateModule = (path, run, n = 0) => import(n ? `${path}?retry=${n}` : path)
   m => { try { run(m); } catch (e) { console.warn(e); } },
   e => { console.warn(e); if (n < 4) setTimeout(() => lateModule(path, run, n + 1), 1500 * (n + 1)); });
 lateModule('./common/tour.js', m => m.initTour());   // R19 tutorial: the first-run tour question + "Take the tour" buttons (common/tour.js)
+lateModule('./common/whatsnew.js', m => m.initWhatsNew());   // 0.3.2: the one-time "What's new" after an update (common/whatsnew.js)
 lateModule('./common/welcome.js', m => m.initWelcome());   // 2026-12-20: "New here? Watch a quick walkthrough" (common/welcome.js)
 lateModule('./common/mobile.js', m => m.initMobile());   // R21 mscreens: phone tab bar "More" sheet, touch card previews (common/mobile.js)
 

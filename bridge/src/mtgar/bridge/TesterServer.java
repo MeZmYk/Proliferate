@@ -461,6 +461,11 @@ public final class TesterServer {
             json(ex, t == null ? new JsonObject() : t.state());
         } else if (path.equals("/api/tournament/estimate")) {
             json(ex, Tournament.estimateBasis(results));
+        } else if (path.equals("/api/whatsnew")) {   // 0.3.2: the one-time "What's new" panel after an update (common/whatsnew.js)
+            JsonObject o = new JsonObject();
+            o.addProperty("version", Release.current());
+            o.addProperty("notes", Release.notes());
+            json(ex, o);
         } else if (path.equals("/api/test-history")) {   // 0.3.2: Past runs of Test vs AI (?id=... = one run's summary)
             json(ex, testHistory(AppServer.query(ex, "id")));
         } else if (path.startsWith("/results/")) {

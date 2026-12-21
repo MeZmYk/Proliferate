@@ -39,6 +39,9 @@ if ($LASTEXITCODE) { throw "build failed" }
 
 Write-Host "== 2/6 stage jars (with version.txt and release.properties inside bridge.jar: see Release.java)"
 Copy-Item (Join-Path $root "version.txt") "$stage\classes\mtgar\bridge\version.txt"
+# 0.3.2: this version's release notes, for the one-time "What's new" panel after an update (Release.notes)
+$notesMd = Join-Path $root "docs\release-notes\$Version.md"
+if (Test-Path $notesMd) { Copy-Item $notesMd "$stage\classes\mtgar\bridge\release-notes.md" }
 # 2026-12-17: the build flavour (Release.onlineEnabled): online=on only in the friends build, online=off otherwise,
 # whatever the project file says (a line is added when the file has none)
 $relLines = @(Get-Content (Join-Path $root "release.properties") | Where-Object { $_ -notmatch '^\s*(online|store)\s*=' })

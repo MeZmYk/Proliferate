@@ -109,6 +109,21 @@ final class AiVsAiTests {
             LiveTests.check(server.testHistory(bad).has("error"), "an odd id is refused: " + bad);
     }
 
+    /** 0.3.2: the one-time "What's new" panel reads this version's notes (Release.notes / GET /api/whatsnew). */
+    static void whatsNewNotes() throws Exception {
+        String v = Release.current(), notes = Release.notes();
+        LiveTests.check(!notes.isBlank() && notes.contains(v), "this version's release notes are found (" + v + ")");
+        Path decks = Files.createTempDirectory("whatsnew");
+        TesterServer s = serverWith(decks, Files.createTempDirectory("whatsnew-results"));
+        int port;
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) { port = free.getLocalPort(); }
+        s.start(port);
+        String body = java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/whatsnew")).build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+        JsonObject o = JsonParser.parseString(body).getAsJsonObject();
+        LiveTests.check(v.equals(o.get("version").getAsString()) && o.get("notes").getAsString().equals(notes), "GET /api/whatsnew: the version and its notes");
+    }
+
     static TesterServer serverWith(Path decks, Path results) {
         return new TesterServer(decks.toFile(), results.toFile(), decks.resolve("none.html").toFile());
     }
