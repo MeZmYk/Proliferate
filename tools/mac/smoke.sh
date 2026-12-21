@@ -156,6 +156,13 @@ ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
 # "Open Anyway": macOS lifts the quarantine for this app
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+# A fresh CI Mac has never started Chrome: macOS checks the whole browser on its first start (over a minute on Apple
+# silicon runners), which a person's Mac did when they first used Chrome. Timed here, then the app is tested.
+GC="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+if [ -x "$GC" ]; then
+  t0=$(date +%s); lim 300 "$GC" --headless=new --user-data-dir="$WORK/chrome-warm" --no-first-run --dump-dom about:blank >/dev/null 2>&1
+  echo "  Chrome's first start on this Mac took $(( $(date +%s) - t0 )) s"
+fi
 sleep 1; touch "$WORK/launch-marker"; sleep 1
 open_app "$APP"
 wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
@@ -180,6 +187,7 @@ if command -v java >/dev/null; then
   java "$HERE/../release/ReleaseTool.java" sign --zip "$WORK/fake-windows.zip" --mac "$WORK/Proliferate-9.9.9-mac.dmg" \
     --version 9.9.9 --repo cmiles7888/Proliferate --key-file "$K/proliferate-release-private.key" --public-key "$PUB" --out "$WORK/upd/latest.json" >/dev/null
   (cd "$WORK/upd" && python3 -m http.server 8766 --bind 127.0.0.1 >/dev/null 2>&1) & UPD=$!
+  for _ in $(seq 1 60); do curl -sf -m 2 -o /dev/null http://127.0.0.1:8766/latest.json && break; sleep 1; done
   open_app "$APP" --env PROLIFERATE_UPDATE_URL=http://127.0.0.1:8766/latest.json --env PROLIFERATE_UPDATE_KEY="$PUB"
 else
   open_app "$APP"
