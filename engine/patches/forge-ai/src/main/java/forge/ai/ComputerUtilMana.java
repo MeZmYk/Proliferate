@@ -716,6 +716,9 @@ public class ComputerUtilMana {
 
         int testEnergyPool = ai.getCounters(CounterEnumType.ENERGY);
         int testLifeSpent = 0;
+        // Proliferate: damage the AI's own sources deal it when tapped (two Cities of Brass at 2 life), see tapDamage
+        final boolean mindTapDamage = ai.isAI() && ai.getLife() <= TAP_DAMAGE_LIFE && ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
+        int tapDamageTaken = 0;
         ManaCostShard toPay = null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
 
@@ -842,6 +845,12 @@ public class ComputerUtilMana {
                 continue;
             }
 
+            final int tapDamage = mindTapDamage ? tapDamage(ai, saPayment, test) : 0;
+            if (tapDamage > 0 && ai.getLife() - testLifeSpent - tapDamageTaken <= tapDamage) {
+                saExcludeList.add(saPayment);
+                continue;
+            }
+
             final int manaCostToActivate = getManaToActivate(saPayment);
             if (manaCostToActivate > 0) {
                 if (test && !paymentList.isEmpty() && getManaToActivate(paymentList.get(paymentList.size() - 1)) > 0
@@ -864,6 +873,7 @@ public class ComputerUtilMana {
             }
 
             paymentList.add(saPayment);
+            tapDamageTaken += tapDamage;
             if (chain != null) {
                 chain.shards.add(toPay);
                 if (manaCostToActivate > 0 && hasFreeManaAbility(saPayment.getHostCard())) {
@@ -2112,6 +2122,37 @@ public class ComputerUtilMana {
             }
         }
         return amount;
+    }
+
+    /** Proliferate: above this life total the AI doesn't add up the damage its own mana sources deal (nothing comes close). */
+    private static final int TAP_DAMAGE_LIFE = 10;
+
+    /**
+     * Proliferate: the damage this source deals its controller for being tapped (City of Brass) or as part of its mana
+     * ability (Ancient Tomb). getAvailableManaSources leaves out a source that kills on its own, this is to add up several.
+     * In a real payment only the triggers count: they still wait to resolve, the ability's own damage is dealt already.
+     */
+    private static int tapDamage(final Player ai, final SpellAbility ma, final boolean test) {
+        final Card source = ma.getHostCard();
+        int damage = 0;
+        if (ma.getPayCosts() != null && ma.getPayCosts().hasTapCost()) {
+            for (final Trigger t : source.getTriggers()) {
+                if (t.getMode() == TriggerType.Taps || t.getMode() == TriggerType.TapsForMana) {
+                    damage += damageToYou(ai, source, t.getOverridingAbility());
+                }
+            }
+        }
+        if (test) {
+            damage += damageToYou(ai, source, ma.getSubAbility());
+        }
+        return damage;
+    }
+
+    private static int damageToYou(final Player ai, final Card source, final SpellAbility sa) {
+        if (sa == null || sa.getApi() != ApiType.DealDamage || !"You".equals(sa.getParam("Defined"))) {
+            return 0;
+        }
+        return ai.staticReplaceDamage(AbilityUtils.calculateAmount(source, sa.getParam("NumDmg"), sa), source, false);
     }
 
     /** Whether a mana ability with a life cost can be activated repeatedly without tapping or consuming another resource. */

@@ -4,7 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
-import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, cleanStackText, cleanForge, fmtNum } from './util.js';   // R14 table: fmtNum
+import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, outHow, drawText, cleanStackText, cleanForge, fmtNum } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
@@ -592,6 +592,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
   let waitTimer = 0;
+  let withFriends = false;   // 0.3.3: another person plays at this table (only then does the server say who it waits for)
   signal.addEventListener('abort', () => clearInterval(waitTimer));   // R15 live-friends: no timer after the table closes
   function showWaiting(m) {
     let w = root.querySelector('.tw-waiting');
@@ -826,7 +827,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'gameOver': if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); addWatchSaveLog(); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
       case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
-      case 'waitingFor': showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
+      case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
       case 'chat': if (m.text) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}` }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
@@ -1174,7 +1175,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function feedEvent(u) {
     if (u.event === 'SpellAbilityCast' && u.spell && u.player && u.player !== ctx.me && u.name) pushFeed(`${u.player} cast ${u.name}`, 'cast', { cast: u.name, by: u.player });
-    if (u.event === 'PlayerEliminated' && u.player) pushFeed(`${u.player === ctx.me ? 'You are' : u.player + ' is'} out (${reasonText(u.reason) || 'eliminated'})`, u.player === ctx.me ? 'bad' : 'info', { out: true });
+    if (u.event === 'PlayerEliminated' && u.player && u.reason !== 'IntentionalDraw') pushFeed(`${u.player === ctx.me ? 'You are' : u.player + ' is'} out (${reasonText(u.reason) || 'eliminated'})`, u.player === ctx.me ? 'bad' : 'info', { out: true });
     // N19: who hit you (damage events name the source)
     if (u.event === 'DamageDealt' && u.target === ctx.me && u.amount > 0) {
       hits.push({ n: feedN, at: Date.now(), source: u.sourceName || 'Something', amount: u.amount, combat: !!u.combat });
@@ -3327,6 +3328,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (u.player && u.player !== ctx.me) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
         break;
       case 'PlayerEliminated':
+        if (u.reason === 'IntentionalDraw') break;   // 0.3.3: a draw for the whole table: nobody was knocked out
         anim.enqueue(() => anim.banner(`${esc(u.player === ctx.me ? 'You are' : u.player + ' is')} out`, esc(reasonText(u.reason)), 'tw-bad'));
         break;
       case 'CreatureDied':
@@ -3920,7 +3922,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
       <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
       <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} wins`}</h2>
-      <p class="tw-dim">${m.draw ? 'Nobody won this one.' : won ? (Array.isArray(m.winners) && m.winners.length > 1 ? `Your team wins: ${m.winners.map(n => n === ctx.me ? 'you' : esc(n)).join(' and ')}.` : 'You are the last one standing.') : 'Better luck next game.'}</p><!-- R15 live-modes: a team win is not "the last one standing" -->
+      <p class="tw-dim">${m.draw ? esc(drawText(m)) : won ? (Array.isArray(m.winners) && m.winners.length > 1 ? `Your team wins: ${m.winners.map(n => n === ctx.me ? 'you' : esc(n)).join(' and ')}.` : m.wonBy ? `You won the game with ${esc(m.wonBy)}.` : 'You are the last one standing.') : `${m.wonBy ? `${esc(m.winner)} won the game with ${esc(m.wonBy)}. ` : ''}Better luck next game.`}</p><!-- R15 live-modes: a team win is not "the last one standing" -->
       <div class="tw-over-stats">
         <div title="${myTurns != null ? `Turns of the game; ${myTurns} of them were yours` : 'Turns of the game'}"><b>${m.turns ?? ctx.state?.turn ?? '?'}</b><span>Turns${myTurns != null && seatStats.length <= 1 ? ` · ${myTurns} yours` : ''}</span></div><!-- R17 mana: "8 yours" only when the "Turns taken" line below doesn't say it -->
         <div><b>${timeStat[0]}</b><span>${timeStat[1]}</span></div>
@@ -3933,7 +3935,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${sandbox.overHtml(m)}
       ${recap.html(m.state || ctx.state, ctx.me)}
       ${supportNote(m, ctx.me)}
-      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(e.how || reasonText(e.reason))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
+      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">Rematch</button></div>
     </div>`;
@@ -4011,7 +4013,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     b.classList.add('tw-armed');
     clearTimeout(exitTimer);
     exitTimer = setTimeout(() => { exitArmed = 0; b.classList.remove('tw-armed'); b.blur(); }, armMs);
-    toast('Click again to leave. The game waits for you until you rejoin (or it times out). To give up, use Concede.', '', root.classList.contains('tw-touch') ? 6000 : undefined);
+    // 0.3.3: alone against the AI the game waits as long as you like; only a game with friends has a limit (OnlineHost.GRACE_SECONDS)
+    toast(`Click again to leave. The game waits for you until you rejoin${isRemote || withFriends ? ' (up to 3 minutes, then you concede)' : ''}. To give up, use Concede.`, '', root.classList.contains('tw-touch') ? 6000 : undefined);
   };
 
   root.addEventListener('click', e => {

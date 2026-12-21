@@ -24,7 +24,7 @@ Forge decides every rule; the client only ever picks from the options Forge offe
   reason `replaced`). A client that receives `replaced` must NOT reconnect on its own (two windows would kick each
   other forever); show the text and offer "Play here instead", which joins again with the same token and takes the
   seat back (the other window then gets `replaced`). If the seat does not rejoin within the grace time
-  (`--grace-seconds`, default 300 = 5 min), it concedes (we picked concede over "AI takes over": simpler, and the
+  (`--grace-seconds`, default 300 = 5 min; in the app: no limit alone against the AI, 3 minutes with friends), it concedes (we picked concede over "AI takes over": simpler, and the
   other players are never surprised by a different player). A seat that was joined once can only be retaken with
   its token, not with `"seat":1`.
 
@@ -723,9 +723,12 @@ ambiguous deck name gets an `error` and the server keeps waiting. Rejoin tokens 
 
 ## Game over
 `{"type":"gameOver","winner":"Alice","draw":false,"turns":44,"eliminated":[{"player":"Bob","reason":"LifeReachedZero","how":"combat damage","turn":37},...],"survivors":["Alice"],"turnCapReached":false,"cast":{"Alice":["Sol Ring",...]},"state":...}`.
-`reason` is Forge's loss reason; `how` says it in plain words (combat damage = the last damage that player took was
-combat damage that same turn; else noncombat damage or life loss; commander damage, poison, decked, alternate win /
-card effect, conceded). `cast` lists the spells each player cast (used by the deck tester's card stats).
+`reason` is Forge's loss reason; `how` says it in plain words (combat damage = the last life that player lost was to
+combat damage that same turn; else noncombat damage or life loss; commander damage, poison, decked, conceded, or the name
+of the card that did it). 0.3.3: a draw has `drawReason` when there is something to say (a sentence: an endless loop, the
+board too big for the memory, everyone left lost at the same moment, the card); players who lost together in such a draw
+have `"drew":true`; a draw called for the whole table knocks nobody out, so `eliminated` leaves those players out. A win by
+a card has `wonBy` (its name). `cast` lists the spells each player cast (used by the deck tester's card stats).
 The deck tester's in-process result also has `stats` (lands/mana per turn, see ManaWatcher.java); it is not sent to clients.
 With `--max-turns N` the game stops when turn N+1 would begin (like Forge's simulator): then `winner` is null,
 `draw` is true, `turnCapReached` is true and `survivors` lists who was still in.

@@ -773,6 +773,7 @@ function showGameOver(m) {
   const mins = Math.round((Date.now() - metrics.started) / 60000);
   box.innerHTML = `<h2>${m.draw ? 'Draw' : won ? '🏆 You win!' : `${esc(m.winner)} wins`}</h2>
     <div class="sub">${m.turns} turns · ${mins} min · you made ${metrics.actions} decisions with ${metrics.clicks} clicks; the table skipped ${metrics.autoPassed} unimportant priority passes and answered ${metrics.autoAnswered} routine questions for you.</div>
+    ${m.draw && m.drawReason ? `<div class="sub">${esc(m.drawReason)}</div>` : ''}
     <div class="sub">${(m.eliminated || []).map(e => `${esc(e.player)}: ${esc(e.how || e.reason)} (turn ${e.turn})`).join('<br>')}</div>`;
   const row = el('div', 'row2');
   const again = el('button', 'primary', 'New game');

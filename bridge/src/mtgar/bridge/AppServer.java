@@ -1404,7 +1404,8 @@ public final class AppServer {
                         String tok = tokens != null && i < tokens.size() ? tokens.get(i) : null;
                         remotes.add(tok == null ? null : new StoppableChannel(s.seat(i + 1, names.get(i), tok)));
                     }
-                    if (tokens != null) s.setGraceSeconds(OnlineHost.GRACE_SECONDS);
+                    // 0.3.3: alone against the AI nobody is waiting, so the game waits for you (10 years = no limit; it conceded after 5 minutes away)
+                    s.setGraceSeconds(tokens != null ? OnlineHost.GRACE_SECONDS : 10L * 365 * 24 * 3600);
                     try {
                         s.start();
                         ws = s;
