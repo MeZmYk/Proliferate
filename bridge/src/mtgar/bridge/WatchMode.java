@@ -96,6 +96,9 @@ final class WatchMode {
         };
     }
 
+    /** The watched seat's current Decider, or null (tests). */
+    Decider decider() { return decider.get(); }
+
     /** A new game on this seat (first game or a rematch): its Decider, a fresh start (playing, not paused). */
     void bind(Decider d, Channel channel) {
         decider = new java.lang.ref.WeakReference<>(d);
@@ -452,6 +455,8 @@ final class WatchMode {
     static final class WatchedAi extends LobbyPlayerAi {
         private final LobbyPlayer base;
         private final Decider decider;
+        /** The game this seat is watched in: the first one it was made for (LiveGame makes a new WatchedAi per game). */
+        private Game real;
 
         WatchedAi(LobbyPlayer base, Decider decider) {
             super(base.getName(), null);
@@ -464,7 +469,14 @@ final class WatchMode {
         @Override
         public Player createIngamePlayer(Game game, int id) {
             Player p = ((IGameEntitiesFactory) base).createIngamePlayer(game, id);
-            decider.attach(game, p, () -> {});   // never asked anything: no concede path
+            // 0.3.3 (Discord, MythNight: with Strong AI "our hands keep on changing ... two or three games mixed into one"):
+            // Strong AI tries its moves on copies of the game, and Forge's GameCopier keeps any LobbyPlayerAi, so it calls this
+            // for every copy too. Attaching there pointed the watched view at the simulated games. Only the real game (the
+            // first one) gets the Decider; Game.isSimulationCopy() can't tell yet, Forge sets it after this constructor call.
+            synchronized (this) {
+                if (real == null) real = game;
+            }
+            if (real == game) decider.attach(game, p, () -> {});   // never asked anything: no concede path
             return p;
         }
 

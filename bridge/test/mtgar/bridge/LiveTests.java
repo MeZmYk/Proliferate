@@ -300,6 +300,8 @@ public class LiveTests {
         run("manaUntapMidPayment", only, ManaUntapTests::untapMidPayment);   // R17 mana: click a tapped source again to untap it
         run("watchGameVsTwo", only, WatchTests::watchGameVsTwo);     // R18 watch: watch the AI play seat 1 vs 2 AIs (WatchTests.java)
         run("watchPauseLeave", only, WatchTests::watchPauseLeave);   // R18 watch: Pause holds the game, Leave ends it cleanly
+        run("watchStrongAiRealGame", only, WatchTests::watchStrongAiRealGame);   // 0.3.3: Strong AI's simulated copies never take over the watched view (Discord, MythNight)
+        run("strongAiNormalGame", only, WatchTests::strongAiNormalGame);   // 0.3.3: a person's game vs Strong AIs still plays normally
         if (!only.isEmpty()) run("memoryPod4", only, MemoryTests::memoryPod4);   // R21 memory: 4-player pod + Watch the AI fit a phone heap (run with -Xmx448m), only when named
         if (!only.isEmpty()) run("memoryBatch", only, MemoryTests::memoryBatch);   // R21 memory: Test vs AI batch on a small heap: 1 thread, games freed (run with -Xmx448m), only when named
         run("memoryUndoCap", only, MemoryTests::memoryUndoCap);   // R21 memory: phone rules keep undo + cast Back working; over the undo memory cap undo pauses with a reason
