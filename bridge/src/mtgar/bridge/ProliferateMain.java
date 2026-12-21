@@ -69,6 +69,7 @@ public final class ProliferateMain {
 
     public static void main(String[] args) throws Exception {
         System.out.println(MAKER);
+        if (Release.storeBuild()) System.setProperty(SOCKET_DIR_PROPERTY, noSocketDir().toString());   // 0.3.3: see noSocketDir (before any HttpClient)
         // R14 release: never end silently. The packaged exe has no console, so any failure before the window opens
         // (no free port, a read-only folder, the server crashing while it loads) used to look like "nothing happens".
         try {
@@ -150,6 +151,7 @@ public final class ProliferateMain {
                 // Round 6 (d): closing the window ends the 4 GB server: once the page stops polling (/api/status every
                 // 5 s) for IDLE_EXIT s and no game or deck test is running (TesterServer.startIdleExit). 0 = never.
                 "--idle-exit-seconds", String.valueOf(IDLE_EXIT)));
+        if (Release.storeBuild()) cmd.add(1, "-D" + SOCKET_DIR_PROPERTY + "=" + noSocketDir());   // 0.3.3: the server too (see noSocketDir)
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
         // 2026-12-20 Mac app: the server never shows a Dock icon of its own (only the launcher's Proliferate icon)
         if (isMac()) cmd.add(1, "-Dapple.awt.UIElement=true");
@@ -318,6 +320,29 @@ public final class ProliferateMain {
         try (var walk = Files.walk(p)) {
             for (Path x : (Iterable<Path>) walk.sorted(java.util.Comparator.reverseOrder())::iterator) Files.deleteIfExists(x);
         }
+    }
+
+    static final String SOCKET_DIR_PROPERTY = "jdk.net.unixdomain.tmpdir";
+
+    /**
+     * 0.3.3 (a YouTube viewer: the Microsoft Store install failed with "an error java loop something"; the portable zip
+     * worked). Java 17.0.x on Windows wakes its network threads (every HttpClient, the server's sockets) through a pair
+     * of local sockets, made since the JDK-8280944 backport as Unix-domain socket files in %TEMP%. In a Store (MSIX)
+     * install Windows redirects writes under AppData (file system virtualization, the bindflt driver), and on some PCs
+     * the socket file is then made where the connect does not look: "IOException: Unable to establish loopback
+     * connection" and nothing starts (OpenJDK nio-dev, "UNIX domain sockets bug on Windows", March 2023: MSIX only, some
+     * machines only, the same app from a zip works). A Store build points Java's socket folder (jdk.net.unixdomain.tmpdir)
+     * at this folder, which never exists, so the bind fails and Java uses its own built-in fallback: the same pair over
+     * TCP 127.0.0.1, as Java always did before. Nothing creates this folder; the launcher removes it if something did.
+     */
+    static Path noSocketDir() {
+        Path dir = Release.dataDir().resolve("no-socket-files");
+        try {
+            deleteTree(dir);
+        } catch (IOException | RuntimeException e) {
+            // still no socket files there unless it exists; Java then uses it, as every other install does
+        }
+        return dir;
     }
 
     /** home\logs when it can be written, else <data folder>\logs (an install in Program Files is read-only). */

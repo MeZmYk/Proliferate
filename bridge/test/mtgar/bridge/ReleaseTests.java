@@ -33,6 +33,48 @@ final class ReleaseTests {
         check(phys != 0, "physicalMemory answers (-1 = unknown is allowed), got " + phys);
     }
 
+    /**
+     * 0.3.3 (Store install: "an error java loop something"): with Java's socket folder pointed at the launcher's
+     * noSocketDir (a folder that does not exist), a fresh Java still opens a Selector, wakes it, and makes an HttpClient
+     * round trip to a local server (Java's TCP fallback), and no socket file is made. noSocketDir removes the folder if
+     * something made it.
+     */
+    static void storeSocketFallback() throws Exception {
+        Path tmp = Files.createTempDirectory("prolif-sock");
+        String old = System.getProperty("proliferate.data");
+        System.setProperty("proliferate.data", tmp.toString());
+        try {
+            Path made = tmp.resolve("no-socket-files");
+            Files.createDirectories(made);
+            Files.writeString(made.resolve("x"), "x");
+            Path dir = ProliferateMain.noSocketDir();
+            LiveTests.check(dir.equals(made) && !Files.exists(dir), "noSocketDir is <data>/no-socket-files and is removed: " + dir);
+            Path probe = tmp.resolve("Probe.java");
+            Files.writeString(probe, """
+                    import java.net.*; import java.net.http.*; import java.nio.channels.*;
+                    public class Probe { public static void main(String[] a) throws Exception {
+                        Selector s = Selector.open(); s.wakeup(); s.select(2000); s.close();
+                        var srv = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+                        srv.createContext("/", x -> { byte[] b = "ok".getBytes(); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
+                        srv.start();
+                        String body = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + srv.getAddress().getPort() + "/")).build(),
+                                HttpResponse.BodyHandlers.ofString()).body();
+                        srv.stop(0);
+                        System.out.println("PROBE " + body + " " + System.getProperty("jdk.net.unixdomain.tmpdir"));
+                    } }
+                    """);
+            String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+            Process p = new ProcessBuilder(java, "-D" + ProliferateMain.SOCKET_DIR_PROPERTY + "=" + dir, probe.toString())
+                    .redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            int code = p.waitFor();
+            LiveTests.check(code == 0 && out.contains("PROBE ok " + dir), "Selector + HttpClient work with no socket folder: exit " + code + " " + out);
+            LiveTests.check(!Files.exists(dir), "and no socket folder or file was made");
+        } finally {
+            if (old == null) System.clearProperty("proliferate.data"); else System.setProperty("proliferate.data", old);
+        }
+    }
+
     /** Log rotation, the remembered-port file and the log tail used in the error message. */
     static void launcherFiles() throws Exception {
         Path dir = Files.createTempDirectory("proliferate-r14-launcher");
