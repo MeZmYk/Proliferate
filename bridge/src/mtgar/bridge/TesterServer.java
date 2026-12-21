@@ -799,7 +799,7 @@ public final class TesterServer {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         if (req.has("decks") && req.get("decks").isJsonArray())
             for (JsonElement e : req.getAsJsonArray("decks")) if (e.isJsonPrimitive()) seen.add(e.getAsString().trim());
-        seen.removeIf(x -> x.isEmpty() || x.toLowerCase(java.util.Locale.ROOT).startsWith("random"));
+        seen.removeIf(x -> x.isEmpty() || DeckTester.isRandom(x));
         tc.decks.addAll(seen);
         int n = tc.decks.size();
         if (n < Tournament.MIN_DECKS || n > Tournament.MAX_DECKS || n == 5) {
@@ -909,7 +909,7 @@ public final class TesterServer {
             for (int i = 0; i < cfg.seats.size(); i++) {
                 String spec = cfg.seats.get(i).trim();
                 String lower = spec.toLowerCase(java.util.Locale.ROOT);
-                if (lower.startsWith("random") || ((event || i > 0) && lower.startsWith("precon:"))) continue;
+                if (DeckTester.isRandom(spec) || ((event || i > 0) && lower.startsWith("precon:"))) continue;
                 String who = event ? "The deck " + seatLabel(spec) : i == 0 ? "Your deck" : "Seat " + (i + 1) + " (" + seatLabel(spec) + ")";
                 forge.deck.Deck d;
                 try {

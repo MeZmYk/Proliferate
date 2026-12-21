@@ -837,7 +837,7 @@ public final class AppServer {
         if (spec.isJsonPrimitive()) {
             String s = spec.getAsString().trim();
             d = new JsonObject();
-            if (s.toLowerCase().startsWith("random")) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
+            if (DeckTester.isRandom(s)) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
             else if (s.startsWith("precon:")) d.addProperty("precon", s.substring(7));
             else d.addProperty("file", s);
         } else {

@@ -149,6 +149,15 @@ public final class DeckTester {
         return out;
     }
 
+    /**
+     * 0.3.3: only "random" and "random:<colors>" mean a random precon. A deck of yours called "Random Goblins.txt" used to
+     * be swapped for a random precon without a word (every check read "starts with random"). A file name cannot hold a ':'.
+     */
+    static boolean isRandom(String spec) {
+        String s = spec == null ? "" : spec.trim();
+        return s.equalsIgnoreCase("random") || s.regionMatches(true, 0, "random:", 0, 7);
+    }
+
     /** Turn a spec into a deck. random specs pick with the given Random. Throws with a clear message on problems. */
     Deck resolve(String spec, Random random) {
         return resolve(spec, random, null);
@@ -157,7 +166,7 @@ public final class DeckTester {
     /** Same; a random spec never picks the precon named notThis (the deck under test), unless it is the only one with the colors. */
     Deck resolve(String spec, Random random, String notThis) {
         String s = spec.trim();
-        if (s.toLowerCase().startsWith("random")) {
+        if (isRandom(s)) {
             String colors = s.contains(":") ? s.substring(s.indexOf(':') + 1).trim() : "";
             List<String> pool = randomPool(colors, notThis);
             if (pool.isEmpty()) throw new IllegalArgumentException("no precon has the colors " + colors);
@@ -254,7 +263,7 @@ public final class DeckTester {
         progress.startedMs = System.currentTimeMillis();
         if (!progress.cancelled) progress.status = "running";
         // Resolve the fixed decks now, so a bad deck fails before any game runs.
-        for (String spec : cfg.seats) if (!spec.trim().toLowerCase().startsWith("random")) resolve(spec, null);
+        for (String spec : cfg.seats) if (!isRandom(spec)) resolve(spec, null);
         String[] names = new String[cfg.seats.size()];
         names[0] = "You";
         for (int i = 1; i < names.length; i++) names[i] = "Opponent " + i;
@@ -337,7 +346,7 @@ public final class DeckTester {
         if (cfg.houseRules) return;   // 2026-12-17: house-rules games stay out of the deck's measured games and win rate
         try {
             String spec = cfg.seats.get(0).trim();
-            if (!spec.toLowerCase().startsWith("random")) CurveStats.recordRun(resolve(spec, null), recs);
+            if (!isRandom(spec)) CurveStats.recordRun(resolve(spec, null), recs);
         } catch (RuntimeException e) {
             System.err.println("Real curve: " + e);
         }

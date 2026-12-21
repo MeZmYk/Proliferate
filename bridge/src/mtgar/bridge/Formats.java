@@ -369,7 +369,7 @@ public final class Formats {
 
     static boolean isRandom(JsonElement spec) {
         if (spec == null || spec.isJsonNull()) return true;
-        if (spec.isJsonPrimitive()) return spec.getAsString().trim().toLowerCase().startsWith("random");
+        if (spec.isJsonPrimitive()) return DeckTester.isRandom(spec.getAsString());
         return spec.isJsonObject() && spec.getAsJsonObject().has("random");
     }
 

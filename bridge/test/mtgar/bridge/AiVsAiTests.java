@@ -21,6 +21,9 @@ import com.google.gson.JsonParser;
  *   aiVsAiRefusesBadSeat   one of your decks with no commander in seat 2 is refused up front, naming the seat
  *   aiVsAiLiveRun          a real run: your deck in seats 2 and 4 (a mirror), a precon in seat 1, random in seat 3:
  *                          every seat's row adds up to the games, the run is saved with "source":"test" and listed
+ *   randomNamedDeck        0.3.3: a deck file called "Random Goblins" is played as itself in every seat, in a tournament and
+ *                          by "Watch AI play it" (it was swapped for a random precon without a word)
+ *   cancelledGamesStop     0.3.3: a cancelled run's games end within seconds; another game going on is not touched
  */
 final class AiVsAiTests {
     private AiVsAiTests() {}
@@ -149,6 +152,77 @@ final class AiVsAiTests {
         LiveTests.check(r.has("error") && r.get("error").getAsString().startsWith("Seat 2 (No Commander Pile) has no commander")
                 && r.get("seat").getAsInt() == 2 && r.get("noCommander").getAsBoolean(), "a deck without a commander in seat 2 is refused, naming the seat: " + r);
         LiveTests.check(!"running".equals(server.status().get("status").getAsString()), "nothing started");
+    }
+
+    static void randomNamedDeck() throws Exception {
+        for (String s : List.of("random", " Random ", "RANDOM:ug", "random:")) LiveTests.check(DeckTester.isRandom(s), "a random seat: '" + s + "'");
+        for (String s : List.of("Random Goblins.txt", "random.txt", "Randomizer.dck", "precon:Random", "pasted:1", "")) LiveTests.check(!DeckTester.isRandom(s), "not a random seat: '" + s + "'");
+        Path decks = Files.createTempDirectory("random-name");
+        String mine = "Random Goblins.txt";
+        Files.copy(LiveTests.bridge.resolve("../my-decks/example-mutant-menace.txt"), decks.resolve(mine));
+        TesterServer server = serverWith(decks, Files.createTempDirectory("random-name-results"));
+        JsonObject r = server.run(JsonParser.parseString("{\"deck\":\"" + mine + "\",\"opponents\":[\"" + mine + "\",\"random\"],"
+                + "\"format\":\"commander\",\"games\":2,\"maxRounds\":2,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
+        LiveTests.check(!r.has("error"), "the run starts: " + r);
+        JsonObject st = waitDone(server, 300);
+        LiveTests.check("done".equals(st.get("status").getAsString()), "the run finishes: " + st.get("error"));
+        JsonObject s = st.getAsJsonObject("summary");
+        var seats = s.getAsJsonArray("seats");
+        LiveTests.check("Random Goblins".equals(s.get("yourDeck").getAsString()) && "Random Goblins".equals(seats.get(0).getAsJsonObject().get("deck").getAsString())
+                && "Random Goblins".equals(seats.get(1).getAsJsonObject().get("deck").getAsString()), "seats 1 and 2 played the deck that was picked: " + seats);
+        LiveTests.check(!"Random Goblins".equals(seats.get(2).getAsJsonObject().get("deck").getAsString()), "seat 3 is a random precon");
+        // a tournament keeps it: 4 picked, 4 play
+        List<String> p = LiveGame.preconNames();
+        JsonObject t = server.startTournament(TournamentTests.req(List.of(mine, "precon:" + p.get(0), "precon:" + p.get(1), "precon:" + p.get(2)), 1));
+        LiveTests.check(!t.has("error") && t.get("decks").getAsInt() == 4 && t.get("standings").toString().contains("Random Goblins"), "a tournament keeps the deck: " + t);
+        server.tournament.cancel();
+        TournamentTests.waitEnd(server, 60);
+        // Watch AI play it sends the file name as a plain string
+        AppServer app = new AppServer(decks.toFile(), decks);
+        var spec = new com.google.gson.JsonPrimitive(mine);
+        LiveTests.check("Random Goblins".equals(app.resolveDeck(spec, true, new java.util.Random(1), "Your AI").getName()), "Watch AI play it: the picked deck");
+        LiveTests.check(HouseRules.ownList(spec) && !Formats.isRandom(spec), "house rules and the other formats see one of your decks");
+        LiveTests.check(!HouseRules.ownList(new com.google.gson.JsonPrimitive("random:UG")) && Formats.isRandom(new com.google.gson.JsonPrimitive("random:UG")), "random:UG is still random");
+    }
+
+    private static java.util.Set<Thread> gameThreads() {
+        java.util.Set<Thread> out = new java.util.HashSet<>();
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.getName().startsWith("Game-live") && t.isAlive()) out.add(t);
+        return out;
+    }
+
+    static void cancelledGamesStop() throws Exception {
+        List<String> p = LiveGame.preconNames();
+        // another game going on, as a real game on the table would be
+        List<LiveGame.Seat> other = new ArrayList<>();
+        for (int i = 0; i < 4; i++) other.add(LiveGame.Seat.ai("Other " + i, forge.deck.io.DeckSerializer.fromFile(new java.io.File(LiveGame.PRECONS, p.get(20 + i) + ".dck"))));
+        java.util.Set<Thread> before = gameThreads();
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var otherGame = pool.submit(() -> LiveGame.play(null, other, 5, null, forge.game.GameType.Commander, 60, 600, new Shortcuts.Options(false, false, 1, false)));
+        for (int i = 0; i < 100 && gameThreads().equals(before); i++) Thread.sleep(100);
+        java.util.Set<Thread> mineNot = gameThreads();   // the other game's thread (and older ones)
+        TesterServer server = serverWith(Files.createTempDirectory("cancel-decks"), Files.createTempDirectory("cancel-results"));
+        JsonObject r = server.run(JsonParser.parseString("{\"deck\":\"precon:" + p.get(3) + "\",\"opponents\":[\"random\",\"random\",\"random\"],"
+                + "\"games\":20,\"threads\":2,\"maxRounds\":0,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
+        LiveTests.check(!r.has("error"), "the run starts: " + r);
+        java.util.Set<Thread> tester = java.util.Set.of();
+        for (int i = 0; i < 300 && tester.size() < 2; i++) { Thread.sleep(100); tester = gameThreads(); tester.removeAll(mineNot); }
+        LiveTests.check(tester.size() >= 2, "two of the run's games are being played: " + tester.size());
+        Thread.sleep(1500);
+        tester = gameThreads();
+        tester.removeAll(mineNot);
+        boolean otherGoing = !otherGame.isDone();
+        server.cancel();
+        LiveTests.check(tester.size() >= 2 && otherGoing, "at the cancel " + tester.size() + " of the run's games and the other game were being played");
+        waitDone(server, 30);
+        long t0 = System.currentTimeMillis();
+        while (tester.stream().anyMatch(Thread::isAlive) && System.currentTimeMillis() - t0 < 60_000) Thread.sleep(200);
+        long left = gameThreads().stream().filter(t -> !mineNot.contains(t)).count();
+        System.out.println("  the cancelled games were gone " + (System.currentTimeMillis() - t0) + " ms after 'cancelled'; still playing: " + left);
+        LiveTests.check(left == 0, "a cancelled run's games stop playing: " + left + " still going after 60 s");
+        JsonObject o = otherGame.get(600, java.util.concurrent.TimeUnit.SECONDS);
+        pool.shutdown();
+        LiveTests.check(!o.has("timedOut") && (o.get("turnCapReached").getAsBoolean() || !o.get("winner").isJsonNull()), "the other game went on to its own end: turns " + o.get("turns") + ", winner " + o.get("winner"));
     }
 
     static void aiVsAiLiveRun() throws Exception {

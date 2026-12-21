@@ -472,7 +472,7 @@ function table(head, rows, numeric = []) {
 
 /** R18 lab: the settings a run really used (from its summary), e.g. "50 games · 3 random precons · round cap 8 · 2 min per game · seed 1". */
 function settingsLine(m) {
-  const opp = (m.seatSpecs || []).slice(1), rnd = opp.filter(x => /^random/i.test(String(x))).length;
+  const opp = (m.seatSpecs || []).slice(1), rnd = opp.filter(x => /^\s*random\s*(:|$)/i.test(String(x))).length;
   const nOpp = opp.length || Math.max(0, (m.players || 1) - 1);
   const oppTxt = opp.length && rnd === opp.length ? `${nOpp} random precon${nOpp === 1 ? '' : 's'}` : `${nOpp} opponent${nOpp === 1 ? '' : 's'}`;
   const planned = m.gamesPlanned || (m.games + (m.errors || 0));

@@ -72,6 +72,8 @@ public class LiveTests {
         run("aiVsAiSeatStandings", only, AiVsAiTests::aiVsAiSeatStandings);      // 0.3.2: one standings row per seat, mirrors included (AiVsAiTests)
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
+        run("randomNamedDeck", only, AiVsAiTests::randomNamedDeck);              // 0.3.3: a deck called "Random ..." is that deck, not a random precon
+        run("cancelledGamesStop", only, AiVsAiTests::cancelledGamesStop);        // 0.3.3: cancelled games end; another game goes on
         run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named

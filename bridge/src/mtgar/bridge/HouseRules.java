@@ -175,7 +175,7 @@ final class HouseRules {
         if (spec == null || spec.isJsonNull()) return false;
         if (spec.isJsonPrimitive()) {
             String s = spec.getAsString().trim().toLowerCase();
-            return !s.startsWith("random") && !s.startsWith("precon:");
+            return !DeckTester.isRandom(s) && !s.startsWith("precon:");
         }
         return spec.isJsonObject() && (spec.getAsJsonObject().has("file") || spec.getAsJsonObject().has("text"));
     }
