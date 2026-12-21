@@ -299,6 +299,14 @@ public class LiveGame {
                 }
             }
         }
+        } catch (InterruptedException e) {
+            // 0.3.3: a cancelled Test vs AI / tournament game: nobody waits for it any more, so end this one game (it used to
+            // play on in the background to its natural end, slowing the PC). Forge stops at its next check.
+            if (maxSeconds > 0) {   // only the tester's games have a time limit: a real game is never touched here
+                watcher.cancelled = true;
+                game.setGameOver(forge.game.GameEndReason.Draw);
+            }
+            throw e;
         } catch (java.util.concurrent.ExecutionException e) {
             // R14 engine: an internal Forge error ended the game: say so to every bridge seat (never a silent stop)
             watchdog.stop();
@@ -411,6 +419,7 @@ public class LiveGame {
         final com.google.gson.JsonArray eliminated = new com.google.gson.JsonArray();
         private final java.util.Set<String> seen = new java.util.HashSet<>();
         boolean capReached = false;
+        volatile boolean cancelled = false;   // 0.3.3: see play(): a cancel during the mulligans is applied when turn 1 begins
         final Map<String, Integer> turnsTaken = new java.util.concurrent.ConcurrentHashMap<>();   // turns each player began
         final JsonObject cast = new JsonObject();   // player -> names of spells they cast (for per-card stats)
         // the last damage each player took: {turn, combat} - to tell combat deaths from other life loss
@@ -455,6 +464,9 @@ public class LiveGame {
                 String who = c.si().getActivatingPlayer().getName();
                 if (!cast.has(who)) cast.add(who, new com.google.gson.JsonArray());
                 cast.getAsJsonArray(who).add(c.sa().getHostCard().getName());
+            }
+            if (cancelled && event instanceof forge.game.event.GameEventTurnBegan && !game.isGameOver()) {
+                game.setGameOver(forge.game.GameEndReason.Draw);
             }
             if (maxTurns > 0 && event instanceof forge.game.event.GameEventTurnBegan t && t.turnNumber() > maxTurns
                     && !game.isGameOver()) {
