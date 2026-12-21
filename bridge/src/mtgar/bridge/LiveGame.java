@@ -51,21 +51,12 @@ public class LiveGame {
      * 0.3.3 (lifecycle audit): a player who also uses Forge got Forge's own settings inside Proliferate (FModel reads
      * %APPDATA%\\Forge): German prompts broke our text matching (surveil, commander tax), "load cards lazily" made card
      * lookups fail (Heroic Intervention "not found"), and the mulligan rule and hand smoothing could change the game. The
-     * settings that change Proliferate's games are pinned to Forge's defaults, in memory only (never saved to their file).
+     * settings are Forge's defaults here, in memory only (never saved to their file). All of them: Forge's own "auto-pass
+     * when there is nothing to do" and "decline optional triggers" settings live there too and are read by the player
+     * controller ours extends; a PC without Forge always ran on the defaults.
      */
-    static final forge.localinstance.properties.ForgePreferences.FPref[] PINNED = {
-            forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE,
-            forge.localinstance.properties.ForgePreferences.FPref.LOAD_CARD_SCRIPTS_LAZILY,
-            forge.localinstance.properties.ForgePreferences.FPref.FILTERED_HANDS,
-            forge.localinstance.properties.ForgePreferences.FPref.MULLIGAN_RULE,
-            forge.localinstance.properties.ForgePreferences.FPref.PERFORMANCE_MODE,
-            forge.localinstance.properties.ForgePreferences.FPref.DEV_MODE_ENABLED,
-            forge.localinstance.properties.ForgePreferences.FPref.UI_CURRENT_AI_PROFILE,
-            forge.localinstance.properties.ForgePreferences.FPref.UI_ENABLE_AI_CHEATS,
-            forge.localinstance.properties.ForgePreferences.FPref.MATCH_AI_SIDEBOARDING_MODE };
-
     static Void pinForgePrefs(forge.localinstance.properties.ForgePreferences p) {
-        for (forge.localinstance.properties.ForgePreferences.FPref f : PINNED) p.setPref(f, f.getDefault());
+        p.reset();   // forgets what was read from their file; every setting then answers its default
         return null;
     }
 

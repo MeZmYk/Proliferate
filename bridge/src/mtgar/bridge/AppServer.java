@@ -603,8 +603,8 @@ public final class AppServer {
      */
     static void writeAtomic(Path file, String text) throws IOException {
         Path tmp = file.resolveSibling("." + file.getFileName() + ".saving");
-        Files.writeString(tmp, text, StandardCharsets.UTF_8);
         try {
+            Files.writeString(tmp, text, StandardCharsets.UTF_8);
             Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (java.nio.file.AtomicMoveNotSupportedException e) {
             Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);

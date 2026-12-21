@@ -53,7 +53,9 @@ public final class Updater {
     static final List<String> PROGRAM = List.of("app", "runtime", "home", "Proliferate.exe", "README.txt", "LICENSE-GPL3.txt",
             "THIRD-PARTY-NOTICES.txt");   // R14 release: the notices file ships from now on
     static final String NEW_DIR = ".update-new", PREVIOUS = "previous-version", JOURNAL = ".update-journal",
-            FAILED_DIR = ".update-failed", INFO = "update.properties";
+            FAILED_DIR = ".update-failed", INFO = "update.properties",
+            HELPER_DIR = ".update-helper",   // 0.3.3: see AppUpdate.helperDir
+            UPDATING = "UPDATING";   // 0.3.3: PROLIFERATE_UPDATING=1 tells the new version it is being checked (ProliferateMain.fail)
     /** R15 release (D18): written into the install folder while the program items are being swapped and removed when
      *  the swap ends (installed or rolled back). A power cut right after app\ moved away leaves a Proliferate.exe that
      *  cannot start (jpackage finds no app\bridge.jar), so recoverIfInterrupted never runs: this note tells the user
@@ -115,14 +117,41 @@ public final class Updater {
             rollback(root, log);
             throw e instanceof IOException io ? io : new IOException(e);
         }
-        Files.deleteIfExists(journal);
+        finished(root, log);
+        log.accept("Installed the new version; the previous one is in " + prev);
+    }
+
+    /** The end of an install: no journal, no note, nothing waiting. */
+    private static void finished(Path root, Consumer<String> log) throws IOException {
+        Path newDir = root.resolve(NEW_DIR);
+        Files.deleteIfExists(root.resolve(JOURNAL));
         Files.deleteIfExists(root.resolve(RECOVER_NOTE));   // R15 release (D18)
         try {
             deleteTree(newDir);
         } catch (IOException e) {
             log.accept("Could not tidy " + newDir + ": " + e);
         }
-        log.accept("Installed the new version; the previous one is in " + prev);
+    }
+
+    /**
+     * 0.3.3 (lifecycle audit): the power went off after the whole new version was in place, before the last touches. The
+     * program that runs now IS the new version, so it cannot be moved away (each start tried for 30 s and failed):
+     * the install is completed instead. True only when app, runtime, home and Proliferate.exe have all moved in and the
+     * old ones are all in previous-version.
+     */
+    static boolean finishInterrupted(Path root, Consumer<String> log) throws IOException {
+        Path newDir = root.resolve(NEW_DIR), prev = root.resolve(PREVIOUS);
+        if (checkNew(root) != null) return false;
+        for (String item : List.of("app", "runtime", "home", "Proliferate.exe")) {
+            if (Files.exists(newDir.resolve(item)) || !Files.exists(prev.resolve(item))) return false;
+        }
+        for (String item : PROGRAM) {   // the texts beside Proliferate.exe
+            if (Files.exists(newDir.resolve(item)) && !Files.exists(root.resolve(item))) move(newDir.resolve(item), root.resolve(item));
+        }
+        carryOver(prev.resolve("home"), root.resolve("home"), log);
+        finished(root, log);
+        log.accept("Finished an interrupted update; the previous version is in " + prev);
+        return true;
     }
 
     /** Copies user data from the old home/ into the new one (never overwrites what the new version brought). */
@@ -192,24 +221,36 @@ public final class Updater {
         }
     }
 
+    /** True while an updater is at work on this install (its process id is in the .pid file and it runs). */
+    static boolean working(Path root) {
+        String pid = readProps(root.resolve(JOURNAL + ".pid")).getProperty("pid");
+        return pid != null && ProcessHandle.of(Long.parseLong(pid)).map(ProcessHandle::isAlive).orElse(false);
+    }
+
     /** Called first thing by ProliferateMain: an install that stopped half way (power cut) is rolled back. */
     static boolean recoverIfInterrupted(Path root) {
         Path journal = root.resolve(JOURNAL);
         if (!Files.exists(journal)) return false;
+        long retry = retryMillis;
         try {
             Properties lock = readProps(root.resolve(JOURNAL + ".pid"));
-            String pid = lock.getProperty("pid");
-            if (pid != null) {
-                Optional<ProcessHandle> h = ProcessHandle.of(Long.parseLong(pid));
-                if (h.isPresent() && h.get().isAlive()) return false;   // the updater is still at work
+            if (working(root)) return false;
+            retryMillis = Math.min(retry, 2000);   // 0.3.3: nothing here is about to close; do not hold up every start for 30 s
+            if (finishInterrupted(root, System.out::println)) {
+                Files.deleteIfExists(root.resolve(JOURNAL + ".pid"));
+                writeResult(Release.resultFile(), true, lock.getProperty("from"), lock.getProperty("to"), null);
+                return true;
             }
             rollback(root, System.out::println);
+            Files.deleteIfExists(root.resolve(JOURNAL + ".pid"));
             writeResult(Release.resultFile(), false, lock.getProperty("from"), lock.getProperty("to"),
                     "The update was interrupted (the computer stopped or the updater was closed); the previous version was restored.");
             return true;
         } catch (Exception e) {
             System.err.println("Could not recover from an interrupted update: " + e);
             return false;
+        } finally {
+            retryMillis = retry;
         }
     }
 
@@ -299,11 +340,17 @@ public final class Updater {
         }
     }
 
-    static Process launch(Path root, Consumer<String> log) {
+    static Process launch(Path root, Consumer<String> log) { return launch(root, false, log); }
+
+    /** checking = the launcher ends at once (no message box) if it cannot start: see launchAndWait. */
+    private static Process launch(Path root, boolean checking, Consumer<String> log) {
         try {
             log.accept("Starting " + root.resolve("Proliferate.exe"));
-            return new ProcessBuilder(root.resolve("Proliferate.exe").toString()).directory(root.toFile())
-                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            ProcessBuilder pb = new ProcessBuilder(root.resolve("Proliferate.exe").toString()).directory(root.toFile())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            pb.environment().remove("PROLIFERATE_" + UPDATING);
+            if (checking) pb.environment().put("PROLIFERATE_" + UPDATING, "1");
+            return pb.start();
         } catch (IOException e) {
             log.accept("Could not start Proliferate.exe: " + e);
             return null;
@@ -313,10 +360,13 @@ public final class Updater {
     /** true = the new version answers; false = it ended (or could not start) without answering; null = still loading. */
     static Boolean launchAndWait(Path root, int port, Consumer<String> log) throws InterruptedException {
         long launched = System.currentTimeMillis();
-        Process p = launch(root, log);
+        Process p = launch(root, true, log);
         if (p == null) return false;
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-        for (int i = 0; i < 300; i++) {   // the first start reads the card database: give it up to ~5 minutes
+        // the first start reads the card database: give it up to 7 minutes. 0.3.3: longer than the launcher itself waits
+        // (6 minutes, ProliferateMain.START_WAIT_MS), so a version that never comes up is seen to end and is rolled back
+        boolean ended = false;
+        while (System.currentTimeMillis() - launched < 7 * 60_000L) {
             // R15 release (D19): the new version may come up on other ports than the old one (a foreign program on 7778
             // makes ProliferateMain move); it writes the port it used to logs\server.port once it answers
             for (int candidate : startedPorts(root, port, launched)) {
@@ -331,13 +381,14 @@ public final class Updater {
                     // not up yet
                 }
             }
-            if (!p.isAlive()) {
+            if (ended) {
                 log.accept("Proliferate.exe ended with code " + p.exitValue() + " before answering.");
                 return false;
             }
+            ended = !p.isAlive();   // 0.3.3: then the ports are asked once more: another launcher (a click on the icon) may have started it
             Thread.sleep(1000);
         }
-        log.accept("The new version is still starting after 5 minutes; leaving it running.");
+        log.accept("The new version is still starting after 7 minutes; leaving it running.");
         return null;
     }
 
@@ -408,7 +459,7 @@ public final class Updater {
             } catch (FileAlreadyExistsException e) {
                 throw e;
             } catch (IOException e) {
-                if (System.currentTimeMillis() > end) throw new IOException("could not move " + from + " (in use?): " + e.getMessage(), e);
+                if (System.currentTimeMillis() > end) throw new IOException("could not move " + from + " (in use? Close every Proliferate window, start Proliferate and try again): " + e.getMessage(), e);
                 try {
                     Thread.sleep(500);
                 } catch (InterruptedException ie) {
