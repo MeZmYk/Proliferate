@@ -694,7 +694,7 @@ public class BridgeController extends PlayerControllerHuman {
             if (p.affordable() || permanentAbility || (!p.surelyNot() && !sa.isLandAbility())) worthResponding = true;
         }
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
-                idleOnMyTurn(game, playable), couldPay);   // R14 engine: undo / Practice stops below still win over an idle pass
+                idleOnMyTurn(game, playable), couldPay, canAnswerTop(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
         if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
             askAfterUndo = false;
             if (!v.ask()) v = new SmartStops.Verdict(true, "Undone: it is your move again");
@@ -952,6 +952,30 @@ public class BridgeController extends PlayerControllerHuman {
         } catch (RuntimeException e) {
             return super.chooseCardsToDiscardUnlessType(num, hand, uTypes, sa);
         }
+    }
+
+    /**
+     * 0.3.3 (priority audit: Counterspell and four Islands up, no stop for Craterhoof, Expropriate or Omniscience): the
+     * name of an affordable spell / ability of yours that can legally target the opponent's item on top of the stack
+     * (counter it, redirect it, copy it...), or null.
+     */
+    private String canAnswerTop(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            if (top == null || top.getActivatingPlayer() == player) return null;
+            for (Playable p : playable) {
+                SpellAbility sa = p.sa();
+                if (sa.isManaAbility() || !p.affordable()) continue;
+                for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                    if (s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
+                            && s.canTargetSpellAbility(top)) return sa.getHostCard() != null ? sa.getHostCard().getName() : "response";
+                }
+            }
+        } catch (RuntimeException e) {
+            // only a reason to stop
+        }
+        return null;
     }
 
     /**

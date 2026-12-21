@@ -263,7 +263,12 @@ public final class SmartStops {
     public synchronized boolean autoEndTurn() { return enabled && autoEndTurn; }
 
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle) {
-        return decide(game, player, hasActions, worthResponding, otherZone, idle, hasActions);
+        return decide(game, player, hasActions, worthResponding, otherZone, idle, hasActions, null);
+    }
+
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
+                                       boolean couldPay) {
+        return decide(game, player, hasActions, worthResponding, otherZone, idle, couldPay, null);
     }
 
     /**
@@ -272,7 +277,7 @@ public final class SmartStops {
      * at every wipe, and a player holding a free spell (Fierce Guardianship) always is.
      */
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
-                                       boolean couldPay) {
+                                       boolean couldPay, String answerTop) {
         SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
         if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
         PhaseHandler ph = game.getPhaseHandler();
@@ -319,6 +324,8 @@ public final class SmartStops {
             if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
             String mass = stopOnMassEffects && couldPay ? massReason(top, player) : null;
             if (mass != null) return Verdict.stop(whose(top) + " " + mass);
+            // 0.3.3 (priority audit): your affordable Counterspell (or any spell / ability) can target it
+            if (answerTop != null) return Verdict.stop(whose(top) + " is on the stack: your " + answerTop + " can respond to it");
             // 0.3.3 (channel review): "every opponent spell" means every one, whatever the affordability answer says
             if (stopOnEveryOpponentSpell && top.isSpell() && couldPay) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
             if (!worthResponding) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can afford right now"); }
@@ -345,6 +352,11 @@ public final class SmartStops {
                 return Verdict.pass(beforeCombat ? IDLE_BEFORE_COMBAT : IDLE_TURN_PASSED);
             }
             if (myStops.contains(phase)) return Verdict.stop(stepName(phase) + " (your turn)");
+            // 0.3.3 (priority audit): your attack was blocked and you hold a response (a pump, a sacrifice...)
+            if (worthResponding && "COMBAT_DECLARE_BLOCKERS".equals(phase)) {
+                String blocked = attackedReason(game, player, phase);
+                if (blocked != null) return Verdict.stop(blocked);
+            }
             if (otherZone != null) return Verdict.stop(otherZone);
             return Verdict.pass("Not one of your stops");
         }
@@ -352,7 +364,7 @@ public final class SmartStops {
         String attacked = attackedReason(game, player, phase);
         if (attacked != null) return Verdict.stop(attacked);
         if (stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN
-                && game.getNextPlayerAfter(ph.getPlayerTurn()) == player) {
+                && nextOpponentTurnIsMine(game, player)) {
             return Verdict.stop("Last chance before your turn (" + ph.getPlayerTurn().getName() + "'s end step)");
         }
         if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
@@ -402,17 +414,55 @@ public final class SmartStops {
         return null;
     }
 
+    /** The end step before your turn: the next player after the active one, skipping your teammates (0.3.3, Team battle). */
+    private static boolean nextOpponentTurnIsMine(Game game, Player player) {
+        Player next = game.getNextPlayerAfter(game.getPhaseHandler().getPlayerTurn());
+        for (int i = 0; i < 8 && next != null && next != player && next.sharesTeamWith(player); i++) next = game.getNextPlayerAfter(next);
+        return next == player;
+    }
+
+    /** 0.3.3 (formats audit, Team battle): you, or a teammate who shares your life total and fate. */
+    static boolean mineOrTeam(GameEntity d, Player player) {
+        Player owner = d instanceof Player p ? p : d instanceof Card c ? c.getController() : null;
+        return owner != null && (owner == player || owner.sharesTeamWith(player));
+    }
+
+    /**
+     * Being attacked (declare attackers) and, 0.3.3 (priority audit: no window after blocks, so no Fog after seeing the
+     * blocks, no trick on a blocker, no ninjutsu), the declare blockers step: you or a teammate are attacked, or your own
+     * attack was blocked. "Lethal" when the unblocked damage at you is at least your life.
+     */
     private String attackedReason(Game game, Player player, String phase) {
-        if (!stopWhenAttacked || !"COMBAT_DECLARE_ATTACKERS".equals(phase)) return null;
+        if (!stopWhenAttacked) return null;
+        boolean attackers = "COMBAT_DECLARE_ATTACKERS".equals(phase), blockers = "COMBAT_DECLARE_BLOCKERS".equals(phase);
+        if (!attackers && !blockers) return null;
         Combat combat = game.getCombat();
         if (combat == null) return null;
-        int n = 0;
+        int n = 0, ally = 0, unblockedAtMe = 0;
         for (GameEntity d : combat.getDefenders()) {
-            boolean mine = d == player || (d instanceof Card c && c.getController() == player);
-            if (mine) n += combat.getAttackersOf(d).size();
+            if (!mineOrTeam(d, player)) continue;
+            boolean me = d == player || (d instanceof Card c && c.getController() == player);
+            for (Card a : combat.getAttackersOf(d)) {
+                if (me) n++; else ally++;
+                if (blockers && d == player && !combat.isBlocked(a)) unblockedAtMe += Math.max(0, a.getNetCombatDamage());
+            }
         }
-        if (n == 0) return null;
-        return game.getPhaseHandler().getPlayerTurn().getName() + " attacks you with " + n + (n == 1 ? " creature" : " creatures");
+        String who = game.getPhaseHandler().getPlayerTurn().getName();
+        if (attackers) {
+            if (n > 0) return who + " attacks you with " + n + (n == 1 ? " creature" : " creatures");
+            if (ally > 0) return who + " attacks your teammate with " + ally + (ally == 1 ? " creature" : " creatures");
+            return null;
+        }
+        // declare blockers
+        if (n > 0 || ally > 0) {
+            boolean lethal = unblockedAtMe > 0 && unblockedAtMe >= player.getLife() && player.canLoseLife();
+            return "Blocks are set" + (lethal ? ": " + unblockedAtMe + " unblocked damage at you is lethal" : n > 0 ? " (you are attacked)" : " (your teammate is attacked)");
+        }
+        if (game.getPhaseHandler().isPlayerTurn(player)) {
+            for (GameEntity d : combat.getDefenders()) for (Card a : combat.getAttackersOf(d))
+                if (a.getController() == player && combat.isBlocked(a)) return "Your attack is blocked";
+        }
+        return null;
     }
 
     /**
@@ -432,8 +482,8 @@ public final class SmartStops {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             TargetChoices tc = s.getTargets();
             if (tc == null) continue;
-            for (Player p : tc.getTargetPlayers()) if (p == me) return "you";
-            for (Card c : tc.getTargetCards()) if (c.getController() == me) return "your " + c.getName();
+            for (Player p : tc.getTargetPlayers()) { if (p == me) return "you"; if (p.sharesTeamWith(me)) return "your teammate"; }   // 0.3.3: Team battle
+            for (Card c : tc.getTargetCards()) { if (c.getController() == me) return "your " + c.getName(); if (c.getController() != null && c.getController().sharesTeamWith(me)) return "your teammate's " + c.getName(); }
             for (SpellAbility t : tc.getTargetSpells()) if (t.getActivatingPlayer() == me) return "your " + topName(t);
         }
         return null;

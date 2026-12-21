@@ -1,0 +1,14 @@
+# 0.3.3 (priority audit): no window after blocks. The opponent attacks with Hill Giant (3 power); you are at 3 life with Fog
+# and a Forest and don't block: in the declare blockers step you are asked, told the damage is lethal, and Fog saves you.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=3
+p0hand=Fog
+p0battlefield=Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Hill Giant;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

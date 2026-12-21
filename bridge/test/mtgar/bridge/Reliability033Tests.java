@@ -25,6 +25,10 @@ import java.util.List;
  *                      with X = 2 it returns Grizzly Bears
  *   manaDoubler        payment audit: Mirari's Wake + four Forests: Craterhoof Behemoth is offered (not "can't pay"), the turn is
  *                      not ended for you, and Auto casts it
+ *   blocksWindow       priority audit: after blocks you are asked when attacked ("lethal" at 3 life vs Hill Giant; Fog saves you)
+ *                      and when your own attack is blocked (Giant Growth in hand)
+ *   counterHeld        priority audit: Counterspell up, the opponent casts Craterhoof: you are asked ("your Counterspell can
+ *                      respond") and Counterspell counters it
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -387,5 +391,43 @@ final class Reliability033Tests {
         LiveTests.check(hoof != null, "the player is asked in main phase 1 (the turn was not ended), with Craterhoof offered: " + (first == null ? null : first.get("options")));
         if (!saw(you, "Resolved: Craterhoof Behemoth")) dump("hoof", you, 10);
         LiveTests.check(saw(you, "Resolved: Craterhoof Behemoth"), "Auto pays it with four Forests and Mirari's Wake");
+    }
+
+    /** The first priority question of "You" in this step whose stop reason contains `why`, or null. */
+    static JsonObject stopIn(ScriptPolicy p, String phase, String why) {
+        synchronized (p.received()) {
+            for (JsonObject m : p.received())
+                if ("priority".equals(ScriptPolicy.str(m, "kind")) && m.has("state") && phase.equals(ScriptPolicy.str(m.getAsJsonObject("state"), "phase"))
+                        && ScriptPolicy.str(m, "stop").contains(why)) return m;
+        }
+        return null;
+    }
+
+    static void blocksWindow() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Fog','if':{'phase':'COMBAT_DECLARE_BLOCKERS'}}");
+        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'attack','pick':['Hill Giant']}");
+        JsonObject end = MechanicsQaTests.play("blocks-window-fog.state", false, null, null, you, opp, 60);
+        JsonObject d = stopIn(you, "COMBAT_DECLARE_BLOCKERS", "Blocks are set");
+        if (d == null) dump("fog", you, 14);
+        LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("lethal"), "after blocks you are asked, and told it is lethal: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+        LiveTests.check(saw(you, "Resolved: Fog"), "Fog was cast after blocks and resolved");
+        MechanicsQaTests.Recorder you2 = seat(null, "{'kind':'attack','pick':['Grizzly Bears']}");
+        MechanicsQaTests.Recorder opp2 = MechanicsQaTests.rec("{'kind':'block','pick':['Hill Giant blocks Grizzly Bears']}");
+        MechanicsQaTests.play("blocks-window-mine.state", false, null, null, you2, opp2, 60);
+        JsonObject d2 = stopIn(you2, "COMBAT_DECLARE_BLOCKERS", "Your attack is blocked");
+        if (d2 == null) dump("blocked", you2, 14);
+        LiveTests.check(d2 != null && option(d2, "Cast Giant Growth") != null, "your blocked attack gives you a window with Giant Growth");
+    }
+
+    static void counterHeld() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Counterspell'}", "{'kind':'target','pick':'Craterhoof'}");
+        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Craterhoof Behemoth'}");
+        MechanicsQaTests.play("counterspell-held.state", false, null, null, you, opp, 60);
+        JsonObject d = stopDuring(you, "Craterhoof Behemoth");
+        if (d == null) {
+            dump("opponent", opp, 6);
+        }
+        LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("Counterspell can respond"), "you are asked while Craterhoof is on the stack: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+        LiveTests.check(saw(you, "Resolved: Counterspell"), "Counterspell resolved");
     }
 }
