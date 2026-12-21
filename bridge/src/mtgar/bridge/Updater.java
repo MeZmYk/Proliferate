@@ -53,7 +53,8 @@ public final class Updater {
     static final List<String> PROGRAM = List.of("app", "runtime", "home", "Proliferate.exe", "README.txt", "LICENSE-GPL3.txt",
             "THIRD-PARTY-NOTICES.txt");   // R14 release: the notices file ships from now on
     static final String NEW_DIR = ".update-new", PREVIOUS = "previous-version", JOURNAL = ".update-journal",
-            FAILED_DIR = ".update-failed", INFO = "update.properties";
+            FAILED_DIR = ".update-failed", INFO = "update.properties",
+            HELPER_DIR = ".update-helper";   // 0.3.3: see AppUpdate.helperDir
     /** R15 release (D18): written into the install folder while the program items are being swapped and removed when
      *  the swap ends (installed or rolled back). A power cut right after app\ moved away leaves a Proliferate.exe that
      *  cannot start (jpackage finds no app\bridge.jar), so recoverIfInterrupted never runs: this note tells the user

@@ -522,7 +522,7 @@ final class AppUpdate {
     }
 
     /** "Restart to update": starts the Updater from a copy of the runtime, then quit (stops the game) ends this server. */
-    static JsonObject apply(Runnable quit) throws IOException {
+    static synchronized JsonObject apply(Runnable quit) throws IOException {
         if (Release.storeBuild()) return AppServer.error(messageFor("store"));
         if (manualInstall()) return AppServer.error("Get the new version from " + DOWNLOAD_PAGE + ".");
         Path root = packagedRoot();
@@ -537,7 +537,7 @@ final class AppUpdate {
             return AppServer.error("Proliferate cannot write to its folder (" + root + "), so it cannot update itself there. "
                     + "Download the new zip from the releases page and unzip it instead.");
         }
-        Path upd = Release.updatesDir(), helper = upd.resolve("updater");
+        Path upd = Release.updatesDir(), helper = helperDir(root, upd);
         if (!Files.isDirectory(root.resolve("runtime")) || !Files.isRegularFile(root.resolve("app/bridge.jar"))) {
             return AppServer.error("This Proliferate folder is incomplete (no runtime or app\\bridge.jar), so it cannot update itself. "
                     + "Download the new zip from the releases page and unzip it instead.");
@@ -551,18 +551,23 @@ final class AppUpdate {
         }
         Path java = helper.resolve("runtime/bin/java.exe");
         if (!Files.exists(java)) java = helper.resolve("runtime/bin/java");
-        // 0.3.3 (lifecycle audit): the class path relative to the working folder (updates): the JVM reads -cp before our
-        // code runs, and a user name like "Paweł" would arrive as "Pawe?"; the other paths go by environment (ArgsEnv)
-        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-cp", upd.relativize(helper.resolve("bridge.jar")).toString(), "mtgar.bridge.Updater",
+        // 0.3.3 (lifecycle audit): the class path goes as it is (java.exe can read it, see helperDir); every other path with
+        // letters outside the code page (a user name like "Paweł") goes by environment (ArgsEnv)
+        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-cp", helper.resolve("bridge.jar").toString(), "mtgar.bridge.Updater",
                 "--root", root.toString(), "--port", String.valueOf(port), "--from", Release.current(), "--to", v,
                 "--result", Release.resultFile().toString(), "--log", upd.resolve("updater.log").toString(),
                 "--wait-pid", String.valueOf(ProcessHandle.current().pid())));
         String launcher = System.getProperty("proliferate.launcherPid");
         if (launcher != null && launcher.matches("\\d+")) cmd.addAll(List.of("--wait-pid", launcher));
         Files.deleteIfExists(Release.resultFile());
+        Files.deleteIfExists(root.resolve(Updater.JOURNAL + ".pid"));   // a stopped updater's: updaterStarted waits for the new one
         ProcessBuilder upb = new ProcessBuilder();
         upb.command(ArgsEnv.wrap(cmd, upb.environment()));
-        upb.directory(upd.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process updater = upb.directory(upd.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        if (!updaterStarted(updater, root, 30_000)) {
+            return AppServer.error("The updater could not start on this PC, so nothing was changed. "
+                    + "Download the new zip from the releases page and unzip it instead.");
+        }
         state = "applying";
         message = "Restarting to update to " + v + "...";
         Thread q = new Thread(() -> {
@@ -582,6 +587,35 @@ final class AppUpdate {
         o.addProperty("restarting", true);
         o.addProperty("version", v);
         return o;
+    }
+
+    /**
+     * 0.3.3 (lifecycle audit): where the updater's copy of the runtime goes: %LOCALAPPDATA%\\Proliferate\\updates\\updater as
+     * before, unless java.exe cannot start from there (a Windows user name outside the code page: "could not find
+     * java.dll"; the app then closed for the update and never came back). Then it goes into the install folder, where
+     * this server's own Java runs. Tidied at a later start (tidy).
+     */
+    static Path helperDir(Path root, Path updates) {
+        Path usual = updates.resolve("updater");
+        return ArgsEnv.javaCanRead(usual) ? usual : root.resolve(Updater.HELPER_DIR);
+    }
+
+    /**
+     * The updater runs once it has written its process id into the install folder (Updater.main, before it waits for this
+     * server to end). False = it ended without getting that far: the app must then stay open. Still starting after millis
+     * (a slow PC): true, as before this check.
+     */
+    static boolean updaterStarted(Process p, Path root, long millis) {
+        long until = System.currentTimeMillis() + millis;
+        try {
+            while (System.currentTimeMillis() < until) {
+                if (String.valueOf(p.pid()).equals(Updater.readProps(root.resolve(Updater.JOURNAL + ".pid")).getProperty("pid"))) return true;
+                if (p.waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS)) return false;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return p.isAlive();
     }
 
     // ------------------------------------------------------------------ automatic card updates
