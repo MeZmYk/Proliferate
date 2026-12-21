@@ -29,6 +29,7 @@ import java.util.List;
  *                      and when your own attack is blocked (Giant Growth in hand)
  *   counterHeld        priority audit: Counterspell up, the opponent casts Craterhoof: you are asked ("your Counterspell can
  *                      respond") and Counterspell counters it
+ *   autoNotLethal      payment audit: at 1 life with only City of Brass, paying Opt offers no Auto and says it would be lethal
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -429,5 +430,16 @@ final class Reliability033Tests {
         }
         LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("Counterspell can respond"), "you are asked while Craterhoof is on the stack: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
         LiveTests.check(saw(you, "Resolved: Counterspell"), "Counterspell resolved");
+    }
+
+    static void autoNotLethal() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Opt'}", "{'kind':'payMana','pick':'Cancel'}");
+        MechanicsQaTests.play("city-of-brass-lethal.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject pay = null;
+        synchronized (you.received()) { for (JsonObject m : you.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) { pay = m; break; } }
+        if (pay == null) dump("brass", you, 8);
+        LiveTests.check(pay != null && option(pay, "Auto") == null, "no Auto at 1 life with City of Brass: " + (pay == null ? null : pay.get("options")));
+        LiveTests.check(pay != null && pay.toString().contains("is lethal"), "and the reason says lethal: " + (pay == null ? null : pay.get("reason")));
+        LiveTests.check(!saw(you, "\"life\":0"), "the player is alive");
     }
 }

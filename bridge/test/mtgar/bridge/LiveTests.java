@@ -86,6 +86,7 @@ public class LiveTests {
         run("manaDoubler", only, Reliability033Tests::manaDoubler);
         run("blocksWindow", only, Reliability033Tests::blocksWindow);
         run("counterHeld", only, Reliability033Tests::counterHeld);
+        run("autoNotLethal", only, Reliability033Tests::autoNotLethal);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

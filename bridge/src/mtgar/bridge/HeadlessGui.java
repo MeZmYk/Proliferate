@@ -1148,6 +1148,15 @@ public final class HeadlessGui implements InvocationHandler {
                         auto = true;
                     }
                 }
+                // 0.3.3 (payment audit #5: City of Brass at 1 life, Ancient Tomb at 2 life): Auto never pays with sources whose
+                // damage or life cost would kill you; tapping them yourself stays possible
+                String lethal = auto && input instanceof InputPayMana lp ? lethalAuto(extra, lp) : null;
+                if (lethal != null) {
+                    auto = false;
+                    dropButton(options, clicks, "ok");
+                    extra.addProperty("canPay", false);
+                    extra.remove("plannedTaps");
+                }
                 if (auto) watchAuto((InputPayMana) input, options, clicks);   // soak B4: an Auto that pays nothing isn't offered again
                 if (!auto) {
                     boolean cancel = false;
@@ -1155,7 +1164,8 @@ public final class HeadlessGui implements InvocationHandler {
                         JsonObject opt = e.getAsJsonObject();
                         if (opt.has("button") && "cancel".equals(opt.get("button").getAsString())) { opt.addProperty("recommended", true); cancel = true; }
                     }
-                    extra.addProperty("reason", "Not enough mana" + (cancel ? ": Forge finds no way to pay this with your untapped mana. Cancel takes it back." : "."));
+                    if (lethal != null) extra.addProperty("reason", lethal);
+                    else extra.addProperty("reason", "Not enough mana" + (cancel ? ": Forge finds no way to pay this with your untapped mana. Cancel takes it back." : "."));
                 }
             }
             // R15 boards-a: Forge's own default for this yes/no question is No ("defaultNo":true; the client focuses No)
@@ -1820,6 +1830,63 @@ public final class HeadlessGui implements InvocationHandler {
         } catch (RuntimeException e) {
             return null;   // only an extra way to pay
         }
+    }
+
+    /**
+     * 0.3.3 (payment audit #5): the reason Auto must not pay this ("Auto would tap City of Brass: 1 damage to you at 1
+     * life. Tap other sources yourself, or Cancel."), or null. Pain per planned source: the most damage to you / life
+     * paid by any of its mana abilities (Ancient Tomb's DealDamage, Mana Confluence's PayLife) plus "whenever it becomes
+     * tapped" damage to you (City of Brass).
+     */
+    private String lethalAuto(JsonObject extra, InputPayMana pay) {
+        try {
+            if (!extra.has("plannedTaps") || !(field(pay, "player") instanceof Player me) || !me.canLoseLife()) return null;
+            int total = 0;
+            List<String> names = new ArrayList<>();
+            for (var e : extra.getAsJsonArray("plannedTaps")) {
+                JsonObject t = e.getAsJsonObject();
+                if (!t.has("id")) continue;
+                Card c = game().findById(t.get("id").getAsInt());
+                int p = c == null ? 0 : pain(c);
+                if (p > 0) { total += p; if (!names.contains(c.getName())) names.add(c.getName()); }
+            }
+            if (total == 0 || total < me.getLife()) return null;
+            return "Auto would tap " + String.join(", ", names) + ": " + total + " damage or life to you at " + me.getLife()
+                    + " life is lethal. Tap other sources yourself, or Cancel.";
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static int pain(Card c) {
+        int best = 0;
+        for (SpellAbility ma : c.getManaAbilities()) {
+            int d = 0;
+            try {
+                if (ma.getPayCosts() != null)
+                    for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
+                        if (part instanceof forge.game.cost.CostPayLife pl && pl.convertAmount() != null) d += pl.convertAmount();
+            } catch (RuntimeException e) { /* unknown amount */ }
+            for (SpellAbility s = ma; s != null; s = s.getSubAbility()) d += selfHarm(s, c);
+            best = Math.max(best, d);
+        }
+        for (forge.game.trigger.Trigger t : c.getTriggers()) {
+            if (t.getMode() != forge.game.trigger.TriggerType.Taps && t.getMode() != forge.game.trigger.TriggerType.TapsForMana) continue;
+            try {
+                for (SpellAbility s = t.ensureAbility(); s != null; s = s.getSubAbility()) best += selfHarm(s, c);
+            } catch (RuntimeException e) { /* no ability */ }
+        }
+        return best;
+    }
+
+    private static int selfHarm(SpellAbility s, Card c) {
+        try {
+            if (s.getApi() == forge.game.ability.ApiType.DealDamage && "You".equals(s.getParamOrDefault("Defined", "")))
+                return forge.game.ability.AbilityUtils.calculateAmount(c, s.getParamOrDefault("NumDmg", "0"), s);
+            if (s.getApi() == forge.game.ability.ApiType.LoseLife && "You".equals(s.getParamOrDefault("Defined", "")))
+                return forge.game.ability.AbilityUtils.calculateAmount(c, s.getParamOrDefault("LifeAmount", "0"), s);
+        } catch (RuntimeException e) { /* unknown amount */ }
+        return 0;
     }
 
     private static Object field(Object o, String name) {
