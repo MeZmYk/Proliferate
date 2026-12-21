@@ -225,10 +225,23 @@ public class PermanentAi extends SpellAbilityAi {
                 }
                 hasUpkeepCost = true;
                 upkeepCost.add(AbilityUtils.calculateUnlessCost(ab, ab.getParam("UnlessCost"), true));
-            } else if (ApiType.LoseLife.equals(ab.getApi()) && !ab.usesTargeting()) {
-                ab.setActivatingPlayer(ai);
-                if (AbilityUtils.getDefinedPlayers(source, ab.getParam("Defined"), ab).contains(ai)) {
-                    upkeepLifeLoss += AbilityUtils.calculateAmount(source, ab.getParam("LifeAmount"), ab);
+            } else {
+                // Proliferate: the life loss can come after something else (Phyrexian Arena: draw a card and lose 1 life);
+                // there only a fixed amount that always happens (Dark Confidant loses X, Xathrid Demon only without a
+                // creature to sacrifice, Glint-Sleeve Siphoner only if its controller pays)
+                for (SpellAbility part = ab; part != null; part = part.getSubAbility()) {
+                    if (!ApiType.LoseLife.equals(part.getApi()) || part.usesTargeting()) {
+                        continue;
+                    }
+                    if (part != ab && (!StringUtils.isNumeric(part.getParam("LifeAmount")) || t.hasParam("OptionalDecider")
+                            || ab.hasParam("Cost")
+                            || part.getMapParams().keySet().stream().anyMatch(k -> k.startsWith("Condition")))) {
+                        continue;
+                    }
+                    part.setActivatingPlayer(ai);
+                    if (AbilityUtils.getDefinedPlayers(source, part.getParam("Defined"), part).contains(ai)) {
+                        upkeepLifeLoss += AbilityUtils.calculateAmount(source, part.getParam("LifeAmount"), part);
+                    }
                 }
             }
         }
