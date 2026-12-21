@@ -1421,6 +1421,8 @@ public class BridgeController extends PlayerControllerHuman {
                     extra.add("card", ViewJson.card(b, me()));
                     extra.add("attacker", ViewJson.card(a, me()));
                     if (mustBlock.contains(b)) extra.addProperty("mustBlock", true);   // R15 boards-c
+                    // 0.3.3 (table audit: Palace Guard, Brave the Sands... 41 scripts): how many attackers this creature may block
+                    try { int mb = b.canBlockAny() ? 99 : 1 + b.canBlockAdditional(); if (mb > 1) extra.addProperty("blocksMax", mb); } catch (RuntimeException e) { /* one */ }
                     options.add(ViewJson.label(b, me()) + " blocks " + ViewJson.label(a, me()), extra);
                     blockers.add(b);
                     attackers.add(a);

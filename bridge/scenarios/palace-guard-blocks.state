@@ -1,0 +1,13 @@
+# 0.3.3 (table audit): Palace Guard ("can block any number of creatures") blocks both attackers.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Palace Guard;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Grizzly Bears;Hill Giant
+p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest

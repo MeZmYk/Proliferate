@@ -39,6 +39,7 @@ import java.util.List;
  *   replacementCounters triggers audit: Auto orders Hardened Scales ("that many plus one") before Doubling Season ("twice")
  *   strionicOwnTrigger triggers audit: your own Soul Warden trigger on the stack with Strionic Resonator ready: you are asked
  *   spreeModeCost      triggers audit: Caught in the Crossfire's Spree modes say "(+{1})"
+ *   multiBlock         table audit: Palace Guard's block options say blocksMax, and blocking both attackers is accepted
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -583,5 +584,16 @@ final class Reliability033Tests {
         }
         if (d == null) dump("spree", you, 8);
         LiveTests.check(d != null && d.get("options").toString().contains("(+{1})"), "Spree modes show +{1}: " + (d == null ? null : d.get("options")));
+    }
+
+    static void multiBlock() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'block','pick':['Palace Guard blocks Grizzly Bears','Palace Guard blocks Hill Giant']}");
+        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'attack','pick':['Grizzly Bears','Hill Giant']}");
+        MechanicsQaTests.play("palace-guard-blocks.state", false, null, null, you, opp, 60);
+        JsonObject d = null;
+        synchronized (you.received()) { for (JsonObject m : you.received()) if ("block".equals(ScriptPolicy.str(m, "kind"))) { d = m; break; } }
+        if (d == null) dump("block", you, 10);
+        LiveTests.check(d != null && d.get("options").toString().contains("\"blocksMax\":99"), "Palace Guard's options carry blocksMax: " + (d == null ? null : d.get("options")));
+        LiveTests.check(saw(you, "Palace Guard") && !saw(you, "Life: Life: You 20 >"), "both attackers were blocked (no combat damage to you)");
     }
 }

@@ -54,6 +54,21 @@ export function createDecider(ctx) {
   let atk = new Map();                    // attack mode: cardId -> option id
   let defender = null;                    // attack mode: defender for the next clicks
   let blocks = new Map();                 // block mode: blockerId -> option id
+  // 0.3.3 (table audit: Palace Guard, Brave the Sands): a creature that may block several attackers ("blocksMax" > 1) keeps
+  // its further blocks here: blockerId -> Set of option ids (the first block stays in `blocks`)
+  let extraBlocks = new Map();
+  const blocksMax = (d, bid) => { const o = d.options.find(x => x.card?.id === bid && x.blocksMax); return o ? o.blocksMax : 1; };
+  const extraIds = () => [...extraBlocks.values()].flatMap(set => [...set]);
+  const blockCount = () => blocks.size + extraIds().length;
+  /** Another attacker for a blocker that is already blocking: added when it may block more, else null (move it as before). */
+  function addExtraBlock(d, bid, optionId) {
+    if (!blocks.has(bid) || blocks.get(bid) === optionId || blocksMax(d, bid) <= 1) return false;
+    const set = extraBlocks.get(bid) || new Set();
+    if (set.has(optionId)) { set.delete(optionId); if (!set.size) extraBlocks.delete(bid); return true; }   // a second click takes it back
+    if (1 + set.size >= blocksMax(d, bid)) { ctx.toast(`${d.options.find(o => o.id === optionId)?.card?.name || 'It'} can't block any more attackers.`); return true; }
+    set.add(optionId); extraBlocks.set(bid, set);
+    return true;
+  }
   let blockFocus = null;                  // block mode: attacker id chosen first
   let targetSession = null;               // {sourceId, picked: [elements]} while choosing several targets
   let lastAim = null;                     // R30 (m10): the targets of the spell just aimed ({src, names}), for its payment line
@@ -354,7 +369,7 @@ export function createDecider(ctx) {
       setTimeout(() => { if (declHold && !ctx.decision && ctx.state === declHold.state) render(); }, 1550);
     }
     ctx.decision = null;
-    atk = new Map(); blocks = new Map(); blockFocus = null;
+    atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null;
     ctx.arrows.stopAim();
     closeMenu();
     ctx.dialogs.close();
@@ -1763,7 +1778,7 @@ export function createDecider(ctx) {
     // incoming damage (with trample excess) and the lethal warning (QA #20)
     const me = ctx.player(ctx.me);
     const blockersOf = new Map();
-    for (const [bid, oid] of blocks) { const a = d.options.find(o => o.id === oid).attacker.id; if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(bid); }
+    for (const [bid, oid] of [...blocks, ...[...extraBlocks].flatMap(([b2, set]) => [...set].map(o2 => [b2, o2]))]) { const a = d.options.find(o => o.id === oid).attacker.id; if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(bid); }
     let unblocked = 0, trample = 0;
     for (const c of ctx.state.combat || []) {
       if (c.attacking !== ctx.me) continue;
@@ -1782,7 +1797,7 @@ export function createDecider(ctx) {
       const lethal = me && incoming >= me.life;
       chip(`${icon(lethal ? 'warn' : 'heart')} ${incoming} damage to you${trample ? ` (${trample} trample)` : ''}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
     }
-    if (blocks.size) dyn('Clear', () => { blocks.clear(); blockFocus = null; render(); });
+    if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });
     // same-named creatures get a number (Rat Token #1 / #2); hovering a chip lights up both cards
     const label = (id, name, pool) => {
       const same = pool.filter(x => x.name === name).map(x => x.id).sort((a, b) => a - b);
@@ -1833,14 +1848,19 @@ export function createDecider(ctx) {
     }
     const focusName = blockFocus != null ? label(blockFocus, ctx.findCard(blockFocus)?.name || 'it', attackerPool) : '';
     const onFocus = blockFocus != null ? (blockersOf.get(blockFocus) || []).length : 0;
-    const set = blocks.size ? `${blocks.size} block${blocks.size > 1 ? 's' : ''} set. ` : '';
+    const set = blocks.size ? `${blockCount()} block${blockCount() > 1 ? 's' : ''} set. ` : '';
     if (refusedB) els.banner.hidden = true;
     setPrompt(refusedB ? 'Block refused' : 'Declare blockers', (refusedB ? `${capFirst(refusedB.replace(/^Forge says /i, '').replace(/\.?$/, '.'))} ` : '') + (blockFocus == null
-      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blocks.size}).` : 'Click an attacker, then your blocker(s) — or drag a blocker onto an attacker.')
-      : onFocus ? `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blocks.size}).`
+      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : 'Click an attacker, then your blocker(s) — or drag a blocker onto an attacker.')
+      : onFocus ? `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
         : `Now click the creature(s) that block ${focusName}.`), refusedB ? 'tw-bad-prompt' : '');
     if (refusedB) els.prompt.title = 'Forge refused the last block declaration: ' + refusedB;
-    primary(blocks.size ? `Block (${blocks.size})` : 'No blocks', () => {
+    // 0.3.3: the extra blocks of a multi-blocker each get a chip too
+    for (const [bid, set] of extraBlocks) for (const oid of set) {
+      const o = d.options.find(x => x.id === oid);
+      if (o) chip(`${icon('shield')} ${esc(o.card.name)} → ${esc(o.attacker.name)} <span class="tw-dim">(also)</span>`);
+    }
+    primary(blockCount() ? `Block (${blockCount()})` : 'No blocks', () => {
       // R15 table-prompts2: leaving a must-block creature out is refused by Forge: say so first (a second press sends anyway)
       if (mustBLeft.length && !(mustBArm && mustBArm.seq === d.seq && performance.now() - mustBArm.at < 4000)) {
         mustBArm = { seq: d.seq, at: performance.now() };
@@ -1852,7 +1872,7 @@ export function createDecider(ctx) {
       mustBArm = null;
       if (incoming >= (me?.life ?? Infinity) && !confirmLethal) { confirmLethal = true; ctx.toast('That damage is lethal. Press again to take it.'); return; }
       confirmLethal = false;
-      choose([...blocks.values()]);
+      choose([...blocks.values(), ...extraIds()]);
     });
   }
   let mustBArm = null;                    // R15 table-prompts2: {seq, at} of a first press that left a must-block creature out
@@ -1884,7 +1904,7 @@ export function createDecider(ctx) {
       else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast(`${c.name} can't block right now.`);
       return;
     }
-    if (blocks.has(cardId) && (blockFocus == null || d.options.find(o => o.id === blocks.get(cardId)).attacker.id === blockFocus)) { blocks.delete(cardId); return render(); }
+    if (blocks.has(cardId) && (blockFocus == null || d.options.find(o => o.id === blocks.get(cardId)).attacker.id === blockFocus)) { blocks.delete(cardId); extraBlocks.delete(cardId); return render(); }
     if (blockFocus != null && !cands.some(o => o.attacker.id === blockFocus)) {
       // R7 QA: never quietly block a different attacker than the one picked
       ctx.toast(`${ctx.findCard(cardId)?.name || 'That creature'} can't block ${ctx.findCard(blockFocus)?.name || 'that attacker'}.`);
@@ -1892,6 +1912,7 @@ export function createDecider(ctx) {
     }
     const o = cands.find(o => o.attacker.id === blockFocus) || (cands.length === 1 ? cands[0] : null);
     if (!o) return aimBlock(cardId);
+    if (addExtraBlock(d, cardId, o.id)) return render();   // 0.3.3: a multi-blocker blocks one more
     blocks.set(cardId, o.id);
     render();
   }
@@ -1903,7 +1924,7 @@ export function createDecider(ctx) {
     ctx.arrows.startAim(cardEl(blockerId), {
       kind: 'block',
       targetOf: node => { const t = node.closest?.('.tw-card'); return t && valid.has(t) ? t : null; },
-      onPick: t => { ctx.arrows.stopAim(); blocks.set(blockerId, valid.get(t).id); blockFocus = null; render(); onDone && onDone(true); },
+      onPick: t => { ctx.arrows.stopAim(); if (!addExtraBlock(d, blockerId, valid.get(t).id)) blocks.set(blockerId, valid.get(t).id); blockFocus = null; render(); onDone && onDone(true); },
       onCancel: () => { ctx.arrows.stopAim(); render(); onDone && onDone(false); },
       focusList: () => [...valid.keys()],
     });
@@ -2142,7 +2163,7 @@ export function createDecider(ctx) {
   }
   /** Forget everything about the last game's decisions (rematch). */
   function reset() {
-    atk = new Map(); blocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
+    atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
     pending = {}; bottomPlan = null; confirmLethal = false; queued = null; cancelAutoPick();
     loopPick = null; loopHide = null; loopRun = null; loopAfter = null;   // R26 loops
@@ -2168,7 +2189,7 @@ export function createDecider(ctx) {
       return true;
     }
     if (d?.kind === 'attack' && atk.size) { atk.clear(); render(); return true; }
-    if (d?.kind === 'block' && (blockFocus != null || blocks.size)) { blockFocus = null; blocks.clear(); render(); return true; }
+    if (d?.kind === 'block' && (blockFocus != null || blocks.size)) { blockFocus = null; blocks.clear(); extraBlocks.clear(); render(); return true; }
     if (d?.kind === 'payMana' && !(ctx.dialogs.current === d && !ctx.dialogs.minimized)) { const c = d.options.find(o => o.button === 'cancel' || /^cancel/i.test(o.label)); if (c) { choose(c.id); return true; } }   // R15 table-prompts2: a pay-or-else window answers Esc itself
     return false;
   }
