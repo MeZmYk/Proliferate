@@ -551,14 +551,18 @@ final class AppUpdate {
         }
         Path java = helper.resolve("runtime/bin/java.exe");
         if (!Files.exists(java)) java = helper.resolve("runtime/bin/java");
-        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-cp", helper.resolve("bridge.jar").toString(), "mtgar.bridge.Updater",
+        // 0.3.3 (lifecycle audit): the class path relative to the working folder (updates): the JVM reads -cp before our
+        // code runs, and a user name like "Paweł" would arrive as "Pawe?"; the other paths go by environment (ArgsEnv)
+        List<String> cmd = new ArrayList<>(List.of(java.toString(), "-cp", upd.relativize(helper.resolve("bridge.jar")).toString(), "mtgar.bridge.Updater",
                 "--root", root.toString(), "--port", String.valueOf(port), "--from", Release.current(), "--to", v,
                 "--result", Release.resultFile().toString(), "--log", upd.resolve("updater.log").toString(),
                 "--wait-pid", String.valueOf(ProcessHandle.current().pid())));
         String launcher = System.getProperty("proliferate.launcherPid");
         if (launcher != null && launcher.matches("\\d+")) cmd.addAll(List.of("--wait-pid", launcher));
         Files.deleteIfExists(Release.resultFile());
-        new ProcessBuilder(cmd).directory(upd.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        ProcessBuilder upb = new ProcessBuilder();
+        upb.command(ArgsEnv.wrap(cmd, upb.environment()));
+        upb.directory(upd.toFile()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         state = "applying";
         message = "Restarting to update to " + v + "...";
         Thread q = new Thread(() -> {

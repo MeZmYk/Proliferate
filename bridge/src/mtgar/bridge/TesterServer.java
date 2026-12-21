@@ -52,6 +52,7 @@ public final class TesterServer {
     }
 
     public static void main(String[] args) throws Exception {
+        args = ArgsEnv.unwrap(args);   // 0.3.3: paths with non-ASCII letters come by environment (ArgsEnv), before any NIO
         Map<String, String> opt = new LinkedHashMap<>();
         for (int i = 0; i + 1 < args.length; i += 2) opt.put(args[i].replaceFirst("^--", ""), args[i + 1]);
         int port = Integer.parseInt(opt.getOrDefault("port", "7778"));

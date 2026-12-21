@@ -458,7 +458,9 @@ public final class SmartStops {
             boolean me = d == player || (d instanceof Card c && c.getController() == player);
             for (Card a : combat.getAttackersOf(d)) {
                 if (me) n++; else ally++;
-                if (blockers && d == player && !combat.isBlocked(a)) unblockedAtMe += Math.max(0, a.getNetCombatDamage());
+                // 0.3.3 (table audit): a double striker deals its damage twice
+                if (blockers && d == player && !combat.isBlocked(a))
+                    unblockedAtMe += Math.max(0, a.getNetCombatDamage()) * (a.hasDoubleStrike() ? 2 : 1);
             }
         }
         String who = game.getPhaseHandler().getPlayerTurn().getName();
@@ -543,13 +545,11 @@ public final class SmartStops {
                         return "affects everyone";
                 }
                 case Sacrifice -> {
-                    String who = s.getParamOrDefault("Defined", "");
-                    if (who.contains("Player") || who.contains("Opponent")) return "affects everyone";
+                    if (eachPlayer(s.getParamOrDefault("Defined", ""))) return "affects everyone";
                 }
                 case WinsGame -> { if (s.getActivatingPlayer() != me) return "would win the game"; }
                 case LoseLife -> {
-                    String who = s.getParamOrDefault("Defined", "");
-                    if (who.contains("Player") || who.contains("Opponent")) {
+                    if (eachPlayer(s.getParamOrDefault("Defined", ""))) {
                         try {
                             int n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
                             if (n >= me.getLife() && me.canLoseLife()) return "could end the game for you (lose " + n + " life)";
@@ -562,6 +562,15 @@ public final class SmartStops {
             }
         }
         return isMassEffect(sa, me) ? "affects everyone" : null;
+    }
+
+    /**
+     * 0.3.3 (table audit: Braids' "TriggeredPlayer" sacrifices stopped the player on the opponent's own upkeep): "each
+     * player" / "each opponent" only, not one defined player (TriggeredPlayer, Remembered, Targeted...)
+     */
+    static boolean eachPlayer(String defined) {
+        return defined.equals("Player") || defined.equals("Opponent") || defined.equals("Player.Opponent") || defined.equals("Player.nonYou")
+                || defined.equals("Player.OpponentOf You") || defined.equals("OppNonTeammate");
     }
 
     /** A board-wide effect limited to creatures (ValidCards / ChangeType / Valid) only matters if you have creatures. */

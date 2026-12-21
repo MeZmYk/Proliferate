@@ -211,7 +211,8 @@ public class LiveTests {
         // R14 release (ReleaseTests.java): launcher helpers, the game WebSocket's origin guard, update unpack clean-up
         run("releaseLauncherHeap", only, ReleaseTests::launcherHeap);
         run("releaseLauncherFiles", only, ReleaseTests::launcherFiles);
-        run("storeSocketFallback", only, ReleaseTests::storeSocketFallback);   // 0.3.3: Store install "java loop" error (ReleaseTests)
+        run("storeSocketFallback", only, ReleaseTests::storeSocketFallback);
+        run("argsEnvUnicode", only, ReleaseTests::argsEnvUnicode);   // 0.3.3: non-ASCII user names (ReleaseTests)   // 0.3.3: Store install "java loop" error (ReleaseTests)
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)

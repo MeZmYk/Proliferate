@@ -220,6 +220,7 @@ public final class Updater {
      *         [--no-relaunch]
      */
     public static void main(String[] args) throws Exception {
+        args = ArgsEnv.unwrap(args);   // 0.3.3: see ArgsEnv
         Path root = null, result = null, logFile = null;
         List<Long> pids = new ArrayList<>();
         int port = 7778;

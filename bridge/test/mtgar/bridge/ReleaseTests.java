@@ -75,6 +75,26 @@ final class ReleaseTests {
         }
     }
 
+    /**
+     * 0.3.3 (lifecycle audit, BLOCKER): a path with letters outside the code page ("C:\\Users\\Paweł") reaches a child JVM
+     * intact through ArgsEnv (as an argument and as a -D value); a plain ASCII argument is passed unchanged.
+     */
+    static void argsEnvUnicode() throws Exception {
+        String odd = "C:\\Users\\Pawe\u0142 \u0416\u65e5\\Documents\\Proliferate\\decks";
+        String javaExe = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        java.util.List<String> cmd = java.util.List.of(javaExe, "-Dproliferate.test.path=" + odd, "-cp", System.getProperty("java.class.path"),
+                "mtgar.bridge.ArgsEnv", "--my-decks", odd, "--port", "7778");
+        ProcessBuilder pb = new ProcessBuilder();
+        pb.command(ArgsEnv.wrap(cmd, pb.environment()));
+        LiveTests.check(pb.command().stream().allMatch(ArgsEnv::ascii), "every argument passed to the child is ASCII: " + pb.command());
+        Process p = pb.redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        p.waitFor();
+        LiveTests.check(out.contains("\n" + odd) || out.startsWith("--my-decks") && out.contains(odd), "the path arrives intact as an argument: " + out);
+        LiveTests.check(out.contains("prop=" + odd), "and as a -D value: " + out);
+        LiveTests.check(out.contains("7778"), "plain arguments are unchanged");
+    }
+
     /** Log rotation, the remembered-port file and the log tail used in the error message. */
     static void launcherFiles() throws Exception {
         Path dir = Files.createTempDirectory("proliferate-r14-launcher");

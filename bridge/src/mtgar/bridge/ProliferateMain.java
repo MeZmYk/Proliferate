@@ -169,8 +169,7 @@ public final class ProliferateMain {
         // 2026-12-20 Mac app: like the Store build, Forge runs from a copy in the data folder (Proliferate.app stays unchanged:
         // macOS checks an app bundle, and one opened from Downloads may even run from a read-only copy)
         Path forgeRun = Release.storeBuild() || isMac() ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
-        Process server = new ProcessBuilder(cmd).directory(forgeRun.toFile())
-                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        Process server = serverProcess(cmd, forgeRun, log);
         java.util.concurrent.atomic.AtomicReference<Process> current = new java.util.concurrent.atomic.AtomicReference<>(server);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> { Process p = current.get(); if (p != null) p.destroy(); }));
 
@@ -209,7 +208,7 @@ public final class ProliferateMain {
             System.out.println("Restart requested: starting the server again.");
             for (int t = 0; t < 40 && !portFree(port); t++) Thread.sleep(250);   // the old process lets go of the port
             rotate(log);
-            server = new ProcessBuilder(cmd).directory(forgeRun.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            server = serverProcess(cmd, forgeRun, log);
             current.set(server);
             code = server.waitFor();
         }
@@ -221,6 +220,13 @@ public final class ProliferateMain {
         if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
                 + (code == 3 ? " It ran out of memory." : ""), log);
         System.exit(code);
+    }
+
+    /** 0.3.3 (lifecycle audit, BLOCKER): non-ASCII paths go to the server by environment (ArgsEnv), not as arguments. */
+    static Process serverProcess(List<String> cmd, Path forgeRun, Path log) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder();
+        pb.command(ArgsEnv.wrap(cmd, pb.environment()));
+        return pb.directory(forgeRun.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
     }
 
     /** The app window's own browser process started by this launcher, or null (2026-12-20 Mac app: ended with the app). */
