@@ -276,6 +276,8 @@ public class LiveTests {
         if (!only.isEmpty()) for (String t : QaCardsTests.TESTS) if (!t.equals("qaCardsProbe")) run(t, only, () -> QaCardsTests.run(t));
         // R26 loops (LoopTests.java): "This looks like a loop. Keep repeating?" (Vito + Exquisite Blood vs three opponents)
         for (String[] t : LoopTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LoopTests.run(t[0]));
+        // 0.3.3 (EndgameTests.java): finite trigger piles finish, endless loops are draws, records and end screen say how it ended
+        for (String[] t : EndgameTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> EndgameTests.run(t[0]));
         run("wireDeflateSocket", only, WireTests::deflateSocket);   // R15 wire: permessage-deflate on the game WebSocket (WireTests.java)
         run("wireLanFriends", only, WireTests::lanFriends);         // R15 wire: and on the friends' home-network listener
         run("wireRelayFit", only, WireTests::relayFit);             // R15 wire: nothing over the relay's 2 MB frame limit

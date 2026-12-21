@@ -79,3 +79,21 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   scenario `bridge/scenarios/zemo-boast-pips.state`). The desktop jar needs the classes `forge/player/HumanCostDecision*.class`
   swapped in for a local Windows build (as for ComputerUtilMana); the Android build takes forge-gui from the same
   module.
+
+- `forge-game/.../zone/MagicStack.java` (0.3.3, bug hunt: 56 Scute Swarms with Soul Warden ended as a silent draw): two of
+  Forge's guards against endless loops also hit finite turns. (1) "The same mandatory trigger came back more than 50 times
+  before the stack was empty" (`isRepeatingTrigger`): the count is now kept per stack size, and a trigger that comes back on
+  a smaller stack forgets what was counted on a bigger one. A backlog that is being worked off never counts up; an endless
+  loop has a lowest stack size it keeps returning to, so it is still a draw after at most 50 rounds (the limit is unchanged,
+  and a loop that leaves the stack as big or bigger is stopped at exactly the same round as before). (2) "More than 999
+  things on the stack": the biggest pile of triggers that were all waiting at once is allowed on top of the 999 (33 Zulaport
+  Cutthroats dying together = 1,089), up to 4,000 of them (4,900 took 107 s and 227 MB on the test PC, 1,089 took 7 s). A
+  stack that grows bit by bit still stops at 999. Tests: `LiveTests endgameScute endgameNested endgameBigPile endgameLoop
+  endgameLoopGrows endgameLoopNobody` (bridge/test/mtgar/bridge/EndgameTests.java). Plain Java. The desktop jar needs the
+  class `forge/game/zone/MagicStack.class` swapped in for a local build; the Android build takes it from forge-game's jar.
+- `forge-ai/.../ComputerUtilMana.java` (0.3.3): AI seats add up the damage their own mana sources deal them (City of Brass,
+  Ancient Tomb) over one payment at 10 life or less, and don't use the one that would kill them. Forge checked each source
+  alone, so at 2 life the AI tapped two Cities of Brass and died. Only for AI players: a person's Auto is checked in the
+  bridge. `forge-ai/.../ability/PermanentAi.java` (0.3.3): the check "don't cast a permanent whose upkeep life loss would
+  kill you" now also sees a fixed loss that comes after something else (Phyrexian Arena: draw, then lose 1). Tests:
+  `LiveTests endgameAiOwnLands endgameAiArena`.
