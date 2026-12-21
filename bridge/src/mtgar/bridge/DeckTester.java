@@ -78,6 +78,8 @@ public final class DeckTester {
          * Its summary says "houseRules":true and its games are not stored as the deck's measured games (CurveStats).
          */
         public boolean houseRules = false;
+        /** 0.3.2: the screen that started the run ("test", "curve", "optimize"), saved in summary.json for Past runs */
+        public String source;
     }
 
     /** Live progress, read by the /tester page. */

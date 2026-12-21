@@ -66,6 +66,7 @@ export const api = {
   gameStop: () => post('/api/game/stop', {}),
   openDeckFolder: () => post('/api/deck/open-folder', {}),
   cancelRun: () => post('/api/run/cancel', {}),
+  testHistory: id => get('/api/test-history' + (id ? '?id=' + encodeURIComponent(id) : '')),   // 0.3.2: Past runs
   // R8: rename never overwrites; delete moves the file to the decks folder's .trash; restore brings it back
   renameDeck: (from, to) => post('/api/deck/rename', { from, to }),
   deleteDeck: file => post('/api/deck/delete', { file }),

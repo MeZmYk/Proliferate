@@ -433,6 +433,8 @@ public final class TesterServer {
             json(ex, run(body(ex)));
         } else if (path.equals("/api/run/cancel") && ex.getRequestMethod().equals("POST")) {
             json(ex, cancel());
+        } else if (path.equals("/api/test-history")) {   // 0.3.2: Past runs of Test vs AI (?id=... = one run's summary)
+            json(ex, testHistory(AppServer.query(ex, "id")));
         } else if (path.startsWith("/results/")) {
             File f = new File(results, path.substring("/results/".length())).getCanonicalFile();
             if (!f.toPath().startsWith(results.getCanonicalFile().toPath()) || !f.isFile()) {
@@ -732,6 +734,70 @@ public final class TesterServer {
         return o;
     }
 
+    /**
+     * 0.3.2 (Savon: "save the Test vs AI result history"): the runs already saved as results/<time>_<deck>/summary.json.
+     * Without an id: the newest 60 runs of Test vs AI (runs saved before 0.3.2 have no "source" and are listed too),
+     * each with its standings. With an id (a folder name, nothing else): that run's whole summary.
+     */
+    JsonObject testHistory(String id) {
+        JsonObject out = new JsonObject();
+        File root = results;
+        if (id != null && !id.isBlank()) {
+            if (!id.matches("[A-Za-z0-9_.-]{1,160}") || id.startsWith(".")) { out.addProperty("error", "no such run"); return out; }
+            File f = new File(new File(root, id), "summary.json");
+            try {
+                JsonObject s = com.google.gson.JsonParser.parseString(Files.readString(f.toPath())).getAsJsonObject();
+                s.addProperty("id", id);
+                return s;
+            } catch (Exception e) {
+                out.addProperty("error", "no such run");
+                return out;
+            }
+        }
+        JsonArray runs = new JsonArray();
+        File[] dirs = root.listFiles(File::isDirectory);
+        if (dirs != null) {
+            java.util.Arrays.sort(dirs, (a, b) -> b.getName().compareTo(a.getName()));   // folder names start with the time
+            for (File d : dirs) {
+                if (runs.size() >= 60) break;
+                File f = new File(d, "summary.json");
+                if (!f.isFile()) continue;
+                try {
+                    JsonObject s = com.google.gson.JsonParser.parseString(Files.readString(f.toPath())).getAsJsonObject();
+                    String src = s.has("source") ? s.get("source").getAsString() : null;
+                    if (src != null && !src.equals("test")) continue;   // the Real curve's and Optimize's quick games
+                    JsonObject r = new JsonObject();
+                    r.addProperty("id", d.getName());
+                    r.addProperty("when", s.has("finishedAt") ? s.get("finishedAt").getAsString()
+                            : java.time.Instant.ofEpochMilli(f.lastModified()).toString());
+                    for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules"))
+                        if (s.has(k)) r.add(k, s.get(k));
+                    if (s.has("seats")) {
+                        JsonArray seats = new JsonArray();
+                        for (JsonElement e : s.getAsJsonArray("seats")) {
+                            JsonObject o = e.getAsJsonObject(), t = new JsonObject();
+                            for (String k : List.of("seat", "deck", "wins", "losses", "draws", "winRate", "varied")) if (o.has(k)) t.add(k, o.get(k));
+                            seats.add(t);
+                        }
+                        r.add("seats", seats);
+                    }
+                    runs.add(r);
+                } catch (Exception e) {
+                    // a half-written or old summary: left out
+                }
+            }
+        }
+        out.add("runs", runs);
+        return out;
+    }
+
+    /** 0.3.2: a seat's deck in words for a message: "Firesong v6b", "the pasted list", "Science!" */
+    static String seatLabel(String spec) {
+        if (spec.startsWith("pasted:")) return "the pasted list";
+        if (spec.startsWith("precon:")) return spec.substring(7);
+        return spec.replaceFirst("(?i)\\.(txt|dck|dec)$", "");
+    }
+
     static DeckImport.Result parsePasted(JsonObject req, boolean commander) {
         List<String> chosen = new java.util.ArrayList<>();
         if (req.has("commanders")) for (JsonElement e : req.getAsJsonArray("commanders")) chosen.add(e.getAsString());
@@ -782,35 +848,46 @@ public final class TesterServer {
         // "houseRules":true (the run is then tagged and kept out of the deck's measured games); rivals are unchanged
         cfg.houseRules = HouseRules.flag(req);
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
-        String first = cfg.seats.isEmpty() ? "random" : cfg.seats.get(0);
         // 2026-12-18 owner: a Commander-format test never runs your deck without its commander: say so at once (a deck
-        // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is)
-        if (cfg.commander && !first.trim().toLowerCase().startsWith("random") && LiveGame.forgeReady()) {
-            String why = null;
-            try {
-                forge.deck.Deck d = new DeckTester(cfg, new DeckTester.Progress()).resolve(first, new java.util.Random(0));
-                if (d != null && d.getCommanders().isEmpty()) why = "Your deck has no commander";
-            } catch (RuntimeException e) {
-                if (e.getMessage() != null && e.getMessage().contains("no commander")) why = "Your deck (" + e.getMessage().replaceFirst(":.*$", "") + ") has no commander";
-            }
-            if (why != null) {
-                out.addProperty("error", why + ", so a Commander test cannot run. Pick one in the Commander box under the list"
-                        + " (or mark it *CMDR* in the list), then try again.");
-                out.addProperty("noCommander", true);
-                return out;
-            }
-        }
-        if (!cfg.houseRules && !first.trim().toLowerCase().startsWith("random") && LiveGame.forgeReady()) {
-            try {
-                forge.deck.Deck d = new DeckTester(cfg, new DeckTester.Progress()).resolve(first, new java.util.Random(0));
-                List<String> banned = HouseRules.banned(fmt, d);
-                if (!banned.isEmpty()) {
-                    out.addProperty("error", HouseRules.refusal("Your deck", banned));
-                    out.addProperty("banned", true);
+        // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is).
+        // 0.3.2 (AI vs AI with your decks): every seat that holds one of your decks is checked, not only seat 1, and the
+        // message names the seat. Precons and random seats are Forge's own lists: not checked.
+        if (LiveGame.forgeReady()) {
+            for (int i = 0; i < cfg.seats.size(); i++) {
+                String spec = cfg.seats.get(i).trim();
+                String lower = spec.toLowerCase(java.util.Locale.ROOT);
+                if (lower.startsWith("random") || (i > 0 && lower.startsWith("precon:"))) continue;
+                String who = i == 0 ? "Your deck" : "Seat " + (i + 1) + " (" + seatLabel(spec) + ")";
+                forge.deck.Deck d;
+                try {
+                    d = new DeckTester(cfg, new DeckTester.Progress()).resolve(spec, new java.util.Random(0));
+                } catch (RuntimeException e) {
+                    if (cfg.commander && e.getMessage() != null && e.getMessage().contains("no commander")) {
+                        out.addProperty("error", (i == 0 ? "Your deck (" + e.getMessage().replaceFirst(":.*$", "") + ")" : who)
+                                + " has no commander, so a Commander test cannot run. Pick one in the Commander box under the list"
+                                + " (or mark it *CMDR* in the list), then try again.");
+                        out.addProperty("noCommander", true);
+                        if (i > 0) out.addProperty("seat", i + 1);
+                        return out;
+                    }
+                    continue;   // a deck problem: DeckTester reports it as before
+                }
+                if (cfg.commander && d != null && d.getCommanders().isEmpty()) {
+                    out.addProperty("error", who + " has no commander, so a Commander test cannot run. Pick one in the Commander box"
+                            + " under the list (or mark it *CMDR* in the list), then try again.");
+                    out.addProperty("noCommander", true);
+                    if (i > 0) out.addProperty("seat", i + 1);
                     return out;
                 }
-            } catch (RuntimeException e) {
-                // a deck problem: DeckTester reports it as before
+                if (!cfg.houseRules && d != null) {
+                    List<String> banned = HouseRules.banned(fmt, d);
+                    if (!banned.isEmpty()) {
+                        out.addProperty("error", HouseRules.refusal(who, banned));
+                        out.addProperty("banned", true);
+                        if (i > 0) out.addProperty("seat", i + 1);
+                        return out;
+                    }
+                }
             }
         }
         DeckTester.Progress p = new DeckTester.Progress();
@@ -819,7 +896,7 @@ public final class TesterServer {
         // R18 lab: the screen that started the run, so the Deck Lab can say whose results these are
         if (req.has("source") && req.get("source").isJsonPrimitive()) {
             String src = req.get("source").getAsString();
-            if (src.matches("[a-z]{1,16}")) p.source = src;
+            if (src.matches("[a-z]{1,16}")) { p.source = src; cfg.source = src; }
         }
         progress = p;
         Thread t = new Thread(() -> {
