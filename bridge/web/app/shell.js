@@ -17,6 +17,7 @@ const ROUTES = {
   settings: () => import('./views/settings.js'),
   support: () => import('./views/support.js'),
   about: () => import('./views/about.js'),
+  tournament: () => import('./views/tournament.js'),   // 0.3.2: AI tournaments; only from the quiet link under Test vs AI
 };
 const ORDER = ['home', 'play', 'decks', 'lab', 'settings', 'support', 'about'];
 
@@ -137,7 +138,7 @@ async function route() {
   main.replaceChildren(view);
   main.scrollTop = 0;
   current = name;
-  const titles = { home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help' };
+  const titles = { home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help', tournament: 'Tournament' };
   document.title = `${titles[name]} · Proliferate`;
   try {
     cleanup = await mod.render(view, params) || null;
@@ -153,7 +154,7 @@ async function route() {
 // ------------------------------------------------------------------ R9: back navigation
 // Every in-app history entry carries its depth (history.state.appIdx), so Back knows whether there is an app screen
 // to return to; with none (a fresh start, a reload at depth 0) it goes to the screen's parent instead.
-const PARENT = { lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', settings: '#/home', support: '#/home', about: '#/home' };
+const PARENT = { lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', settings: '#/home', support: '#/home', about: '#/home', tournament: '#/lab?tab=test&pick=1' };
 let appIdx = 0, navClicked = null;
 /** Records the entry's depth (and whether it was opened from the left menu); returns that menu flag. */
 function noteHistory() {

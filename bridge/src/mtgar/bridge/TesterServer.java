@@ -35,6 +35,13 @@ import com.sun.net.httpserver.HttpServer;
 public final class TesterServer {
     private final File myDecks, results, page;
     private volatile DeckTester.Progress progress = new DeckTester.Progress();
+    /** 0.3.2: the AI tournament running or last run (null = none since the server started). */
+    volatile Tournament tournament;
+
+    boolean tournamentActive() {
+        Tournament t = tournament;
+        return t != null && ("running".equals(t.status) || "paused".equals(t.status) || "starting".equals(t.status));
+    }
     /** The desktop app's routes (/app, /pic, /api/game/..., see AppServer); null = deck tester only. */
     private AppServer app;
 
@@ -258,7 +265,7 @@ public final class TesterServer {
                 if (seen == 0) continue;
                 long idle = (System.currentTimeMillis() - seen) / 1000;
                 if (idle < seconds && !pageClosed) continue;
-                boolean testing = progress.status.equals("running") || progress.status.equals("starting");
+                boolean testing = progress.status.equals("running") || progress.status.equals("starting") || tournamentActive();   // 0.3.2: + tournaments
                 boolean playing = false;
                 try {
                     playing = app != null && app.status().get("running").getAsBoolean();
@@ -433,6 +440,27 @@ public final class TesterServer {
             json(ex, run(body(ex)));
         } else if (path.equals("/api/run/cancel") && ex.getRequestMethod().equals("POST")) {
             json(ex, cancel());
+        } else if (path.equals("/api/tournament/start") && ex.getRequestMethod().equals("POST")) {   // 0.3.2: AI tournaments
+            json(ex, startTournament(body(ex)));
+        } else if (path.equals("/api/tournament/status")) {
+            Tournament t = tournament;
+            JsonObject st = t == null ? new JsonObject() : t.state();
+            if (t == null) st.addProperty("status", "idle");
+            json(ex, st);
+        } else if (path.equals("/api/tournament/pause") && ex.getRequestMethod().equals("POST")) {
+            Tournament t = tournament;
+            if (t != null) t.pause(true);
+            json(ex, t == null ? new JsonObject() : t.state());
+        } else if (path.equals("/api/tournament/resume") && ex.getRequestMethod().equals("POST")) {
+            Tournament t = tournament;
+            if (t != null) t.pause(false);
+            json(ex, t == null ? new JsonObject() : t.state());
+        } else if (path.equals("/api/tournament/cancel") && ex.getRequestMethod().equals("POST")) {
+            Tournament t = tournament;
+            if (t != null && tournamentActive()) t.cancel();
+            json(ex, t == null ? new JsonObject() : t.state());
+        } else if (path.equals("/api/tournament/estimate")) {
+            json(ex, Tournament.estimateBasis(results));
         } else if (path.equals("/api/test-history")) {   // 0.3.2: Past runs of Test vs AI (?id=... = one run's summary)
             json(ex, testHistory(AppServer.query(ex, "id")));
         } else if (path.startsWith("/results/")) {
@@ -735,6 +763,57 @@ public final class TesterServer {
     }
 
     /**
+     * 0.3.2: POST /api/tournament/start {"decks":[specs], "rounds", "gamesPerPod", "finalTable", "format", "maxRounds",
+     * "maxMinutes", "threads", "strongAi", "aiThinkSeconds", "seed", "houseRules"}. Specs as /api/run: "file.txt" or
+     * "precon:Name" (random seats are not offered: a tournament is about named decks).
+     */
+    synchronized JsonObject startTournament(JsonObject req) {
+        JsonObject out = new JsonObject();
+        if (tournamentActive()) { out.addProperty("error", "a tournament is already running"); return out; }
+        if ("running".equals(progress.status) || "starting".equals(progress.status) || "cancelling".equals(progress.status)) {
+            out.addProperty("error", "a Test vs AI run is going; wait for it or cancel it first");
+            return out;
+        }
+        Tournament.Config tc = new Tournament.Config();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        if (req.has("decks") && req.get("decks").isJsonArray())
+            for (JsonElement e : req.getAsJsonArray("decks")) if (e.isJsonPrimitive()) seen.add(e.getAsString().trim());
+        seen.removeIf(x -> x.isEmpty() || x.toLowerCase(java.util.Locale.ROOT).startsWith("random"));
+        tc.decks.addAll(seen);
+        int n = tc.decks.size();
+        if (n < Tournament.MIN_DECKS || n > Tournament.MAX_DECKS || n == 5) {
+            out.addProperty("error", n == 5 ? "Pick 4 decks, or 6 or more (5 can't be split into pods of 3 or 4)."
+                    : "Pick between " + Tournament.MIN_DECKS + " and " + Tournament.MAX_DECKS + " different decks (now " + n + ").");
+            return out;
+        }
+        tc.rounds = req.has("rounds") ? Math.max(1, Math.min(8, req.get("rounds").getAsInt())) : 3;
+        tc.gamesPerPod = req.has("gamesPerPod") && req.get("gamesPerPod").getAsInt() >= 3 ? 3 : 1;
+        tc.finalTable = !req.has("finalTable") || req.get("finalTable").getAsBoolean();
+        DeckTester.Config b = tc.base;
+        b.myDecks = myDecks.getPath();
+        b.results = results.getPath();
+        if (req.has("format")) b.commander = !"constructed".equalsIgnoreCase(req.get("format").getAsString());
+        if (req.has("maxMinutes")) b.maxSeconds = 60 * Math.max(1, req.get("maxMinutes").getAsInt());
+        if (req.has("maxRounds")) b.maxRounds = req.get("maxRounds").getAsInt();
+        if (req.has("seed")) b.seed = req.get("seed").getAsLong();
+        if (req.has("strongAi")) b.strongAi = req.get("strongAi").getAsBoolean();
+        if (req.has("aiThinkSeconds")) b.aiThinkSeconds = Math.max(0, req.get("aiThinkSeconds").getAsInt());
+        b.houseRules = HouseRules.flag(req);
+        tc.threads = req.has("threads") ? Math.max(1, Math.min(maxGameThreads(), req.get("threads").getAsInt())) : Math.min(2, maxGameThreads());
+        String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
+        b.seats.addAll(tc.decks);
+        JsonObject refused = checkSeats(b, fmt, out, true);
+        if (refused != null) return refused;
+        b.seats.clear();
+        Tournament t = new Tournament(tc);
+        tournament = t;
+        Thread th = new Thread(t::run, "tournament");
+        th.setDaemon(true);
+        th.start();
+        return t.state();
+    }
+
+    /**
      * 0.3.2 (Savon: "save the Test vs AI result history"): the runs already saved as results/<time>_<deck>/summary.json.
      * Without an id: the newest 60 runs of Test vs AI (runs saved before 0.3.2 have no "source" and are listed too),
      * each with its standings. With an id (a folder name, nothing else): that run's whole summary.
@@ -765,13 +844,18 @@ public final class TesterServer {
                 try {
                     JsonObject s = com.google.gson.JsonParser.parseString(Files.readString(f.toPath())).getAsJsonObject();
                     String src = s.has("source") ? s.get("source").getAsString() : null;
-                    if (src != null && !src.equals("test")) continue;   // the Real curve's and Optimize's quick games
+                    if (src != null && !src.equals("test") && !src.equals("tournament")) continue;   // the Real curve's and Optimize's quick games
                     JsonObject r = new JsonObject();
                     r.addProperty("id", d.getName());
                     r.addProperty("when", s.has("finishedAt") ? s.get("finishedAt").getAsString()
                             : java.time.Instant.ofEpochMilli(f.lastModified()).toString());
-                    for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules"))
+                    for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules", "champion", "rounds", "status"))
                         if (s.has(k)) r.add(k, s.get(k));
+                    if ("tournament".equals(src)) {   // 0.3.2: an AI tournament: its standings (points) instead of seats
+                        r.addProperty("kind", "tournament");
+                        if (s.has("decks") && s.get("decks").isJsonPrimitive()) r.add("decks", s.get("decks"));
+                        if (s.has("standings")) r.add("standings", s.get("standings"));
+                    }
                     if (s.has("seats")) {
                         JsonArray seats = new JsonArray();
                         for (JsonElement e : s.getAsJsonArray("seats")) {
@@ -789,6 +873,56 @@ public final class TesterServer {
         }
         out.add("runs", runs);
         return out;
+    }
+
+    /**
+     * 0.3.2: every seat that holds one of your decks has its commander (Commander formats) and no banned card (unless
+     * house rules): the refusal names the seat. Precons and random seats are Forge's own lists. null = all fine.
+     * Used by Test vs AI (seat 1 = "Your deck") and by tournaments (every deck is a "seat").
+     */
+    static JsonObject checkSeats(DeckTester.Config cfg, String fmt, JsonObject out) { return checkSeats(cfg, fmt, out, false); }
+
+    /** event = a tournament's decks: precons are skipped everywhere, the refusal names the deck, not a seat. */
+    static JsonObject checkSeats(DeckTester.Config cfg, String fmt, JsonObject out, boolean event) {
+        if (LiveGame.forgeReady()) {
+            for (int i = 0; i < cfg.seats.size(); i++) {
+                String spec = cfg.seats.get(i).trim();
+                String lower = spec.toLowerCase(java.util.Locale.ROOT);
+                if (lower.startsWith("random") || ((event || i > 0) && lower.startsWith("precon:"))) continue;
+                String who = event ? "The deck " + seatLabel(spec) : i == 0 ? "Your deck" : "Seat " + (i + 1) + " (" + seatLabel(spec) + ")";
+                forge.deck.Deck d;
+                try {
+                    d = new DeckTester(cfg, new DeckTester.Progress()).resolve(spec, new java.util.Random(0));
+                } catch (RuntimeException e) {
+                    if (cfg.commander && e.getMessage() != null && e.getMessage().contains("no commander")) {
+                        out.addProperty("error", (i == 0 && !event ? "Your deck (" + e.getMessage().replaceFirst(":.*$", "") + ")" : who)
+                                + " has no commander, so a Commander test cannot run. Pick one in the Commander box under the list"
+                                + " (or mark it *CMDR* in the list), then try again.");
+                        out.addProperty("noCommander", true);
+                        if (i > 0 && !event) out.addProperty("seat", i + 1);
+                        return out;
+                    }
+                    continue;   // a deck problem: DeckTester reports it as before
+                }
+                if (cfg.commander && d != null && d.getCommanders().isEmpty()) {
+                    out.addProperty("error", who + " has no commander, so a Commander test cannot run. Pick one in the Commander box"
+                            + " under the list (or mark it *CMDR* in the list), then try again.");
+                    out.addProperty("noCommander", true);
+                    if (i > 0 && !event) out.addProperty("seat", i + 1);
+                    return out;
+                }
+                if (!cfg.houseRules && d != null) {
+                    List<String> banned = HouseRules.banned(fmt, d);
+                    if (!banned.isEmpty()) {
+                        out.addProperty("error", HouseRules.refusal(who, banned));
+                        out.addProperty("banned", true);
+                        if (i > 0 && !event) out.addProperty("seat", i + 1);
+                        return out;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** 0.3.2: a seat's deck in words for a message: "Firesong v6b", "the pasted list", "Science!" */
@@ -810,6 +944,10 @@ public final class TesterServer {
         if ("running".equals(progress.status) || "cancelling".equals(progress.status)) {
             out.addProperty("error", "cancelling".equals(progress.status) ? "the last test is still stopping; try again in a moment"
                     : "a test is already running");
+            return out;
+        }
+        if (tournamentActive()) {   // 0.3.2: one AI event at a time (they share the CPU and Forge)
+            out.addProperty("error", "a tournament is running (Deck Lab > Simulate a tournament); wait for it or cancel it first");
             return out;
         }
         DeckTester.Config cfg = new DeckTester.Config();
@@ -852,44 +990,8 @@ public final class TesterServer {
         // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is).
         // 0.3.2 (AI vs AI with your decks): every seat that holds one of your decks is checked, not only seat 1, and the
         // message names the seat. Precons and random seats are Forge's own lists: not checked.
-        if (LiveGame.forgeReady()) {
-            for (int i = 0; i < cfg.seats.size(); i++) {
-                String spec = cfg.seats.get(i).trim();
-                String lower = spec.toLowerCase(java.util.Locale.ROOT);
-                if (lower.startsWith("random") || (i > 0 && lower.startsWith("precon:"))) continue;
-                String who = i == 0 ? "Your deck" : "Seat " + (i + 1) + " (" + seatLabel(spec) + ")";
-                forge.deck.Deck d;
-                try {
-                    d = new DeckTester(cfg, new DeckTester.Progress()).resolve(spec, new java.util.Random(0));
-                } catch (RuntimeException e) {
-                    if (cfg.commander && e.getMessage() != null && e.getMessage().contains("no commander")) {
-                        out.addProperty("error", (i == 0 ? "Your deck (" + e.getMessage().replaceFirst(":.*$", "") + ")" : who)
-                                + " has no commander, so a Commander test cannot run. Pick one in the Commander box under the list"
-                                + " (or mark it *CMDR* in the list), then try again.");
-                        out.addProperty("noCommander", true);
-                        if (i > 0) out.addProperty("seat", i + 1);
-                        return out;
-                    }
-                    continue;   // a deck problem: DeckTester reports it as before
-                }
-                if (cfg.commander && d != null && d.getCommanders().isEmpty()) {
-                    out.addProperty("error", who + " has no commander, so a Commander test cannot run. Pick one in the Commander box"
-                            + " under the list (or mark it *CMDR* in the list), then try again.");
-                    out.addProperty("noCommander", true);
-                    if (i > 0) out.addProperty("seat", i + 1);
-                    return out;
-                }
-                if (!cfg.houseRules && d != null) {
-                    List<String> banned = HouseRules.banned(fmt, d);
-                    if (!banned.isEmpty()) {
-                        out.addProperty("error", HouseRules.refusal(who, banned));
-                        out.addProperty("banned", true);
-                        if (i > 0) out.addProperty("seat", i + 1);
-                        return out;
-                    }
-                }
-            }
-        }
+        JsonObject refused = checkSeats(cfg, fmt, out);
+        if (refused != null) return refused;
         DeckTester.Progress p = new DeckTester.Progress();
         p.status = "starting";
         p.total = cfg.games;

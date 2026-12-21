@@ -62,6 +62,12 @@ public class LiveTests {
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
+        run("tournamentSchedule", only, TournamentTests::tournamentSchedule);    // 0.3.2 tournaments (TournamentTests)
+        run("tournamentRanking", only, TournamentTests::tournamentRanking);
+        run("tournamentEstimate", only, TournamentTests::tournamentEstimate);
+        run("tournamentRefusals", only, TournamentTests::tournamentRefusals);
+        run("tournamentLiveSmall", only, TournamentTests::tournamentLiveSmall);
+        run("tournamentCancel", only, TournamentTests::tournamentCancel);
         run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
         run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
         run("speedShortcuts", only, LiveTests::speedShortcuts);

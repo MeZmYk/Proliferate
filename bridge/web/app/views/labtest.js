@@ -136,6 +136,7 @@ export function renderTest(body, ctx) {
         </div>
         <p class="small" id="capWarn" role="status" style="color:var(--warn);margin:10px 0 0" hidden></p></details>
       <div class="row" style="margin-top:20px"><button class="btn lg primary" id="run">${icon('flask')} Run test</button><button class="btn lg" id="watchGame" title="Forge's AI plays this deck while you watch from behind its seat (its hand face up), against these opponents. You can pause, change the speed and leave at any time.">${icon('hand')} Watch AI play it</button><!-- R19 screens: same name and tooltip as Play setup's button (was "Watch a game") --><span id="runErr" class="small" style="color:var(--bad)"></span></div>
+      <div style="margin-top:12px"><a href="#/tournament" class="small dim" style="text-decoration:underline;text-underline-offset:3px" id="tourLink" title="An AI-only event between the decks you pick: rounds of 4-player pods, then a final table">Simulate a tournament…</a></div><!-- 0.3.2 (owner: available, not forced) -->
       <p class="tiny dim" id="runSummary" style="margin:8px 0 0"></p>
     </div>
     <div id="progress" hidden></div>
@@ -178,7 +179,8 @@ export function renderTest(body, ctx) {
     if (!runs.length) { list.innerHTML = '<p class="small dim">No runs yet.</p>'; return; }
     list.innerHTML = '';
     for (const run of runs) {
-      const names = (run.seats || []).map(x => x.deck);
+      const tour = run.kind === 'tournament';   // 0.3.2: an AI tournament (Simulate a tournament…)
+      const names = tour ? [`Tournament · ${run.decks || (run.standings || []).length} decks${run.champion ? ` · winner ${run.champion}` : ''}`] : (run.seats || []).map(x => x.deck);
       const btn = h(`<button type="button" class="btn sm ghost tpast-row" aria-expanded="false"><span>${esc(when(run.when))} · ${esc(nGames(run.games || 0))}</span>
         <span class="dim" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(names.length ? names.join(', ') : run.yourDeck || '')}</span></button>`);
       const panel = h('<div class="tpast-run" hidden></div>');
@@ -187,6 +189,12 @@ export function renderTest(body, ctx) {
         panel.hidden = !open;
         btn.setAttribute('aria-expanded', String(open));
         if (!open || panel.dataset.done) return;
+        if (tour) {
+          const { tourTable } = await import('./tournament.js');
+          panel.innerHTML = (run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) : '<p class="small dim">No standings saved for this event.</p>';
+          panel.dataset.done = '1';
+          return;
+        }
         let seats = run.seats;
         if (!seats) {   // a run saved before 0.3.2: its per-deck rows (no seat numbers)
           try {
