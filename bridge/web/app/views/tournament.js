@@ -68,8 +68,17 @@ export function tourTable(rows, { points = true, champion = '' } = {}) {
   </tbody></table>`;
 }
 
-function podsHtml(st) {
-  const pod = (p, title) => `<div class="pod"><b>${esc(title)}</b>${p.seats ? ' · ' + p.seats.map(s => `${esc(s.deck)} <span class="dim">${s.wins}W${s.draws ? ` ${s.draws}D` : ''}</span>`).join(' · ') : ' <span class="dim">playing…</span>'}</div>`;
+/** 0.3.3: what a pod's row says besides its results: failed games (left out of the points), why it stopped early. */
+export function podNotes(p) {
+  const bits = [];
+  if (p.errors) bits.push(`${gamesWord(p.errors)} failed (engine error), not counted`);
+  if (p.note) bits.push(String(p.note));
+  return bits.length ? ` <span style="color:var(--warn)">· ${esc(bits.join('. '))}</span>` : '';
+}
+
+export function podsHtml(st) {
+  const active = st.status === 'running' || st.status === 'paused' || st.status === 'starting';
+  const pod = (p, title) => `<div class="pod"><b>${esc(title)}</b>${p.seats ? ' · ' + p.seats.map(s => `${esc(s.deck)} <span class="dim">${s.wins}W${s.draws ? ` ${s.draws}D` : ''}</span>`).join(' · ') : ` <span class="dim">${active ? 'playing…' : 'no game finished'}</span>`}${podNotes(p)}</div>`;
   const rounds = (st.roundsLog || []).map(r => `<div><div class="small" style="font-weight:600;margin-top:6px">Round ${r.round}</div><div class="pods">${(r.pods || []).map(p => pod(p, `Pod ${p.pod}`)).join('')}</div></div>`).join('');
   return rounds + (st.final ? `<div><div class="small" style="font-weight:600;margin-top:6px">Final table</div><div class="pods">${pod(st.final, 'Top 4')}</div></div>` : '');
 }
@@ -106,7 +115,9 @@ export async function render(view) {
     const n = o.decks.length;
     const ok = n >= MIN && n <= MAX && n !== 5;
     const games = plannedGames(n, o.rounds, o.gamesPerPod, o.finalTable);
-    const secs = estimateSeconds(n, o.rounds, o.gamesPerPod, o.finalTable, o.threads, basis.gameThreadSeconds);
+    const own = o.strongAi && basis.strongFromRuns;   // 0.3.3: Strong AI games are timed from your Strong AI runs
+    const perGame = own ? basis.strongGameThreadSeconds : basis.gameThreadSeconds, fromRuns = own ? basis.strongFromRuns : basis.fromRuns;
+    const secs = estimateSeconds(n, o.rounds, o.gamesPerPod, o.finalTable, o.threads, perGame);
     const pods = podSizes(n);
     body.innerHTML = `
       <div class="step"><div class="num">1</div><div class="grow">
@@ -139,7 +150,7 @@ export async function render(view) {
         </div></details>
       <div class="est" style="margin-left:38px">${ok
         ? `<b>${n} decks · ${o.rounds} rounds × ${pods.length} pod${pods.length === 1 ? '' : 's'} × ${gamesWord(o.gamesPerPod)}${o.finalTable && n > 4 ? ' + final table 3 games' : ''} = ${gamesWord(games)}</b><br>
-           <span class="small dim">About <b style="color:var(--ink)">${minutes(secs)}</b> on this PC (${basis.fromRuns ? `from your last ${basis.fromRuns} test run${basis.fromRuns === 1 ? '' : 's'}` : 'measured on a typical PC'}: about <b style="color:var(--ink)">${Math.round(basis.gameThreadSeconds / Math.min(o.threads, 2))} s</b> per 4-player game with ${o.threads} at once; one long game can add a few minutes).</span>`
+           <span class="small dim">About <b style="color:var(--ink)">${minutes(secs)}</b> on this PC (${fromRuns ? `from your last ${fromRuns} ${own ? 'Strong AI ' : ''}test run${fromRuns === 1 ? '' : 's'}` : 'measured on a typical PC'}: about <b style="color:var(--ink)">${Math.round(perGame / Math.min(o.threads, 2))} s</b> per 4-player game with ${o.threads} at once; one long game can add a few minutes${o.strongAi && !own ? '; Strong AI takes longer than this' : ''}).</span>`
         : `<span class="small">${n === 5 ? 'Pick one more deck (or one fewer): 5 decks can\'t be split into pods of 3 or 4.' : `Pick at least ${MIN} decks to see how long it takes.`}</span>`}</div>
       <div class="row" style="margin:18px 0 0 38px"><button type="button" class="btn lg primary" id="start"${ok ? '' : ' disabled'}>${icon('flask')} Start tournament</button><span id="startErr" class="small" style="color:var(--bad)"></span></div>`;
     bindSetup();
@@ -204,13 +215,15 @@ export async function render(view) {
           : `<button type="button" class="btn sm" data-pause title="The games in progress finish first">Pause</button>`}
           <button type="button" class="btn sm" data-cancel>${icon('close', 'sm')} Cancel</button></span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="small dim">${st.gamesDone} of ${gamesWord(st.gamesTotal)} · ${minutes(elapsed)} elapsed${st.gamesDone ? ` · about ${minutes(left)} left` : ''}. You can leave this screen; it keeps running.</div>`
+      <div class="small dim">${st.gamesDone} of ${gamesWord(st.gamesTotal)} · ${minutes(elapsed)} elapsed${st.gamesDone ? ` · about ${minutes(left)} left` : ''}. You can leave this screen; it keeps running. Closing Proliferate stops it and saves the finished games.</div>`
       : `
       ${champ ? `<div class="champ">${icon('star')}<div><div class="small dim">Tournament winner (final table)</div><b style="font-size:18px">${esc(champ)}</b></div></div>` : ''}
-      <div class="row between"><b>${st.status === 'cancelled' ? 'Cancelled' : st.status === 'error' ? 'Stopped by an error' : 'Finished'} · ${st.decks} decks · ${gamesWord(st.gamesDone)}</b>
+      <div class="row between"><b>${st.status === 'cancelled' ? 'Cancelled' : st.status === 'error' ? 'Stopped by an error' : 'Finished'} · ${st.decks} decks · ${st.status === 'done' ? gamesWord(st.gamesCounted ?? st.gamesDone) : `${st.gamesCounted ?? st.gamesDone} of ${gamesWord(st.gamesTotal)}`}</b>
         <button type="button" class="btn sm primary" data-new>New tournament</button></div>
       ${st.error ? `<p class="small" style="color:var(--bad)">${esc(st.error)}</p>` : ''}
-      <p class="small dim" style="margin:6px 0 0">Kept in Past runs (Test vs AI).</p>`}
+      ${st.warning ? '' : '<p class="small dim" style="margin:6px 0 0">Kept in Past runs (Test vs AI).</p>'}`}
+      ${st.gamesFailed ? `<p class="small" style="color:var(--warn);margin:6px 0 0">${gamesWord(st.gamesFailed)} failed (engine error) and ${st.gamesFailed === 1 ? 'is' : 'are'} not counted: no deck got points for ${st.gamesFailed === 1 ? 'it' : 'them'}. The pod is named below.</p>` : ''}
+      ${st.warning ? `<p class="small" style="color:var(--bad);margin:6px 0 0">${esc(st.warning)}</p>` : ''}
       <h2 style="margin:20px 0 8px">Standings${st.finalTable ? ' <span class="dim small" style="font-weight:400">(points from the rounds; Won/Lost include the final table)</span>' : ''}</h2>
       ${tourTable(st.standings || [], { champion: champ || '' })}
       <details style="margin-top:14px"${active ? '' : ' open'}><summary class="small dim" style="cursor:pointer">Rounds and pods (who played whom, each deck's wins)</summary>${podsHtml(st)}</details>`;

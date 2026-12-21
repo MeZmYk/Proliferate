@@ -142,7 +142,7 @@ export function renderTest(body, ctx) {
     <div id="progress" hidden></div>
     <div id="results"></div>
     <details id="pastRuns" style="margin-top:22px"><summary class="small" style="cursor:pointer;font-weight:600">Past runs</summary><!-- 0.3.2 (Savon: save the result history) -->
-      <p class="tiny dim" style="margin:8px 0">Every Test vs AI run is kept on this computer. Open one to see its standings again.</p>
+      <p class="tiny dim" style="margin:8px 0">The newest 60 runs and tournaments saved on this computer. Open one to see its standings again. Older test reports are deleted once there are more than 200; tournaments are never deleted.</p>
       <div id="pastList" class="stack" style="gap:4px"></div></details>`;
   const $ = s => body.querySelector(s);
   if (ctx.deck && ctx.onChangeDeck) $('#changeDeck').onclick = () => ctx.onChangeDeck();   // R14 final
@@ -196,7 +196,7 @@ export function renderTest(body, ctx) {
     for (const run of runs) {
       const tour = run.kind === 'tournament';   // 0.3.2: an AI tournament (Simulate a tournament…)
       const names = tour ? [`Tournament · ${run.decks || (run.standings || []).length} decks${run.champion ? ` · winner ${run.champion}` : ''}`] : (run.seats || []).map(x => x.deck);
-      const btn = h(`<button type="button" class="btn sm ghost tpast-row" aria-expanded="false"><span>${esc(when(run.when))} · ${esc(nGames(run.games || 0))}</span>
+      const btn = h(`<button type="button" class="btn sm ghost tpast-row" aria-expanded="false"><span>${esc(when(run.when))} · ${esc(nGames(run.games || 0))}${pastState(run) ? ` · <span style="color:var(--warn)">${esc(pastState(run))}</span>` : ''}</span>
         <span class="dim" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(names.length ? names.join(', ') : run.yourDeck || '')}</span></button>`);
       const panel = h('<div class="tpast-run" hidden></div>');
       btn.onclick = async () => {
@@ -206,7 +206,7 @@ export function renderTest(body, ctx) {
         if (!open || panel.dataset.done) return;
         if (tour) {
           const { tourTable } = await import('./tournament.js');
-          panel.innerHTML = (run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) : '<p class="small dim">No standings saved for this event.</p>';
+          panel.innerHTML = (run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) + (run.gamesFailed ? `<p class="tiny" style="color:var(--warn);margin:6px 0 0">${nGames(run.gamesFailed)} failed (engine error), not counted.</p>` : '') : '<p class="small dim">No standings saved for this event.</p>';
           panel.dataset.done = '1';
           return;
         }
@@ -335,10 +335,12 @@ export function renderTest(body, ctx) {
       // QA R2-17: the games that finished before the cancel still have a report; show it
       if (s.summary) {
         showResults(s, initial);
+        if ($('#pastRuns') && $('#pastRuns').open) drawPast();   // 0.3.3: a stopped run is listed too
         const m = s.summary;
         $('#results').insertAdjacentHTML('afterbegin', `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled after ${m.games} of ${nGames(m.gamesPlanned || s.total)}.</b> The results below cover the ${m.games} finished game${m.games === 1 ? '' : 's'}; fewer games mean a wider range.${s.error ? ` ${esc(s.error)}` : ''}</div></div>`);   // R21 coordinator: a run stopped for memory says why
       } else if (!initial) {
-        $('#results').innerHTML = `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled</b> before any game finished, so there is no report. Change the settings and run it again whenever you like.</div></div>`;
+        $('#results').innerHTML = s.error && s.done ? `<div class="notice bad" style="margin-top:18px">${icon('warn')}<div><b>Test cancelled.</b> ${esc(s.error)}</div></div>`   // 0.3.3: finished games that could not be written
+          : `<div class="notice" style="margin-top:18px">${icon('info')}<div><b>Test cancelled</b> before any game finished, so there is no report. Change the settings and run it again whenever you like.</div></div>`;
       }
       return;
     }
@@ -419,7 +421,7 @@ export function renderTest(body, ctx) {
     const secs = s.ms != null ? s.ms / 1000 : s.seconds;
     set('[data-line]', `${s.done} of ${nGames(s.total)} · ${fmtClock(secs)} elapsed${left != null ? ` · ${left}` : ''}.`);
     set('[data-hint]', stopping ? 'Games already being played are being stopped; finished games keep their results.'
-      : 'You can leave this screen — the test keeps running.');
+      : 'You can leave this screen; the test keeps running. Closing Proliferate stops it and saves the finished games.');
     const cancel = p.querySelector('[data-cancel]');
     if (stopping) cancel.disabled = true;
     else if (!cancel.dataset.busy) cancel.disabled = false;
@@ -427,6 +429,13 @@ export function renderTest(body, ctx) {
 
   poll(true);
   return () => { alive = false; clearTimeout(timer); cleanupObs.forEach(f => f()); };
+}
+
+/** 0.3.3: a run that did not play all its games says so in Past runs ("" = complete, or saved before 0.3.3). */
+export function pastState(run) {
+  const of = run.gamesPlanned ? ` (${run.gamesPlanned} planned)` : '';
+  if (run.kind === 'tournament') return { cancelled: 'stopped early' + of, error: 'stopped by an error' + of, unfinished: 'unfinished: Proliferate closed during it' + of, running: 'running now' + of }[run.status] || '';
+  return run.partial ? 'stopped early' + of : '';
 }
 
 const fmtTime = s => s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`;
@@ -597,7 +606,7 @@ function resultsView(s, opt = {}) {
 
     <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 10px">How your games ended</h3>
     <p class="small dim" style="margin:0 0 6px">${Object.keys(you.lossesBy || {}).length ? `How you lost or drew: ${by(you.lossesBy)}` : 'You never lost or drew.'}</p><!-- R19 screens: was "How you lost or drew: –" -->
-    <p class="small dim" style="margin:0">${nGames(m.gamesEndedEarly)} ended early (a "likely win" for whoever was clearly ahead); ${+m.concessions ? `${+m.concessions === 1 ? 'once' : `${m.concessions} times`} a player conceded with no outs` : 'no one conceded'}. A round = one turn for each player.</p></div>
+    <p class="small dim" style="margin:0">${nGames(m.gamesEndedEarly)} ended early (a "likely win" for whoever was clearly ahead); ${+m.concessions ? `${+m.concessions === 1 ? 'once' : `${m.concessions} times`} a player conceded with no outs` : 'no one conceded'}. Rounds count the deck's own turns.</p></div>
 
     <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">Lands and mana per turn <span class="dim small">(${nGames(x.games || 0)}, end of your turns)</span></h3>
     <div id="manaChart"></div>
