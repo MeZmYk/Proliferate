@@ -1,0 +1,14 @@
+# 0.3.3 (triggers audit, batch 1 #9): your own trigger on the stack and an untapped Strionic Resonator ({2},{T}: copy target
+# triggered ability you control): you are asked, without arming Hold. Soul Warden's trigger (a creature enters) is copied.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Grizzly Bears
+p0battlefield=Soul Warden;Strionic Resonator;Forest;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

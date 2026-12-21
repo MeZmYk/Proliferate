@@ -329,7 +329,11 @@ public final class SmartStops {
 
         if (top != null) {
             Player caster = top.getActivatingPlayer();
-            if (caster == player) return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
+            if (caster == player) {
+                // 0.3.3 (batch 1 #9): your own trigger on top and an affordable Strionic Resonator-style answer: you are asked
+                if (answerTop != null) return Verdict.stop("Your " + topName(top) + " is on the stack: your " + answerTop + " can respond to it");
+                return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
+            }
             boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());
             // 0.3.3: targeted or hit by everything: stop before (and whatever) the affordability answer says
             String targeted = stopWhenTargeted && couldPay ? targetsMine(top, player) : null;

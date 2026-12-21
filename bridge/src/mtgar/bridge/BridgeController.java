@@ -977,11 +977,17 @@ public class BridgeController extends PlayerControllerHuman {
         try {
             if (game.getStack().isEmpty()) return null;
             SpellAbility top = game.getStack().peekAbility();
-            if (top == null || top.getActivatingPlayer() == player) return null;
+            if (top == null) return null;
+            boolean mine = top.getActivatingPlayer() == player;
             for (Playable p : playable) {
                 SpellAbility sa = p.sa();
                 if (sa.isManaAbility() || !p.affordable()) continue;
                 for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                    // 0.3.3 (triggers audit, batch 1 #9: Strionic Resonator needed Hold): your OWN item on top counts only for
+                    // something that copies / targets abilities you control (not a counterspell, which could target anything)
+                    if (mine && !(s.getParamOrDefault("TargetType", "").matches(".*(Triggered|Activated).*")
+                            && (s.getParamOrDefault("TargetType", "") + s.getParamOrDefault("ValidTgts", "")).contains("YouCtrl")))
+                        continue;
                     if (s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
                             && s.canTargetSpellAbility(top)) return sa.getHostCard() != null ? sa.getHostCard().getName() : "response";
                 }
