@@ -13,3 +13,5 @@
 
 /* the payment's "This leaves you unable to cast ..." line */
 .tw-holdwarn-chip { max-width: 100%; white-space: normal; text-align: left; }
+/* 0.3.1: the Cancel warning in the pay panel wraps like the hold warning (it was cut off with a sideways scroll bar) */
+.tw-cancelwarn-chip { max-width: 100%; white-space: normal; text-align: left; height: auto; }

@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Vivi Ornitier [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Vivi Ornitier|IsCommander
+p0battlefield=Island;Mountain;Command Tower;Shivan Reef
+p0library=Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

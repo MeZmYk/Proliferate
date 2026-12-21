@@ -1,0 +1,21 @@
+# deck: Seize Control
+# Bucket P5: Phyrexian pips. Act of Aggression {3}{R/P}{R/P} with Mountain, Island, Island at 40 life: pay {3} with the lands and
+# both {R/P} with 4 life. Forge pays one {R/P} with the Mountain and then runs short: not affordable, no Auto, and
+# "End my turn automatically" treats it as no play.
+# Minimized by PayAuditBuckets from a sweep board (seed -8481265488427636523). Table on this board: cost {3}{R/P}{R/P}, affordable=False, cantCast=None, needs None (true None), X max None (true None), realPlay=False; oracle payable=True
+# Oracle witness: Mountain makes R -> Island makes U -> Island makes U
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Act of Aggression
+p0command=
+p0battlefield=Mountain;Island;Island
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

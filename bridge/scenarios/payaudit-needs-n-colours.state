@@ -1,0 +1,19 @@
+# deck: Mutant Menace
+# Bucket N1: "needs N more" counts sources that cannot help. Casualties of War {2}{B}{B}{G}{G} with three Islands and a
+# Forest: the table says "needs 2 more"; it needs 3 more (two black and one green, the Islands cover the {2} only).
+# Minimized by PayAuditBuckets from a sweep board (seed -7980129863286136707). Table on this board: cost {2}{B}{B}{G}{G}, affordable=False, cantCast=Not enough mana (needs 2 more; no untapped source of yours makes black), needs 2 (true 3), X max None (true None), realPlay=False; oracle payable=False
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Casualties of War
+p0command=
+p0battlefield=Island;Island;Island;Forest
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Kaalia of the Vast [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Kaalia of the Vast|IsCommander
+p0battlefield=Plains;Swamp;Mountain;Command Tower;Godless Shrine
+p0library=Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

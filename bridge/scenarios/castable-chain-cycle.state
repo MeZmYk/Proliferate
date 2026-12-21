@@ -1,0 +1,13 @@
+# Mothman report follow-up (ChainPay): Sign in Blood ({B}{B}) with only Darkwater Catacombs and Overflowing Basin: each needs {1} from elsewhere, so neither can start: not payable (no made-up cycle).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Sign in Blood
+p0battlefield=Darkwater Catacombs;Overflowing Basin
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

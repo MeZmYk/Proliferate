@@ -1,0 +1,19 @@
+# deck: Avengers Assemble
+# Bucket N1 (restricted mana): Rip Apart {R}{W} with only Plaza of Heroes (any colour only for legendary spells, else {C}):
+# the table says "needs 1 more"; it needs 2 more.
+# Minimized by PayAuditBuckets from a sweep board (seed 7406834929043162569). Table on this board: cost {W}{R}, affordable=False, cantCast=Not enough mana (needs 1 more), needs 1 (true 2), X max None (true None), realPlay=False; oracle payable=False
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Rip Apart
+p0command=
+p0battlefield=Plaza of Heroes
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,13 @@
+# Payability audit 0.2.4 fix test (PayFixTests): P11: Midnight Clock's {2}{U} (does not tap the Clock) paid with Plains, Talisman of Progress and the Clock's own {T}: Add {U}.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains;Talisman of Progress;Midnight Clock
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -800,9 +800,12 @@ export function createDecider(ctx) {
         const self = opts.find(x => x.untap && x.card?.id === id);
         if (self) { choose(self.id); return; }
         // a pile: tap the hidden members first, so the card you see stays where it is (QA #21)
-        const taps = opts.filter(x => !x.untap);
+        // soak B6: sources that can't pay anything still owed ("useless") are not tapped: their mana would only float
+        const taps = opts.filter(x => !x.untap && !x.useless);
         const o = taps.find(x => x.card?.id !== id) || taps[0] || opts.find(x => x.untap);
         if (o) { choose(o.id); return; }
+        const idle = opts.find(x => x.useless);
+        if (idle) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(`${ctx.findCard(id)?.name || 'That'}: ${idle.hint || "its mana can't pay anything still owed"}`); return; }
         // tapped for this payment but not reversible (a sacrificed Treasure, life paid...): say why
         const paid = (d.paidWith || []).find(p => p.id === id || ctx.pileMembers(id).includes(p.id));
         const c = ctx.findCard(id);
@@ -1897,7 +1900,8 @@ export function createDecider(ctx) {
   }
   const payAskKey = d => [d.unless ? 1 : 0, d.payFor || '', d.unlessCard || '', d.source?.id ?? d.source?.name ?? ''].join('|');
   function renderPay(d) {
-    for (const o of d.options) if (o.card) { const e = cardEl(o.card.id); if (e) { mark(e, 'tw-choosable'); optOf.set(e, o.id); } }
+    // soak B6 (0.2.4 audit): a source whose mana can't pay anything still owed ("useless") doesn't glow; a click says why
+    for (const o of d.options) if (o.card) { const e = cardEl(o.card.id); if (e) { if (!o.useless) mark(e, 'tw-choosable'); optOf.set(e, o.id); } }
     const auto = d.options.find(o => /^auto/i.test(o.label));
     const cancel = d.options.find(o => o.button === 'cancel' || /^cancel/i.test(o.label));
     // R10: the auto-pay preview: the sources Auto would tap glow on the board, and the dock names them
@@ -1937,6 +1941,8 @@ export function createDecider(ctx) {
       // R26 mana: the sources left untapped for a held card ("Keeps open: Island ×2 for Counterspell", in the chip's text)
       for (const k of d.keepOpen || []) for (const x of k.sources || []) mark(cardEl(x.id), 'tw-keepsrc');
     }
+    // soak B5 (0.2.4 audit): Cancel can't give back a sacrificed Treasure / a pain land's damage: its mana would float
+    if (cancel?.warning) chip(`${icon('warn')} ${esc(cancel.warning)}`, 'tw-chip-warn tw-cancelwarn-chip tw-unclamp').title = 'Cancel still takes the spell back; that mana stays in your mana pool until the step ends.';
     // server (QA3): canPay false = this cost cannot be paid with what you have; Cancel is the recommended answer
     const cant = d.canPay === false;
     // R15 live-practice: an optional payment while something resolves (Rhystic Study's "unless that player pays {1}"): the
@@ -1949,7 +1955,7 @@ export function createDecider(ctx) {
     const aimed = ctx.phone?.active && lastAim && lastAim.src != null && d.source?.id === lastAim.src ? lastAim.names.filter(n => n && n !== '(none)') : [];
     setPrompt(cant ? "Can't pay this" : 'Pay the cost', payText(d) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant ? ` — ${cantWhy}.${optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ' Cancel takes the card back.' : ''}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant ? 'tw-bad-prompt' : '');
     if (payText(d) !== String(d.prompt || '')) els.prompt.title = d.prompt;   // R17 mana: Forge's whole prompt
-    for (const o of d.options.filter(o => !o.card && o !== auto && o !== cancel)) dyn(esc(shortLabel(o.label)), () => choose(o.id));
+    for (const o of d.options.filter(o => !o.card && o !== auto && o !== cancel && !o.useless)) dyn(esc(shortLabel(o.label)), () => choose(o.id));   // soak B6: no pool button that pays nothing
     if (cant && cancel) {
       if (auto) dyn('Try Auto-pay anyway', () => choose(auto.id));
       primary(`${cancelText} (Esc)`, () => choose(cancel.id));
@@ -1976,10 +1982,11 @@ export function createDecider(ctx) {
       return { can: false, why: u ? (u.why || 'Nothing to undo') : 'This server has no undo yet' };
     }
     const back = d.options.find(o => o.castBack);   // R18 undo: any casting question with the server's way back (modes, kicker, conspire...)
-    if (back) return { can: true, label: 'cancel this cast', why: `Undo: ${back.backHint || 'cancel this cast (everything you tapped for it untaps)'}`, act: () => choose(back.id) };
+    if (back) return { can: true, label: 'cancel this cast', why: `Undo: ${back.backHint || 'cancel this cast (sources you tapped for it untap)'}`, act: () => choose(back.id) };
     if (['payMana', 'target', 'number', 'chooseAbility', 'convoke'].includes(d.kind) && !d.retarget && !d.unless && !d.optional) {   // R15 table-prompts2: there "cancel" keeps the target / declines the payment
       const c = castCancel(d);
-      if (c) return { can: true, label: 'cancel this cast', why: 'Undo: cancel this cast (everything you tapped for it untaps)', act: () => choose(c.id) };
+      // soak B5 (0.2.4 audit): a Treasure sacrificed / a pain land's damage can't be undone: the server's "warning" says so
+      if (c) return { can: true, label: 'cancel this cast', why: `Undo: cancel this cast (${c.warning || 'sources you tapped for it untap'})`, act: () => choose(c.id) };
       return { can: false, why: "Forge offers no way back at this step (the spell is already being cast)" };
     }
     return { can: false, why: 'Answer this question first; undo works at priority and while casting' };

@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Sephiroth, Fabled SOLDIER [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Accursed Marauder;Blood Artist;Ophiomancer;Jet Medallion
+p0command=
+p0battlefield=Swamp;Cabal Coffers;Bojuka Bog;Phyrexian Tower;Midgar, City of Mako;Nykthos, Shrine to Nyx;Reliquary Tower;Cabal Stronghold;Sephiroth, Fabled SOLDIER|IsCommander
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

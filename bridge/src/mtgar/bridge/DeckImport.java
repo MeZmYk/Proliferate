@@ -44,9 +44,18 @@ public final class DeckImport {
     }
 
     private static final Pattern HEADER = Pattern.compile(
-            "^(?://\\s*)?(commanders?|companion|deck|main|mainboard|maindeck|sideboard|side|maybeboard|maybe|considering|tokens?)\\s*:?\\s*(?:\\(\\d+\\))?$",
+            // 0.2.4 import audit (A3): also "Main Deck" (two words), "Partner" / "Background" (a second commander's own
+            // heading) and Moxfield's Unfinity "Attractions" / "Stickers" / "Contraptions" (outside the deck, like tokens)
+            "^(?://\\s*)?(commanders?|companion|deck|main|mainboard|maindeck|main\\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?"
+                    + "|partners?|backgrounds?|attractions?|stickers?|contraptions?)\\s*:?\\s*(?:\\(\\d+\\))?$",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern COUNT = Pattern.compile("^(\\d+)\\s*[xX]?\\s+(.+)$");
+    // 0.2.4 import audit (A4): "x1 Sol Ring" (the x before the number) reads like "1x Sol Ring"
+    private static final Pattern COUNT = Pattern.compile("^(?:[xX]\\s?)?(\\d+)\\s*[xX]?\\s+(.+)$");
+    // 0.2.4 import audit (A4): a price column pasted along ("1 Sol Ring $1.49", "1 Sol Ring 1,49 €") is not part of the name
+    private static final Pattern PRICE = Pattern.compile("\\s+(?:[$\u20AC\u00A3]\\s?\\d+(?:[.,]\\d{1,2})?|\\d+[.,]\\d{2}\\s?[$\u20AC\u00A3])$");
+    // 0.2.4 import audit (A2): an Archidekt category list "[Commander{top},Legend]": the commander is the category item
+    // that IS "Commander(s)" (flags allowed), not any category that merely contains the word ("[Commander Synergy]")
+    private static final Pattern ARCHIDEKT_CMD = Pattern.compile(".*\\[(?:[^\\]]*,)?\\s*[Cc]ommanders?(?:\\{[^}]*\\})*\\s*(?:,[^\\]]*)?\\].*");
     // R14 shell: type groups that exports put between cards ("Creatures (30)", "Lands", "//Instants"): Main deck cards
     private static final Pattern CATEGORY = Pattern.compile(
             "^(?://\\s*)?(creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|spells?|other|nonland|non-land)\\s*:?\\s*(?:\\(\\d+\\))?$",
@@ -72,11 +81,34 @@ public final class DeckImport {
             if (file.getName().toLowerCase().endsWith(".dck")) {
                 Deck deck = DeckSerializer.fromFile(file);
                 if (deck == null) return new Result(name, null, List.of("Forge could not read this .dck file"), null);
-                return check(name, deck, new ArrayList<>(), commander);
+                // 0.2.4 import audit (A7): Forge keeps a card it has no rules for as a blank placeholder ("nonexisting
+                // card"); it used to start a game with it. Name it like an unknown line in a pasted list.
+                List<String> problems = new ArrayList<>();
+                for (var sec : deck) for (var e : sec.getValue())
+                    if (e.getKey().getRules().isUnsupported()) problems.add("unknown card: \"" + e.getKey().getName() + "\" - " + unknownNote(e.getKey().getName()));
+                Result r = check(name, deck, problems, commander);
+                return new Result(r.name(), r.deck(), r.problems(), r.legality(), new JsonArray(), deck);
             }
-            return parse(name, Files.readString(file.toPath(), StandardCharsets.UTF_8), commander);
+            return parse(name, readText(file.toPath()), commander);
         } catch (Exception e) {
             return new Result(name, null, List.of("could not read the file: " + e.getMessage()), null);
+        }
+    }
+
+    /**
+     * 0.2.4 import audit (A6): a deck file as text whatever Windows Notepad saved it as: UTF-8 (with or without BOM),
+     * "Unicode" (UTF-16 with BOM) or "ANSI" (Windows-1252: accented names such as Lim-D\u00FBl's Vault made the whole file
+     * fail with "Input length = 1").
+     */
+    static String readText(java.nio.file.Path p) throws java.io.IOException {
+        byte[] b = Files.readAllBytes(p);
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) return new String(b, 2, b.length - 2, StandardCharsets.UTF_16LE);
+        if (b.length >= 2 && (b[0] & 0xFF) == 0xFE && (b[1] & 0xFF) == 0xFF) return new String(b, 2, b.length - 2, StandardCharsets.UTF_16BE);
+        try {
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException notUtf8) {
+            return new String(b, java.nio.charset.Charset.forName("windows-1252"));
         }
     }
 
@@ -108,7 +140,7 @@ public final class DeckImport {
         boolean blockHasCards = false;
         // 2026-12-18 final QA (minor 1): cards under a "Companion" heading are kept apart, so a companion (Lurrus) is
         // never taken as the commander by the MTGO sideboard rule below
-        boolean companionSec = false;
+        boolean companionSec = false, afterAbout = false;
         forge.deck.CardPool companions = new forge.deck.CardPool();
         java.util.Set<JsonObject> companionLines = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         // R14 shell: a byte-order mark (Notepad), no-break and other odd spaces from web pages, zero-width characters
@@ -125,7 +157,11 @@ public final class DeckImport {
             boolean category = CATEGORY.matcher(line).matches();   // R14 shell
             if (line.startsWith("#") || (line.startsWith("//") && !HEADER.matcher(line).matches() && !category)) continue;   // comments
             // Arena/Moxfield extras (R15 screens-firstrun: only the bare "About" line, so the card About Face still counts)
-            if (line.toLowerCase().startsWith("name ") || line.equalsIgnoreCase("About")) continue;
+            // 0.2.4 import audit (A5): Arena's "Name <deck name>" only right after "About" or before the first card, and
+            // never when the line is a card name (any count-less line starting "Name " used to be dropped silently)
+            if (line.equalsIgnoreCase("About")) { afterAbout = true; continue; }
+            if (line.regionMatches(true, 0, "name ", 0, 5) && (afterAbout || !sawCards) && find(line, null, false) == null) { afterAbout = false; continue; }
+            afterAbout = false;
             if (DIVIDER.matcher(line).matches() || URL.matcher(line).matches()) continue;   // R15 screens-firstrun
             if (line.startsWith("<")) {   // R15 screens-firstrun: MTGO .dek (XML); its other tags are not cards
                 Matcher q = DEK_QTY.matcher(line), dn = DEK_NAME.matcher(line);
@@ -147,9 +183,10 @@ public final class DeckImport {
                 sawHeader = true;
                 String w = h.group(1).toLowerCase();
                 companionSec = w.startsWith("companion");
-                section = w.startsWith("commander") ? DeckSection.Commander
+                section = w.startsWith("commander") || w.startsWith("partner") || w.startsWith("background") ? DeckSection.Commander   // 0.2.4 audit (A3)
                         : w.startsWith("side") || w.startsWith("companion") ? DeckSection.Sideboard   // R14 shell: a companion is outside the deck
-                        : w.startsWith("maybe") || w.startsWith("consider") || w.startsWith("token") ? null
+                        : w.startsWith("maybe") || w.startsWith("consider") || w.startsWith("token")
+                          || w.startsWith("attraction") || w.startsWith("sticker") || w.startsWith("contraption") ? null   // 0.2.4 audit (A3)
                         : DeckSection.Main;   // deck/main
                 continue;
             }
@@ -178,6 +215,7 @@ public final class DeckImport {
                     rest = tc.group(1);
                 }
             }
+            rest = PRICE.matcher(rest).replaceFirst("");   // 0.2.4 import audit (A4): "1 Sol Ring $1.49"
             DeckSection target = sbLine ? DeckSection.Sideboard : section;
             if (rest.indexOf('\t') > 0) {   // R15 screens-firstrun: spreadsheet columns ("1<tab>Sol Ring<tab>C21"): name, then set
                 String[] cols = rest.split("\\t+");
@@ -185,7 +223,7 @@ public final class DeckImport {
             }
             // markers: *CMDR* / [Commander...] / Deckstats "# !Commander" mark a commander; other *F*, *F-Etch*,
             // [categories], ^tags^, <variants>, # comments go
-            if (rest.contains("*CMDR*") || rest.matches(".*\\[[^\\]]*[Cc]ommander[^\\]]*\\].*")
+            if (rest.contains("*CMDR*") || ARCHIDEKT_CMD.matcher(rest).matches()   // 0.2.4 import audit (A2)
                     || rest.matches(".*\\s#\\s*!\\s*[Cc]ommander.*")) target = DeckSection.Commander;
             rest = rest.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("<[^>]*>", "")
                     .replaceAll("\\s+#.*$", "").trim();
@@ -209,7 +247,12 @@ public final class DeckImport {
                 JsonArray sj = new JsonArray();
                 sug.forEach(sj::add);
                 info.add("suggestions", sj);
-                problems.add("unknown card: \"" + rest + "\"" + (sug.isEmpty() ? "" : " - did you mean " + String.join(", ", sug) + "?"));
+                // 0.2.4 import audit: say what the name is (a real card Forge has no rules for yet, or a name the game does
+                // not know); the Deck editor offers "Play without these cards"
+                String note = unknownNote(rest);
+                info.addProperty("note", note);
+                if (ScryfallBulk.card(rest) != null) info.addProperty("tooNew", true);
+                problems.add("unknown card: \"" + rest + "\"" + (sug.isEmpty() ? " - " + note : " - did you mean " + String.join(", ", sug) + "?"));
                 continue;
             }
             info.addProperty("name", card.getName());
@@ -245,6 +288,22 @@ public final class DeckImport {
                 DeckSection s = b == cmdBlock ? DeckSection.Commander : b == sideBlock ? DeckSection.Sideboard : DeckSection.Main;
                 deck.getOrCreate(s).add((PaperCard) e[1], (int) e[2]);
                 ((JsonObject) e[3]).addProperty("section", s.name().toLowerCase());
+            }
+        }
+        // 0.2.4 import audit (A1): an MTGO-style export of a deck with a companion has the commander AND the companion in
+        // the sideboard; the card with the Companion keyword is the companion (it used to become a second commander)
+        if (commander && !deck.has(DeckSection.Commander) && deck.has(DeckSection.Sideboard) && companions.isEmpty()
+                && deck.get(DeckSection.Sideboard).countAll() == 2) {
+            List<PaperCard> side2 = deck.get(DeckSection.Sideboard).toFlatList();
+            for (PaperCard pc : side2) {
+                if (!isCompanion(pc) || side2.stream().noneMatch(o -> o != pc && o.getRules().canBeCommander())) continue;
+                companions.add(pc, 1);
+                for (var l : lines) {
+                    JsonObject o = l.getAsJsonObject();
+                    if (o.has("name") && pc.getName().equals(o.get("name").getAsString()) && o.has("section")
+                            && "sideboard".equals(o.get("section").getAsString())) companionLines.add(o);
+                }
+                break;
             }
         }
         // MTGO-style Commander export: no commander marked, the commander is the 1-2 card "sideboard"
@@ -354,19 +413,61 @@ public final class DeckImport {
             if (pc == null) pc = db.getCard(n);
             if (pc != null) return pc;
         }
+        // 0.2.4 import audit (C1): a flavour / Universes Within name printed on a card ("Godzilla, Doom Inevitable",
+        // "Optimus Prime") that Forge's own flavour index does not know: the real card (DeckImportFlavorNames, from Scryfall)
+        String real = DeckImportFlavorNames.realName(CardLookup.key(name));
+        if (real != null) {
+            PaperCard pc = db.getCard(real);
+            if (pc == null && real.contains(" // ")) pc = db.getCard(real.substring(0, real.indexOf(" // ")));
+            if (pc != null) return pc;
+        }
         if (!fuzzy) return null;
         JsonObject j = lookup(name);
         if (j.get("found").getAsBoolean() && "exact".equals(j.get("match").getAsString())) return db.getCard(j.get("name").getAsString());
         return null;
     }
 
-    /** Up to 3 card names Forge knows that look like name (CardLookup's typo match first, then its suggestions). */
+    /**
+     * Up to 3 card names Forge knows that look like name (CardLookup's typo match first, then its suggestions).
+     * 0.2.4 import audit: only names that really look like it: a small typo away (at most 40% of the letters changed), or
+     * containing every word of what was typed (a partial name, "mothman"). A card Forge lacks used to get unrelated
+     * names that merely share a word ("Doom Foretold" for "Muad'Dib, Prophet Foretold").
+     */
     static List<String> suggestionList(String name) {
         JsonObject j = lookup(name);
         List<String> s = new ArrayList<>();
         if (j.get("found").getAsBoolean()) s.add(j.get("name").getAsString());
-        if (j.has("suggestions")) for (var e : j.getAsJsonArray("suggestions")) if (!s.contains(e.getAsString())) s.add(e.getAsString());
+        if (j.has("suggestions")) for (var e : j.getAsJsonArray("suggestions")) if (!s.contains(e.getAsString()) && similar(name, e.getAsString())) s.add(e.getAsString());
         return s.subList(0, Math.min(3, s.size()));
+    }
+
+    static boolean similar(String typed, String card) {
+        String a = CardLookup.key(typed), b = CardLookup.key(card);
+        if (a.isEmpty()) return false;
+        String[] faces = card.split("\\s+//\\s+");
+        for (String f : faces) {
+            String k = CardLookup.key(f);
+            if (CardLookup.distance(a, k) <= Math.max(1, Math.round(0.4 * Math.max(a.length(), k.length())))) return true;
+        }
+        boolean all = true;
+        for (String w : a.split(" ")) if (!(" " + b + " ").contains(" " + w + " ")) { all = false; break; }
+        return all;
+    }
+
+    /** A card with the Companion keyword (Lurrus, Jegantha, Kaheera...). */
+    static boolean isCompanion(PaperCard pc) {
+        for (String k : pc.getRules().getMainPart().getKeywords()) if (k.startsWith("Companion")) return true;
+        return false;
+    }
+
+    /**
+     * 0.2.4 import audit: the plain-English reason a line is not a card of the game. With the app's Scryfall index (Deck
+     * Lab online insights) a real card Forge has no rules for yet is named as such; otherwise the name is simply unknown.
+     */
+    static String unknownNote(String typed) {
+        ScryfallBulk.Info i = ScryfallBulk.card(typed);
+        if (i != null) return i.name() + " is too new (or too unusual) for the game's rules engine: Forge has no rules for it yet, so it can only be left out.";
+        return "the game's card database has no card called \"" + typed + "\" (a misspelling, a card too new for the rules engine, or not a Magic card).";
     }
 
     // R14 shell: the editor re-checks the whole list as you type; each fuzzy lookup costs ~150 ms, so remember the

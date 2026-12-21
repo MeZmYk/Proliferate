@@ -1,0 +1,21 @@
+# deck: The Fantastic Four
+# Bucket R4: "End my turn automatically" would skip a castable spell. Deep Analysis ({3}{U}, {1} less with Valeria Richards)
+# with Forest, Island and Baxter Building is payable; Forge says no (bucket P2) and realPlay compares the printed
+# mana value 4 with 3 available, so the turn may end on its own.
+# Minimized by PayAuditBuckets from a sweep board (seed 1387527335687969913). Table on this board: cost {2}{U}, affordable=False, cantCast=None, needs None (true None), X max None (true None), realPlay=False; oracle payable=True
+# Oracle witness: Forest makes G -> Island makes U -> Baxter Building makes C
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Deep Analysis
+p0command=
+p0battlefield=Forest;Baxter Building;Island;Valeria Richards, Precocious
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

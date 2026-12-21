@@ -285,8 +285,22 @@ export async function render(view, params = {}) {
           <div data-o="paste" hidden></div>
         </div>`);
       box.appendChild(el);
+      // 0.2.4 import audit: one line under the picked precon naming the cards Forge's AI never plays (AI:RemoveDeck:All)
+      const skipNote = document.createElement('div');
+      skipNote.className = 'small dim ai-skips';
+      skipNote.dataset.o = 'precon';   // shown with the precon picker only (setMode)
+      el.querySelector('[data-o="precon"]').after(skipNote);
+      const showSkips = v => {
+        skipNote.textContent = '';
+        if (!v) return;
+        api.deckFile('precon:' + v).then(f => {
+          if (o.precon !== v || !f || !Array.isArray(f.aiSkips) || !f.aiSkips.length) return;
+          skipNote.textContent = `${AI_NAMES[i]}'s AI never casts ${f.aiSkips.length === 1 ? 'this card' : `these ${f.aiSkips.length} cards`} of the precon: ${f.aiSkips.join(', ')}. Strong AI (slower) may still use ${f.aiSkips.length === 1 ? 'it' : 'them'}.`;
+        }).catch(() => {});
+      };
       const oppPicker = makePicker(el.querySelector('[data-o="precon"]'), preconItems, { selected: o.precon, placeholder: 'Search precons…', label: `Precon for ${AI_NAMES[i]}`, maxHeight: 190, choose: `Choose a precon for ${AI_NAMES[i]}`,
-        onPick: v => { o.precon = v; persist(); summary(); } });
+        onPick: v => { o.precon = v; persist(); summary(); showSkips(v); } });
+      if (o.mode === 'precon') showSkips(o.precon);
       const sel = el.querySelector('[data-style]');
       const about = () => { sel.title = `AI personality: ${(styles.find(x => x.id === sel.value) || {}).about || ''}`; };
       sel.onchange = () => { st.styles[i] = sel.value; about(); persist(); summary(); };

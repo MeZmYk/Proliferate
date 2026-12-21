@@ -57,12 +57,13 @@ final class CastWhy {
         try {
             Map<Integer, Boolean> offered = new HashMap<>();   // card id -> any non-mana option affordable
             Map<Integer, SpellAbility> unaffordable = new HashMap<>();
+            Map<Integer, ChainPay.Verdict> chainOf = new HashMap<>();   // ChainPay's verdict for that option
             for (BridgeController.Playable p : playable) {
                 SpellAbility sa = p.sa();
                 if (sa.isManaAbility() || sa.getHostCard() == null) continue;
                 int id = sa.getHostCard().getId();
                 offered.merge(id, p.affordable(), Boolean::logicalOr);
-                if (!p.affordable() && (sa.isSpell() || sa.isLandAbility())) unaffordable.putIfAbsent(id, sa);
+                if (!p.affordable() && (sa.isSpell() || sa.isLandAbility())) { unaffordable.putIfAbsent(id, sa); chainOf.putIfAbsent(id, p.chain()); }
             }
             int[] avail = { Integer.MIN_VALUE };   // mana this player could make (Forge's estimate), computed when needed
             for (Card c : cardsToExplain(player)) {
@@ -72,7 +73,7 @@ final class CastWhy {
                 String r;
                 if (any != null) {   // offered, but Forge thinks it can't be paid for
                     SpellAbility sa = unaffordable.get(c.getId());
-                    r = sa == null ? "Not enough mana" : manaReason(sa, player, avail);
+                    r = sa == null ? "Not enough mana" : manaReason(sa, player, avail, chainOf.get(c.getId()));
                 } else {
                     r = diagnose(game, player, c, avail, true);
                 }
@@ -131,9 +132,30 @@ final class CastWhy {
             return add != null ? "You can't pay its additional cost: \"" + add + "\"" : "You can't pay its additional cost right now";
         }
         if (!ComputerUtilAbility.isFullyTargetable(spell)) return "No legal targets";
-        if (spell.getPayCosts() != null && spell.getPayCosts().hasManaCost()
-                && !ComputerUtilMana.canPayManaCost(spell, player, 0, false)) return manaReason(spell, player, avail);
+        if (noLegalMode(spell)) return "No legal targets for any of its modes";   // soak B12
+        if (spell.getPayCosts() != null && spell.getPayCosts().hasManaCost() && !ComputerUtilMana.canPayManaCost(spell, player, 0, false)
+                && ChainPay.check(spell, player).verdict() != ChainPay.Verdict.YES) return manaReason(spell, player, avail);
         return condition(card, "Can't be cast right now");
+    }
+
+    /**
+     * Soak B12 (0.2.4 audit, Decisive Denial): a modal spell / ability ("Choose one -") none of whose modes has its targets
+     * (no creature of yours to fight with, no spell to counter). Forge's playable test looks only at the modal spell itself
+     * (it has no targets), so it was offered as playable; choosing it found no mode to choose and silently gave priority
+     * back. Forge's own mode filter (CharmEffect.makePossibleOptions, CR 603.3c) plus each mode's whole target chain. Only
+     * for "choose one or more" modals (no "up to" / minimum-0 ones); false when unsure.
+     */
+    static boolean noLegalMode(SpellAbility sa) {
+        try {
+            if (sa == null || sa.getApi() != forge.game.ability.ApiType.Charm || sa.hasParam("MinCharmNum") || sa.hasParam("Optional")) return false;
+            for (forge.game.spellability.AbilitySub m : forge.game.ability.effects.CharmEffect.makePossibleOptions(sa)) {
+                if (m.getActivatingPlayer() == null && sa.getActivatingPlayer() != null) m.setActivatingPlayer(sa.getActivatingPlayer());
+                if (ComputerUtilAbility.isFullyTargetable(m)) return false;
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /**
@@ -189,7 +211,32 @@ final class CastWhy {
      * Treasures and other any-colour sources count, and mana that can't pay for this spell, like a Powerstone's, does not);
      * if no amount of generic mana is the problem: "Not enough mana of the right colours".
      */
-    private static String manaReason(SpellAbility sa, Player player, int[] avail) {
+    private static String manaReason(SpellAbility sa, Player player, int[] avail) { return manaReason(sa, player, avail, null); }
+
+    private static String manaReason(SpellAbility sa, Player player, int[] avail, ChainPay.Verdict known) {
+        String r = manaReasonInner(sa, player, avail);
+        // Player report (0.2.3, The Wise Mothman): Forge's test can be wrong (it would not chain filter lands). Say it as a
+        // fact only when ChainPay checked every source and found no payment; otherwise say it might not be enough.
+        try {
+            ChainPay.Verdict v = known != null ? known : ChainPay.check(sa, player).verdict();
+            if (r.startsWith("Not enough mana") && v == ChainPay.Verdict.UNKNOWN)   // YES here: an X spell at X = 1 (said as is)
+                return unsure(r);
+        } catch (RuntimeException e) {
+            return unsure(r);
+        }
+        return r;
+    }
+
+    /** "Not enough mana (needs 1 more)" -> "Might not be enough mana (looks 1 short)": the wording when it isn't certain. */
+    static String unsure(String r) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^Not enough mana \\(needs (\\d+) more(.*)\\)$").matcher(r);
+        if (m.matches()) return "Might not be enough mana (looks " + m.group(1) + " short" + m.group(2) + ")";
+        if (r.startsWith("Not enough mana")) return "Might not be enough mana" + r.substring("Not enough mana".length());
+        return r;
+    }
+
+    private static String manaReasonInner(SpellAbility sa, Player player, int[] avail) {
+        ChainPay.Board[] board = { null };
         try {
             forge.game.mana.ManaCostBeingPaid cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
             int generic = cost.getGenericManaAmount();
@@ -202,22 +249,78 @@ final class CastWhy {
             // R19 rules (#9): an X spell payable only with X = 0 (BridgeController.playableAbilities marks it not affordable)
             forge.card.mana.ManaCost total = sa.getPayCosts().getTotalMana();
             if (unpayable == 0 && total != null && total.countX() > 0 && ComputerUtilMana.canPayManaCost(sa, player, 0, false)) {
+                // payability audit 0.2.4 (N1): the fewest extra mana that pays X = 1 with the real cost, not the estimate
+                int n = shortfall(sa, player, ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 1, false), board);
                 int need = total.getCMC() + total.countX() - Math.max(0, avail[0]) - player.getManaPool().totalMana();
-                return "Not enough mana for X of 1 or more (needs " + Math.max(1, need) + " more)";
+                return "Not enough mana for X of 1 or more (needs " + (n > 0 ? n : Math.max(1, need)) + " more)";
             }
-            if (unpayable > 0) return "Not enough mana (needs " + Math.max(more, unpayable) + " more; no untapped source of yours makes "
-                    + BridgeController.andList(missing).replace(" and ", " or ") + ")";
-            // Forge's estimate counts every source (a Powerstone too), so the real shortfall is at least that: a few tries up
-            for (int n = Math.max(1, more), tries = 0; n <= generic && tries < 6; n++, tries++) {
-                forge.game.mana.ManaCostBeingPaid less = new forge.game.mana.ManaCostBeingPaid(cost);
-                less.decreaseGenericMana(n);
-                if (ComputerUtilMana.canPayManaCost(less, sa, player, false)) return "Not enough mana (needs " + n + " more)";
+            // payability audit 0.2.4 (N1): Forge's estimate counts lands of the wrong colour and mana that can't pay this
+            // (Plaza of Heroes, Powerstones), so "needs N more" was too small; it is now the fewest extra mana (of any colour)
+            // that makes the real cost payable (ChainPay's exact check with that much extra mana)
+            if (unpayable > 0) {
+                int n = shortfall(sa, player, cost, board);
+                return "Not enough mana (needs " + (n > 0 ? n : Math.max(more, unpayable)) + " more; no untapped source of yours makes "
+                        + BridgeController.andList(missing).replace(" and ", " or ") + ")";
             }
-            if (generic == 0 && more > 0) return "Not enough mana (needs " + more + " more)";
-            if (generic > 0 && more > generic) return "Not enough mana (needs " + more + " more)";
+            // the fewest extra mana of any kind (colourless counts) that makes it payable: then any extra mana does it. With
+            // extra mana in the pool (not generic taken off the cost): one more mana can start a chain of filter lands
+            int any = shortfall(sa, player, cost, board, forge.card.mana.ManaAtom.COLORLESS);
+            if (any > 0) return "Not enough mana (needs " + any + " more)";
+            if (any < 0) {   // ChainPay can't tell: Forge's test with generic mana taken off the cost
+                int lo = 1, hi = generic;
+                java.util.function.IntPredicate less = n -> {
+                    forge.game.mana.ManaCostBeingPaid c = new forge.game.mana.ManaCostBeingPaid(cost);
+                    c.decreaseGenericMana(n);
+                    return ChainPay.payable(sa, player, c, board);
+                };
+                if (hi >= 1 && less.test(hi)) {
+                    while (lo < hi) { int mid = (lo + hi) / 2; if (less.test(mid)) hi = mid; else lo = mid + 1; }
+                    return "Not enough mana (needs " + lo + " more)";
+                }
+            }
+            if ((generic == 0 && more > 0) || (generic > 0 && more > generic)) {
+                int n = shortfall(sa, player, cost, board);
+                return "Not enough mana (needs " + (n > 0 ? n : more) + " more)";
+            }
             return "Not enough mana of the right colours";
         } catch (RuntimeException e) {
             return "Not enough mana";
+        }
+    }
+
+    /**
+     * Payability audit 0.2.4 (N1): the fewest extra mana units of any colour that make this cost payable (ChainPay's exact
+     * check with that many extra any-colour mana in the pool), or -1 when it can't be told (ChainPay off, or not even the
+     * whole cost in extra mana is enough by its check).
+     */
+    static int shortfall(SpellAbility sa, Player player, forge.game.mana.ManaCostBeingPaid cost, ChainPay.Board[] board) {
+        return shortfall(sa, player, cost, board, forge.card.mana.ManaAtom.ALL_MANA_COLORS | forge.card.mana.ManaAtom.COLORLESS);
+    }
+
+    /** As shortfall, with extra mana of these types only (ManaAtom bits; COLORLESS: mana that pays generic costs only). */
+    static int shortfall(SpellAbility sa, Player player, forge.game.mana.ManaCostBeingPaid cost, ChainPay.Board[] board, int mask) {
+        try {
+            if (!ChainPay.ENABLED || cost == null) return -1;
+            if (board[0] == null) board[0] = ChainPay.board(player);
+            ChainPay.Board b = board[0];
+            java.util.function.IntPredicate with = n -> {
+                List<ChainPay.Unit> extra = new java.util.ArrayList<>();
+                for (int i = 0; i < n; i++)
+                    extra.add(new ChainPay.Unit(mask, false, null, null, null));
+                b.pool.addAll(extra);
+                try {
+                    return ChainPay.check(b, sa, player, new forge.game.mana.ManaCostBeingPaid(cost)).verdict() == ChainPay.Verdict.YES;
+                } finally {
+                    b.pool.removeAll(extra);
+                }
+            };
+            int hi = Math.max(1, cost.getConvertedManaCost());
+            if (!with.test(hi)) return -1;
+            int lo = 1;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (with.test(mid)) hi = mid; else lo = mid + 1; }
+            return lo;
+        } catch (RuntimeException e) {
+            return -1;
         }
     }
 
@@ -265,6 +368,8 @@ final class CastWhy {
      * colours are there too (Banefire's {R} with only a Plains is not a play). An X spell counts with X = 1 (Banefire for 0
      * is not a play), except a noncreature artifact (Chalice of the Void at 0 is). Convoke / delve / improvise always count.
      * avail = Forge's estimate of the mana the player can make (colours ignored).
+     * Payability audit 0.2.4: when it can be told, the answer is exact for the real cost (CastBack.payableAt: commander tax,
+     * reducers, Sphere / Thalia, how many sources of each colour, chained filters); the estimate is only the fallback.
      */
     static boolean realPlay(SpellAbility sa, Player player, boolean affordable, int avail) {
         if (sa.isManaAbility()) return false;
@@ -278,9 +383,45 @@ final class CastWhy {
         if (affordable && xs == 0) return true;
         if (mc == null) return affordable;
         int xMin = host != null && host.isArtifact() && !host.isCreature() ? 0 : 1;
-        if (affordable) return mc.getCMC() + xs * xMin <= avail;   // Forge counts X as 0: is X = 1 within reach?
+        // payability audit 0.2.4 (R1, R3, R4, F): the real cost (commander tax, reducers, Sphere / Thalia, X = 1) checked
+        // exactly (Forge's test, then ChainPay, then the generic mana the sources can really spend) when that can be told;
+        // the printed mana value against the estimate only when it can't
+        Boolean exact = exactPlay(sa, player, xs > 0 ? xMin : 0);
+        if (exact != null) return exact;
+        // an X spell Forge can pay at X = 0 but not at X = 1, and ChainPay can't tell: like any other spell Forge says no to
+        // and ChainPay can't confirm, it doesn't glow (it stays clickable; BridgeController's maybe / "?" comes from the
+        // affordable = false path below)
+        if (affordable && xs > 0 && xMin > 0) return false;
+        int cmc = realManaValue(sa, player, xs > 0 ? xMin : 0, mc.getCMC() + xs * xMin);
+        if (affordable) return cmc <= avail;   // Forge counts X as 0: is X = 1 within reach?
         if (missingColours(sa, player, new java.util.ArrayList<>()) > 0) return false;
-        return mc.getCMC() + xs * xMin <= avail;
+        return cmc <= avail;
+    }
+
+    /** CastBack.payableAt with X = x, under an AI controller when the player's isn't one (it never prompts). */
+    private static Boolean exactPlay(SpellAbility sa, Player player, int x) {
+        try {
+            Object[] out = { null };
+            Runnable r = () -> out[0] = CastBack.payableAt(player, sa, x, new ChainPay.Board[] { null });
+            if (player.getController() != null && player.getController().isAI()) r.run();
+            else player.runWithController(r, new forge.ai.PlayerControllerAi(player.getGame(), player, player.getOriginalLobbyPlayer()));
+            return (Boolean) out[0];
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The mana value of the cost as it would really be paid (tax, reducers, increasers; X = x); fallback on any doubt. */
+    private static int realManaValue(SpellAbility sa, Player player, int x, int fallback) {
+        try {
+            int[] out = { fallback };
+            Runnable r = () -> out[0] = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, x, false).getConvertedManaCost();
+            if (player.getController() != null && player.getController().isAI()) r.run();
+            else player.runWithController(r, new forge.ai.PlayerControllerAi(player.getGame(), player, player.getOriginalLobbyPlayer()));
+            return out[0];
+        } catch (RuntimeException e) {
+            return fallback;
+        }
     }
 
     /** ViewJson: add "cantCast" to the viewer's own hand and command-zone cards (pj = the viewer's player object). */

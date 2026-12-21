@@ -40,6 +40,33 @@ final class AutoPay {
         return out;
     }
 
+    /**
+     * 0.3.1 browser check: Forge refreshes its plan only after a source that costs mana; after a free source was tapped by
+     * hand (a Bobblehead), "Auto-pay will tap" still named it. For the preview only (not for choosing how Auto pays): a
+     * plan naming a tapped card is out of date, so plan the rest again the way Forge's Auto pays it (onOk: payManaCost on
+     * the cost still owed), as a test under an AI controller (Forge's ensureAutoPayManaSources). Else the plan as given.
+     */
+    static List<Card> previewPlan(InputPayMana input, List<Card> plan) {
+        if (plan == null || plan.stream().noneMatch(Card::isTapped)) return plan;
+        List<Card> out = new ArrayList<>(plan);
+        try {
+            Object mc = field(input, "manaCost"), sa = field(input, "saPaidFor"), pl = field(input, "player"), ef = field(input, "effect");
+            if (mc instanceof forge.game.mana.ManaCostBeingPaid cost && sa instanceof forge.game.spellability.SpellAbility spell
+                    && pl instanceof forge.game.player.Player p) {
+                boolean effect = ef instanceof Boolean e && e;
+                forge.game.mana.ManaCostBeingPaid copy = new forge.game.mana.ManaCostBeingPaid(cost);
+                Object[] fresh = { null };
+                p.runWithController(() -> fresh[0] = forge.ai.ComputerUtilMana.getManaSourcesToPayCost(copy, spell, p, effect),
+                        new forge.ai.PlayerControllerAi(p.getGame(), p, p.getOriginalLobbyPlayer()));
+                out = new ArrayList<>();
+                if (fresh[0] instanceof Iterable<?> f) for (Object o : f) if (o instanceof Card c) out.add(c);
+            }
+        } catch (RuntimeException e) {
+            out.removeIf(Card::isTapped);   // at least never name a tapped card
+        }
+        return out;
+    }
+
     /** Adds "plannedTaps" and "autoPayText" for these sources (nothing if the list is empty). */
     static void describe(List<Card> plan, PlayerView me, JsonObject extra) {
         if (plan == null || plan.isEmpty()) return;

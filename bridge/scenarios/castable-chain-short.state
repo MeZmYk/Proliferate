@@ -1,0 +1,13 @@
+# Mothman report follow-up (ChainPay): Sign in Blood and Anje Falkenrath with Island, Darkwater Catacombs and Overflowing Basin: the chain makes B G U (3): Anje ({1}{B}{R}) has no red source; Sign in Blood ({B}{B}) one B only.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Sign in Blood;Anje Falkenrath
+p0battlefield=Island;Darkwater Catacombs;Overflowing Basin
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

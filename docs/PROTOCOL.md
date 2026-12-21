@@ -204,10 +204,15 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   priority question can take the whole cast back. Where Forge has no cancel of its own (multikicker / replicate / squad
   count, a conspire / casualty / offspring yes-no, the optional-costs list: kicker, entwine, gift, buyback; a charm's
   modes; delve; convoke) the bridge adds an option `{"label":"Cancel","button":"cancel","castBack":true,
-  "backHint":"Cancels the spell: Everflowing Chalice goes back to your hand. Nothing is paid; anything you tapped for it
-  untaps."}` (always the last option; X's Cancel carries the same two fields). Choose it alone (`{"choose":[id]}`): the
-  card goes back where it came from (hand, command zone, graveyard...), nothing is paid, and the same priority is asked
-  again. Forge's own Cancel at a target, an additional cost or the payment does the same and is unchanged.
+  "backHint":"Cancels the spell: Everflowing Chalice goes back to your hand. Sources you tapped for it untap; mana from
+  one that can't be undone (a sacrificed Treasure, a land that dealt you damage) stays in your mana pool."}` (always the
+  last option; X's Cancel carries the same two fields). Choose it alone (`{"choose":[id]}`): the card goes back where it
+  came from (hand, command zone, graveyard...), and the same priority is asked again. Forge's own Cancel at a target, an
+  additional cost or the payment does the same and is unchanged. Sources whose mana ability can be reversed untap (lands,
+  bounce and filter lands and what paid a filter's own cost, Signets); a source with a side effect does not (a sacrificed
+  Treasure stays gone, pain-land / Talisman damage stays dealt, a removed counter stays removed) and its mana stays in
+  the pool until the step ends. Since 0.2.4 (soak B5) a `payMana` Cancel option carries `"warning"` naming such sources
+  once one was tapped for the payment (`paidWith` lists them with `"canUntap":false`).
   `"backWhy"` (string) on a `number` or mode question that has no way back says why in plain words ("Hill Giant is
   already resolving, so this choice can't be taken back."; a triggered ability; a spell cast by another effect).
 - **Clean text:** prompts and labels no longer contain Forge's internal ids or markup: `Land Tax (38)` -> `Land Tax`,
@@ -422,6 +427,9 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   tap, from the same planner the button runs, `ComputerUtilMana.getManaSourcesToPayCost`, as Forge's own screen shows it)
   and `autoPayText`: `"Auto-pay will tap: Forest, Command Tower"` (repeated names as `Forest ×2`). Choosing `Auto` taps
   exactly these; tapping a source by hand changes the plan, and the next `payMana` decision carries the new one.
+  Since 0.2.4 (soak B4/B6): once something was paid by hand, `canPay` is re-checked exactly for what is still owed (no
+  Auto when nothing can pay it; an Auto that paid nothing is not offered again for that payment), and a source or a
+  "Use {X} from mana pool" option whose mana can't pay anything still owed carries `"useless":true` and a `"hint"`.
 - **Choose a pile (`Piles.java`):** Forge's pile question (Fact or Fiction, Steam Augury...) used to arrive as one list
   of fake pile header rows plus cards. Now it is a `choose` decision with exactly two options, one per pile:
   `{"id":0,"label":"Pile 1 (1 card): Opt","pile":1,"cards":[{card}...]}`, plus

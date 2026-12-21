@@ -524,7 +524,7 @@ public class Decider {
     private static final java.util.regex.Pattern HASH_ID = java.util.regex.Pattern.compile("\\s*\\(#\\d+\\)");
     private static final java.util.regex.Pattern PLAYER_TAG = java.util.regex.Pattern.compile("\\{p:([^}]*)\\}");
     private static final java.util.regex.Pattern OBJ_TAG = java.util.regex.Pattern.compile(
-            "\\s*\\[(?:Card|Activator|SpellAbility|Player|Zone Changer|Targeted|Source)\\b[^\\]]*\\]");
+            "\\s*\\[(?:Card|Activator|SpellAbility|Player|Zone Changer|Targeted|Source|Discarded|Cause)\\b[^\\]]*\\]");   // soak B8: + "[Discarded: X, Cause: null]"
     // QA #29 leftover: the type line may be followed by a line break ("Felidar Sovereign - Creature 4 / 6\nPay Mana Cost")
     private static final java.util.regex.Pattern TYPE_LINE = java.util.regex.Pattern.compile(
             " - (?:(?:Legendary|Artifact|Enchantment|Snow|Kindred|Tribal) )*Creature [0-9*+\\-X]+ / [0-9*+\\-X]+\\s+");

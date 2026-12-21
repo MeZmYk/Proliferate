@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Hakbal of the Surging Soul [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Hakbal of the Surging Soul|IsCommander
+p0battlefield=Island;Forest;Command Tower;Hinterland Harbor;Reliquary Tower
+p0library=Island;Forest;Island;Forest;Island;Forest;Island;Forest;Island;Forest;Island;Forest;Island;Forest;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

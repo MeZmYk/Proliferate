@@ -1,0 +1,21 @@
+# deck: Political Puppets
+# Bucket P10: an AI-only hint leaks into the human check. Court Hussar {2}{U} ("sacrifice it unless {W} was spent") with
+# Mountain, Island, Island: payable, but Forge's planner adds the {W} the AI wants to spend (ManaNeededToAvoidNegativeEffect),
+# so the table says it can't be paid and Auto is missing.
+# Minimized by PayAuditBuckets from a sweep board (seed -2295001492693283882). Table on this board: cost {2}{U}, affordable=False, cantCast=None, needs None (true None), X max None (true None), realPlay=True; oracle payable=True
+# Oracle witness: Mountain makes R -> Island makes U -> Island makes U
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Court Hussar
+p0command=
+p0battlefield=Mountain;Island;Island
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

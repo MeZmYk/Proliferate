@@ -574,8 +574,10 @@ public final class TesterServer {
         if (name.startsWith("precon:")) {   // a Forge precon as a list, to start from
             try {
                 File pf = LiveGame.precon(name.substring(7));
-                out.addProperty("text", DeckImport.toText(forge.deck.io.DeckSerializer.fromFile(pf)));
+                forge.deck.Deck pd = forge.deck.io.DeckSerializer.fromFile(pf);
+                out.addProperty("text", DeckImport.toText(pd));
                 out.addProperty("name", pf.getName().replaceFirst("\\.dck$", ""));
+                out.add("aiSkips", aiSkips(pd));   // 0.2.4 import audit (D2): what the AI will not play when it plays this precon
             } catch (Exception e) {
                 out.addProperty("error", e.getMessage());
             }
@@ -616,6 +618,7 @@ public final class TesterServer {
         JsonArray options = new JsonArray();
         DeckImport.commanderOptions(d).forEach(options::add);
         out.add("commanderOptions", options);
+        out.add("aiSkips", aiSkips(d));
         // R10 formats: Brawl (60 / 100) and Oathbreaker use their own Forge checks and commander choices (Formats)
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
         // 2026-12-17 house rules: "banned" (the format's banned list, always), "bannedWarning"; with "houseRules":true
@@ -692,6 +695,10 @@ public final class TesterServer {
             String pair = forge.deck.DeckFormat.Commander.getCommanderConformanceProblem(d);
             // colour identity is its own issue below
             if (pair != null && !pair.contains("color identity")) out.add(issue("commander", "Commander: " + pair + ".", List.of(), false));
+            // 0.2.4 import audit (B2): Forge accepts a Background alone as the commander; the rules need a creature with
+            // "Choose a Background" next to it
+            else if (pair == null && cmds.stream().allMatch(c -> c.getRules().getType().hasSubtype("Background")))
+                out.add(issue("commander", "Commander: a Background (" + cmds.get(0).getName() + ") cannot be a commander on its own; pick a commander with \"Choose a Background\" and keep the Background as its partner.", List.of(cmds.get(0).getName()), false));
         }
         int total = d.getMain().countAll() + cmds.size();
         if (total != 100) out.add(issue("size", "A Commander deck has exactly 100 cards, commander included; this one has " + total + ".", List.of(), false));
@@ -707,11 +714,17 @@ public final class TesterServer {
                     + String.join(", ", off) + ".", off, false));
         }
         Map<String, Integer> copies = new LinkedHashMap<>();
+        Map<String, Integer> limit = new java.util.HashMap<>();   // 0.2.4 import audit (B1): Seven Dwarves 7, Nazgul 9 (Forge's DeckLimit)
         List<forge.item.PaperCard> all = new java.util.ArrayList<>(d.getMain().toFlatList());
         all.addAll(cmds);
-        for (forge.item.PaperCard pc : all) if (!forge.deck.DeckFormat.canHaveAnyNumberOf(pc)) copies.merge(pc.getName(), 1, Integer::sum);
+        for (forge.item.PaperCard pc : all) {
+            if (forge.deck.DeckFormat.canHaveAnyNumberOf(pc)) continue;
+            copies.merge(pc.getName(), 1, Integer::sum);
+            Integer lim = forge.deck.DeckFormat.canHaveSpecificNumberInDeck(pc);
+            if (lim != null) limit.put(pc.getName(), lim);
+        }
         List<String> dup = new java.util.ArrayList<>(), dupText = new java.util.ArrayList<>();
-        for (Map.Entry<String, Integer> e : copies.entrySet()) if (e.getValue() > 1) { dup.add(e.getKey()); dupText.add(e.getKey() + " (" + e.getValue() + ")"); }
+        for (Map.Entry<String, Integer> e : copies.entrySet()) if (e.getValue() > limit.getOrDefault(e.getKey(), 1)) { dup.add(e.getKey()); dupText.add(e.getKey() + " (" + e.getValue() + (limit.containsKey(e.getKey()) ? ", at most " + limit.get(e.getKey()) : "") + ")"); }
         if (!dup.isEmpty()) out.add(issue("copies", "Commander allows one copy of each card (basic lands aside): " + String.join(", ", dupText) + ".", dup, false));
         List<String> banned = HouseRules.banned("commander", d);
         if (!banned.isEmpty()) out.add(issue("banned", "Banned in Commander: " + String.join(", ", banned) + (houseRules
@@ -730,6 +743,22 @@ public final class TesterServer {
         o.add("cards", a);
         o.addProperty("blocks", blocks);
         return o;
+    }
+
+    /**
+     * 0.2.4 import audit (D2): the deck's cards that Forge's AI never plays when it pilots the deck (Deck Lab tests, an AI
+     * opponent with this list). Their scripts say AI:RemoveDeck:All, and Forge's standard AI drops every such spell and
+     * ability from its choices (engine/forge/forge-ai AiController.java, the saList.removeIf near line 2151); a commander
+     * is still cast. Strong AI
+     * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once.
+     */
+    static JsonArray aiSkips(forge.deck.Deck d) {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        if (d != null && d.has(forge.deck.DeckSection.Main))
+            for (forge.item.PaperCard pc : d.getMain().toFlatList()) if (pc.getRules().getAiHints().getRemAIDecks() && !pc.getRules().getType().isBasicLand()) names.add(pc.getName());
+        JsonArray a = new JsonArray();
+        names.forEach(a::add);
+        return a;
     }
 
     static DeckImport.Result parsePasted(JsonObject req, boolean commander) {

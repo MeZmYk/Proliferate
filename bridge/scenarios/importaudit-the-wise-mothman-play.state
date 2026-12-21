@@ -1,0 +1,15 @@
+# Import audit (0.2.4): The Wise Mothman [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Nuclear Fallout;Glowing One;Vexing Radgull;Mutational Advantage
+p0command=
+p0battlefield=Forest;Island;Swamp;Command Tower;Hinterland Harbor;Woodland Cemetery;Exotic Orchard;Drowned Catacomb;The Wise Mothman|IsCommander
+p0library=Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

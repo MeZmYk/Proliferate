@@ -1,0 +1,15 @@
+# Mothman report follow-up (SmartPay keep-open): Island x2, Swamp x2, Darkwater Catacombs; Phyrexian Rager ({2}{B}) and a pinned
+# Counterspell ({U}{U}). SmartPay plans with sources that cost no mana only, so it taps an Island (leaving Darkwater Catacombs and
+# one Island: {U}{B}, so the warning is true for that plan), although Swamp + Swamp -> Darkwater Catacombs would have kept {U}{U}
+# open (known limit, not fixed). The test checks that the warning always matches what is really left.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Phyrexian Rager;Counterspell
+p0battlefield=Island;Island;Swamp;Swamp;Darkwater Catacombs
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
