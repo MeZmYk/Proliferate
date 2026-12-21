@@ -2,7 +2,7 @@
 #
 #   build  (macos-15, Apple silicon): builds Forge, runs the bridge's rules test suite on macOS, packages the app
 #          (tools/package-mac.sh) and uploads the .dmg as a build artifact (Actions -> this run -> Artifacts).
-#   smoke  (macos-14 + macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
+#   smoke  (macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
 #          the app starts, serves its pages (checked in headless Chrome), the Deck Lab bracket check, a game against
 #          1 AI, the app window opened like a user opens the app, and Quit.
 # Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
@@ -147,10 +147,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple silicon on macOS 14 and 15; Intel on macOS 15 (GitHub's last Intel image; macos-13 is retired)
-        runner: [macos-14, macos-15, macos-15-intel]
+        # Apple silicon and Intel, both on macOS 15 (GitHub has retired macos-13 and macos-14)
+        runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - name: Get the source (for the smoke scripts)
         uses: actions/checkout@v4

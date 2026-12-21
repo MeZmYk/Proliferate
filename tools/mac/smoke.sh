@@ -25,7 +25,17 @@ fail=0; results=()
 step() { echo; echo "=== $*"; }
 ok() { echo "PASS $*"; results+=("PASS $*"); }
 bad() { echo "FAIL $*"; results+=("FAIL $*"); fail=1; }
-shot() { screencapture -x "$OUT/$1.png" 2>/dev/null || true; }
+# lim <seconds> <command...>: runs a command but never lets it hang the test (a GUI call on a CI Mac can wait for ever
+# on a permission prompt nobody can answer); macOS has no timeout(1)
+lim() {
+  local t="$1"; shift
+  "$@" & local pid=$!
+  ( sleep "$t"; kill -9 "$pid" 2>/dev/null ) & local guard=$!
+  wait "$pid" 2>/dev/null; local code=$?
+  kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
+  return $code
+}
+shot() { lim 20 screencapture -x "$OUT/$1.png" 2>/dev/null || true; }
 
 running() { pgrep -f "mtgar.bridge.ProliferateMain|mtgar.bridge.TesterServer|Proliferate/window-profile" >/dev/null; }
 clean_state() {   # no app, no data, no decks: a Mac that never had Proliferate
@@ -35,7 +45,7 @@ clean_state() {   # no app, no data, no decks: a Mac that never had Proliferate
   rm -rf "/Applications/Proliferate.app" "$HOME/Applications/Proliferate.app" "$DATA" "$DOCS"
 }
 wait_up() {   # wait_up <seconds>: the server answers /app/
-  for _ in $(seq 1 "$1"); do curl -sf "$BASE/app/" >/dev/null && return 0; sleep 1; done; return 1
+  for _ in $(seq 1 "$1"); do curl -sf -m 5 "$BASE/app/" >/dev/null && return 0; sleep 1; done; return 1
 }
 page_connected() {   # a browser (not Java, not this script) holds a connection to the app: the page is open
   for _ in $(seq 1 "$1"); do
@@ -57,7 +67,7 @@ save_logs() {
 }
 open_app() {   # open_app <path to Proliferate.app> [open(1) options]: like a double-click in Finder
   local app="$1"; shift
-  open "$@" -a "$app" || open -a "$app"
+  lim 30 open "$@" -a "$app" || lim 30 open -a "$app"
 }
 
 echo "runner: $(sw_vers -productName) $(sw_vers -productVersion), $(uname -m); version under test: $VER"
@@ -80,7 +90,7 @@ APP="/Applications/Proliferate.app"
 codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
 [ "${PIPESTATUS[0]}" = 0 ] && ok "A: codesign --verify --deep --strict: valid (macOS will not call it damaged)" || bad "A: the app's seal is broken"
 echo "--- spctl --assess -vv (quarantined, no Developer ID: 'rejected' is expected, never 'damaged')" | tee -a "$OUT/gatekeeper.txt"
-spctl --assess -vv --type execute "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
+lim 60 spctl --assess -vv --type execute "$APP" 2>&1 | tee -a "$OUT/gatekeeper.txt"
 for a in arm64 x64; do echo "runtime-$a: $(file -b "$APP/Contents/runtime-$a/bin/java" | head -1)"; done
 
 step "P. packaging checks (Mac practice for a Java desktop app)"
@@ -121,10 +131,11 @@ done < <(find "$C" -type f -print0)
 [ -z "$(find "$APP" -name '._*' -o -name '.DS_Store' | head -1)" ] && ok "P: no ._ or .DS_Store files in the app" || bad "P: stray ._/.DS_Store files"
 [ -z "$(find "$APP" -type l | head -1)" ] && ok "P: no symbolic links inside the app" || echo "  links: $(find "$APP" -type l | head -3)"
 # what the user sees on the first double-click (best effort: runners may have Gatekeeper turned off)
-open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
-open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
+lim 30 open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
+lim 30 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
   || open "x-apple.systempreferences:com.apple.preference.security" 2>/dev/null; sleep 6; shot "A2-privacy-security"
-osascript -e 'tell application "System Settings" to quit' 2>/dev/null; osascript -e 'tell application "System Preferences" to quit' 2>/dev/null
+pkill -x "System Settings" 2>/dev/null; pkill -x "System Preferences" 2>/dev/null   # (no osascript: Automation prompts hang CI)
+pkill -x CoreServicesUIAgent 2>/dev/null   # closes a Gatekeeper dialog left open
 clean_state
 hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null
 ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
@@ -140,7 +151,7 @@ sleep 6; shot "A3-first-launch-window"
 [ -f "$DATA/logs/server.log" ] && [ -f "$DATA/logs/launcher.log" ] && ok "A: logs in ~/Library/Application Support/Proliferate/logs" || bad "A: logs not in Application Support"
 [ -z "$(find "$APP" -newer "$WORK/launch-marker" -type f | head -1)" ] && ok "A: nothing written inside the app while it runs" || bad "A: files written inside the app: $(find "$APP" -newer "$WORK/launch-marker" -type f | head -3)"
 [ -f "$DOCS/decks/example-mutant-menace.txt" ] && ok "A: Documents/Proliferate/decks created with the starter deck" || bad "A: no Documents/Proliferate/decks"
-OUT_DIR="$OUT/A" node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/A-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "A: full first-run check (smoke.mjs)" || bad "A: smoke.mjs reported failures"
+OUT_DIR="$OUT/A" lim 900 node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/A-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "A: full first-run check (smoke.mjs)" || bad "A: smoke.mjs reported failures"
 [ -f "$DATA/forge-run/.installed-from" ] && ok "A: card data copied to Application Support" || bad "A: no card data copy"
 shot "A4-after-checks"
 quit_check "A"
@@ -195,7 +206,7 @@ grep -q "SHA-256 checked" "$OUT/B-install.txt" && ok "B: SHA-256 checked" || bad
 wait_up 300 && ok "B: the installer opened the app: the server answers" || bad "B: the app did not start after install"
 page_connected 90 && ok "B: the app window opened" || bad "B: no app window page"
 sleep 4; shot "B1-first-launch-after-install-sh"
-OUT_DIR="$OUT/B" node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/B-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "B: full first-run check (smoke.mjs)" || bad "B: smoke.mjs reported failures"
+OUT_DIR="$OUT/B" lim 900 node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/B-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "B: full first-run check (smoke.mjs)" || bad "B: smoke.mjs reported failures"
 quit_check "B"
 save_logs B
 # a tampered download must stop it
@@ -218,7 +229,7 @@ wait_up 300 && ok "C: the server answers" || bad "C: the server did not answer"
 page_connected 120 && ok "C: the page opened in the default browser and reached the app" || bad "C: no browser page reached the app"
 sleep 5; shot "C1-default-browser-fallback"
 quit_check "C"
-osascript -e 'tell application "Safari" to quit' 2>/dev/null
+pkill -x Safari 2>/dev/null
 for b in "$HID"/*.app; do [ -d "$b" ] && sudo mv "$b" /Applications/; done
 save_logs C
 
@@ -230,10 +241,10 @@ hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null && ditto
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$HOME/Downloads/Proliferate.app"
 if spctl --status 2>&1 | grep -q enabled; then
   echo "  Gatekeeper is on here: a quarantined ad-hoc app waits for Open Anyway (a person's click); not testable on CI"
-  open "$HOME/Downloads/Proliferate.app" 2>/dev/null; sleep 8; shot "E1-gatekeeper-on-first-open"
+  lim 30 open "$HOME/Downloads/Proliferate.app" 2>/dev/null; sleep 8; shot "E1-gatekeeper-on-first-open"
   running && bad "E: a quarantined app started without Open Anyway" || ok "E: Gatekeeper holds the quarantined app until Open Anyway"
 else
-  open "$HOME/Downloads/Proliferate.app"
+  lim 30 open "$HOME/Downloads/Proliferate.app"
   if wait_up 300 && page_connected 90; then
     where="$(ps -axo command | grep -m1 'mtgar.bridge.ProliferateMain' | sed -E 's/ -.*//')"
     echo "  launcher: $where"
@@ -253,7 +264,7 @@ for where in "$HOME/Proliferate Apps/My Games" "$HOME/Applications"; do
   PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json PROLIFERATE_INSTALL_DIR="$where" PROLIFERATE_NO_OPEN=1 bash "$HERE/install.sh" >/dev/null 2>&1
   open_app "$where/Proliferate.app"
   if wait_up 300 && page_connected 90; then ok "D: runs from '$where'"; else bad "D: does not run from '$where'"; fi
-  SMOKE_LIGHT=1 OUT_DIR="$OUT/D" node "$HERE/smoke.mjs" >/dev/null 2>&1 && ok "D: '$where': cards load, bracket check works" || bad "D: '$where': checks failed"
+  SMOKE_LIGHT=1 OUT_DIR="$OUT/D" lim 900 node "$HERE/smoke.mjs" >/dev/null 2>&1 && ok "D: '$where': cards load, bracket check works" || bad "D: '$where': checks failed"
   quit_check "D '$where'"
   rm -rf "$where/Proliferate.app"
 done
