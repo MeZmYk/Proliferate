@@ -73,6 +73,9 @@ public class LiveTests {
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
+        run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
+        run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);
+        if (!only.isEmpty()) run("deckLimitsProbe", only, DeckLimitTests::deckLimitsProbe);   // debug probe, only when named
         run("quietRunsSideBySide", only, TournamentTests::quietRunsSideBySide);  // 0.3.2: the console comes back after pods side by side
         run("tournamentSchedule", only, TournamentTests::tournamentSchedule);    // 0.3.2 tournaments (TournamentTests)
         run("tournamentRanking", only, TournamentTests::tournamentRanking);
