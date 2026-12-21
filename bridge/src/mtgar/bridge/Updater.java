@@ -365,6 +365,7 @@ public final class Updater {
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
         // the first start reads the card database: give it up to 7 minutes. 0.3.3: longer than the launcher itself waits
         // (6 minutes, ProliferateMain.START_WAIT_MS), so a version that never comes up is seen to end and is rolled back
+        boolean ended = false;
         while (System.currentTimeMillis() - launched < 7 * 60_000L) {
             // R15 release (D19): the new version may come up on other ports than the old one (a foreign program on 7778
             // makes ProliferateMain move); it writes the port it used to logs\server.port once it answers
@@ -380,10 +381,11 @@ public final class Updater {
                     // not up yet
                 }
             }
-            if (!p.isAlive()) {
+            if (ended) {
                 log.accept("Proliferate.exe ended with code " + p.exitValue() + " before answering.");
                 return false;
             }
+            ended = !p.isAlive();   // 0.3.3: then the ports are asked once more: another launcher (a click on the icon) may have started it
             Thread.sleep(1000);
         }
         log.accept("The new version is still starting after 7 minutes; leaving it running.");

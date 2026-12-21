@@ -104,7 +104,8 @@ public final class ProliferateMain {
         int remembered = readPort(portFile);
         if (remembered > 0 && remembered != port && answers("http://127.0.0.1:" + remembered + "/app/") && ownServer(remembered, root)) {
             releaseStartLock();
-            if (!noWindow() && !waited) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
+            if (waited) Thread.sleep(WAITED_LINGER_MS);
+            else if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
                     "http://127.0.0.1:" + remembered, true);
             return;
         }
@@ -112,7 +113,8 @@ public final class ProliferateMain {
             if (ownServer(port, root)) {   // this install is already running: just show it
                 releaseStartLock();
                 // waited = the icon was clicked twice while the app started: the first click opens the window
-                if (!noWindow() && !waited) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port, true);
+                if (waited) Thread.sleep(WAITED_LINGER_MS);
+                else if (!noWindow()) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port, true);
                 return;
             }
             // Something else holds the port: an older copy of Proliferate (another folder, an older version, a dev
@@ -248,6 +250,10 @@ public final class ProliferateMain {
     }
 
     // ------------------------------------------------------------------ 0.3.3 (lifecycle audit): one start at a time
+
+    /** A launcher that waited for another one ends this much later: when the icon is clicked during an update, the waiting
+     *  one can be the updater's own, and an updater (0.3.2's too) takes one that ends before it saw the server for a failed start. */
+    private static final long WAITED_LINGER_MS = 8000;
 
     /** Held from the start of launch() until the server answers (or the start failed). */
     private static java.nio.channels.FileChannel startLock;
