@@ -95,13 +95,18 @@ export function createDecider(ctx) {
       else { endTurn(); return; }
     }
     if (!q || !d || performance.now() - q.at > (q.type === 'endTurn' ? 3000 : QUEUE_MS)) return;
+    // 0.3.3 (table audit): a double-click on a pinger replayed its second click onto the target question (it shot itself);
+    // a double-click on a land while paying tapped and untapped it
+    if (q.type === 'card' && d.kind === 'target' && (q.id === ctx.lastSource || q.id === d.source?.id)) return;
+    if (q.type === 'card' && d.kind === 'payMana' && (d.paidWith || []).some(p => p && p.id === q.id)) return;
     if (q.type === 'card' && (d.kind === 'priority' || d.kind === 'attack' || d.kind === 'block' || d.kind === 'payMana' || d.kind === 'target')) onCardClick(q.id, {});
     else if (q.type === 'player' && d.kind === 'target') onPlayerClick(q.name);
     else if (q.type === 'endTurn' && d.kind === 'priority' && !threatStop(d)) endTurn();   // 0.3.3: never onto a threat
     else if (q.type === 'primary' && d.kind === 'priority') {
       // only a pass that cannot surprise you: your own spell/ability on top, or your own empty-stack step
       const top = ctx.state?.stack?.[0];
-      if (top ? top.controller === ctx.me : ctx.state?.activePlayer === ctx.me) els.primary.onclick && els.primary.onclick();
+      // 0.3.3 (table audit): only with something of yours on the stack: "To main 2" pressed twice no longer ends the turn
+      if (top && top.controller === ctx.me) els.primary.onclick && els.primary.onclick();
     }
   }
 
@@ -396,7 +401,7 @@ export function createDecider(ctx) {
       if (no) { ctx.metrics.autoAnswered++; choose(no.id, false); ctx.toast(`Not paying for ${d.unlessCard}: your choice for this game`); return true; }
     }
     if (d.kind === 'payMana' && s.autoPay) {
-      const auto = d.options.find(o => /^auto/i.test(o.label));
+      const auto = d.options.find(o => !o.card && /^auto/i.test(o.label));   // 0.3.3: never a card named Auto...
       // R10: with "Show which lands auto-pay will tap first" (default on) the payment waits, its sources lit up, for Space
       // R29 (M7): on a phone with Smart auto-pay a spell is paid at once (lift, Cast: two taps, not three); a payment with a
       // hold-up warning still waits (below), and "Let me pick" never auto-pays (autoPay off)
@@ -551,6 +556,14 @@ export function createDecider(ctx) {
     if (ok(d) || (d.max ?? 1) > 1 || d.retarget || multiTargetSource(d)) return null;   // R15 table-prompts2: never on a retarget
     const src = targetSourceName(d); if (!src) return null;
     const rule = ctx.settings.rememberedTargets[src]; if (!rule) return null;
+    // 0.3.3 (table audit): never when Forge refused the last pick, nor when copies with that name have different
+    // controllers (it could pick your own Llanowar Elves for Royal Assassin)
+    if (d.lastError) return null;
+    if (!rule.player) {
+      const same = d.options.filter(o => !o.button && o.card && o.card.name === rule.card);
+      const ctl = new Set(same.map(o => ctx.controllerOf ? ctx.controllerOf(o.card.id) : o.card.controller));
+      if (ctl.size > 1) return null;
+    }
     const option = d.options.find(o => !o.button && (rule.player ? o.player === rule.player : o.card && o.card.name === rule.card));
     return option ? { option, name: rule.player ? (rule.player === ctx.me ? 'yourself' : rule.player) : rule.card, source: src } : null;
   }
@@ -572,7 +585,7 @@ export function createDecider(ctx) {
     if (d.kind === 'priority') { const p = passOption(d); if (p) return choose(p.id, false); }
     // R15 table-prompts2: a player who is out never pays a pay-or-else tax for nothing
     if (d.kind === 'payMana' && (d.unless || d.optional)) { const no = d.options.find(o => o.button === 'cancel'); if (no) return choose(no.id, false); }
-    const auto = d.options.find(o => /^auto/i.test(o.label));
+    const auto = d.options.find(o => !o.card && /^auto/i.test(o.label));   // 0.3.3: never a card named Auto...
     if (auto && d.kind !== 'mulliganBottom') return choose(auto.id, false);
     if (d.kind === 'number' && !d.options.length) return reply({ number: d.min }, false);
     if (d.kind === 'text') return reply({ text: d.initial || '' }, false);
@@ -776,7 +789,10 @@ export function createDecider(ctx) {
       if (!main || !empty) return 'Lands only in your main phase, with an empty stack';
       return d?.kind === 'priority' ? 'You already played a land this turn' : '';
     }
-    if (!isType(c, 'Instant') && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
+    // 0.3.3 (table audit): a Flash card (Snapcaster Mage) is not sorcery speed; and with no question open the server's own
+    // reason (sent for this very step) is the only one to trust
+    const flash = (c.keywords || []).some(k => /^flash$/i.test(String(k)));
+    if (!flash && d && !isType(c, 'Instant') && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
     if (!d || d.kind !== 'priority') return '';
     // R16 castable (owner: "say WHICH condition"): an older server sends no "cantCast": quote the card's own condition
     const cond = String(c.text || '').replace(/\([^)]*\)/g, ' ').split(/(?<=[.!])\s*|\n+/).map(t => t.trim())
@@ -850,6 +866,9 @@ export function createDecider(ctx) {
       case 'attack': return toggleAttacker(id, ev);
       case 'block': return blockClick(id, ev);
       case 'target': {         // R8: with the arrow put away, a highlighted target is still picked with a plain click
+        // 0.3.3 (table audit): the source itself, clicked within 400 ms of the question opening, is the double-click's
+        // second click, not a choice
+        if ((id === d.source?.id || id === ctx.lastSource) && ctx.decisionAt && performance.now() - ctx.decisionAt < 400) return;
         const t = [...optOf.keys()].find(x => x.classList?.contains('tw-card') && (Number(x.dataset.cid) === id || ctx.pileMembers(Number(x.dataset.cid)).includes(id)));
         if (t) return pickTarget(t);
         const c = ctx.findCard(id);
@@ -878,6 +897,13 @@ export function createDecider(ctx) {
     const m = els.menu;
     const seq = ctx.decision?.seq;
     m.innerHTML = '';
+    // 0.3.3 (table audit): a pile of 20 identical Clues listed 20 identical "Activate" rows: one row per distinct action
+    const seen = new Set();
+    opts = opts.filter(o => {
+      const k = [o.kindOf, o.ability, o.altCost, o.altCostText, o.face, o.affordable, o.mana ? 1 : 0, o.card?.name].join('\u0001');
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
     for (const o of opts) {
       const b = el('button', o.affordable === false ? 'tw-unaff' : '');
       // R15 live-practice: the server names the face (o.face: "Find" / "Finality", an adventure, an MDFC's back) and an
@@ -1935,7 +1961,7 @@ export function createDecider(ctx) {
   function renderPay(d) {
     // soak B6 (0.2.4 audit): a source whose mana can't pay anything still owed ("useless") doesn't glow; a click says why
     for (const o of d.options) if (o.card) { const e = cardEl(o.card.id); if (e) { if (!o.useless) mark(e, 'tw-choosable'); optOf.set(e, o.id); } }
-    const auto = d.options.find(o => /^auto/i.test(o.label));
+    const auto = d.options.find(o => !o.card && /^auto/i.test(o.label));   // 0.3.3: never a card named Auto...
     const cancel = d.options.find(o => o.button === 'cancel' || /^cancel/i.test(o.label));
     // R10: the auto-pay preview: the sources Auto would tap glow on the board, and the dock names them
     const taps = (d.plannedTaps || []).filter(x => x && x.id != null);

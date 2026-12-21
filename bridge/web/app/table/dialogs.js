@@ -451,7 +451,11 @@ export function createDialogs(ctx) {
   function arm(f) {
     const btns = [...f.right.querySelectorAll('button'), ...f.left.querySelectorAll('button')];
     btns.forEach(b => b.classList.add('tw-arming'));
-    setTimeout(() => btns.forEach(b => b.classList.remove('tw-arming')), 450);
+    // 0.3.3 (table audit): a second click of a double-click that lands on a question that just opened is ignored too
+    // (keys were already blocked for 450 ms; clicks were not)
+    const stop = e => { if (e.target.closest && e.target.closest('.tw-arming')) { e.stopPropagation(); e.preventDefault(); } };
+    btns.forEach(b => b.addEventListener('click', stop, true));
+    setTimeout(() => btns.forEach(b => { b.classList.remove('tw-arming'); b.removeEventListener('click', stop, true); }), 450);
   }
   function build(d, f) {
     if (d.kind === 'libraryBottom' && d.options.filter(o => !o.button).length === 1 && (d.min || 0) === 0) return scryOne(d, f);
@@ -1099,7 +1103,7 @@ export function createDialogs(ctx) {
     return { cost, src, who, what, text, textLines, ifNot, ifPay, title, prompt };
   }
   function payAsk(d, f, a) {
-    const auto = d.options.find(o => /^auto/i.test(o.label));
+    const auto = d.options.find(o => !o.card && /^auto/i.test(o.label));   // 0.3.3: never a card named Auto...
     const no = d.options.find(o => o.button === 'cancel');
     if (a.src) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.src)); row.append(t); f.body.append(row); }
     const lines = [];
@@ -1305,7 +1309,7 @@ export function createDialogs(ctx) {
 
   // ---------------------------------------------------------------- assign damage / divide
   function amounts(d, f) {
-    const targets = d.options.filter(o => !o.button && !/^auto/i.test(o.label) && !/first$/i.test(o.label));
+    const targets = d.options.filter(o => !o.button && (o.card || !/^auto/i.test(o.label)) && !/first$/i.test(o.label));   // 0.3.3: a card named Auto... is a target
     const extra = d.options.filter(o => !targets.includes(o));
     const amt = {};
     const left = el('div', 'tw-remaining');
@@ -1350,10 +1354,11 @@ export function createDialogs(ctx) {
       r.append(art);
       r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(nameOf(o) || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${o.lethal != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
         <div class="tw-amt-bar"><i class="tw-amt-fill"></i>${lethalPos != null ? `<b class="tw-amt-mark" style="left:${lethalPos}%" title="Lethal"></b>` : ''}</div></div>
-        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button>${o.lethal != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
+        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button><button class="tw-rest" title="Put everything still left here">Rest</button>${o.lethal != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
       const set = v => { const lo = floor(o), hi = o.max ?? d.total; amt[o.id] = Math.max(lo, Math.min(hi, v, amt[o.id] + d.total - used())); refresh(); };
       r.querySelector('.tw-dec').onclick = () => { amt[o.id] = Math.max(floor(o), amt[o.id] - 1); refresh(); };
       r.querySelector('.tw-inc').onclick = () => set(amt[o.id] + 1);
+      r.querySelector('.tw-rest').onclick = () => set(amt[o.id] + d.total - used());   // 0.3.3 (table audit): dividing 50 one at a time
       const lb = r.querySelector('.tw-leth'); if (lb) lb.onclick = () => set(o.lethal);
       list.append(r);
     }
