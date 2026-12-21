@@ -233,6 +233,7 @@ final class BracketAnalyzer {
     // 2026-12-17 review: an extra turn given to an opponent (Perch Protection's "Gift an extra turn (... they take an
     // extra turn after this one.)") is not you taking extra turns
     private static final Pattern NO_EXTRA = Pattern.compile("(?i)can(?:'|no)t take extra turns|skips? (?:that|their|the) extra turn"
+            + "|after that turn, that player takes an extra turn"   // 0.3.3 (lab audit): Emrakul, the Promised End gives it to the opponent
             + "|gift an extra turn\\s*\\([^)]*\\)|\\b(?:an|target|each|that) opponent takes? (?:an?|one|two) extra turns?(?: after this one)?");
     private static final Pattern TUTOR = Pattern.compile(
             "(?i)search(?:es)? (?:your|their|his or her|its owner's) library for (?:a|an|one|two|three|up to \\w+|any number of|x)\\b([^.]*?)\\bcards?\\b");
