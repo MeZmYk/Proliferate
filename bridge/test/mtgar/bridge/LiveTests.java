@@ -77,6 +77,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named
         if (!only.isEmpty()) run("phyrexianProbe", only, Reliability033Tests::phyrexianProbe);   // debug probe, only when named
         run("heroicVsWrath", only, Reliability033Tests::heroicVsWrath);         // 0.3.3: a board wipe always stops you (Reliability033Tests)
+        run("wipeNoNag", only, Reliability033Tests::wipeNoNag);
         run("heroicEndTurn", only, Reliability033Tests::heroicEndTurn);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3

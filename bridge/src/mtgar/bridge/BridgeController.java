@@ -607,7 +607,7 @@ public class BridgeController extends PlayerControllerHuman {
         boolean worthAsking = false, anyAction = false;
         for (Playable p : playable) {
             if (p.sa().isManaAbility()) continue;
-            anyAction = true;
+            if (mayBePayable(p)) anyAction = true;   // 0.3.3: not when every action surely can't be paid
             if (p.affordable()) worthAsking = true;
         }
         // 0.3.3 (Heroic Intervention vs Wrath of God): an opponent's spell that targets you or hits everyone is always asked
@@ -680,18 +680,19 @@ public class BridgeController extends PlayerControllerHuman {
         List<Playable> playable = playableAbilities();
         Map<Integer, String> cantCast = castReasons(game, playable);   // R16 castable: why each hand card can't be played now
         String fresh = newlyPlayableStop(game);   // R15 final-table (acceptance F4): see newlyPlayableStop
-        boolean hasActions = false, worthResponding = false;
+        boolean hasActions = false, worthResponding = false, couldPay = false;
         for (Playable p : playable) {
             SpellAbility sa = p.sa();
             if (sa.isManaAbility()) continue;
             hasActions = true;
+            if (mayBePayable(p)) couldPay = true;   // 0.3.3: threats stop unless every action is surely unpayable
             Card host = sa.getHostCard();
             boolean permanentAbility = !sa.isSpell() && !sa.isLandAbility() && host != null
                     && (host.isInZone(ZoneType.Battlefield) || host.isInZone(ZoneType.Command));
             if (p.affordable() || permanentAbility) worthResponding = true;
         }
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
-                idleOnMyTurn(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
+                idleOnMyTurn(game, playable), couldPay);   // R14 engine: undo / Practice stops below still win over an idle pass
         if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
             askAfterUndo = false;
             if (!v.ask()) v = new SmartStops.Verdict(true, "Undone: it is your move again");
@@ -925,6 +926,17 @@ public class BridgeController extends PlayerControllerHuman {
      * chain: ChainPay's verdict when Forge's test said no (null otherwise): NO = surely not payable now (every source was
      * modelled and no payment exists), UNKNOWN = Forge's "no" could be wrong (the reasons say "might not").
      */
+    /**
+     * 0.3.3 (channel review: "don't overcorrect into nagging"): could this action be paid now? Yes when affordable, when
+     * our exact check isn't sure (ChainPay UNKNOWN), or when a static grants it convoke / improvise / delve / emerge /
+     * assist only on the stack; no only when ChainPay is sure it can't (every source modelled). A wipe or a targeted spell
+     * then stops you unless nothing at all could be paid (tapped out with only mana spells), and always for a free spell.
+     */
+    private boolean mayBePayable(Playable p) {
+        if (p.affordable() || p.chain() != ChainPay.Verdict.NO) return true;
+        return StackCost.otherWaysOnStack(p.sa(), player);
+    }
+
     record Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain) {
         Playable(SpellAbility sa, boolean affordable) { this(sa, affordable, null); }
         /** Not affordable, and that is certain. */

@@ -12,6 +12,8 @@ import java.util.List;
  *   heroicVsWrath      @sterling5410's report: the opponent's Wrath of God stops the player (default smart stops), Heroic
  *                      Intervention is listed as affordable ({G} with Witherbloom's affinity), payment asks {G}, Arcane Signet
  *                      pays it, and Witherbloom and Grizzly Bears survive the Wrath
+ *   wipeNoNag          channel review: tapped out (nothing payable) = no question for a wipe, in default and "every opponent
+ *                      spell"; tapped out with Fierce Guardianship and a commander out = a question, and it is cast free
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -113,34 +115,67 @@ final class Reliability033Tests {
     }
 
     static void heroicVsWrath() throws Exception {
-        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Heroic Intervention'}", "{'kind':'payMana','pick':'Arcane Signet'}");
-        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Wrath of God'}");
-        MechanicsQaTests.play("heroic-witherbloom-wrath.state", true, null, null, you, opp, 90);
-        JsonObject d = stopDuring(you, "Wrath of God");
-        LiveTests.check(d != null, "the player is asked while Wrath of God is on the stack");
-        LiveTests.check(ScriptPolicy.str(d, "stop").contains("affects everyone"), "the stop says why: " + ScriptPolicy.str(d, "stop"));
-        JsonObject heroic = option(d, "Cast Heroic Intervention");
-        LiveTests.check(heroic != null && !(heroic.has("affordable") && !heroic.get("affordable").getAsBoolean()),
-                "Heroic Intervention is listed as affordable ({G} with Witherbloom's affinity): " + heroic);
-        JsonObject pay = null;
-        synchronized (you.received()) { for (JsonObject m : you.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) { pay = m; break; } }
-        LiveTests.check(pay != null && ScriptPolicy.str(pay, "prompt").contains("Pay Mana Cost: {G}") && option(pay, "Arcane Signet") != null,
-                "payment asks {G} and offers Arcane Signet: " + (pay == null ? null : ScriptPolicy.str(pay, "prompt")));
-        boolean resolvedFirst = false, wrathDone = false, survived = false;
-        List<String> after = null;
-        synchronized (you.received()) {
-            for (JsonObject m : you.received()) {
-                String t = m.toString();
-                if (t.contains("Resolved: Heroic Intervention")) resolvedFirst = true;
-                if (resolvedFirst && t.contains("Resolved: Wrath of God")) wrathDone = true;
-                if (wrathDone && after == null && m.has("state") && LiveTests.playerIn(m, "You") != null) {
-                    after = LiveTests.creatures(m, "You");   // the first board after the Wrath resolved
-                    survived = after.contains("Witherbloom, the Balancer") && after.contains("Grizzly Bears");
+        // the same board under the three ways players run priority (channel review): default smart stops, "stop on every
+        // opponent spell", and smart stops off (BridgeController's plain path)
+        String[][] modes = { { "default", null }, { "every opponent spell", "stopOnEveryOpponentSpell" }, { "smart stops off", "off" } };
+        for (String[] mode : modes) {
+            JsonObject extra = null;
+            if (mode[1] != null) {
+                extra = new JsonObject();
+                if (mode[1].equals("off")) extra.addProperty("enabled", false); else extra.addProperty(mode[1], true);
+            }
+            MechanicsQaTests.Recorder you = seat(extra, "{'kind':'priority','pick':'Cast Heroic Intervention'}", "{'kind':'payMana','pick':'Arcane Signet'}");
+            MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Wrath of God'}");
+            MechanicsQaTests.play("heroic-witherbloom-wrath.state", true, null, null, you, opp, 90);
+            String m = mode[0] + ": ";
+            JsonObject d = stopDuring(you, "Wrath of God");
+            LiveTests.check(d != null, m + "the player is asked while Wrath of God is on the stack");
+            if (mode[1] == null) LiveTests.check(ScriptPolicy.str(d, "stop").contains("affects everyone"), m + "the stop says why: " + ScriptPolicy.str(d, "stop"));
+            JsonObject heroic = option(d, "Cast Heroic Intervention");
+            LiveTests.check(heroic != null && !(heroic.has("affordable") && !heroic.get("affordable").getAsBoolean()),
+                    m + "Heroic Intervention is listed as affordable ({G} with Witherbloom's affinity): " + heroic);
+            JsonObject pay = null;
+            synchronized (you.received()) { for (JsonObject x : you.received()) if ("payMana".equals(ScriptPolicy.str(x, "kind"))) { pay = x; break; } }
+            LiveTests.check(pay != null && ScriptPolicy.str(pay, "prompt").contains("Pay Mana Cost: {G}") && option(pay, "Arcane Signet") != null,
+                    m + "payment asks {G} and offers Arcane Signet: " + (pay == null ? null : ScriptPolicy.str(pay, "prompt")));
+            boolean resolvedFirst = false, wrathDone = false, survived = false;
+            List<String> after = null;
+            synchronized (you.received()) {
+                for (JsonObject x : you.received()) {
+                    String t = x.toString();
+                    if (t.contains("Resolved: Heroic Intervention")) resolvedFirst = true;
+                    if (resolvedFirst && t.contains("Resolved: Wrath of God")) wrathDone = true;
+                    if (wrathDone && after == null && x.has("state") && LiveTests.playerIn(x, "You") != null) {
+                        after = LiveTests.creatures(x, "You");
+                        survived = after.contains("Witherbloom, the Balancer") && after.contains("Grizzly Bears");
+                    }
                 }
             }
+            LiveTests.check(resolvedFirst, m + "Heroic Intervention resolved (before the Wrath)");
+            LiveTests.check(survived, m + "Witherbloom and Grizzly Bears survive the Wrath (indestructible): " + after);
         }
-        LiveTests.check(resolvedFirst, "Heroic Intervention resolved (before the Wrath)");
-        LiveTests.check(survived, "Witherbloom and Grizzly Bears survive the Wrath (indestructible): " + after + " wrath resolved=" + wrathDone);
+    }
+
+    /** Channel review ("don't overcorrect into nagging"): truly tapped out = no question; a free spell = a question. */
+    static void wipeNoNag() throws Exception {
+        for (String mode : new String[] { "default", "stopOnEveryOpponentSpell" }) {
+            JsonObject extra = null;
+            if (!mode.equals("default")) { extra = new JsonObject(); extra.addProperty(mode, true); }
+            MechanicsQaTests.Recorder you = seat(extra);
+            MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Wrath of God'}");
+            MechanicsQaTests.play("heroic-witherbloom-tappedout.state", true, null, null, you, opp, 90);
+            LiveTests.check(stopDuring(you, "Wrath of God") == null, mode + ": tapped out (Signet tapped too): Wrath of God passes without a question");
+        }
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Fierce Guardianship instead pay'}");
+        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Wrath of God'}");
+        MechanicsQaTests.play("fierce-tappedout-wrath.state", true, null, null, you, opp, 90);
+        JsonObject d = stopDuring(you, "Wrath of God");
+        LiveTests.check(d != null && option(d, "Cast Fierce Guardianship") != null && d.get("options").toString().contains("instead pay: {0}"),
+                "tapped out with Fierce Guardianship and a commander out: Wrath of God stops you, and it is offered: " + (d == null ? "no stop" : d.get("options")));
+        boolean countered = false;
+        synchronized (you.received()) { for (JsonObject x : you.received()) if (x.toString().contains("Resolved: Fierce Guardianship")) countered = true; }
+        if (!countered) dump("fierce", you, 10);
+        LiveTests.check(countered, "Fierce Guardianship was cast for free and resolved");
     }
 
     static void heroicEndTurn() throws Exception {

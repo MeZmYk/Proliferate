@@ -1,0 +1,16 @@
+# 0.3.3 (channel review): tapped out but holding a free spell: Fierce Guardianship ("if you control a commander, you may
+# cast this spell without paying its mana cost"; counter target noncreature spell) with Meren on the battlefield. The
+# opponent's Wrath of God must stop you.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Fierce Guardianship
+p0battlefield=Meren of Clan Nel Toth|IsCommander;Grizzly Bears;Forest|Tapped;Swamp|Tapped
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=Wrath of God
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Plains;Plains;Plains;Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

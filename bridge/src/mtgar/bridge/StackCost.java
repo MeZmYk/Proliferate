@@ -22,28 +22,54 @@ import forge.game.zone.ZoneType;
 final class StackCost {
     private StackCost() {}
 
-    static int affinityOnStack(SpellAbility sa, Player player) {
+    /**
+     * The keywords that statics applying only on the stack (AffectedZone$ Stack: Witherbloom's affinity, Chief Engineer's
+     * convoke, Archway of Innovation's improvise...) would give this spell in hand once it is cast; empty if none. 0.3.3:
+     * 92 such scripts; 30 change how a spell can be paid (Affinity 9, Convoke 14, Improvise 4, Delve, Emerge, Assist).
+     */
+    static java.util.List<String> grantsOnStack(SpellAbility sa, Player player) {
+        java.util.List<String> out = new java.util.ArrayList<>();
         try {
             Card card = sa.getHostCard();
-            if (card == null || !sa.isSpell() || card.isInZone(ZoneType.Stack) || player == null) return 0;
-            int total = 0;
+            if (card == null || !sa.isSpell() || card.isInZone(ZoneType.Stack) || player == null) return out;
             for (Card src : player.getGame().getCardsIn(java.util.List.of(ZoneType.Battlefield, ZoneType.Command))) {
                 for (StaticAbility st : src.getStaticAbilities()) {
                     if (!st.checkMode(StaticAbilityMode.Continuous) || st.isSuppressed()) continue;
                     String zone = st.getParam("AffectedZone"), kw = st.getParam("AddKeyword"), affected = st.getParam("Affected");
                     if (zone == null || !zone.contains("Stack") || kw == null || affected == null) continue;
                     if (!affects(affected, card, src, player)) continue;
-                    for (String k : kw.split(" & ")) {
-                        if (!k.startsWith("Affinity:")) continue;
-                        String type = k.substring("Affinity:".length());
-                        total += CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield), type, player, src, st).size();
-                    }
+                    for (String k : kw.split(" & ")) out.add(k.trim() + "\u0000" + src.getId());
                 }
+            }
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        return out;
+    }
+
+    static int affinityOnStack(SpellAbility sa, Player player) {
+        try {
+            int total = 0;
+            for (String g : grantsOnStack(sa, player)) {
+                String k = g.substring(0, g.indexOf('\u0000'));
+                if (!k.startsWith("Affinity:")) continue;
+                Card src = player.getGame().findById(Integer.parseInt(g.substring(g.indexOf('\u0000') + 1)));
+                String type = k.substring("Affinity:".length());
+                total += CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield), type, player, src, null).size();
             }
             return total;
         } catch (RuntimeException e) {
             return 0;   // only a hint for "can you afford it": never let it break a priority
         }
+    }
+
+    /** Convoke, improvise, delve, emerge or assist granted on the stack: other ways to pay we don't count, so "maybe". */
+    static boolean otherWaysOnStack(SpellAbility sa, Player player) {
+        for (String g : grantsOnStack(sa, player)) {
+            String k = g.substring(0, g.indexOf('\u0000'));
+            if (k.equals("Convoke") || k.equals("Improvise") || k.equals("Delve") || k.startsWith("Emerge") || k.equals("Assist")) return true;
+        }
+        return false;
     }
 
     /**

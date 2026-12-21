@@ -263,6 +263,16 @@ public final class SmartStops {
     public synchronized boolean autoEndTurn() { return enabled && autoEndTurn; }
 
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle) {
+        return decide(game, player, hasActions, worthResponding, otherZone, idle, hasActions);
+    }
+
+    /**
+     * couldPay (0.3.3): some action could be paid now, or we aren't sure (false only when every one surely can't): a
+     * threat (targeted, a wipe, "every opponent spell") stops only then, so a player who is truly tapped out isn't asked
+     * at every wipe, and a player holding a free spell (Fierce Guardianship) always is.
+     */
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
+                                       boolean couldPay) {
         SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
         if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
         PhaseHandler ph = game.getPhaseHandler();
@@ -274,7 +284,7 @@ public final class SmartStops {
             if (myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;   // your new turn: it's over
             else {
                 if (endTurnInterrupts) {
-                    String why = threat(player, top);   // 0.3.3: affordable or not (see the class comment)
+                    String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
                     if (why == null && worthResponding) why = targetedOrAttacked(game, player, top);
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
@@ -292,7 +302,7 @@ public final class SmartStops {
         if (resolveAll) {
             if (top == null) resolveAll = false;
             else {
-                String why = threat(player, top);   // 0.3.3: affordable or not (see the class comment)
+                String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
                 if (why == null) { noteIfTargeted(top, player); return Verdict.pass("Resolve all"); }
                 resolveAll = false;
                 return Verdict.stop(why + " (Resolve all was cancelled)");
@@ -304,11 +314,13 @@ public final class SmartStops {
             if (caster == player) return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
             boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());
             // 0.3.3: targeted or hit by everything: stop before (and whatever) the affordability answer says
-            String targeted = stopWhenTargeted ? targetsMine(top, player) : null;
+            String targeted = stopWhenTargeted && couldPay ? targetsMine(top, player) : null;
             if (targeted != null) return Verdict.stop(whose(top) + " targets " + targeted);
             if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
-            String mass = stopOnMassEffects ? massReason(top, player) : null;
+            String mass = stopOnMassEffects && couldPay ? massReason(top, player) : null;
             if (mass != null) return Verdict.stop(whose(top) + " " + mass);
+            // 0.3.3 (channel review): "every opponent spell" means every one, whatever the affordability answer says
+            if (stopOnEveryOpponentSpell && top.isSpell() && couldPay) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
             if (!worthResponding) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can afford right now"); }
             String why = interrupt(game, player, top);
             if (why != null) return Verdict.stop(why);
