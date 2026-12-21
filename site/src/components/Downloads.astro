@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import release from '../release.json'
 import store from '../store.json'
 import Icon from './Icon.astro'
+import {DISCORD} from '../youtube'
 const assets=release.assets as Array<{platform:string;size:number;version:string;url:string;sha256:string}>
 const asset=assets.find(a=>a.platform==='windows')
 // 2026-12-20 Mac app: shown only once a release carries the .dmg (scripts/sync-release.mjs finds and verifies it)
@@ -46,4 +47,5 @@ const oneLiner=`curl -fsSL https://github.com/${release.repo}/releases/latest/do
 </details>
 </div>}
 </div>
+<p class="small discord-note">Questions, bugs or ideas? <a href={DISCORD} target="_blank" rel="noopener" data-outbound data-cta="discord">Join the Discord</a></p>
 </article>
