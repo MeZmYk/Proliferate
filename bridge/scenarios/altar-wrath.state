@@ -1,0 +1,13 @@
+# 0.3.3 (combos audit #1): Phyrexian Altar + Blood Artist, the opponent casts Wrath of God: you are asked (sacrifice in response).
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Phyrexian Altar;Blood Artist;Grizzly Bears;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=Wrath of God
+p1battlefield=Plains;Plains;Plains;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -46,6 +46,8 @@ import java.util.List;
  *                      convoke on the opponent's turn
  *   unfinishedDeck     formats audit #5: the check gives a reason ("legality") for a 6-card Constructed and a 7-card Commander
  *                      deck (the Play screen asks "Play it anyway?"), and none for a normal precon list
+ *   altarOutlet        combos audit #1: Phyrexian Altar + Blood Artist stops you for Wrath of God; Gravecrawler + Altar gets its main
+ *                      phase with "End my turn automatically"; an Altar with nothing to gain still lets the turn pass
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -660,5 +662,34 @@ final class Reliability033Tests {
         r.addProperty("text", text);
         r.addProperty("format", format);
         return r;
+    }
+
+    static void altarOutlet() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null);
+        MechanicsQaTests.play("altar-wrath.state", false, null, null, you, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Wrath of God'}"), 60);
+        JsonObject d = stopDuring(you, "Wrath of God");
+        if (d == null) dump("altar-wrath", you, 8);
+        LiveTests.check(d != null, "Altar + Blood Artist: asked while Wrath of God is on the stack");
+        JsonObject auto = new JsonObject();
+        auto.addProperty("autoEndTurn", true);
+        MechanicsQaTests.Recorder g = seat(auto);
+        MechanicsQaTests.play("altar-gravecrawler.state", false, null, null, g, MechanicsQaTests.rec(), 40);
+        LiveTests.check(myMain(g) != null, "Gravecrawler + Altar + Blood Artist: the main phase is asked");
+        MechanicsQaTests.Recorder n = seat(auto);
+        MechanicsQaTests.play("altar-nothing.state", false, null, null, n, MechanicsQaTests.rec(), 40);
+        JsonObject m = myMain(n);
+        LiveTests.check(m == null, "an Altar with nothing to gain doesn't stop the turn: " + (m == null ? null : ScriptPolicy.str(m, "stop")));
+    }
+
+    /** The first priority question in your own main phase on turn 1. */
+    private static JsonObject myMain(ScriptPolicy p) {
+        synchronized (p.received()) {
+            for (JsonObject m : p.received()) {
+                if (!"priority".equals(ScriptPolicy.str(m, "kind")) || !m.has("state")) continue;
+                JsonObject st = m.getAsJsonObject("state");
+                if (st.has("turn") && st.get("turn").getAsInt() == 1 && ScriptPolicy.str(st, "phase").startsWith("MAIN")) return m;
+            }
+        }
+        return null;
     }
 }

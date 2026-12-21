@@ -605,8 +605,9 @@ public class BridgeController extends PlayerControllerHuman {
         // Only stop if there is something real to do (a spell or ability Forge says we can pay for).
         // Tapping for mana alone, or spells we can't pay for, are not worth a question.
         boolean worthAsking = false, anyAction = false;
+        boolean outlet = outletMatters(playable);   // 0.3.3 (combos audit #1)
         for (Playable p : playable) {
-            if (p.sa().isManaAbility()) continue;
+            if (p.sa().isManaAbility()) { if (outlet && manaOutlet(p.sa())) anyAction = true; continue; }
             if (mayBePayable(p)) anyAction = true;   // 0.3.3: not when every action surely can't be paid
             if (p.affordable()) worthAsking = true;
         }
@@ -681,9 +682,16 @@ public class BridgeController extends PlayerControllerHuman {
         Map<Integer, String> cantCast = castReasons(game, playable);   // R16 castable: why each hand card can't be played now
         String fresh = newlyPlayableStop(game);   // R15 final-table (acceptance F4): see newlyPlayableStop
         boolean hasActions = false, worthResponding = false, couldPay = false;
+        boolean outlet = outletMatters(playable);   // 0.3.3 (combos audit #1)
         for (Playable p : playable) {
             SpellAbility sa = p.sa();
-            if (sa.isManaAbility()) continue;
+            if (sa.isManaAbility()) {
+                // 0.3.3 (combos audit #1, staples #16): Phyrexian Altar / Food Chain / Ashnod's Altar with a reason to use
+                // them is something to do: main phases and answers to a wipe or removal are no longer skipped. Opponents'
+                // quiet steps stay quiet (worthResponding unchanged).
+                if (outlet && manaOutlet(sa)) { hasActions = true; couldPay = true; }
+                continue;
+            }
             hasActions = true;
             if (mayBePayable(p)) couldPay = true;   // 0.3.3: threats stop unless every action is surely unpayable
             Card host = sa.getHostCard();
@@ -787,15 +795,83 @@ public class BridgeController extends PlayerControllerHuman {
      * delve, improvise: Forge's affordability scan may not count those). Null when it is not their turn or the stack is
      * not empty (never auto-advance then).
      */
+    /**
+     * 0.3.3 (combos audit #1): a mana ability that sacrifices or exiles ANOTHER permanent (Phyrexian Altar, Ashnod's Altar,
+     * Food Chain), with something to sacrifice. Treasures and other self-sacrificing sources don't count.
+     */
+    private boolean manaOutlet(SpellAbility sa) {
+        try {
+            if (!sa.isManaAbility() || sa.getPayCosts() == null) return false;
+            boolean other = false;
+            for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts())
+                if ((c instanceof forge.game.cost.CostSacrifice || c instanceof forge.game.cost.CostExile) && !c.payCostFromSource()) other = true;
+            if (!other) return false;
+            sa.setActivatingPlayer(player);
+            return forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 0.3.3 (combos audit #1): using a sacrifice outlet can matter: a card of yours triggers when a creature dies or is
+     * sacrificed (Blood Artist, Zulaport Cutthroat, Mayhem Devil), or the mana could pay for an action you can't afford yet
+     * (Food Chain into Misthollow Griffin, Gravecrawler from the graveyard). Otherwise an Altar on the board stops nothing.
+     */
+    private boolean outletMatters(List<Playable> playable) {
+        SpellAbility outlet = null;
+        for (Playable p : playable) if (p.sa().isManaAbility() && manaOutlet(p.sa())) { outlet = p.sa(); break; }
+        if (outlet == null) return false;
+        // an action the outlet's mana could pay for: its mana value within the other mana plus one per thing to sacrifice
+        int extra = 0, avail = -1;
+        try {
+            for (forge.game.cost.CostPart c : outlet.getPayCosts().getCostParts())
+                if ((c instanceof forge.game.cost.CostSacrifice || c instanceof forge.game.cost.CostExile) && !c.payCostFromSource())
+                    extra = Math.max(extra, forge.game.card.CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                            c.getType().split(";"), player, outlet.getHostCard(), outlet).size());
+        } catch (RuntimeException e) {
+            extra = 1;
+        }
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            if (sa.isManaAbility() || p.affordable() || sa.isLandAbility()) continue;
+            if (avail < 0) {
+                int[] a = { 0 };
+                try {
+                    player.runWithController(() -> a[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
+                            new PlayerControllerAi(player.getGame(), player, player.getOriginalLobbyPlayer()));
+                } catch (RuntimeException e) { /* 0 */ }
+                avail = a[0];
+            }
+            int cmc = sa.getPayCosts() != null && sa.getPayCosts().getTotalMana() != null ? sa.getPayCosts().getTotalMana().getCMC() : 0;
+            if (cmc <= avail + extra) return true;
+        }
+        try {
+            for (Card c : player.getCardsIn(ZoneType.Battlefield))
+                for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                    if (t.getMode() == forge.game.trigger.TriggerType.Sacrificed) return true;
+                    if (t.getMode() == forge.game.trigger.TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
+                            && "Graveyard".equals(t.getParam("Destination")) && !"Card.Self".equals(t.getParam("ValidCard"))) return true;
+                }
+        } catch (RuntimeException e) {
+            return true;   // unsure: ask
+        }
+        return false;
+    }
+
     private SmartStops.Idle idleOnMyTurn(Game game, List<Playable> playable) {
         try {
             if (!decider.stops.autoEndTurn()) return null;
             if (!game.getPhaseHandler().isPlayerTurn(player) || !game.getStack().isEmpty()) return null;
             if (!player.getManaPool().isEmpty()) return new SmartStops.Idle(false, false);
             int[] avail = { -1 };   // mana this player could make, colours ignored (Forge's estimate), computed when needed
+            boolean outlet = outletMatters(playable);
             for (Playable p : playable) {
                 SpellAbility sa = p.sa();
-                if (sa.isManaAbility()) continue;
+                if (sa.isManaAbility()) {
+                    if (outlet && manaOutlet(sa)) return new SmartStops.Idle(false, false);   // 0.3.3 (combos audit #1): Gravecrawler + Altar
+                    continue;
+                }
                 // Forge's affordability scan is too careful for "mana of any type" (Gonti), cost reductions and the like:
                 // anything whose mana value the available mana could cover counts as playable (never skip a real play).
                 // R19 rules (#9): ... but only with the colours it needs, and an X spell at X = 1 (CastWhy.realPlay)
