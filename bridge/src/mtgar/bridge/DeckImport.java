@@ -175,7 +175,13 @@ public final class DeckImport {
                 continue;
             }
             boolean category = CATEGORY.matcher(line).matches();   // R14 shell
-            if (line.startsWith("#") || (line.startsWith("//") && !HEADER.matcher(line).matches() && !category)) continue;   // comments
+            if (line.startsWith("#") || (line.startsWith("//") && !HEADER.matcher(line).matches() && !category)) {   // comments
+                // 0.3.3 (deck import batch 2): "// Ramp" right after the commander, no blank line: a comment heading ends the
+                // Commander section once it holds a card (Sol Ring and Cultivate became commanders)
+                if (line.startsWith("//") && section == DeckSection.Commander && deck.has(DeckSection.Commander) && !deck.get(DeckSection.Commander).isEmpty())
+                    section = DeckSection.Main;
+                continue;
+            }
             // Arena/Moxfield extras (R15 screens-firstrun: only the bare "About" line, so the card About Face still counts)
             // 0.2.4 import audit (A5): Arena's "Name <deck name>" only right after "About" or before the first card, and
             // never when the line is a card name (any count-less line starting "Name " used to be dropped silently)

@@ -368,6 +368,11 @@ final class Reliability033Tests {
         java.nio.file.Files.write(ansi, "1 Sol Ring\r\n1 Lim-D\u00fbl's Vault\r\n".getBytes(java.nio.charset.Charset.forName("windows-1252")));
         LiveTests.check(DeckImport.readText(u16).contains("Lim-D\u00fbl's Vault"), "a UTF-16 deck file reads");
         LiveTests.check(DeckImport.readText(ansi).contains("Lim-D\u00fbl's Vault"), "an ANSI deck file reads");
+        // 0.3.3 batch 2: "// Ramp" straight after the commander ends the Commander section
+        DeckImport.Result cm = DeckImport.parse("cmt", "Commander\n1 Atraxa, Praetors' Voice\n// Ramp\n1 Sol Ring\n1 Cultivate\n", true);
+        forge.deck.Deck cmd = cm.parsed() != null ? cm.parsed() : cm.deck();
+        LiveTests.check(cmd != null && cmd.get(forge.deck.DeckSection.Commander).countAll() == 1 && cmd.getMain().countAll() == 2,
+                "a '//' heading after the commander ends the Commander section: " + (cmd == null ? null : cmd.get(forge.deck.DeckSection.Commander).toFlatList() + " / main " + cmd.getMain().countAll()));
         DeckImport.Result r = DeckImport.parse("tags", "1 [M21] Cultivate\n1 [C21] Counterspell\n1 [2XM] Sol Ring\n", false);
         LiveTests.check(r.deck() != null && r.deck().getMain().countAll() == 3, "set-tag-first lines are 3 cards: " + (r.deck() == null ? null : r.deck().getMain().countAll()) + " " + r.problems());
         StringBuilder list = new StringBuilder("1 Atraxa, Praetors' Voice\n96 Forest\n1 Sol Ring\n\nSIDEBOARD:\n1 Cultivate\n1 Counterspell\n");
