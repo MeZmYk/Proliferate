@@ -216,7 +216,14 @@ public final class DeckTester {
     /** One finished game, as the reports need it. */
     record GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
                       List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
-                      JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {}
+                      JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early,
+                      List<Integer> ownTurns) {   // 0.3.3: turns each seat really began (null = not known: worked out from the game's turns)
+        GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
+                   List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
+                   JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {
+            this(game, seed, decks, winner, turns, timeout, how, lostTurn, yourCasts, error, yourStats, yourColors, seconds, wallLimit, early, null);
+        }
+    }
 
     /** Run all games, write the results folder, return the summary. */
     public JsonObject run() throws Exception {
@@ -392,12 +399,16 @@ public final class DeckTester {
                 if (i != winner && how.get(i) == null) how.set(i, early ? "behind at early end" : timeout ? "timeout/draw" : "draw");
             }
             List<String> casts = new ArrayList<>();
-            JsonObject cast = r.getAsJsonObject("cast");
-            if (cast.has("You")) for (JsonElement e : cast.getAsJsonArray("You")) casts.add(e.getAsString());
             JsonObject stats = r.getAsJsonObject("stats");
+            // 0.3.3: only cards you own ("Your cards" listed opponents' cards you cast with a steal effect)
+            JsonObject you = stats.has("You") ? stats.getAsJsonObject("You") : new JsonObject();
+            if (you.has("castOwn")) for (JsonElement e : you.getAsJsonArray("castOwn")) casts.add(e.getAsString());
+            List<Integer> ownTurns = new ArrayList<>();
+            JsonObject took = r.getAsJsonObject("playerStats");
+            for (String n : names) ownTurns.add(Math.max(1, took.getAsJsonObject(n).get("turns").getAsInt()));
             return new GameRecord(game, seed, decks, winner, r.get("turns").getAsInt(), timeout, how, lostTurn, casts, null,
-                    stats.has("You") ? stats.getAsJsonObject("You") : new JsonObject(), colors(seats.get(0).deck()),
-                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early);
+                    you, colors(seats.get(0).deck()),
+                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early, ownTurns);
         } catch (Exception e) {
             while (decks.size() < names.length) decks.add("?");
             return new GameRecord(game, seed, decks, -1, 0, false, Collections.nCopies(names.length, "error"),
