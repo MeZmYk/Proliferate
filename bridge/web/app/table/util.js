@@ -155,8 +155,14 @@ export const initials = name => String(name || '?').split(/\s+/).map(w => w[0]).
 /** Forge's loss reason enum -> words ("LifeReachedZero" -> "life reached 0"). */
 const REASONS = {
   LifeReachedZero: 'life reached 0', CommanderDamage: '21 commander damage', Poisoned: '10 poison counters', Milled: 'drew from an empty library',
-  Conceded: 'conceded', ConcededToAI: 'conceded', SpellEffect: 'a card effect', OpponentWon: 'an opponent won', IntentionalDraw: 'agreed draw',
+  Conceded: 'conceded', ConcededToAI: 'conceded', SpellEffect: 'a card effect', OpponentWon: 'an opponent won', IntentionalDraw: 'the game was a draw',
 };
+/** 0.3.3: one line of the end screen's "Out of the game" list: how this player went out ({reason, how} of gameOver.eliminated). */
+export const outHow = e => e.reason === 'Milled' ? REASONS.Milled
+  : (e.reason === 'OpponentWon' || e.reason === 'SpellEffect') && e.how && !/card effect/.test(e.how) ? `lost to ${e.how}`
+  : e.how || reasonText(e.reason) || 'out';
+/** 0.3.3: the line under "Draw" on the end screen: why, when the server knows (gameOver.drawReason; stoppedBy = an older server). */
+export const drawText = m => m.drawReason || (m.stoppedBy ? m.stoppedBy + '.' : 'Nobody won this one.');
 export const reasonText = r => !r ? '' : REASONS[r] || String(r).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 
 /** QA3 N22: Forge's third-person verbs after "You" ("You gains 2 life" -> "You gain 2 life"). */

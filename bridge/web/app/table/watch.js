@@ -7,7 +7,7 @@
 // Turned on by the first state that carries "watch" (so a reload or Resume finds it again). Controls travel as
 // {"type":"settings","smartStops":{"watch":{...}}} (docs/PROTOCOL.md, "Watch the AI").
 
-import { el, esc, icon } from './util.js';
+import { el, esc, icon, outHow, drawText } from './util.js';
 
 const PREFS = 'tw.watch';
 const SPEEDS = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
@@ -161,8 +161,8 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     const winner = m.winner || (Array.isArray(m.winners) && m.winners.length ? m.winners.join(' & ') : null);
     const mine = winner && (winner === ctx.me || (Array.isArray(m.winners) && m.winners.includes(ctx.me)));
     const title = left ? 'You left the game' : m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : `${winner} wins`;
-    const sub = left ? 'The game was stopped.' : m.draw ? 'Nobody won this one.'
-      : mine ? `The AI won with your deck${round ? ` in round ${round}` : ''}.` : `${winner} won${round ? ` in round ${round}` : ''}.`;
+    const sub = left ? 'The game was stopped.' : m.draw ? drawText(m)
+      : mine ? `The AI won with your deck${m.wonBy ? ` and ${m.wonBy}` : ''}${round ? ` in round ${round}` : ''}.` : `${winner} won${m.wonBy ? ` with ${m.wonBy}` : ''}${round ? ` in round ${round}` : ''}.`;
     over.innerHTML = `<div class="tw-over-box tw-wover ${mine ? 'tw-won' : ''}">
       <div class="tw-over-icon">${icon(mine ? 'crown' : m.draw || left ? 'shield' : 'sword')}</div>
       <h2>${esc(title)}</h2>
@@ -172,7 +172,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
         <div title="Turns of the game, all players"><b>${turns || '?'}</b><span>Turns</span></div>
         <div><b>${n}</b><span>Players</span></div>
       </div>
-      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player)}</b> — ${esc(e.how || e.reason || 'out')}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
+      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player)}</b> — ${esc(outHow(e))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-wback">${icon('exit')} Back</button><button class="tw-primary-btn tw-ready tw-wagain">Rematch</button></div>
     </div>`;
     over.hidden = false;

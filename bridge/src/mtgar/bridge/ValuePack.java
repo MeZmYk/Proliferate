@@ -499,17 +499,25 @@ final class ValuePack {
             }
         }
         String res, how;
-        if (youOut != null && (stopped || !you.equals(winner))) {
+        String why = result.has("drawReason") ? result.get("drawReason").getAsString() : "";
+        if (youOut != null && youOut.has("drew") && winner == null) {
+            // 0.3.3: you and everyone still in died at the same moment: a draw (rule 104.4a), it was filed as a loss
+            res = "draw";
+            how = "Draw: everyone left lost at the same moment" + turnText(youOut);
+        } else if (youOut != null && (stopped || !you.equals(winner))) {
             res = "loss";
             String h = youOut.has("how") && !youOut.get("how").isJsonNull() ? youOut.get("how").getAsString() : "";
-            how = h.equals("conceded") ? "Conceded" + turnText(youOut) : "Lost to " + (h.isEmpty() ? "a card effect" : h) + turnText(youOut);
+            how = h.equals("conceded") ? "Conceded" + turnText(youOut) : h.equals("decked") ? "Lost by drawing from an empty library" + turnText(youOut)
+                    : "Lost to " + (h.isEmpty() ? "a card effect" : h) + turnText(youOut);
         } else if (you.equals(winner)) {
             res = "win";
             String h = lastOut != null && lastOut.has("how") && !lastOut.get("how").isJsonNull() ? lastOut.get("how").getAsString() : "";
-            how = h.isEmpty() ? "Won" : h.equals("conceded") ? "Won: the last rival conceded" : "Won: the last rival lost to " + h;
+            how = result.has("wonBy") ? "Won with " + result.get("wonBy").getAsString() : h.isEmpty() ? "Won"
+                    : h.equals("decked") ? "Won: the last rival drew from an empty library" : h.equals("conceded") ? "Won: the last rival conceded" : "Won: the last rival lost to " + h;
         } else if (draw || winner == null) {
             res = "draw";
-            how = result.has("turnCapReached") && result.get("turnCapReached").getAsBoolean() ? "Draw: turn limit" : "Draw";
+            how = result.has("turnCapReached") && result.get("turnCapReached").getAsBoolean() ? "Draw: turn limit"
+                    : why.isEmpty() ? "Draw" : "Draw. " + why;   // 0.3.3: an endless loop, too big for the memory, a card
         } else {
             res = "loss";
             how = winner + " won";
@@ -536,7 +544,8 @@ final class ValuePack {
         rec.addProperty("result", res);
         rec.addProperty("turns", result.has("turns") ? result.get("turns").getAsInt() : 0);
         rec.addProperty("how", how);
-        if (winner != null) rec.addProperty("winner", winner);
+        // 0.3.3: a game you left after you were out was still being played: Forge names every survivor a winner, so no name
+        if (winner != null && (!stopped || winner.equals(you))) rec.addProperty("winner", winner);
         rec.addProperty("durationMs", startedAt > 0 ? Math.max(0, now - startedAt) : (result.has("durationMs") ? result.get("durationMs").getAsLong() : 0));
         rec.addProperty("seed", seed);
         int life = setup == null ? 0 : setup.startingLife();

@@ -348,6 +348,21 @@ public class LiveGame {
             shortcuts.conceded.forEach(c::add);
             result.add("conceded", c);   // players who conceded by the "no outs" rule
         }
+        // 0.3.3: everyone left died at the same moment (you and the last opponent in one Earthquake): a draw for them
+        // (rule 104.4a), a loss for whoever was out before
+        if (outcome != null && outcome.getWinCondition() == forge.game.GameEndReason.Draw && watchdog.endedBecause == null
+                && !watcher.capReached && !timedOut) watcher.markDrew();
+        if (draw) {
+            String why = drawReason(watchdog.endedBecause, watcher);
+            if (why != null) result.addProperty("drawReason", why);
+        } else if (outcome != null && !early) {
+            for (Player p : game.getRegisteredPlayers()) {   // won by a card (Thassa's Oracle): the end screen names it
+                if (p.getOutcome() != null && p.getOutcome().hasWon() && p.getOutcome().altWinSourceName != null) {
+                    result.addProperty("wonBy", p.getOutcome().altWinSourceName);
+                    break;
+                }
+            }
+        }
         com.google.gson.JsonArray survivors = new com.google.gson.JsonArray();
         for (Player p : game.getRegisteredPlayers()) if (!p.hasLost()) survivors.add(p.getName());
         result.add("survivors", survivors);
@@ -413,8 +428,13 @@ public class LiveGame {
         boolean capReached = false;
         final Map<String, Integer> turnsTaken = new java.util.concurrent.ConcurrentHashMap<>();   // turns each player began
         final JsonObject cast = new JsonObject();   // player -> names of spells they cast (for per-card stats)
-        // the last damage each player took: {turn, combat} - to tell combat deaths from other life loss
+        // the last life each player lost: {turn, combat damage?} - to tell combat deaths from other life loss
         private final Map<String, int[]> lastDamage = new HashMap<>();
+        // 0.3.3: players dealt damage whose loss of life is still to come (Forge reports the damage first, then the life)
+        private final java.util.Set<String> damaged = new java.util.HashSet<>();
+        private int lastOutFrom = 0;    // 0.3.3: where in "eliminated" the players who went out last (together) start
+        private String drawCard = null; // 0.3.3: the card that made the game a draw (Divine Intervention)
+        private boolean enginesDraw = false, stackFull = false;   // 0.3.3: Forge itself called a draw (an endless loop, a huge stack)
         Map<String, Decider> seats = Map.of();   // 2026-12-18 final QA (8): bridge seats by player name
 
         Watcher(Game game, int maxTurns) {
@@ -428,8 +448,13 @@ public class LiveGame {
 
         @com.google.common.eventbus.Subscribe
         public void onGameEvent(forge.game.event.GameEvent event) {
+            int out = eliminated.size();
             for (Player p : game.getRegisteredPlayers()) {
                 if (p.hasLost() && seen.add(p.getName())) {
+                    if ("IntentionalDraw".equals(ViewJson.lossReason(p))) {   // 0.3.3: a draw called for the whole table: nobody was knocked out
+                        noteEnginesDraw();
+                        continue;
+                    }
                     JsonObject e = new JsonObject();
                     e.addProperty("player", p.getName());
                     e.addProperty("reason", ViewJson.lossReason(p));
@@ -442,6 +467,7 @@ public class LiveGame {
                     if ("conceded".equals(how) && d != null && d.concededTurn() > 0) turn = d.concededTurn();
                     e.addProperty("turn", turn);
                     eliminated.add(e);
+                    lastOutFrom = out;
                 }
             }
             if (event instanceof forge.game.event.GameEventTurnBegan tb && tb.turnOwner() != null) {
@@ -449,7 +475,14 @@ public class LiveGame {
             }
             if (event instanceof forge.game.event.GameEventPlayerDamaged d && d.amount() > 0) {
                 lastDamage.put(d.target().getName(), new int[] {game.getPhaseHandler().getTurn(), d.combat() ? 1 : 0});
+                if (!d.infect()) damaged.add(d.target().getName());
             }
+            // 0.3.3: life lost without damage (Gray Merchant's drain after combat) was still called "combat damage"
+            if (event instanceof forge.game.event.GameEventPlayerLivesChanged lc && lc.newLives() < lc.oldLives()
+                    && !damaged.remove(lc.player().getName())) {
+                lastDamage.put(lc.player().getName(), new int[] {game.getPhaseHandler().getTurn(), 0});
+            }
+            if (event instanceof forge.game.event.GameEventSpellResolved || event instanceof forge.game.event.GameEventTurnPhase) damaged.clear();
             if (event instanceof forge.game.event.GameEventSpellAbilityCast c && c.sa().isSpell()
                     && c.si() != null && c.si().getActivatingPlayer() != null && c.sa().getHostCard() != null) {
                 String who = c.si().getActivatingPlayer().getName();
@@ -462,12 +495,47 @@ public class LiveGame {
                 game.setGameOver(forge.game.GameEndReason.Draw);   // same way Forge's simulator stops a long game
             }
         }
+
+        /** 0.3.3: Forge ended the game as a draw for everyone (rule 104.4b, or a card): find out which, while it still shows. */
+        private void noteEnginesDraw() {
+            if (enginesDraw) return;
+            enginesDraw = true;
+            stackFull = game.getStack().size() > 999;   // MagicStack.stackLimit
+            for (forge.game.spellability.SpellAbility sa = game.getStack().getResolvingAbility(); sa != null; sa = sa.getSubAbility()) {
+                if (sa.getApi() == forge.game.ability.ApiType.GameDrawn && sa.getHostCard() != null) drawCard = sa.getHostCard().getName();
+            }
+        }
+
+        /** 0.3.3: the players who went out last went out together and nobody was left: "drew" (not those who conceded). */
+        void markDrew() {
+            if (enginesDraw) return;
+            for (Player p : game.getRegisteredPlayers()) if (!p.hasLost()) return;
+            for (int i = lastOutFrom; i < eliminated.size(); i++) {
+                JsonObject e = eliminated.get(i).getAsJsonObject();
+                if (!"Conceded".equals(e.get("reason").getAsString())) e.addProperty("drew", true);
+            }
+        }
+
+        boolean someoneDrew() {
+            for (com.google.gson.JsonElement e : eliminated) if (e.getAsJsonObject().has("drew")) return true;
+            return false;
+        }
+    }
+
+    /** 0.3.3: why a game was a draw, in a plain sentence for the end screen and the records; null = nothing more to say. */
+    static String drawReason(String stoppedBecause, Watcher w) {
+        if (stoppedBecause != null) return stoppedBecause + ".";
+        if (w.drawCard != null) return w.drawCard + " made the game a draw.";
+        if (w.stackFull) return "More than 1,000 spells and abilities were waiting on the stack, so the game was ended as a draw.";
+        if (w.enginesDraw) return "An endless loop that no player can stop: by the rules, the game is a draw.";
+        if (w.someoneDrew()) return "Everyone still in the game lost at the same moment.";
+        return null;
     }
 
     /**
      * How a player lost, in plain words: "combat damage", "noncombat damage or life loss", "commander damage",
-     * "poison", "decked", "alternate win", "conceded", or Forge's reason. Forge only says "life reached zero";
-     * we call it combat when the last damage they took was combat damage in that same turn.
+     * "poison", "decked", "conceded", the card that did it ("Thassa's Oracle"), or Forge's reason. Forge only says "life
+     * reached zero"; we call it combat when the last life they lost was to combat damage in that same turn.
      */
     static String howLost(Player p, int[] lastDamage, int turn) {
         String r = ViewJson.lossReason(p);
@@ -478,7 +546,8 @@ public class LiveGame {
             case "CommanderDamage" -> "commander damage";
             case "Poisoned" -> "poison";
             case "Milled" -> "decked";
-            case "OpponentWon", "SpellEffect" -> "alternate win / card effect";
+            case "OpponentWon", "SpellEffect" -> p.getOutcome().loseConditionSpell == null || p.getOutcome().loseConditionSpell.isBlank()
+                    ? "alternate win / card effect" : p.getOutcome().loseConditionSpell;   // 0.3.3: the card's name
             case "Conceded" -> "conceded";
             default -> r;
         };

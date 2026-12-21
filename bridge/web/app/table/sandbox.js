@@ -289,7 +289,7 @@ export function createSandbox(ctx, { signal, recap } = {}) {
       return `Ended${t ? ` on turn ${t}${yours}` : ''}: ${who} — ${how}.`;
     }
     if (m.turnCapReached) return `Ended at the turn limit${m.turns ? ` (turn ${m.turns})` : ''}.`;
-    if (m.draw) return `Ended in a draw${m.turns ? ` on turn ${m.turns}` : ''}.`;
+    if (m.draw) return `Ended in a draw${m.turns ? ` on turn ${m.turns}` : ''}.${m.drawReason ? ' ' + m.drawReason : ''}`;
     return m.turns ? `Ended on turn ${m.turns}${yours}.` : '';
   }
   return {
