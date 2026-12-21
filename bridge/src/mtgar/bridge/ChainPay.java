@@ -146,10 +146,41 @@ final class ChainPay {
     private static int manaChangers(Player p) {
         int r = 0;
         for (Card c : p.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana) r |= 1;
+            for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana && auraMana(c, t) == 0) r |= 1;
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana)
                 r |= re.getOverridingAbility() != null && re.getOverridingAbility().hasParam("ReplaceAmount") ? 1 : 2;
         }
+        return r;
+    }
+
+    /**
+     * 0.3.3 (payment audit: Utopia Sprawl, Fertile Ground, Wild Growth, Overgrowth): an Aura's "whenever enchanted land is
+     * tapped for mana, add one more mana of [the chosen colour / any colour / a colour]": the mask of that one extra mana,
+     * so the board can count it; 0 when the trigger is anything else (then it stays "not modelled").
+     */
+    static int auraMana(Card aura, forge.game.trigger.Trigger t) {
+        try {
+            if (!aura.isAura() || !"Card.AttachedBy".equals(t.getParam("ValidCard"))) return 0;
+            SpellAbility ex = t.ensureAbility();
+            if (ex == null || ex.getApi() != forge.game.ability.ApiType.Mana || ex.getSubAbility() != null) return 0;
+            if (!"1".equals(ex.getParamOrDefault("Amount", "1"))) return 0;
+            String prod = ex.getParamOrDefault("Produced", "");
+            if (prod.equals("Any")) return forge.card.MagicColor.ALL_COLORS;
+            if (prod.equals("Chosen")) return aura.hasChosenColor() ? forge.card.MagicColor.fromName(aura.getChosenColor()) & 0xFF : 0;
+            if (prod.matches("[WUBRGC]")) return prod.equals("C") ? COLORLESS : forge.card.MagicColor.fromName(prod) & 0xFF;
+        } catch (RuntimeException e) {
+            // not modelled
+        }
+        return 0;
+    }
+
+    /** The extra mana Auras on this land add when it is tapped for mana (masks, one per Aura). */
+    private static List<Integer> auraExtras(Card land) {
+        List<Integer> r = new ArrayList<>();
+        if (!land.isLand()) return r;
+        for (Card a : land.getEnchantedBy())
+            for (forge.game.trigger.Trigger t : a.getTriggers())
+                if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana) { int m = auraMana(a, t); if (m != 0) r.add(m); }
         return r;
     }
 
@@ -163,9 +194,15 @@ final class ChainPay {
             for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
                 if (c.getManaAbilities().isEmpty()) continue;
                 List<Opt> opts = new ArrayList<>();
+                List<Integer> extras = auraExtras(c);
                 for (SpellAbility ma : c.getManaAbilities()) {
                     Opt o = opt(b, c, ma);
                     if (o == null || o.out.isEmpty()) continue;
+                    if (!extras.isEmpty() && ma.getPayCosts() != null && ma.getPayCosts().hasTapCost()) {
+                        List<Unit> more = new ArrayList<>(o.out);
+                        for (int m : extras) more.add(new Unit(m, false, null, null, c));
+                        o = new Opt(c, ma, o.cost, more, o.life);
+                    }
                     // 0.3.1 soak: "Add three mana of any ONE color" (Produced$ Any with an Amount; a reflected amount too)
                     // is N mana of a single colour, not N independent any-colour units (one Forest was taken to pay {B}{G}):
                     // one alternative per colour, each N mana of that colour (a card is used once, so they exclude each other)
@@ -339,7 +376,39 @@ final class ChainPay {
     }
 
     /** As check(sa, player), on a board already read; cost = null: the ability's own cost as Forge's test computes it. */
+    /**
+     * 0.3.3 (payment audit: Deadly Dispute with a Swamp and one Treasure): a cost that sacrifices N permanents when only N can
+     * be sacrificed, and some of them make mana: they are gone before they could pay. NO when the mana cost can't be paid
+     * without them (complete boards only), else null (no opinion).
+     */
+    static Verdict sacrificeEatsMana(Board board, SpellAbility sa, Player player) {
+        try {
+            if (sa.getPayCosts() == null || !board.complete) return null;
+            for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts()) {
+                if (!(part instanceof forge.game.cost.CostSacrifice sac) || sac.payCostFromSource()) continue;
+                int n = sac.getAbilityAmount(sa);
+                List<Card> can = forge.game.card.CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                        sac.getType().split(";"), player, sa.getHostCard(), sa);
+                if (can.isEmpty() || can.size() != n) continue;
+                if (can.stream().noneMatch(board.byCard::containsKey)) continue;
+                Board without = new Board(player);
+                without.complete = board.complete; without.unsureYes = board.unsureYes; without.lifeCosts = board.lifeCosts;
+                without.pool.addAll(board.pool);
+                for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) if (!can.contains(e.getKey())) without.byCard.put(e.getKey(), e.getValue());
+                if (check(without, sa, player, null, true).verdict() == Verdict.NO) return Verdict.NO;
+            }
+        } catch (RuntimeException e) {
+            // no opinion
+        }
+        return null;
+    }
+
     static Result check(Board board, SpellAbility sa, Player player, ManaCostBeingPaid cost) {
+        return check(board, sa, player, cost, false);
+    }
+
+    /** sacrificeSetAside: the sacrifice is already taken out of the board (sacrificeEatsMana): don't give up on it. */
+    private static Result check(Board board, SpellAbility sa, Player player, ManaCostBeingPaid cost, boolean sacrificeSetAside) {
         try {
             if (!ENABLED || sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return Result.UNKNOWN;
             if (cost == null) cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
@@ -355,7 +424,7 @@ final class ChainPay {
                 if (part.payCostFromSource() || part instanceof CostTap || part instanceof forge.game.cost.CostUntap) { hostCost = true; continue; }
                 String n = part.getClass().getSimpleName();
                 if (n.equals("CostTapType") || n.equals("CostUntapType") || n.equals("CostReturn") || n.equals("CostExile")
-                        || n.equals("CostGainControl") || n.equals("CostExiledMoveToGrave") || (part instanceof CostSacrifice))
+                        || n.equals("CostGainControl") || n.equals("CostExiledMoveToGrave") || (part instanceof CostSacrifice && !sacrificeSetAside))
                     return Result.UNKNOWN;
             }
             if (host != null && sa.isSpell() && (host.hasKeyword(Keyword.CONVOKE) || host.hasKeyword(Keyword.IMPROVISE)

@@ -1,0 +1,14 @@
+# 0.3.3 (payment audit): on the opponent's turn, Lightning Bolt aimed at you; Clever Concealment ({2}{W}{W}, convoke) with two
+# Serra Angels and two Grizzly Bears (no lands): offered and castable by convoke.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Clever Concealment
+p0battlefield=Serra Angel;Serra Angel;Grizzly Bears;Grizzly Bears
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Lightning Bolt
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

@@ -42,6 +42,8 @@ import java.util.List;
  *   multiBlock         table audit: Palace Guard's block options say blocksMax, and blocking both attackers is accepted
  *   moreThreats        priority audit #8-9: Black Sun's Zenith stops you as board-wide; Reanimate stops you when Tormod's Crypt can
  *                      answer it
+ *   payLeftovers       payment audit: Deadly Dispute with only a Treasure is not castable; Utopia Sprawl's extra mana counts;
+ *                      convoke on the opponent's turn
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -610,5 +612,26 @@ final class Reliability033Tests {
         JsonObject d2 = stopDuring(you2, "Reanimate");
         if (d2 == null) dump("reanimate", you2, 8);
         LiveTests.check(d2 != null && ScriptPolicy.str(d2, "stop").contains("Tormod's Crypt"), "Reanimate stops you with Tormod's Crypt ready: " + (d2 == null ? null : ScriptPolicy.str(d2, "stop")));
+    }
+
+    static void payLeftovers() throws Exception {
+        MechanicsQaTests.Recorder a = seat(null);
+        MechanicsQaTests.play("pay-dispute-treasure.state", false, null, null, a, MechanicsQaTests.rec(), 30);
+        JsonObject d = decisionWith(a, "Cast Deadly Dispute");
+        if (d == null) dump("dispute", a, 6);
+        JsonObject o = d == null ? null : option(d, "Cast Deadly Dispute");
+        LiveTests.check(o != null && o.has("affordable") && !o.get("affordable").getAsBoolean(), "Deadly Dispute with only a Treasure to sacrifice and pay with is not castable: " + o);
+        MechanicsQaTests.Recorder b = seat(null, "{'kind':'choose','pick':'BLUE'}", "{'kind':'priority','pick':'Cast Ponder'}", "{'kind':'payMana','pick':'Auto'}");
+        MechanicsQaTests.play("pay-utopia-sprawl.state", false, null, null, b, MechanicsQaTests.rec(), 30);
+        JsonObject p = decisionWith(b, "Cast Ponder");
+        JsonObject po = p == null ? null : option(p, "Cast Ponder");
+        if (po == null) dump("sprawl", b, 6);
+        LiveTests.check(po != null && !po.has("affordable"), "Ponder is castable with a Forest enchanted by Utopia Sprawl (blue): " + po);
+        MechanicsQaTests.Recorder c = seat(null);
+        MechanicsQaTests.play("pay-convoke-oppturn.state", false, null, null, c, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Lightning Bolt'}", "{'kind':'target','pick':'You'}"), 30);
+        JsonObject cd = decisionWith(c, "Cast Clever Concealment");
+        JsonObject co = cd == null ? null : option(cd, "Cast Clever Concealment");
+        if (co == null) dump("convoke", c, 6);
+        LiveTests.check(co != null && !co.has("affordable"), "on their turn, convoke (four creatures, no lands) pays Clever Concealment: " + co);
     }
 }

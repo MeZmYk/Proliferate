@@ -1304,6 +1304,13 @@ public class BridgeController extends PlayerControllerHuman {
                         affordable = false;
                         chain = ChainPay.Verdict.NO;
                     }
+                    // 0.3.3 (payment audit): Deadly Dispute with a Swamp and one Treasure: the Treasure can't be both the
+                    // sacrifice and the {1}
+                    if (affordable && !xCost && sa.getPayCosts() != null && sa.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class)
+                            && ChainPay.sacrificeEatsMana(board[0] == null ? (board[0] = ChainPay.board(player)) : board[0], sa, player) == ChainPay.Verdict.NO) {
+                        affordable = false;
+                        chain = ChainPay.Verdict.NO;
+                    }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").

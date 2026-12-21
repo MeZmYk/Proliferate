@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * 0.3.3 measurement (channel review: "count the questions per round, 0.3.2 against now"): four-player Commander games,
- * fixed seeds, our seat on Mutant Menace with default smart stops passing every time, three AI precons. Prints the
+ * fixed seeds, our seat on Mutant Menace with default smart stops playing a land each turn and otherwise passing (its
+ * mana stays open), three AI precons. Prints the
  * questions our seat got. Debug probe, only when named (stopCount).
  */
 final class StopCount {
@@ -24,7 +25,11 @@ final class StopCount {
             java.util.Random rnd = new java.util.Random(9100 + g);
             List<String> decks = new ArrayList<>(List.of(mm));
             while (decks.size() < 4) { String d = precons.get(rnd.nextInt(precons.size())); if (!decks.contains(d)) decks.add(d); }
-            MechanicsQaTests.Recorder you = CastableTests.smart();
+            // plays a land each turn and keeps its mana open (instants and abilities in hand count): the case where the
+            // new stops (threats, after blocks, answers to the top item) can ask the most
+            String[] lands = new String[40];
+            java.util.Arrays.fill(lands, "{'kind':'priority','pick':'Play','if':{'phase':'MAIN1'}}");
+            MechanicsQaTests.Recorder you = CastableTests.smart(lands);
             List<LiveGame.Seat> seats = new ArrayList<>();
             String[] names = { "You", "P2", "P3", "P4" };
             for (int i = 0; i < 4; i++) seats.add(new LiveGame.Seat(names[i], decks.get(i), i == 0 ? LiveTests.connect(you) : null));

@@ -76,6 +76,7 @@ public class LiveTests {
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named
         if (!only.isEmpty()) run("stopCount", only, StopCount::stopCount);   // measurement, only when named
+        run("payLeftovers", only, Reliability033Tests::payLeftovers);
         if (!only.isEmpty()) run("phyrexianProbe", only, Reliability033Tests::phyrexianProbe);   // debug probe, only when named
         run("heroicVsWrath", only, Reliability033Tests::heroicVsWrath);         // 0.3.3: a board wipe always stops you (Reliability033Tests)
         run("wipeNoNag", only, Reliability033Tests::wipeNoNag);
