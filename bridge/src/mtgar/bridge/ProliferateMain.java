@@ -621,19 +621,27 @@ public final class ProliferateMain {
             }
             List<String> flags = windowFlags(url, prefsFile);
             for (String b : browsers) {
-                if (new File(b).exists() && isMac()) {
-                    Process p = macOpenBrowser(b, flags, url);
-                    if (p != null) return p;
-                    continue;
-                }
                 if (new File(b).exists()) {
                     try {
                         List<String> cmd = new ArrayList<>();
                         cmd.add(b);
                         cmd.addAll(flags);
                         // its output is not read: discard it, so a chatty browser can never block on a full pipe
-                        return new ProcessBuilder(cmd).redirectErrorStream(true)
-                                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
+                                .redirectOutput(ProcessBuilder.Redirect.DISCARD);
+                        if (isMac()) {   // 2026-12-20 Mac app: kept in logs/window.log instead (a file never blocks), for "Report a Mac problem"
+                            Path wlog = Release.dataDir().resolve("logs").resolve("window.log");
+                            try {
+                                Files.createDirectories(wlog.getParent());
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(wlog.toFile()));
+                            } catch (IOException ignored) {
+                                // keep DISCARD
+                            }
+                            System.out.println("App window: " + b);
+                        }
+                        Process p = pb.start();
+                        if (isMac()) macWindowGuard(p, url);
+                        return p;
                     } catch (IOException ignored) {
                         // try the next one
                     }
@@ -653,119 +661,6 @@ public final class ProliferateMain {
                 System.err.println("Open " + url + " in your browser.");
             }
             return null;
-        }
-
-        /**
-         * 2026-12-20 Mac app: the browser starts through Launch Services (open -n -a), as its own app. Started as a child of
-         * the launcher, Chrome on Apple silicon could wait for minutes before its first line on the first run after Open
-         * Anyway (macOS checks a newly approved app, and the processes it starts wait for that). The returned Process
-         * stands for the browser itself, found through its profile's SingletonLock (see MacWindow).
-         */
-        static Process macOpenBrowser(String binary, List<String> flags, String url) {
-            int at = binary.indexOf(".app/");
-            if (at < 0) return null;
-            String bundle = binary.substring(0, at + 4);
-            Path lock = ownProfileLock();
-            Path wlog = Release.dataDir().resolve("logs").resolve("window.log");
-            List<String> logOpts = List.of();
-            try {
-                Files.createDirectories(wlog.getParent());
-                if (!Files.exists(wlog)) Files.createFile(wlog);
-                logOpts = List.of("--stdout", wlog.toString(), "--stderr", wlog.toString());
-            } catch (IOException ignored) {
-                // no browser log
-            }
-            System.out.println("App window: " + bundle);
-            boolean started = macOpen(bundle, logOpts, flags) || (!logOpts.isEmpty() && macOpen(bundle, List.of(), flags));
-            if (!started) {
-                System.out.println("open could not start " + bundle);
-                return null;
-            }
-            MacWindow w = new MacWindow(lock);   // (lock null: PROLIFERATE_SHARED_PROFILE, the browser's own profile)
-            macWindowGuard(w, url);
-            return w;
-        }
-
-        /** open -n -a bundle [log options] --args flags: true when open started it */
-        static boolean macOpen(String bundle, List<String> logOpts, List<String> flags) {
-            List<String> cmd = new ArrayList<>(List.of("open", "-n", "-a", bundle));
-            cmd.addAll(logOpts);
-            cmd.add("--args");
-            cmd.addAll(flags);
-            try {
-                Process open = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-                if (!open.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
-                    open.destroy();
-                    return false;
-                }
-                return open.exitValue() == 0;
-            } catch (IOException e) {
-                return false;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-
-        /**
-         * 2026-12-20 Mac app: the app window's browser started by open(1): its process is the one named by the profile's
-         * SingletonLock ("host-pid"). Until that appears (60 s at most) it counts as starting.
-         */
-        static final class MacWindow extends Process {
-            private final Path lock;
-            private final long started = System.currentTimeMillis();
-            private volatile ProcessHandle handle;
-
-            MacWindow(Path lock) { this.lock = lock; }
-
-            private ProcessHandle handle() {
-                if (handle == null && lock != null && profileInUse(lock)) {
-                    try {
-                        String t = Files.readSymbolicLink(lock).toString();
-                        handle = ProcessHandle.of(Long.parseLong(t.substring(t.lastIndexOf('-') + 1))).orElse(null);
-                    } catch (IOException | RuntimeException ignored) {
-                        // not there yet
-                    }
-                }
-                return handle;
-            }
-
-            private boolean starting() { return System.currentTimeMillis() - started < 60_000; }
-
-            @Override public boolean isAlive() {
-                ProcessHandle h = handle();
-                return h != null ? h.isAlive() : starting();
-            }
-
-            @Override public int waitFor() throws InterruptedException {
-                while (true) {
-                    ProcessHandle h = handle();
-                    if (h != null) {
-                        try {
-                            h.onExit().get();
-                        } catch (java.util.concurrent.ExecutionException e) {
-                            // gone
-                        }
-                        return 0;
-                    }
-                    if (!starting()) return 0;
-                    Thread.sleep(500);
-                }
-            }
-
-            @Override public int exitValue() {
-                if (isAlive()) throw new IllegalThreadStateException("running");
-                return 0;
-            }
-
-            @Override public void destroy() {
-                ProcessHandle h = handle();
-                if (h != null) h.destroy();
-            }
-
-            @Override public java.io.OutputStream getOutputStream() { return java.io.OutputStream.nullOutputStream(); }
-            @Override public java.io.InputStream getInputStream() { return java.io.InputStream.nullInputStream(); }
-            @Override public java.io.InputStream getErrorStream() { return java.io.InputStream.nullInputStream(); }
         }
 
         /** 2026-12-20 Mac app: set when the app window's browser failed and the default browser was opened instead
@@ -788,10 +683,18 @@ public final class ProliferateMain {
                             System.out.println("App window is up (" + (System.currentTimeMillis() - start) / 1000 + " s).");
                             return;
                         }
+                        if (!window.isAlive()) {
+                            Thread.sleep(1500);   // a browser that hands over to another process of its own
+                            if (profileInUse(lock)) return;
+                            System.out.println("The app window's browser ended at once (exit " + window.exitValue()
+                                    + "); opening Proliferate in the default browser instead.");
+                            break;
+                        }
                         Thread.sleep(500);
                     }
-                    if (profileInUse(lock)) return;
-                    System.out.println("The app window did not appear in 60 s; opening Proliferate in the default browser instead.");
+                    if (window.isAlive() && !profileInUse(lock))
+                        System.out.println("The app window did not appear in 60 s; opening Proliferate in the default browser too.");
+                    else if (window.isAlive()) return;
                     macFellBack = true;
                     new ProcessBuilder("open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
                 } catch (InterruptedException | IOException e) {
