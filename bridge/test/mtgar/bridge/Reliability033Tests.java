@@ -40,6 +40,8 @@ import java.util.List;
  *   strionicOwnTrigger triggers audit: your own Soul Warden trigger on the stack with Strionic Resonator ready: you are asked
  *   spreeModeCost      triggers audit: Caught in the Crossfire's Spree modes say "(+{1})"
  *   multiBlock         table audit: Palace Guard's block options say blocksMax, and blocking both attackers is accepted
+ *   moreThreats        priority audit #8-9: Black Sun's Zenith stops you as board-wide; Reanimate stops you when Tormod's Crypt can
+ *                      answer it
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -595,5 +597,18 @@ final class Reliability033Tests {
         if (d == null) dump("block", you, 10);
         LiveTests.check(d != null && d.get("options").toString().contains("\"blocksMax\":99"), "Palace Guard's options carry blocksMax: " + (d == null ? null : d.get("options")));
         LiveTests.check(saw(you, "Palace Guard") && !saw(you, "Life: Life: You 20 >"), "both attackers were blocked (no combat damage to you)");
+    }
+
+    static void moreThreats() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null);
+        MechanicsQaTests.play("blacksun-zenith.state", false, null, null, you, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Black Sun'}", "{'kind':'number','number':2}"), 60);
+        JsonObject d = stopDuring(you, "Black Sun");
+        if (d == null) dump("zenith", you, 8);
+        LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("affects everyone"), "Black Sun's Zenith is board-wide: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+        MechanicsQaTests.Recorder you2 = seat(null);
+        MechanicsQaTests.play("reanimate-graveyard-hate.state", false, null, null, you2, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Reanimate'}", "{'kind':'target','pick':'Griselbrand'}"), 60);
+        JsonObject d2 = stopDuring(you2, "Reanimate");
+        if (d2 == null) dump("reanimate", you2, 8);
+        LiveTests.check(d2 != null && ScriptPolicy.str(d2, "stop").contains("Tormod's Crypt"), "Reanimate stops you with Tormod's Crypt ready: " + (d2 == null ? null : ScriptPolicy.str(d2, "stop")));
     }
 }

@@ -1,0 +1,13 @@
+# 0.3.3 (priority audit #8): Black Sun's Zenith (X -1/-1 counters on each creature) is a board-wide effect: you are asked.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Giant Growth
+p0battlefield=Grizzly Bears;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=Black Sun's Zenith
+p1battlefield=Swamp;Swamp;Swamp;Swamp
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp

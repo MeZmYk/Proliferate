@@ -526,6 +526,8 @@ public final class SmartStops {
         java.util.ArrayDeque<SpellAbility> todo = new java.util.ArrayDeque<>();
         java.util.Set<SpellAbility> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         todo.add(sa);
+        boolean reanimate = false;   // 0.3.3: a return from the graveyard is not "affects everyone" (Animate Dead, Replenish)
+        int repeats = 1;             // 0.3.3: Torment of Hailfire's "repeat X times"
         while (!todo.isEmpty()) {
             SpellAbility s = todo.poll();
             if (s == null || !seen.add(s) || seen.size() > 60) continue;
@@ -543,19 +545,43 @@ public final class SmartStops {
                 case ChangeZoneAll -> {
                     String from = s.getParamOrDefault("Origin", "");
                     if (from.contains("Battlefield") && canHit(s, me)) return "affects everyone";
+                    if (from.contains("Graveyard") && s.getParamOrDefault("Destination", "").contains("Battlefield")) reanimate = true;
+                }
+                case ChangeZone -> {
+                    if (s.getParamOrDefault("Origin", "").contains("Graveyard") && s.getParamOrDefault("Destination", "").contains("Battlefield")) reanimate = true;
+                }
+                // 0.3.3 (priority audit #8): more ways a single spell changes the game for everyone
+                case PutCounterAll -> {
+                    if (s.getParamOrDefault("CounterType", "").startsWith("M1M1") && canHit(s, me)) return "affects everyone";
+                }
+                case AddTurn -> { if (s.getActivatingPlayer() != me) return "gives an extra turn"; }
+                case AddPhase -> { if (s.getActivatingPlayer() != me) return "gives an extra combat or phase"; }
+                case GainControl -> {
+                    if (s.hasParam("AllValid") && s.getActivatingPlayer() != me) return "takes control of " + (s.getParam("AllValid").startsWith("Creature") ? "creatures" : "permanents");
+                }
+                case Repeat -> {
+                    try { repeats = Math.max(repeats, forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("MaxRepeat", "1"), s)); }
+                    catch (RuntimeException e) { /* unknown: once */ }
                 }
                 case PumpAll -> {
                     if ((s.getParamOrDefault("NumAtt", "").startsWith("-") || s.getParamOrDefault("NumDef", "").startsWith("-")) && canHit(s, me))
                         return "affects everyone";
+                    // 0.3.3 (priority audit #8): an opponent's big team pump (Craterhoof Behemoth, Overrun): +2 or more for each
+                    if (s.getActivatingPlayer() != me && s.getParamOrDefault("NumAtt", "").startsWith("+")) {
+                        try {
+                            int n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParam("NumAtt").substring(1), s);
+                            if (n >= 2) return "pumps their whole team (+" + n + ")";
+                        } catch (RuntimeException e) { /* unknown */ }
+                    }
                 }
                 case Sacrifice -> {
                     if (eachPlayer(s.getParamOrDefault("Defined", ""))) return "affects everyone";
                 }
-                case WinsGame -> { if (s.getActivatingPlayer() != me) return "would win the game"; }
+                case WinsGame -> { if (s.getActivatingPlayer() != me) return "could win the game"; }   // 0.3.3: "could" (Approach, Thassa's Oracle)
                 case LoseLife -> {
-                    if (eachPlayer(s.getParamOrDefault("Defined", ""))) {
+                    if (eachPlayer(s.getParamOrDefault("Defined", "")) || (repeats > 1 && s.getActivatingPlayer() != me)) {
                         try {
-                            int n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
+                            int n = repeats * forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
                             if (n >= me.getLife() && me.canLoseLife()) return "could end the game for you (lose " + n + " life)";
                         } catch (RuntimeException e) {
                             // unknown amount: not a stop by itself
@@ -565,7 +591,7 @@ public final class SmartStops {
                 default -> { }
             }
         }
-        return isMassEffect(sa, me) ? "affects everyone" : null;
+        return !reanimate && isMassEffect(sa, me) ? "affects everyone" : null;
     }
 
     /**

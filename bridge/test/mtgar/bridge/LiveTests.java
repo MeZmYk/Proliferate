@@ -96,6 +96,7 @@ public class LiveTests {
         run("strionicOwnTrigger", only, Reliability033Tests::strionicOwnTrigger);
         run("spreeModeCost", only, Reliability033Tests::spreeModeCost);
         run("multiBlock", only, Reliability033Tests::multiBlock);
+        run("moreThreats", only, Reliability033Tests::moreThreats);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

@@ -979,6 +979,28 @@ public class BridgeController extends PlayerControllerHuman {
             SpellAbility top = game.getStack().peekAbility();
             if (top == null) return null;
             boolean mine = top.getActivatingPlayer() == player;
+            // 0.3.3 (priority audit #9: no window for graveyard hate against Reanimate): the graveyard cards an opponent's
+            // item targets; an affordable way to target that card or to exile graveyards answers it
+            List<Card> gyTargets = new ArrayList<>();
+            if (!mine) {
+                for (SpellAbility t = top; t != null; t = t.getSubAbility()) {
+                    if (t.getTargets() == null) continue;
+                    for (Card c : t.getTargets().getTargetCards()) if (c.isInZone(ZoneType.Graveyard)) gyTargets.add(c);
+                }
+            }
+            if (!gyTargets.isEmpty()) {
+                for (Playable p : playable) {
+                    SpellAbility sa = p.sa();
+                    if (sa.isManaAbility() || !p.affordable()) continue;
+                    for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                        boolean exilesYards = s.getApi() == forge.game.ability.ApiType.ChangeZoneAll && s.getParamOrDefault("Origin", "").contains("Graveyard")
+                                && s.getParamOrDefault("Destination", "").contains("Exile");
+                        boolean hitsCard = false;
+                        if (s.usesTargeting()) for (Card c : gyTargets) if (s.canTarget(c)) { hitsCard = true; break; }
+                        if (exilesYards || hitsCard) return sa.getHostCard() != null ? sa.getHostCard().getName() : "response";
+                    }
+                }
+            }
             for (Playable p : playable) {
                 SpellAbility sa = p.sa();
                 if (sa.isManaAbility() || !p.affordable()) continue;
