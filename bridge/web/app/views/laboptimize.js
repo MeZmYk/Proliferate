@@ -370,7 +370,7 @@ export function renderOptimize(body, ctx) {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
     const p = plan, cost = p.cost || {}, pr = p.prices || {};
-    const goalName = `${esc(p.style ? p.style.label : '')} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : 'up to $' + p.goal.budget}`;
+    const goalName = `${esc(p.style ? p.style.label : '')} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : (p.prices && p.prices.loaded) ? 'up to $' + p.goal.budget : 'budget not applied (no prices loaded)'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
     const before = p.before || {}, after = p.after || {};
     const n = (p.adds || []).length;
     const ringRows = RING_IDS.map(id => {
@@ -539,13 +539,18 @@ export function renderOptimize(body, ctx) {
   }
 
   async function save() {
+    // 0.3.3 (optimize audit): a card the app doesn't recognise was dropped from the saved version (100 typed, 99 saved);
+    // "Test it" already refuses such a list, Save now does too
+    const r0 = ed.ok() ? ed.result : await ed.check();
+    if (!r0 || !r0.ok) { toast('Fix the problems in the list first (left side): a card that isn\u2019t recognised would be left out of the new version.', 'warn', 7000); return; }
+    // 0.3.3 (optimize audit): the text is taken now, so prices finishing while the name box is open can't change what is saved
+    const text = upgradedText();
     const g = plan.goal || {};
-    const suggested = `${ctx.name()} - ${(plan.style ? plan.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'} B${g.bracket}${g.budget != null ? ' under ' + g.budget + ' USD' : ''}`;
+    const suggested = `${ctx.name()} - ${(plan.style ? plan.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'} B${g.bracket}${g.budget != null && plan.prices && plan.prices.loaded ? ' under ' + g.budget + ' USD' : ''}`;   // 0.3.3: no budget claim without prices
     let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'A new deck in your Deck Library. Your current list stays as it is.' : 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library (R23 shell2: no folder in the phone app)
     if (!name) return;
     name = String(name).replace(/[\\/:*?"<>|]/g, '').trim();
     if (!name) return;
-    const text = upgradedText();
     for (let i = 1; i <= 30; i++) {
       const n = i === 1 ? name : `${name} (${i})`;
       let r;
