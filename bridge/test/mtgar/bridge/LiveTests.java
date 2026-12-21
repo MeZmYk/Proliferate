@@ -102,6 +102,10 @@ public class LiveTests {
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1
         run("stopPassingNow", only, Reliability033Tests::stopPassingNow);   // 0.3.3: a way out of End turn
+        run("endTurnMustAttack", only, MustAttackTests::endTurnMustAttack);
+        run("concedeMustAttack", only, MustAttackTests::concedeMustAttack);
+        run("dummyMustAttack", only, MustAttackTests::dummyMustAttack);
+        run("mustBeBlockedFrees", only, MustAttackTests::mustBeBlockedFrees);
         run("zemoBoastPips", only, ZemoPipsTests::zemoBoastPips);                // 0.3.3: Baron Helmut Zemo's Boast counts mana symbols (ZemoPipsTests)
         run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
         run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);

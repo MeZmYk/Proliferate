@@ -1377,9 +1377,15 @@ public class BridgeController extends PlayerControllerHuman {
             }
         }
         if (options.size() == 0) return;   // nobody can attack: no question
-        if (decider.hasConceded()) return;  // out of the game (QA #7): no attack, no question
-        // QA #18: "End turn" pressed on your own turn means "no attacks": skip the declaration without asking.
-        if (decider.stops.endTurnSkipsAttack(getGame(), player)) {
+        // 0.3.3 (combat audit): Forge asks for the attack again until it is legal, so "no attack" with a goaded creature or a
+        // Juggernaut froze the game for good. Whoever can't answer (conceded, or refused over and over) gets the legal minimum.
+        if (decider.hasConceded() || attackAskedTooOften()) {   // out of the game (QA #7): no question
+            declareLegalMinimum(combat);
+            return;
+        }
+        // QA #18: "End turn" pressed on your own turn means "no attacks": skip the declaration without asking, unless a
+        // creature must attack (then the attack is asked: it is not optional, CR 508.1d).
+        if (decider.stops.endTurnSkipsAttack(getGame(), player) && CombatUtil.validateAttackers(combat)) {
             decider.autoPassCount++;
             return;
         }
@@ -1403,9 +1409,32 @@ public class BridgeController extends PlayerControllerHuman {
                 error = "Forge says this attack is not legal (a requirement or restriction is broken)"
                         + (mustNames.isEmpty() ? "" : ". Must attack if able: " + String.join(", ", mustNames));   // R14 sweep (G-10)
             }
-            if (error == null || decider.hasConceded()) return;
+            if (error == null) return;
             for (Card c : added) combat.removeFromCombat(c);   // undo and ask again
+            if (decider.hasConceded()) {   // conceded at this very question
+                declareLegalMinimum(combat);
+                return;
+            }
         }
+    }
+
+    private int attackAskTurn = -1, attackAskCount = 0;
+
+    /** 0.3.3: safety net: Forge refused this turn's attack 100 times (extra combats and declined attack taxes stay far below). */
+    private boolean attackAskedTooOften() {
+        int turn = getGame().getPhaseHandler().getTurn();
+        if (turn != attackAskTurn) { attackAskTurn = turn; attackAskCount = 0; }
+        return ++attackAskCount > 100;
+    }
+
+    /**
+     * 0.3.3: no attack if that is legal, else Forge's own smallest legal attack. The requirements are read again first: after
+     * a concession the leaver's creatures may be gone already.
+     */
+    static void declareLegalMinimum(Combat combat) {
+        combat.initConstraints();
+        if (CombatUtil.validateAttackers(combat)) return;
+        combat.getAttackConstraints().getLegalAttackers().getLeft().forEach(combat::addAttacker);
     }
 
     /** R18 attack: why a creature must attack, in plain words ("Goaded by Corvina", "Attacks each combat if able"). */
@@ -1445,7 +1474,7 @@ public class BridgeController extends PlayerControllerHuman {
         }
         for (Card b : defender.getCreaturesInPlay()) {
             for (Card a : combat.getAttackers()) {
-                if (CombatUtil.canBlock(a, b, combat)) {     // Forge decides who may block whom
+                if (mayBlock(a, b, combat)) {     // Forge decides who may block whom
                     JsonObject extra = new JsonObject();
                     extra.add("card", ViewJson.card(b, me()));
                     extra.add("attacker", ViewJson.card(a, me()));
@@ -1469,7 +1498,7 @@ public class BridgeController extends PlayerControllerHuman {
             List<Integer> added = new ArrayList<>();
             error = null;
             for (int id : chosen) {
-                if (!CombatUtil.canBlock(attackers.get(id), blockers.get(id), combat)) {   // e.g. already blocking
+                if (combat.isBlocking(blockers.get(id), attackers.get(id)) || !mayBlock(attackers.get(id), blockers.get(id), combat)) {   // e.g. already blocking
                     error = blockers.get(id).getName() + " can't also block " + attackers.get(id).getName();
                     break;
                 }
@@ -1482,5 +1511,15 @@ public class BridgeController extends PlayerControllerHuman {
             if (error == null || decider.hasConceded()) return;
             for (int id : added) combat.removeBlockAssignment(attackers.get(id), blockers.get(id));
         }
+    }
+
+    /**
+     * 0.3.3 (combat audit): may this creature block this attacker, whatever else blocks? CombatUtil.canBlock(a, b, combat) also
+     * says no while a "must be blocked if able" attacker is unblocked, so with Canopy Stalker attacking none of your creatures
+     * could block anything else. validateBlocks still refuses the finished blocks when such an attacker is left unblocked.
+     */
+    private static boolean mayBlock(Card attacker, Card blocker, Combat combat) {
+        return CombatUtil.canBeBlocked(attacker, combat, blocker.getController()) && CombatUtil.canBlock(blocker, combat)
+                && CombatUtil.canBlock(attacker, blocker);
     }
 }

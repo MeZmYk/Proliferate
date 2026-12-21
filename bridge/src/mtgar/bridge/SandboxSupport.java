@@ -125,7 +125,11 @@ final class SandboxSupport {
         public List<SpellAbility> chooseSpellAbilityToPlay() { return null; }   // always pass priority
 
         @Override
-        public void declareAttackers(Player attacker, Combat combat) { /* never attacks */ }
+        public void declareAttackers(Player attacker, Combat combat) {
+            // never attacks, unless a creature of the dummy must (goaded, Juggernaut): "no attack" isn't legal then, and Forge
+            // asked again forever (0.3.3 combat audit)
+            BridgeController.declareLegalMinimum(combat);
+        }
 
         @Override
         public void declareBlockers(Player defender, Combat combat) { /* never blocks */ }
