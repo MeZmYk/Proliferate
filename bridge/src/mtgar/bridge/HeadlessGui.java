@@ -1337,6 +1337,9 @@ public final class HeadlessGui implements InvocationHandler {
         extra.addProperty("from", "Library".equalsIgnoreCase(dest) ? "Library" : "Hand".equalsIgnoreCase(dest) ? "Hand" : "Battlefield");
         extra.add("card", ViewJson.card(c, mv));
         extra.addProperty("ifNot", "It goes to " + to + ".");
+        // 0.3.3 (audit: Unsummon on your own commander sent it home without asking): from your hand you recast it with no
+        // commander tax, so this is always your call
+        if (!"Library".equalsIgnoreCase(dest)) extra.addProperty("important", true);
         return "Your commander " + c.getName() + " is being put into " + to + ". Put it into the command zone instead? No: It goes to " + to + ".";
     }
 

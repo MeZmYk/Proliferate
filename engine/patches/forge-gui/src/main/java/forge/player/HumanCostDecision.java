@@ -494,6 +494,11 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             );
 
             if (chosen.size() < nNeeded) {
+                // Proliferate (0.3.3, audit: escape with fewer cards than needed did nothing, without a word)
+                if (!chosen.isEmpty()) {
+                    controller.getGui().message("That is " + chosen.size() + " card" + (chosen.size() == 1 ? "" : "s") + "; this needs exactly "
+                            + nNeeded + " (" + cost.toString(nNeeded) + ").", source.getName());
+                }
                 return null;
             }
             return PaymentDecision.card(chosen);
@@ -1448,11 +1453,17 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         if (totalPower) {
             final int i = Integer.parseInt(totalP);
             final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 0, typeList.size(), typeList, ability);
-            inp.setMessage(Localizer.getInstance().getMessage("lblSelectACreatureToTap"));
+            // Proliferate (0.3.3, audit: Crew / Saddle with too little power did nothing, without a word): the goal and each
+            // creature's power in the prompt, and a short choice says why
+            inp.setMessage(totalPowerPrompt(typeList, i, ability));
             inp.setCancelAllowed(true);
             inp.showAndWait();
-
-            if (inp.hasCancelled() || CardLists.getTotalPower(inp.getSelected(), ability) < i) {
+            if (inp.hasCancelled()) {
+                return null;
+            }
+            int got = CardLists.getTotalPower(inp.getSelected(), ability);
+            if (got < i) {
+                controller.getGui().message("Those creatures have total power " + got + "; this needs " + i + ".", source.getName());
                 return null;
             }
             return PaymentDecision.card(inp.getSelected());
@@ -1539,6 +1550,21 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             if (shown == 12) { s.append(", ..."); break; }
             if (shown++ > 0) s.append(", ");
             s.append(c.getName().replace("%", "")).append(' ').append(CardLists.getTotalChroma(java.util.List.of(c), color));
+        }
+        return s.append('.').toString();
+    }
+
+    /** Proliferate (0.3.3): "Tap creatures with total power N or more. Power: Grizzly Bears 2, ..." (most first, no "%"). */
+    static String totalPowerPrompt(Iterable<Card> cards, int needed, SpellAbility ability) {
+        java.util.List<Card> sorted = new java.util.ArrayList<>();
+        cards.forEach(sorted::add);
+        sorted.sort((a, b) -> Integer.compare(b.getNetPower(), a.getNetPower()));
+        StringBuilder s = new StringBuilder("Tap creatures with total power " + needed + " or more. Power: ");
+        int shown = 0;
+        for (Card c : sorted) {
+            if (shown == 12) { s.append(", ..."); break; }
+            if (shown++ > 0) s.append(", ");
+            s.append(c.getName().replace("%", "")).append(' ').append(c.getNetPower());
         }
         return s.append('.').toString();
     }

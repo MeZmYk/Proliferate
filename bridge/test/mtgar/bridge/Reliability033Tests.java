@@ -16,6 +16,8 @@ import java.util.List;
  *                      spell"; tapped out with Fierce Guardianship and a commander out = a question, and it is cast free
  *   thirstOneArtifact  audit: Thirst for Knowledge ("discard two cards unless you discard an artifact card") offers the way first;
  *                      "Discard one artifact card" then Sol Ring discards only Sol Ring
+ *   shortCostSays      audit: Crew 3 with Llanowar Elves alone (power 1) says "total power 1; this needs 3" (the prompt lists each
+ *                      creature's power), then Elves + Bears crew it; Uro's escape with 3 of 5 cards says it needs exactly 5
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -302,5 +304,28 @@ final class Reliability033Tests {
                 "Thirst for Knowledge asks the way first: " + (way == null ? null : way.get("options")));
         LiveTests.check(grave != null && grave.contains("Sol Ring") && !grave.contains("Shock") && !grave.contains("Opt"),
                 "only Sol Ring was discarded: graveyard " + grave);
+    }
+
+    static boolean saw(ScriptPolicy p, String text) {
+        synchronized (p.received()) { for (JsonObject m : p.received()) if (m.toString().contains(text)) return true; }
+        return false;
+    }
+
+    static void shortCostSays() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Crew'}", "{'kind':'select','pick':['Llanowar Elves']}",
+                "{'kind':'priority','pick':'Crew'}", "{'kind':'select','pick':['Llanowar Elves','Grizzly Bears']}");
+        MechanicsQaTests.play("crew-total-power.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        if (!saw(you, "this needs 3")) dump("crew", you, 10);
+        LiveTests.check(saw(you, "Tap creatures with total power 3 or more. Power: Grizzly Bears 2"), "the Crew prompt names the goal and each power");
+        LiveTests.check(saw(you, "Those creatures have total power 1; this needs 3."), "Elves alone (power 1) is refused with a reason");
+        LiveTests.check(saw(you, "Skysovereign, Consul Flagship becomes") || saw(you, "Resolved: Skysovereign"), "Elves + Bears crew it");
+        MechanicsQaTests.Recorder you2 = seat(null, "{'kind':'priority','pick':'from your graveyard'}", "{'kind':'choose','pick':['Shock','Opt','Duress']}",
+                "{'kind':'select','pick':['Shock','Opt','Duress']}");
+        MechanicsQaTests.play("escape-exact-count.state", false, null, null, you2, MechanicsQaTests.rec(), 60);
+        if (!saw(you2, "; this needs exactly 5")) {
+            synchronized (you2.received()) { for (JsonObject m : you2.received()) if (m.toString().contains("needs exactly")) System.out.println("  MSG " + m); }
+            dump("escape", you2, 10);
+        }
+        LiveTests.check(saw(you2, "; this needs exactly 5 (Exile five other cards from your graveyard)."), "escape with fewer than 5 cards says it needs exactly 5");
     }
 }

@@ -1,0 +1,13 @@
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p1life=20
+p1hand=
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p0hand=
+p0battlefield=Forest;Forest;Forest;Island;Island;Island
+p0graveyard=Uro, Titan of Nature's Wrath;Shock;Opt;Duress;Ponder;Giant Growth;Dark Ritual
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1battlefield=Mountain
