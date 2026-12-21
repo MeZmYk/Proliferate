@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
  *   tournamentLiveSmall    a real event: 6 decks (pods of 3), 2 rounds, 1 game per pod, a final table, paused and
  *                          resumed on the way: 7 games, every game counted once, a champion, saved and in Past runs
  *   tournamentCancel       a cancelled event stops soon, keeps the games already played, and is saved as cancelled
+ *   quietRunsSideBySide    two quiet runs at once give the console back (it used to stay silent after a tournament)
  */
 final class TournamentTests {
     private TournamentTests() {}
@@ -88,6 +89,25 @@ final class TournamentTests {
         // 12 decks (3 pods), 3 rounds, 1 game, final 3 games, 2 at once, 88 s: rounds 3 x ceil(3/2)=2 x 88 = 528, final ceil(3/2)=2 x 88 = 176
         LiveTests.check(Tournament.estimateSeconds(12, 3, 1, true, 3, 2, 88) == 704, "12 decks, 3 rounds, final, 2 at once: 704 s (about 12 min)");
         LiveTests.check(Tournament.estimateSeconds(4, 2, 1, true, 3, 2, 88) == 176, "4 decks: 2 rounds of one pod, no final");
+    }
+
+    /** Quiet runs side by side (a tournament's pods) give the console back when the last one ends, in either order. */
+    static void quietRunsSideBySide() throws Exception {
+        java.io.PrintStream out = System.out, err = System.err;
+        DeckTester.quietOn(null);   // pod A
+        DeckTester.quietOn(null);   // pod B
+        java.io.PrintStream sink = System.out;
+        DeckTester.quietOff();      // A ends first
+        boolean stillQuiet = System.out == sink;
+        DeckTester.quietOff();      // B ends
+        boolean back = System.out == out && System.err == err;
+        DeckTester.quietOn(null);
+        DeckTester.quietOn(null);
+        DeckTester.quietOff();
+        DeckTester.quietOff();
+        boolean backAgain = System.out == out && System.err == err;
+        DeckTester.quietOff();      // one too many: harmless
+        LiveTests.check(stillQuiet && back && backAgain && System.out == out, "the console stays off while a pod runs and comes back after the last one");
     }
 
     static void write(Path dir, String json) throws Exception {

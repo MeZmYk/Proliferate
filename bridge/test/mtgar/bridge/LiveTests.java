@@ -24,6 +24,17 @@ public class LiveTests {
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
         List<String> only = List.of(args).subList(1, args.length);
+        // 0.3.2: a run that ended without its summary line (some code called System.exit) says during which test, and
+        // what every thread was doing, instead of ending silently with exit code 0
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (suiteDone) return;
+            System.out.println("THE TEST PROCESS ENDED DURING " + currentTest + " (something called System.exit); threads:");
+            Thread.getAllStackTraces().forEach((t, st) -> {
+                System.out.println("  thread " + t.getName());
+                for (int i = 0; i < Math.min(st.length, 30); i++) System.out.println("      at " + st[i]);
+            });
+            System.out.flush();
+        }, "suite-exit-guard"));
         // 2026-12-17: the project's release.properties says online=off (the public build). The online / network tests run
         // with online play forced on (Release.onlineEnabled); HouseRulesTests.onlineOff sets "off" for its own duration.
         if (System.getProperty("proliferate.online") == null) System.setProperty("proliferate.online", "on");
@@ -62,6 +73,7 @@ public class LiveTests {
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
+        run("quietRunsSideBySide", only, TournamentTests::quietRunsSideBySide);  // 0.3.2: the console comes back after pods side by side
         run("tournamentSchedule", only, TournamentTests::tournamentSchedule);    // 0.3.2 tournaments (TournamentTests)
         run("tournamentRanking", only, TournamentTests::tournamentRanking);
         run("tournamentEstimate", only, TournamentTests::tournamentEstimate);
@@ -304,6 +316,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("r19ProbeWords", only, R19RulesTests::probeWords);   // R19 rules: debug probe, only when named
         if (!only.isEmpty()) run("r19ProbeOwner", only, R19RulesTests::probeOwner);   // R19 rules: debug probe, only when named
         System.out.println(failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
+        suiteDone = true;
         System.exit(failures == 0 ? 0 : 1);
     }
 
@@ -1709,7 +1722,8 @@ public class LiveTests {
         return bridge.resolveSibling("engine").resolve("decks").toString();
     }
 
-    static String currentTest = "test";
+    static volatile String currentTest = "test";
+    static volatile boolean suiteDone;
 
     /** Save what a client received to bridge/out/<test>-<seat>.jsonl so a human can read it. */
     static void save(ScriptPolicy p, String seat) throws Exception {
