@@ -31,16 +31,34 @@ echo "SHA-256 checked: $GOT"
 
 DEST="${PROLIFERATE_INSTALL_DIR:-/Applications}"
 if [ ! -w "$DEST" ]; then DEST="$HOME/Applications"; mkdir -p "$DEST"; fi
+# 0.3.3: a game in progress is never ended without asking (your answer is read from the Terminal; no answer = stop here)
+if [ -z "${PROLIFERATE_END_GAME:-}" ] && curl -fs -m 3 http://127.0.0.1:7778/api/game/status 2>/dev/null | tr -d ' \n' | grep -q '"running":true'; then
+  ANSWER=""
+  if { : </dev/tty; } 2>/dev/null; then
+    printf 'A game is in progress in Proliferate. Installing ends it. Go on? [y/N] ' >/dev/tty
+    read -r ANSWER </dev/tty || ANSWER=""
+  fi
+  case "$ANSWER" in
+    [yY]*) ;;
+    *) echo "Nothing was installed. Finish or leave the game, then run this again."; exit 1 ;;
+  esac
+fi
 # a running Proliferate is asked to close first (like its own Quit button)
 curl -fs -m 3 -X POST http://127.0.0.1:7778/api/app/quit >/dev/null 2>&1 && sleep 3 || true
 
 mkdir "$TMP/mnt"
 hdiutil attach -nobrowse -readonly -quiet -mountpoint "$TMP/mnt" "$TMP/Proliferate.dmg"
+# 0.3.3: the new app is copied and signed beside the old one, which goes only when that worked (a full disk left no app)
+NEW="$DEST/.Proliferate-new.app"
+rm -rf "$NEW"
+if ! { ditto "$TMP/mnt/Proliferate.app" "$NEW" && { xattr -dr com.apple.quarantine "$NEW" 2>/dev/null || true; } && codesign --force --deep --sign - "$NEW"; }; then
+  rm -rf "$NEW"
+  echo "Proliferate could not be copied to $DEST (is the disk full?). Your installed version was not changed."
+  exit 1
+fi
+hdiutil detach -quiet "$TMP/mnt" || true
 rm -rf "$DEST/Proliferate.app"
-ditto "$TMP/mnt/Proliferate.app" "$DEST/Proliferate.app"
-hdiutil detach -quiet "$TMP/mnt"
-xattr -dr com.apple.quarantine "$DEST/Proliferate.app" 2>/dev/null || true
-codesign --force --deep --sign - "$DEST/Proliferate.app"
+mv "$NEW" "$DEST/Proliferate.app"
 
 echo "Installed Proliferate $VERSION in $DEST."
 [ -n "${PROLIFERATE_NO_OPEN:-}" ] || open "$DEST/Proliferate.app"
