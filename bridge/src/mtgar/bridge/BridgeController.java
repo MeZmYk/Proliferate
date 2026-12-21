@@ -1158,10 +1158,13 @@ public class BridgeController extends PlayerControllerHuman {
                         // 0.3.3 (Witherbloom report): a cost change that applies only on the stack (instants you cast have
                         // affinity) isn't in Forge's test of the card in hand: check the cost as it will be once cast
                         int onStack = affordable ? 0 : StackCost.affinityOnStack(sa, player);
-                        if (onStack > 0) {
+                        // 0.3.3 (GitHub issue #3): K'rrik, Son of Yawgmoth ("pay 2 life rather than {B}") isn't in Forge's test either
+                        int lifeForB = affordable ? 0 : StackCost.lifeInsteadOfBlack(sa, player);
+                        if (onStack > 0 || lifeForB > 0) {
                             try {
                                 forge.game.mana.ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
                                 c.decreaseGenericMana(Math.min(onStack, c.getGenericManaAmount()));
+                                if (lifeForB > 0) c.decreaseShard(forge.card.mana.ManaCostShard.BLACK, lifeForB);
                                 ChainPay.Verdict v = ChainPay.check(board[0], sa, player, c).verdict();
                                 if (v == ChainPay.Verdict.YES) { affordable = true; chain = v; }
                             } catch (RuntimeException e) {

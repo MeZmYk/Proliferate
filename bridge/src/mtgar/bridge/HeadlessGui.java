@@ -1161,7 +1161,11 @@ public final class HeadlessGui implements InvocationHandler {
             // R15 boards-a: Forge's own default for this yes/no question is No ("defaultNo":true; the client focuses No)
             if (input instanceof InputConfirm && !(input instanceof InputConfirmMulligan)) extra = defaultNo(extra, field(input, "defaultYes"));
             String ask = prompt;
-            if (input instanceof InputPayMana) ask = unlessPrompt(input, options, extra, ask);   // R15 boards-c
+            if (input instanceof InputPayMana) {
+                ask = unlessPrompt(input, options, extra, ask);   // R15 boards-c
+                // 0.3.3: Forge's hint says to click your life total; here it is an option
+                if (ask != null) ask = ask.replace("Click on your life total to pay life", "Choose \"Pay 2 life\" to pay life");
+            }
             else if (input instanceof InputSelectTargets && controller.retargetFrom != null) {   // R15 boards-c: new targets
                 String now = controller.retargetFrom;
                 for (var e : options.json) {
@@ -1640,6 +1644,20 @@ public final class HeadlessGui implements InvocationHandler {
             clicks.add(() -> input.selectPlayer(p, null));
         }
 
+        // 0.3.3 (GitHub issue #3: "Phyrexian mana can't be paid with life", K'rrik's "pay 2 life rather than {B}" did nothing):
+        // Forge's own screen pays the life when you click your life total, a click our table never offered. Listed whenever
+        // Forge would take it (Forge's own checks: phyrexian mana still owed, or K'rrik's {B}, and the life can be paid).
+        if (input instanceof forge.gamemodes.match.input.InputPayManaOfCostPayment) {
+            Player self = field(input, "player") instanceof Player pl ? pl : null;   // the payer (InputPayMana.player)
+            String life = lifeForManaLabel(input, self);
+            if (life != null) {
+                JsonObject extra = new JsonObject();
+                extra.addProperty("payLife", 2);
+                options.add(life, extra);
+                clicks.add(() -> input.selectPlayer(self, null));
+            }
+        }
+
         // Mana already floating in the pool can be spent too
         if (input instanceof InputPayMana pay) {
             for (byte color : ManaAtom.MANATYPES) {
@@ -1781,6 +1799,26 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     /** Read a private field Forge doesn't expose (kept to one place so it's easy to fix if Forge changes). */
+    /**
+     * 0.3.3: the "Pay 2 life" option of a mana payment, or null when Forge would not take a click on your life total
+     * (InputPayManaOfCostPayment.onPlayerSelected: phyrexian mana still owed, or "PayLifeInsteadOf:B" (K'rrik) with {B} owed,
+     * and 2 more life can be paid).
+     */
+    static String lifeForManaLabel(Object input, Player me) {
+        try {
+            if (!(field(input, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid owed) || me == null) return null;
+            int already = field(input, "phyLifeToLose") instanceof Integer n ? n : 0;
+            boolean effect = Boolean.TRUE.equals(field(input, "effect"));
+            SpellAbility sa = field(input, "saPaidFor") instanceof SpellAbility x ? x : null;
+            if (!me.canPayLife(already + 2, effect, sa)) return null;
+            if (owed.containsPhyrexianMana()) return "Pay 2 life (for phyrexian mana)";
+            if (me.hasKeyword("PayLifeInsteadOf:B") && owed.hasAnyKind(forge.card.mana.ManaAtom.BLACK)) return "Pay 2 life instead of {B}";
+            return null;
+        } catch (RuntimeException e) {
+            return null;   // only an extra way to pay
+        }
+    }
+
     private static Object field(Object o, String name) {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {

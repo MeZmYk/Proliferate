@@ -1,0 +1,15 @@
+# 0.3.3 (GitHub issue #3): "Phyrexian mana can't be paid with life", and K'rrik, Son of Yawgmoth ("for each {B} in a cost,
+# you may pay 2 life rather than pay that mana") doesn't work. No lands untapped: Gitaxian Probe ({U/P}) needs 2 life;
+# with K'rrik out, Doom Blade ({1}{B}) can be paid with one Swamp's {1}... here: one untapped Swamp pays {1}, 2 life pays {B}.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Gitaxian Probe;Doom Blade
+p0battlefield=K'rrik, Son of Yawgmoth;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

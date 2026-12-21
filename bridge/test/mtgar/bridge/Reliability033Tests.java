@@ -14,6 +14,9 @@ import java.util.List;
  *                      pays it, and Witherbloom and Grizzly Bears survive the Wrath
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
+ *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
+ *                      with K'rrik out, Doom Blade ({1}{B}, one Swamp) is listed affordable and paid with "Pay 2 life instead of {B}" + the
+ *                      Swamp; the prompt no longer says to click a life total
  */
 final class Reliability033Tests {
     private Reliability033Tests() {}
@@ -160,5 +163,50 @@ final class Reliability033Tests {
             LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("affects everyone"),
                     c[1] + " stops the player as a board-wide effect: " + (d == null ? "no stop" : ScriptPolicy.str(d, "stop")));
         }
+    }
+
+    /** debug (only when named): Phyrexian mana and K'rrik: what does the payment question offer? */
+    static void phyrexianProbe() throws Exception {
+        String pick = System.getenv().getOrDefault("PHY_PICK", "life");
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Gitaxian Probe'}", "{'kind':'target','pick':'Opponent'}", "{'kind':'payMana','pick':'" + pick + "'}",
+                "{'kind':'priority','pick':'Cast Doom Blade'}", "{'kind':'target','pick':'Hill Giant'}", "{'kind':'payMana','pick':'" + pick + "'}");
+        JsonObject end = MechanicsQaTests.play("phyrexian-life-krrik.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        dump("phyrexian + K'rrik", you, 12);
+        System.out.println("  end: " + end.toString().substring(0, Math.min(400, end.toString().length())));
+    }
+
+    static void phyrexianLife() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Gitaxian Probe'}", "{'kind':'target','pick':'Opponent'}",
+                "{'kind':'payMana','pick':'Pay 2 life'}", "{'kind':'priority','pick':'Cast Doom Blade'}", "{'kind':'target','pick':'Hill Giant'}",
+                "{'kind':'payMana','pick':'Pay 2 life'}", "{'kind':'payMana','pick':'Swamp'}");
+        JsonObject end = MechanicsQaTests.play("phyrexian-life-krrik.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject first = null, probePay = null;
+        boolean clickText = false;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                if (!"decision".equals(ScriptPolicy.str(m, "type"))) continue;
+                if (first == null && "priority".equals(ScriptPolicy.str(m, "kind"))) first = m;
+                if ("payMana".equals(ScriptPolicy.str(m, "kind"))) {
+                    if (probePay == null) probePay = m;
+                    if (ScriptPolicy.str(m, "prompt").contains("Click on your life total")) clickText = true;
+                }
+            }
+        }
+        JsonObject blade = first == null ? null : option(first, "Cast Doom Blade");
+        LiveTests.check(blade != null && !(blade.has("affordable") && !blade.get("affordable").getAsBoolean()),
+                "with K'rrik, Doom Blade ({1}{B}, one Swamp) is listed affordable: " + blade);
+        LiveTests.check(probePay != null && option(probePay, "Pay 2 life (for phyrexian mana)") != null,
+                "Gitaxian Probe's payment offers \"Pay 2 life (for phyrexian mana)\": " + (probePay == null ? null : probePay.get("options")));
+        LiveTests.check(!clickText, "no prompt tells the player to click a life total");
+        String cast = end.has("cast") && end.getAsJsonObject("cast").has("You") ? end.getAsJsonObject("cast").get("You").toString() : "";
+        LiveTests.check(cast.contains("Gitaxian Probe") && cast.contains("Doom Blade"), "both spells were cast: " + cast);
+        boolean life36 = false;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                JsonObject me = LiveTests.playerIn(m, "You");
+                if (me != null && me.has("life") && me.get("life").getAsInt() == 36) life36 = true;
+            }
+        }
+        LiveTests.check(life36, "the player paid 4 life in all (40 -> 36)");
     }
 }

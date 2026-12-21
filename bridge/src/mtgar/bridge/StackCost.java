@@ -65,4 +65,22 @@ final class StackCost {
         }
         return false;
     }
+
+    /**
+     * 0.3.3 (GitHub issue #3): with K'rrik, Son of Yawgmoth ("For each {B} in a cost, you may pay 2 life rather than pay that
+     * mana": Forge keyword PayLifeInsteadOf:B on the player) how many {B} of this spell's cost life can pay (2 life each,
+     * never down to 0), 0 if none.
+     */
+    static int lifeInsteadOfBlack(SpellAbility sa, Player player) {
+        try {
+            if (player == null || !player.hasKeyword("PayLifeInsteadOf:B") || sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return 0;
+            int blacks = 0;
+            for (forge.card.mana.ManaCostShard sh : sa.getPayCosts().getTotalMana()) if (sh == forge.card.mana.ManaCostShard.BLACK) blacks++;
+            int byLife = Math.max(0, (player.getLife() - 1) / 2);
+            if (!player.canPayLife(2, false, sa)) return 0;
+            return Math.min(blacks, byLife);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
 }
