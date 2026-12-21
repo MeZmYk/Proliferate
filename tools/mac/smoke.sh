@@ -30,9 +30,9 @@ bad() { echo "FAIL $*"; results+=("FAIL $*"); fail=1; }
 lim() {
   local t="$1"; shift
   "$@" & local pid=$!
-  ( sleep "$t"; kill -9 "$pid" 2>/dev/null ) & local guard=$!
+  ( sleep "$t"; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 </dev/null & local guard=$!
   wait "$pid" 2>/dev/null; local code=$?
-  kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
+  pkill -P "$guard" 2>/dev/null; kill "$guard" 2>/dev/null; wait "$guard" 2>/dev/null
   return $code
 }
 shot() { lim 20 screencapture -x "$OUT/$1.png" 2>/dev/null || true; }
@@ -63,7 +63,21 @@ quit_check() {   # quit_check <label>: Quit (the app's own button) ends the serv
   pkill -f "mtgar.bridge"; pkill -f "Proliferate/window-profile"
 }
 save_logs() {
-  cp "$DATA/logs/server.log" "$OUT/server-$1.log" 2>/dev/null; cp "$DATA/logs/launcher.log" "$OUT/launcher-$1.log" 2>/dev/null; true
+  cp "$DATA/logs/server.log" "$OUT/server-$1.log" 2>/dev/null; cp "$DATA/logs/launcher.log" "$OUT/launcher-$1.log" 2>/dev/null
+  cp "$DATA/logs/window.log" "$OUT/window-$1.log" 2>/dev/null; true
+}
+window_diag() {   # what the launcher did about the app window (printed when no window page shows)
+  echo "  --- launcher.log:"; grep -i "window\|browser" "$DATA/logs/launcher.log" 2>/dev/null | tail -5 | sed 's/^/    /'
+  echo "  --- browser processes:"; ps -axo pid,etime,stat,command | grep -i "chrome\|edge\|safari" | grep -v grep | cut -c1-160 | head -8 | sed 's/^/    /'
+  echo "  --- window.log:"; tail -15 "$DATA/logs/window.log" 2>/dev/null | cut -c1-200 | sed 's/^/    /'
+  shot "window-diag-$(date +%H%M%S)"
+}
+window_kind() {   # PASS when the Chromium app window came up, a FAIL naming the default-browser fallback otherwise
+  local L="$DATA/logs/launcher.log" n
+  n=$(grep -n "App window:" "$L" 2>/dev/null | tail -1 | cut -d: -f1)
+  if [ -n "$n" ] && tail -n +"$n" "$L" | grep -q "default browser"; then
+    bad "$1: the Chrome app window failed, the app fell back to the default browser"; window_diag
+  else ok "$1: the app window is Chrome's own app window"; fi
 }
 open_app() {   # open_app <path to Proliferate.app> [open(1) options]: like a double-click in Finder
   local app="$1"; shift
@@ -141,11 +155,11 @@ hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null
 ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
 # "Open Anyway": macOS lifts the quarantine for this app
-xattr -dr com.apple.quarantine "$APP"
+xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 sleep 1; touch "$WORK/launch-marker"; sleep 1
 open_app "$APP"
 wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
-page_connected 90 && ok "A: the app window opened and its page reached the app" || bad "A: no app window page"
+if page_connected 120; then ok "A: the app window opened and its page reached the app"; window_kind "A"; else bad "A: no app window page"; window_diag; fi
 sleep 6; shot "A3-first-launch-window"
 [ -d "$DATA/window-profile" ] && ok "A: window profile created in Application Support" || bad "A: no window profile"
 [ -f "$DATA/logs/server.log" ] && [ -f "$DATA/logs/launcher.log" ] && ok "A: logs in ~/Library/Application Support/Proliferate/logs" || bad "A: logs not in Application Support"
@@ -171,10 +185,13 @@ else
   open_app "$APP"
 fi
 wait_up 240 && ok "A: second launch: the server answers" || bad "A: second launch did not answer"
-page_connected 60 && ok "A: second launch: the app window opened" || bad "A: second launch: no app window page"
+if page_connected 120; then ok "A: second launch: the app window opened"; window_kind "A second launch"; else bad "A: second launch: no app window page"; window_diag; fi
 if [ -n "${UPD:-}" ]; then
   curl -s -X POST -H 'Content-Type: application/json' -d '{"what":"app"}' "$BASE/api/update/check" >/dev/null
-  sleep 5; curl -s "$BASE/api/update/status" > "$OUT/A-update-status.json"
+  for _ in $(seq 1 90); do
+    sleep 1; curl -s -m 5 "$BASE/api/update/status" > "$OUT/A-update-status.json"
+    grep -q '"state": *"checking"' "$OUT/A-update-status.json" || break
+  done
   node -e '
     const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.app || {}, l = a.latest || {};
     const dmg = +process.argv[2];
@@ -183,7 +200,7 @@ if [ -n "${UPD:-}" ]; then
     process.exit(ok ? 0 : 1);' "$OUT/A-update-status.json" "$(stat -f%z "$DMG")" \
     && ok "A: updater: sees the Mac entry (the .dmg's size), offers the download page, not the Windows zip" \
     || bad "A: updater did not offer the Mac entry"
-  r=$(curl -s -X POST "$BASE/api/update/download"); echo "$r" | grep -q '"ok":false' && ok "A: updater: never downloads the Windows zip on a Mac" || bad "A: update download was not refused: $r"
+  r=$(curl -s -X POST "$BASE/api/update/download"); echo "$r" | grep -q '"ok": *false' && ok "A: updater: never downloads the Windows zip on a Mac" || bad "A: update download was not refused: $r"
   kill $UPD 2>/dev/null
 fi
 quit_check "A second launch"
@@ -197,14 +214,14 @@ cp "$DMG" "$SRV/Proliferate-$VER-mac.dmg"; cp "$HERE/install.sh" "$SRV/install.s
 printf '{"name":"Proliferate","version":"%s","url":"https://example.invalid/x.zip","size":1,"sha256":"%s","signature":"x","mac":{"url":"http://127.0.0.1:8765/Proliferate-%s-mac.dmg","size":%s,"sha256":"%s","signature":"x"}}\n' \
   "$VER" "$(printf 'a%.0s' $(seq 64))" "$VER" "$(stat -f%z "$DMG")" "$(shasum -a 256 "$DMG" | cut -d' ' -f1)" > "$SRV/latest.json"
 (cd "$SRV" && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & HTTP=$!
-sleep 2
+for _ in $(seq 1 60); do curl -sf -m 2 -o /dev/null http://127.0.0.1:8765/latest.json && break; sleep 1; done
 curl -fsSL http://127.0.0.1:8765/install.sh | PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json bash 2>&1 | tee "$OUT/B-install.txt"
-[ "${PIPESTATUS[1]}" = 0 ] && ok "B: the one-liner finished" || bad "B: the one-liner failed"
+st=("${PIPESTATUS[@]}"); [ "${st[0]}" = 0 ] && [ "${st[1]}" = 0 ] && ok "B: the one-liner finished" || bad "B: the one-liner failed"
 grep -q "SHA-256 checked" "$OUT/B-install.txt" && ok "B: SHA-256 checked" || bad "B: no SHA-256 check"
 [ -d /Applications/Proliferate.app ] && ok "B: installed in /Applications" || bad "B: not installed"
 [ -z "$(xattr -p com.apple.quarantine /Applications/Proliferate.app 2>/dev/null)" ] && ok "B: no quarantine flag (no Open Anyway step)" || bad "B: the installed app is quarantined"
 wait_up 300 && ok "B: the installer opened the app: the server answers" || bad "B: the app did not start after install"
-page_connected 90 && ok "B: the app window opened" || bad "B: no app window page"
+if page_connected 120; then ok "B: the app window opened"; window_kind "B"; else bad "B: no app window page"; window_diag; fi
 sleep 4; shot "B1-first-launch-after-install-sh"
 OUT_DIR="$OUT/B" lim 900 node "$HERE/smoke.mjs" 2>&1 | tee "$OUT/B-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] && ok "B: full first-run check (smoke.mjs)" || bad "B: smoke.mjs reported failures"
 quit_check "B"

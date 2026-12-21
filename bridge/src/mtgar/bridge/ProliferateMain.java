@@ -490,6 +490,7 @@ public final class ProliferateMain {
         } catch (InterruptedException e) {
             return;
         }
+        if (Launcherless.macFellBack) return;   // 2026-12-20 Mac app: the default browser shows the app now (see macWindowGuard)
         post(base + "/api/app/window-gone");
     }
 
@@ -625,8 +626,21 @@ public final class ProliferateMain {
                         cmd.add(b);
                         cmd.addAll(flags);
                         // its output is not read: discard it, so a chatty browser can never block on a full pipe
-                        return new ProcessBuilder(cmd).redirectErrorStream(true)
-                                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
+                                .redirectOutput(ProcessBuilder.Redirect.DISCARD);
+                        if (isMac()) {   // 2026-12-20 Mac app: kept in logs/window.log instead (a file never blocks), for "Report a Mac problem"
+                            Path wlog = Release.dataDir().resolve("logs").resolve("window.log");
+                            try {
+                                Files.createDirectories(wlog.getParent());
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(wlog.toFile()));
+                            } catch (IOException ignored) {
+                                // keep DISCARD
+                            }
+                            System.out.println("App window: " + b);
+                        }
+                        Process p = pb.start();
+                        if (isMac()) macWindowGuard(p, url);
+                        return p;
                     } catch (IOException ignored) {
                         // try the next one
                     }
@@ -646,6 +660,48 @@ public final class ProliferateMain {
                 System.err.println("Open " + url + " in your browser.");
             }
             return null;
+        }
+
+        /** 2026-12-20 Mac app: set when the app window's browser failed and the default browser was opened instead
+         *  (watchWindow then does not report the window gone: the page in the default browser keeps the server). */
+        static volatile boolean macFellBack;
+
+        /**
+         * 2026-12-20 Mac app (owner: Mac users must never be left with nothing on screen): the Chromium app window must
+         * take its profile within 60 s. If its browser ends at once or never gets that far, the app opens in the
+         * default browser (Safari) instead, like a Mac without Chrome or Edge.
+         */
+        static void macWindowGuard(Process window, String url) {
+            Path lock = ownProfileLock();
+            if (lock == null) return;
+            Thread t = new Thread(() -> {
+                long start = System.currentTimeMillis();
+                try {
+                    while (System.currentTimeMillis() - start < 60_000) {
+                        if (profileInUse(lock)) {
+                            System.out.println("App window is up (" + (System.currentTimeMillis() - start) / 1000 + " s).");
+                            return;
+                        }
+                        if (!window.isAlive()) {
+                            Thread.sleep(1500);   // a browser that hands over to another process of its own
+                            if (profileInUse(lock)) return;
+                            System.out.println("The app window's browser ended at once (exit " + window.exitValue()
+                                    + "); opening Proliferate in the default browser instead.");
+                            break;
+                        }
+                        Thread.sleep(500);
+                    }
+                    if (window.isAlive() && !profileInUse(lock))
+                        System.out.println("The app window did not appear in 60 s; opening Proliferate in the default browser too.");
+                    else if (window.isAlive()) return;
+                    macFellBack = true;
+                    new ProcessBuilder("open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                } catch (InterruptedException | IOException e) {
+                    System.out.println("Open " + url + " in your browser.");
+                }
+            }, "mac-window-guard");
+            t.setDaemon(true);
+            t.start();
         }
 
         /** The browser switches for the app window (own profile only when the settings mirror exists). */

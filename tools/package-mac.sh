@@ -113,6 +113,9 @@ chmod 755 "$C/MacOS/Proliferate"
 sed -e "s/@VERSION@/$SHORT_VERSION/g" -e "s/@FULL_VERSION@/$VERSION/g" "$ROOT/tools/mac/Info.plist" > "$C/Info.plist"
 plutil -lint "$C/Info.plist" 2>/dev/null || true
 printf 'APPL????' > "$C/PkgInfo"
+# jlink leaves the runtimes' licence files read-only: writable for the owner, so replacing or deleting the app (and
+# macOS clearing its quarantine flag) never meets "Permission denied"
+chmod -R u+w "$APP"
 xattr -cr "$APP" 2>/dev/null || true
 
 echo "== 6/6 sign + disk image"
