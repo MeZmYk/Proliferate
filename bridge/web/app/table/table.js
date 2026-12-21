@@ -803,6 +803,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         incoming = null;
         if (typeof m.autoPassed === 'number') ctx.metrics.autoPassed = m.autoPassed;
         ctx.decision = m;
+        ctx.decisionAt = performance.now();   // 0.3.3: see decide.js primary() (one press never answers two questions)
         if (!decide.autoAnswer(m)) {
           ctx.metrics.asked++; awayReport(); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision();
           sfx.decision(m);   // R6 audio: soft cue when the table stops for you
@@ -4048,6 +4049,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
     if (k === 'Enter') {
       e.preventDefault();
+      if (e.repeat) return;   // 0.3.3 (table audit): holding Enter kept passing priority (Space already ignores key repeat)
       if (dlgOpen && dialogs.confirmDefault()) return;
       if (arrows.aiming && arrows.confirmSnap()) return;
       pressPrimary();
