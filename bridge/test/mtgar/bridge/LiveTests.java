@@ -217,6 +217,12 @@ public class LiveTests {
         run("storeSocketFallback", only, ReleaseTests::storeSocketFallback);
         run("argsEnvUnicode", only, ReleaseTests::argsEnvUnicode);   // 0.3.3: non-ASCII user names (ReleaseTests)
         run("forgePrefsPinned", only, ReleaseTests::forgePrefsPinned);   // 0.3.3: a player's own Forge settings don't leak in   // 0.3.3: Store install "java loop" error (ReleaseTests)
+        run("starterDecksOnce", only, ReleaseTests::starterDecksOnce);   // 0.3.3
+        run("oneStartAtATime", only, ReleaseTests::oneStartAtATime);   // 0.3.3
+        run("secondClickLeaves", only, ReleaseTests::secondClickLeaves);   // 0.3.3
+        run("otherInstallBusy", only, ReleaseTests::otherInstallBusy);   // 0.3.3
+        run("userFolderMessages", only, ReleaseTests::userFolderMessages);   // 0.3.3
+        run("deckSaveKeepsOldOnFailure", only, ReleaseTests::deckSaveKeepsOldOnFailure);   // 0.3.3
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)

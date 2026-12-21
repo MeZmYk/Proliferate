@@ -45,8 +45,10 @@ public final class ProliferateMain {
     static final int PORT = intEnv("PORT", 7778);
     static final int WS_PORT = intEnv("WS_PORT", 7779);
     /** Seconds without the app page before the server ends itself (PROLIFERATE_IDLE_EXIT; 0 = never). Above 60: a
-     *  minimised window's timers run about once a minute. */
-    static final int IDLE_EXIT = intEnv("IDLE_EXIT", 150);
+     *  minimised window's timers run about once a minute. 0.3.3: 15 min on a Mac: a Safari tab (no Chrome or Edge) has no
+     *  profile lock to show it is still open, and Safari can hold a background tab's timers back for longer than that; a
+     *  closed tab still ends the server within seconds (its pagehide signal). */
+    static final int IDLE_EXIT = intEnv("IDLE_EXIT", isMac() ? 900 : 150);
 
     /** PROLIFERATE_name, else the old STACKWISE_name, else null. */
     static String env(String name) {
@@ -91,6 +93,7 @@ public final class ProliferateMain {
         Path home = root.resolve("home");
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
+        boolean waited = takeStartLock(root, START_WAIT_MS);   // 0.3.3: one start at a time (see takeStartLock)
         if (!Release.storeBuild() && !isMac()) Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater); a Store install and the Mac app have none
         Path docs = userFolder();   // R14 release: Documents\Proliferate (OneDrive-aware; PROLIFERATE_DOCS_DIR for tests)
         Path prefs = docs.resolve("prefs.json");   // Round 9: the page's settings mirror (see Launcherless.openAppWindow)
@@ -100,21 +103,30 @@ public final class ProliferateMain {
         // R14 release: a running copy of this install that had to move off the usual port (see below) is found again
         int remembered = readPort(portFile);
         if (remembered > 0 && remembered != port && answers("http://127.0.0.1:" + remembered + "/app/") && ownServer(remembered, root)) {
-            if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
-                    "http://127.0.0.1:" + remembered);
+            releaseStartLock();
+            if (!noWindow() && !waited) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
+                    "http://127.0.0.1:" + remembered, true);
             return;
         }
         if (answers(url)) {
             if (ownServer(port, root)) {   // this install is already running: just show it
-                if (!noWindow()) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port);
+                releaseStartLock();
+                // waited = the icon was clicked twice while the app started: the first click opens the window
+                if (!noWindow() && !waited) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port, true);
                 return;
             }
             // Something else holds the port: an older copy of Proliferate (another folder, an older version, a dev
             // server). Reusing it showed that copy's old pages and decks, so ask it to quit like its own Quit button,
             // and if it will not let go, run this install on free ports instead.
-            System.out.println("Another Proliferate is using port " + port + "; asking it to close.");
-            post("http://127.0.0.1:" + port + "/api/app/quit");
-            for (int t = 0; t < 30 && answers(url); t++) Thread.sleep(500);
+            // 0.3.3 (lifecycle audit): never while it has a game or a deck test going (it ended without a word, e.g. on
+            // opening the Store version with the zip's game open): then this install runs beside it, on free ports too.
+            if (busy(port)) {
+                System.out.println("Another Proliferate on port " + port + " has a game or a deck test running; leaving it alone.");
+            } else {
+                System.out.println("Another Proliferate is using port " + port + "; asking it to close.");
+                post("http://127.0.0.1:" + port + "/api/app/quit");
+                for (int t = 0; t < 30 && answers(url); t++) Thread.sleep(500);
+            }
         }
         // R14 release: a port held by any other program (not only an HTTP server) used to make the server fail to bind
         // and end at once, silently. Both ports are checked before the start and replaced by free ones if taken.
@@ -128,9 +140,13 @@ public final class ProliferateMain {
 
         migrateOldFolder(docs.resolveSibling("Stackwise"), docs);   // before 0.2.0 the app was called Stackwise
         Path decks = docs.resolve("decks"), results = docs.resolve("results");
-        Files.createDirectories(decks);
-        Files.createDirectories(results);
-        seedDecks(home.resolve("decks-seed"), decks);
+        try {
+            Files.createDirectories(decks);
+            Files.createDirectories(results);
+            seedDecks(home.resolve("decks-seed"), decks);
+        } catch (IOException e) {
+            throw new IOException(cannotWrite(docs, e), e);   // 0.3.3: the message was only the folder's name
+        }
 
         Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
         if (!Files.exists(java)) java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
@@ -192,11 +208,13 @@ public final class ProliferateMain {
         } catch (IOException e) {
             // only used to find this copy again from a second launch
         }
+        everUp = true;
+        releaseStartLock();   // 0.3.3: a second click waiting for this start finds the server now
         if (!noWindow()) {   // env var: tests
             Process window = Launcherless.openAppWindow(url, prefs);
             windowProcess = window;
             int serverPort = port;
-            Thread w = new Thread(() -> watchWindow(window, "http://127.0.0.1:" + serverPort), "window-watch");
+            Thread w = new Thread(() -> watchWindow(window, "http://127.0.0.1:" + serverPort, false), "window-watch");
             w.setDaemon(true);
             w.start();
             String openUrl = url;
@@ -227,6 +245,93 @@ public final class ProliferateMain {
         ProcessBuilder pb = new ProcessBuilder();
         pb.command(ArgsEnv.wrap(cmd, pb.environment()));
         return pb.directory(forgeRun.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+    }
+
+    // ------------------------------------------------------------------ 0.3.3 (lifecycle audit): one start at a time
+
+    /** Held from the start of launch() until the server answers (or the start failed). */
+    private static java.nio.channels.FileChannel startLock;
+    /** The server answered once: a failure from now on is not a failed start (see fail). */
+    private static volatile boolean everUp;
+
+    /**
+     * The first start can take a while and shows nothing yet, so people click the icon again. Both launchers then found
+     * the port free and started a server; the second one could not bind and its launcher said "stopped unexpectedly"
+     * although the app was fine (and both wrote the same log and the Store's card copy). A launcher now holds this
+     * install's lock file while it starts; the next one waits here, then finds the server up. The system frees the lock
+     * when a launcher ends in any way. Without a lock file (a read-only data folder), or after millis: go on as before.
+     *
+     * @return true when another launcher of this install was starting and this one had to wait for it
+     */
+    static boolean takeStartLock(Path root, long millis) throws InterruptedException {
+        boolean waited = false;
+        try {
+            Path dir = Release.dataDir();
+            Files.createDirectories(dir);
+            // one lock per install folder (the data folder is shared); not in home\\logs: an update moves home
+            Path file = dir.resolve("starting-" + Integer.toHexString(root.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT).hashCode()) + ".lock");
+            java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(file, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+            long until = System.currentTimeMillis() + millis;
+            while (true) {
+                java.nio.channels.FileLock lock;
+                try {
+                    lock = ch.tryLock();
+                } catch (java.nio.channels.OverlappingFileLockException e) {
+                    lock = null;   // held in this same process (tests)
+                }
+                if (lock != null) {
+                    startLock = ch;
+                    return waited;
+                }
+                if (!waited) System.out.println("Proliferate is already starting; waiting for it.");
+                waited = true;
+                if (System.currentTimeMillis() > until) {
+                    ch.close();
+                    return false;
+                }
+                Thread.sleep(250);
+            }
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static void releaseStartLock() {
+        java.nio.channels.FileChannel ch = startLock;
+        startLock = null;
+        try {
+            if (ch != null) ch.close();
+        } catch (IOException e) {
+            // the lock goes with this process
+        }
+    }
+
+    /** True when the Proliferate on this port has a game in progress, or a deck test / tournament running. */
+    static boolean busy(int port) {
+        return says(port, "/api/game/status", "\"running\"\\s*:\\s*true")
+                || says(port, "/api/status", "\"status\"\\s*:\\s*\"(running|starting)\"")
+                || says(port, "/api/tournament/status", "\"status\"\\s*:\\s*\"(running|starting|paused)\"");
+    }
+
+    private static boolean says(int port, String path, String regex) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
+            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                    .timeout(java.time.Duration.ofSeconds(4)).build(), HttpResponse.BodyHandlers.ofString());
+            return r.statusCode() == 200 && java.util.regex.Pattern.compile(regex).matcher(r.body()).find();
+        } catch (Exception e) {
+            return false;   // an old version without it, or not Proliferate: as before
+        }
+    }
+
+    /** What to do when Documents\\Proliferate cannot be made or written. */
+    static String cannotWrite(Path docs, IOException e) {
+        String why = e instanceof java.nio.file.AccessDeniedException ? "access denied" : e.toString();
+        return "it can't write to the folder where your decks and settings are kept:\n" + docs + "\n(" + why + ")\n\n"
+                + (isMac() ? "Open System Settings > Privacy & Security > Files and Folders, allow Proliferate to use the Documents folder, then open it again."
+                : "If Windows asked about, or blocked, changes to your Documents: open Windows Security > Virus & threat protection > Ransomware protection "
+                + "> Allow an app through Controlled folder access, and add Proliferate (its Proliferate.exe and runtime\\bin\\java.exe). "
+                + "Also check that the folder is not read-only and that the disk is not full. Then start Proliferate again.");
     }
 
     /** The app window's own browser process started by this launcher, or null (2026-12-20 Mac app: ended with the app). */
@@ -267,7 +372,9 @@ public final class ProliferateMain {
     /**
      * The user folder: PROLIFERATE_DOCS_DIR when set (tests), else Documents\Proliferate. "Documents" is the classic
      * %USERPROFILE%\Documents when Proliferate (or Stackwise) already lives there, else the folder Windows itself calls
-     * Documents (OneDrive can move it, e.g. to %USERPROFILE%\OneDrive\Documents), else the classic one.
+     * Documents (OneDrive can move it, e.g. to %USERPROFILE%\\OneDrive\\Documents), else the classic one. 0.3.3: with no
+     * Proliferate folder in either, but one with decks still in OneDrive's Documents (its backup was switched off
+     * later, and Windows then starts a new, empty Documents): that one, instead of an app that seems to have lost them.
      */
     static Path userFolder() {
         String override = env("DOCS_DIR");
@@ -277,12 +384,28 @@ public final class ProliferateMain {
         if (isWindows()) {
             try {
                 File d = javax.swing.filechooser.FileSystemView.getFileSystemView().getDefaultDirectory();
-                if (d != null && d.isDirectory()) return d.toPath().resolve("Proliferate");
+                if (d != null && d.isDirectory()) {
+                    Path now = d.toPath().resolve("Proliferate");
+                    Path left = Files.exists(now) ? null : leftInOneDrive(System.getenv());
+                    return left != null ? left : now;
+                }
             } catch (Throwable e) {
                 // no desktop support: the classic folder
             }
         }
         return classic.resolve("Proliferate");
+    }
+
+    /** <OneDrive>\\Documents\\Proliferate when it holds decks, else null (see userFolder). */
+    static Path leftInOneDrive(java.util.Map<String, String> env) {
+        for (String k : List.of("OneDrive", "OneDriveConsumer", "OneDriveCommercial")) {
+            String base = env.get(k);
+            if (base == null || base.isBlank()) continue;
+            Path p = Path.of(base, "Documents", "Proliferate");
+            File[] decks = p.resolve("decks").toFile().listFiles(f -> f.isFile() && f.getName().matches("(?i)[^.].*\\.(txt|dck|dec)"));
+            if (decks != null && decks.length > 0) return p;
+        }
+        return null;
     }
 
     /**
@@ -430,6 +553,7 @@ public final class ProliferateMain {
      * last lines, and offers to open the log folder. PROLIFERATE_NO_WINDOW (tests): printed only.
      */
     static void fail(String what, Path log) {
+        releaseStartLock();   // 0.3.3: the message can stay open for hours; a new start must not wait for it
         StringBuilder msg = new StringBuilder(what);
         if (log != null) {
             msg.append("\n\nThe log file is:\n").append(log);
@@ -438,6 +562,9 @@ public final class ProliferateMain {
         }
         msg.append("\n\nIf this keeps happening, please report it (with the log file) on the project's GitHub Issues page.");
         System.err.println(msg);
+        // 0.3.3: started by the updater (Updater.launchAndWait) and never came up: end now, so it puts the previous version
+        // back and says why. This message kept the launcher alive, and the failed version counted as installed.
+        if (!everUp && env(Updater.UPDATING) != null) return;
         if (noWindow() || java.awt.GraphicsEnvironment.isHeadless()) return;
         try {
             Object[] options = log != null ? new Object[]{"Open the log folder", "Close"} : new Object[]{"Close"};
@@ -500,11 +627,17 @@ public final class ProliferateMain {
      * window, and Edge can do that again later in a session. The ended process is not the window, so the window counts as
      * closed only once the app profile's lockfile (held by the browser while any of its windows is open) has been free
      * for 3 s. With the shared profile (no lockfile of ours) only the page's beacon tells the server.
+     * 0.3.3 (lifecycle audit): secondClick = this launcher only opened one more window of a running app. It leaves once the
+     * server has been gone for 12 s: it runs from app\\ and runtime\\, and stayed until every window was closed, so "Restart
+     * to update" could not move those folders and undid the update. (The first launcher stays: it restarts the server.)
      */
-    static void watchWindow(Process window, String base) {
+    static void watchWindow(Process window, String base, boolean secondClick) {
         if (window == null) return;
+        long[] lastUp = {System.currentTimeMillis()};
         try {
-            window.waitFor();
+            while (!window.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                if (secondClick && gone(base, lastUp)) return;
+            }
         } catch (InterruptedException e) {
             return;
         }
@@ -515,6 +648,7 @@ public final class ProliferateMain {
             while (true) {
                 Thread.sleep(500);
                 long now = System.currentTimeMillis();
+                if (secondClick && gone(base, lastUp)) return;
                 if (profileInUse(lock)) freeSince = 0;
                 else if (freeSince == 0) freeSince = now;
                 else if (now - freeSince >= 3000) break;
@@ -524,6 +658,21 @@ public final class ProliferateMain {
         }
         if (Launcherless.macFellBack) return;   // 2026-12-20 Mac app: the default browser shows the app now (see macWindowGuard)
         post(base + "/api/app/window-gone");
+    }
+
+    static long goneMillis = 12_000;   // not final: tests
+
+    /** True once nothing has listened on base's port for goneMillis (asked every 2 s at most; lastUp[0] = last seen). */
+    static boolean gone(String base, long[] lastUp) {
+        long now = System.currentTimeMillis();
+        if (now - lastUp[0] < 2000) return false;
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", URI.create(base).getPort()), 1000);
+            lastUp[0] = now;
+            return false;
+        } catch (IOException e) {
+            return now - lastUp[0] >= goneMillis;
+        }
     }
 
     /** True while a browser holds the profile's lockfile (Chromium keeps it open, unshared, while it runs). Never creates it. */
@@ -568,7 +717,7 @@ public final class ProliferateMain {
     }
 
     static int freePort() throws IOException {
-        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { return s.getLocalPort(); }
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) { return s.getLocalPort(); }
     }
 
     static boolean answers(String url) {
@@ -603,14 +752,41 @@ public final class ProliferateMain {
         }
     }
 
-    /** First run: copy the starter decks (never overwrites a deck you already have). */
+    /**
+     * First run: copy the starter decks (never overwrites a deck you already have). 0.3.3: each one once: a starter deck
+     * you deleted came back at every start. decks\\.starter-decks lists the ones already given (a name with a leading dot is
+     * not shown as a deck); a folder from before this file that has anything in it has had them all.
+     */
     static void seedDecks(Path seed, Path decks) throws IOException {
         if (!Files.isDirectory(seed)) return;
+        Path given = decks.resolve(".starter-decks");
+        java.util.Set<String> had = new java.util.TreeSet<>();
+        boolean known = Files.isRegularFile(given), used;
+        try (var s = Files.list(decks)) {
+            used = !known && s.findAny().isPresent();
+        }
+        if (known) {
+            try {
+                had.addAll(Files.readAllLines(given));
+            } catch (IOException e) {
+                return;   // unreadable: rather no starter deck than a deleted one back
+            }
+        }
+        boolean added = false;
         try (var s = Files.list(seed)) {
             for (Path p : (Iterable<Path>) s::iterator) {
-                Path to = decks.resolve(p.getFileName().toString());
-                if (!Files.exists(to)) Files.copy(p, to, StandardCopyOption.COPY_ATTRIBUTES);
+                String name = p.getFileName().toString();
+                if (had.contains(name)) continue;
+                Path to = decks.resolve(name);
+                if (!used && !Files.exists(to)) Files.copy(p, to, StandardCopyOption.COPY_ATTRIBUTES);
+                added |= had.add(name);
             }
+        }
+        if (!added) return;
+        try {
+            Files.write(given, had);
+        } catch (IOException e) {
+            // asked again at the next start
         }
     }
 
@@ -664,6 +840,7 @@ public final class ProliferateMain {
                             Path wlog = Release.dataDir().resolve("logs").resolve("window.log");
                             try {
                                 Files.createDirectories(wlog.getParent());
+                                if (Files.exists(wlog) && Files.size(wlog) > 2_000_000) Files.delete(wlog);   // 0.3.3: it only ever grew
                                 pb.redirectOutput(ProcessBuilder.Redirect.appendTo(wlog.toFile()));
                             } catch (IOException ignored) {
                                 // keep DISCARD

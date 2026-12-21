@@ -106,6 +106,164 @@ final class ReleaseTests {
         LiveTests.check("en-US".equals(fresh.getPref(forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE)), "a German Forge setting is pinned back to en-US");
     }
 
+    /** 0.3.3 (lifecycle audit): a starter deck is given once; one you deleted does not come back at the next start. */
+    static void starterDecksOnce() throws Exception {
+        Path dir = Files.createTempDirectory("proliferate-033-seed"), seed = dir.resolve("seed"), decks = dir.resolve("decks");
+        Files.createDirectories(seed);
+        Files.createDirectories(decks);
+        Files.writeString(seed.resolve("a.txt"), "1 Sol Ring");
+        ProliferateMain.seedDecks(seed, decks);
+        check(Files.readString(decks.resolve("a.txt")).equals("1 Sol Ring"), "first run: the starter deck is copied");
+        Files.delete(decks.resolve("a.txt"));
+        ProliferateMain.seedDecks(seed, decks);
+        check(!Files.exists(decks.resolve("a.txt")), "a deleted starter deck stays deleted");
+        Files.writeString(seed.resolve("b.txt"), "1 Opt");
+        ProliferateMain.seedDecks(seed, decks);
+        check(Files.exists(decks.resolve("b.txt")) && !Files.exists(decks.resolve("a.txt")), "a starter deck new in a later version is given once");
+        // a folder from 0.3.2 (no list yet) whose player deleted the starter deck
+        Path old = dir.resolve("old");
+        Files.createDirectories(old);
+        Files.writeString(old.resolve("mine.txt"), "1 Forest");
+        ProliferateMain.seedDecks(seed, old);
+        check(!Files.exists(old.resolve("a.txt")) && Files.readString(old.resolve("mine.txt")).equals("1 Forest"), "a folder from before: nothing comes back, nothing changes");
+        ProliferateMain.deleteTree(dir);
+    }
+
+    /** 0.3.3: a second launcher waits while the first one starts; another install's does not. */
+    static void oneStartAtATime() throws Exception {
+        String old = System.getProperty("proliferate.data");
+        Path data = Files.createTempDirectory("proliferate-033-lock");
+        System.setProperty("proliferate.data", data.toString());
+        Path root = data.resolve("Install");
+        try {
+            check(!ProliferateMain.takeStartLock(root, 5000), "the first start does not wait");
+            boolean[] waited = {false};
+            long[] took = {0};
+            Thread second = new Thread(() -> {
+                long t0 = System.currentTimeMillis();
+                try { waited[0] = ProliferateMain.takeStartLock(root, 20_000); } catch (InterruptedException e) { return; }
+                took[0] = System.currentTimeMillis() - t0;
+            });
+            java.nio.channels.FileChannel mine = startChannel();
+            second.start();
+            Thread.sleep(1500);
+            check(second.isAlive(), "a second start of the same install waits");
+            mine.close();   // the first one's server answers
+            second.join(5000);
+            check(!second.isAlive() && waited[0] && took[0] >= 1400, "and goes on once the first is up (" + took[0] + " ms)");
+            check(!ProliferateMain.takeStartLock(data.resolve("Other"), 5000), "another install does not wait for this one");
+        } finally {
+            ProliferateMain.releaseStartLock();
+            if (old == null) System.clearProperty("proliferate.data"); else System.setProperty("proliferate.data", old);
+        }
+    }
+
+    private static java.nio.channels.FileChannel startChannel() throws Exception {
+        java.lang.reflect.Field f = ProliferateMain.class.getDeclaredField("startLock");
+        f.setAccessible(true);
+        return (java.nio.channels.FileChannel) f.get(null);
+    }
+
+    /** 0.3.3: a launcher that only opened one more window ends once the server is gone, its window open or not. */
+    static void secondClickLeaves() throws Exception {
+        long old = ProliferateMain.goneMillis;
+        ProliferateMain.goneMillis = 3000;
+        Process window = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
+                "mtgar.bridge.ReleaseTests", "sleep").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+            String base = "http://127.0.0.1:" + server.getLocalPort();
+            Thread second = new Thread(() -> ProliferateMain.watchWindow(window, base, true));
+            Thread first = new Thread(() -> ProliferateMain.watchWindow(window, base, false));
+            first.setDaemon(true);
+            second.setDaemon(true);
+            first.start();
+            second.start();
+            Thread.sleep(6000);
+            check(second.isAlive(), "it stays while the server is up");
+            server.close();
+            second.join(15_000);
+            check(!second.isAlive() && window.isAlive(), "it leaves once the server is gone, with the window still open");
+            check(first.isAlive(), "the launcher that started the server stays (it restarts it)");
+        } finally {
+            window.destroyForcibly();
+            ProliferateMain.goneMillis = old;
+        }
+    }
+
+    /** "sleep": a stand-in for the app window's browser process (secondClickLeaves). */
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("sleep")) Thread.sleep(60_000);
+    }
+
+    /** 0.3.3: another install is asked to close only when no game, deck test or tournament runs there. */
+    static void otherInstallBusy() throws Exception {
+        java.util.Map<String, String> answers = new java.util.concurrent.ConcurrentHashMap<>();
+        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            String a = answers.get(ex.getRequestURI().getPath());
+            byte[] b = (a == null ? "no" : a).getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(a == null ? 404 : 200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        s.start();
+        int port = s.getAddress().getPort();
+        try {
+            check(!ProliferateMain.busy(port), "a version without these answers: not busy, as before");
+            answers.put("/api/game/status", "{\n  \"ready\": true,\n  \"running\": false,\n  \"status\": \"over\"\n}");
+            answers.put("/api/status", "{\n  \"status\": \"idle\"\n}");
+            answers.put("/api/tournament/status", "{\"status\":\"none\"}");
+            check(!ProliferateMain.busy(port), "a finished game is not busy");
+            answers.put("/api/game/status", "{\n  \"ready\": true,\n  \"running\": true\n}");
+            check(ProliferateMain.busy(port), "a game in progress is");
+            answers.put("/api/game/status", "{\"running\": false}");
+            answers.put("/api/status", "{\n  \"status\": \"running\"\n}");
+            check(ProliferateMain.busy(port), "a deck test is");
+            answers.put("/api/status", "{\"status\":\"done\"}");
+            answers.put("/api/tournament/status", "{\"status\":\"paused\"}");
+            check(ProliferateMain.busy(port), "a paused tournament is");
+        } finally {
+            s.stop(0);
+        }
+    }
+
+    /** 0.3.3: the unwritable-Documents message says what and how; decks left in OneDrive's Documents are found. */
+    static void userFolderMessages() throws Exception {
+        Path docs = Path.of("C:\\Users\\x\\Documents\\Proliferate");
+        String m = ProliferateMain.cannotWrite(docs, new java.nio.file.AccessDeniedException(docs.toString()));
+        check(m.contains(docs.toString()) && m.contains("access denied") && (m.contains("Controlled folder access") || m.contains("Files and Folders")), m);
+        Path dir = Files.createTempDirectory("proliferate-033-onedrive");
+        java.util.Map<String, String> env = java.util.Map.of("OneDrive", dir.toString());
+        check(ProliferateMain.leftInOneDrive(java.util.Map.of()) == null && ProliferateMain.leftInOneDrive(env) == null, "no OneDrive, or nothing in it: no");
+        Path decks = dir.resolve("Documents/Proliferate/decks");
+        Files.createDirectories(decks);
+        Files.writeString(decks.resolve(".starter-decks"), "a.txt");
+        check(ProliferateMain.leftInOneDrive(env) == null, "no decks there: no");
+        Files.writeString(decks.resolve("Mine.txt"), "1 Forest");
+        check(dir.resolve("Documents/Proliferate").equals(ProliferateMain.leftInOneDrive(env)), "decks there: that folder");
+        ProliferateMain.deleteTree(dir);
+    }
+
+    /** 0.3.3: a deck save that fails leaves the old deck whole and no temp file. */
+    static void deckSaveKeepsOldOnFailure() throws Exception {
+        Path dir = Files.createTempDirectory("proliferate-033-save"), f = dir.resolve("Deck.txt");
+        AppServer.writeAtomic(f, "1 Sol Ring");
+        AppServer.writeAtomic(f, "1 Opt");
+        check(Files.readString(f).equals("1 Opt"), "a save replaces the deck");
+        try {
+            AppServer.writeAtomic(f, "1 Forest \ud800");   // cannot be written as UTF-8: a save that fails
+            throw new AssertionError("expected a failed write");
+        } catch (java.io.IOException expected) {
+            // fine
+        }
+        check(Files.readString(f).equals("1 Opt"), "after a failed save the old deck is whole");
+        try (var s = Files.list(dir)) {
+            check(s.count() == 1, "and no temp file is left");
+        }
+        ProliferateMain.deleteTree(dir);
+    }
+
     /** Log rotation, the remembered-port file and the log tail used in the error message. */
     static void launcherFiles() throws Exception {
         Path dir = Files.createTempDirectory("proliferate-r14-launcher");
