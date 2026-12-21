@@ -627,7 +627,9 @@ public final class TesterServer {
             DeckImport.Result r = DeckImport.read(f, true);
             out.addProperty("text", r.parsed() == null ? "" : DeckImport.toText(r.parsed()));
         } else {
-            out.addProperty("text", Files.readString(f.toPath(), StandardCharsets.UTF_8));
+            // 0.3.3 (deck audit): a list saved by Notepad as ANSI or UTF-16 imported fine but Open / Share / Play failed with
+            // "Server error 500: MalformedInputException": read it as DeckImport does (BOM-aware, UTF-8 else Windows-1252)
+            out.addProperty("text", DeckImport.readText(f.toPath()));
         }
         out.addProperty("name", name.replaceFirst("\\.[^.]+$", ""));
         return out;

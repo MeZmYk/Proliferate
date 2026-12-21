@@ -46,8 +46,9 @@ public final class DeckImport {
     private static final Pattern HEADER = Pattern.compile(
             // 0.2.4 import audit (A3): also "Main Deck" (two words), "Partner" / "Background" (a second commander's own
             // heading) and Moxfield's Unfinity "Attractions" / "Stickers" / "Contraptions" (outside the deck, like tokens)
-            "^(?://\\s*)?(commanders?|companion|deck|main|mainboard|maindeck|main\\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?"
-                    + "|partners?|backgrounds?|attractions?|stickers?|contraptions?)\\s*:?\\s*(?:\\(\\d+\\))?$",
+            // 0.3.3 (deck audit): Forge .dck text pasted in ("[Commander]", "[Sideboard]")
+            "^(?://\\s*)?\\[?(commanders?|companion|deck|main|mainboard|maindeck|main\\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?"
+                    + "|partners?|backgrounds?|attractions?|stickers?|contraptions?)\\]?\\s*:?\\s*(?:\\(\\d+\\))?$",
             Pattern.CASE_INSENSITIVE);
     // 0.2.4 import audit (A4): "x1 Sol Ring" (the x before the number) reads like "1x Sol Ring"
     private static final Pattern COUNT = Pattern.compile("^(?:[xX]\\s?)?(\\d+)\\s*[xX]?\\s+(.+)$");
@@ -62,6 +63,7 @@ public final class DeckImport {
             Pattern.CASE_INSENSITIVE);
     // R14 shell: "Sol Ring x1", "Sol Ring (x1)", "Sol Ring x 1" (count after the name)
     private static final Pattern TRAIL_COUNT = Pattern.compile("^(.+?)\\s+\\(?[xX]\\s?(\\d{1,3})\\)?$");
+    private static final Pattern LEAD_SET = Pattern.compile("^\\[([A-Za-z0-9]{2,6})(?:[#:][^\\]]*)?\\]\\s+(.+)$");   // 0.3.3: "[M21] Cultivate"
     private static final Pattern SET = Pattern.compile("^(.*?)\\s*[(\\[]([A-Za-z0-9]{2,6})[)\\]]\\s*(\\S+)?$");
     // R15 screens-firstrun: any other group heading with a count ("Ramp (8)", "Card Draw (5)", "Mana Base (37)") when it
     // is not a card name; a list bullet ("- 1 Sol Ring", "* 1 Sol Ring"); a divider line; a web address pasted with the list
@@ -100,6 +102,24 @@ public final class DeckImport {
      * "Unicode" (UTF-16 with BOM) or "ANSI" (Windows-1252: accented names such as Lim-D\u00FBl's Vault made the whole file
      * fail with "Input length = 1").
      */
+    /**
+     * 0.3.3 (deck audit: "SIDEBOARD: Cultivate, Counterspell" became the commanders of an Atraxa list, 102 cards): a 1-2
+     * card sideboard is read as the commander(s) only when each card can be a commander, or it is an Oathbreaker pair (a
+     * planeswalker and an instant / sorcery), and the main deck plus those cards is at most 100.
+     */
+    static boolean sideCanCommand(forge.deck.CardPool cmd, forge.deck.Deck deck) {
+        if (cmd.isEmpty()) return false;
+        int main = deck.getMain() == null ? 0 : deck.getMain().countAll();
+        if (main + cmd.countAll() > 100) return false;
+        boolean allCmd = true, walker = false, spell = false;
+        for (PaperCard pc : cmd.toFlatList()) {
+            if (!pc.getRules().canBeCommander()) allCmd = false;
+            if (pc.getRules().getType().isPlaneswalker()) walker = true;
+            else if (pc.getRules().getType().isInstant() || pc.getRules().getType().isSorcery()) spell = true;
+        }
+        return allCmd || (walker && spell && cmd.countAll() == 2);
+    }
+
     static String readText(java.nio.file.Path p) throws java.io.IOException {
         byte[] b = Files.readAllBytes(p);
         if (b.length >= 2 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xFE) return new String(b, 2, b.length - 2, StandardCharsets.UTF_16LE);
@@ -229,8 +249,15 @@ public final class DeckImport {
                     .replaceAll("\\s+#.*$", "").trim();
             rest = rest.replaceAll("\\s*\\[[^\\]]*[a-z ][^\\]]*\\]\\s*$", "").trim();   // Archidekt [Category] (not [SET])
             String set = null;
-            Matcher m = SET.matcher(rest);
-            if (m.matches()) {
+            // 0.3.3 (deck audit): "1 [M21] Cultivate" (set tag first, .dec / XMage style): SET read it as an empty name, set
+            // M21 and number "Cultivate", and the line vanished (a 100-card list became 2 cards). Move a leading tag aside.
+            Matcher lead = LEAD_SET.matcher(rest);
+            if (lead.matches()) {
+                set = lead.group(1).toUpperCase();
+                rest = lead.group(2).trim();
+            }
+            Matcher m = set != null ? SET.matcher("") : SET.matcher(rest);
+            if (set == null && m.matches()) {
                 rest = m.group(1).trim();
                 set = m.group(2).toUpperCase();
             }
@@ -315,6 +342,7 @@ public final class DeckImport {
             forge.deck.CardPool cmd = new forge.deck.CardPool();
             cmd.addAll(side);
             cmd.removeAll(companions);
+            if (sideCanCommand(cmd, deck)) {   // 0.3.3 (deck audit): only cards that can be the commander(s)
             deck.getOrCreate(DeckSection.Commander).addAll(cmd);
             for (var l : lines) {   // R15 screens-firstrun: those lines are the commander now
                 JsonObject o = l.getAsJsonObject();
@@ -322,6 +350,7 @@ public final class DeckImport {
             }
             side.clear();
             side.addAll(companions);
+            }   // else: a sideboard of cards that can't command stays the sideboard (outside the deck), as listed
         }
         // R14 shell: a Commander list checked as Constructed: the commander is simply one more card of the deck
         if (!commander && deck.has(DeckSection.Commander) && !deck.get(DeckSection.Commander).isEmpty()) {
@@ -346,6 +375,16 @@ public final class DeckImport {
 
     /** Make exactly these cards the commanders (moving the old ones back into the deck). */
     static void chooseCommanders(Deck deck, List<String> names) {
+        // 0.3.3 (deck audit): a pick left over from the previous list (not in this one) used to empty this list's own
+        // Commander section ("No commander yet"): when no pick is in the deck, the list's own commanders stay
+        boolean anyHere = false;
+        for (String n : names) {
+            for (DeckSection sec : List.of(DeckSection.Commander, DeckSection.Main)) {
+                if (!deck.has(sec)) continue;
+                for (PaperCard pc : deck.get(sec).toFlatList()) if (pc.getName().equalsIgnoreCase(n)) anyHere = true;
+            }
+        }
+        if (!anyHere) return;
         if (deck.has(DeckSection.Commander)) {
             deck.getMain().addAll(deck.get(DeckSection.Commander));
             deck.get(DeckSection.Commander).clear();

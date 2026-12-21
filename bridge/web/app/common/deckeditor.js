@@ -68,6 +68,11 @@ export function makeDeckEditor(root, opts = {}) {
   };
 
   const liveCheck = debounce(() => ed.check(), 650);
+  // 0.3.3 (deck audit): a paste that replaces the whole list starts a new deck: the old Commander-box pick goes with it
+  ta.addEventListener('paste', () => {
+    const whole = !ta.value.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length);
+    if (whole) ed.commanders = [];
+  });
   ta.addEventListener('input', () => {
     renderStatus();
     opts.onResult && opts.onResult(ed);
@@ -248,7 +253,7 @@ function parseLine(s) {
  * section, or given the mark the list already uses, *CMDR* by default). Every other line, comment and count stays. A
  * companion is never touched: a pick found only in the companion or maybeboard leaves the text as it is.
  */
-export function markCommanders(text, names) {
+export function markCommanders(text, names, serverLines = null) {
   const same = (a, b) => a === b || a.split(/\s+\/\/?\s+/)[0] === b || b.split(/\s+\/\/?\s+/)[0] === a;
   const want = [];
   for (const n of names || []) { const w = String(n || '').trim().toLowerCase(); if (w && !want.some(x => same(x, w))) want.push(w); }
@@ -257,10 +262,20 @@ export function markCommanders(text, names) {
   const eol = lines.some(l => /\r$/.test(l)) ? '\r' : '';
   const bare = lines.map(l => l.replace(/\r$/, ''));
   const ents = scanList(bare);
+  // 0.3.3 (deck audit): with the server's check of this very text, each line's name is the card the server resolved
+  // (a curly apostrophe, a missing accent, an "x1" prefix or an alternate name matched no pick, and Save said "Saved"
+  // without the commander), and a sideboard counts as the commander(s) only where the server put it there
+  const byLine = new Map();
+  if (Array.isArray(serverLines)) for (const l of serverLines) if (l && l.line != null) byLine.set(+l.line, l);
+  if (byLine.size) for (const e of ents) {
+    const sl = byLine.get(e.i + 1);
+    if (sl && sl.name) e.name = String(sl.name).toLowerCase();
+    e.serverSec = sl && sl.section ? String(sl.section) : null;
+  }
   const isPick = n => want.some(w => same(w, n));
   let cur = ents.filter(e => e.sec === 'commander' || e.mark);
   const explicit = cur.length > 0;
-  if (!explicit) cur = implicitCommanders(ents);
+  if (!explicit) cur = implicitCommanders(ents, byLine.size > 0);
   if (cur.length === want.length && cur.every(e => isPick(e.name)) && want.every(w => cur.some(e => same(w, e.name)))) return text;
   const cmdHead = bare.findIndex(l => /^commanders?$/.test(headerOf(l) || ''));
   const style = (explicit && (cur.find(e => e.mark) || {}).mark) || 'cmdr';
@@ -311,7 +326,7 @@ export function markCommanders(text, names) {
 
 // The importer's own reading of a list (DeckImport.parse): its patterns, in the same order.
 // 0.2.4 import audit: kept in step with DeckImport.HEADER (Main Deck, Partner / Background, Unfinity sections)
-const IMP_HEADER = /^(?:\/\/\s*)?(commanders?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\s*:?\s*(?:\(\d+\))?$/i;
+const IMP_HEADER = /^(?:\/\/\s*)?\[?(commanders?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\]?\s*:?\s*(?:\(\d+\))?$/i;   // 0.3.3: "[Commander]" too (DeckImport)
 const IMP_CATEGORY = /^(?:\/\/\s*)?(creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|spells?|other|nonland|non-land)\s*:?\s*(?:\(\d+\))?$/i;
 const IMP_GROUP = /^([A-Za-z][A-Za-z0-9 &/,'+-]{0,40}?)\s*\((\d{1,3})\)$/;
 const IMP_BULLET = /^[-*•·▪●–]\s+/;
@@ -351,14 +366,16 @@ function scanList(lines) {
     if (/^SB:/i.test(line)) { sb = true; line = line.slice(3).trim(); if (!line) return; }
     if (line.includes('{noDeck}')) return;
     let count = 1, rest = line;
-    const c = /^(\d+)\s*[xX]?\s+(.+)$/.exec(line);
+    const c = /^(?:[xX]\s?)?(\d+)\s*[xX]?\s+(.+)$/.exec(line);   // 0.3.3: "x1 Omnath" too (DeckImport reads it)
     if (c) { if (c[1].length > 3) return; count = +c[1]; rest = c[2]; }
     else { const t = /^(.+?)\s+\(?[xX]\s?(\d{1,3})\)?$/.exec(line); if (t) { count = +t[2]; rest = t[1]; } }
     if (rest.indexOf('\t') > 0) { const cols = rest.split(/\t+/); rest = cols[0].trim() + (cols.length > 1 && /^[A-Za-z0-9]{2,6}$/.test(cols[1].trim()) ? ' (' + cols[1].trim() + ')' : ''); }
     const mark = cmdMark(rest);
     let name = rest.replace(/\*[A-Za-z][A-Za-z-]*\*/g, '').replace(/\^[^^]*\^/g, '').replace(/<[^>]*>/g, '').replace(/\s+#.*$/, '').trim();
     name = name.replace(/\s*\[[^\]]*[a-z ][^\]]*\]\s*$/, '').trim();
-    const s = /^(.*?)\s*[(\[]([A-Za-z0-9]{2,6})[)\]]\s*(\S+)?$/.exec(name);
+    const lead = /^\[([A-Za-z0-9]{2,6})(?:[#:][^\]]*)?\]\s+(.+)$/.exec(name);   // 0.3.3: "[M21] Cultivate" (DeckImport LEAD_SET)
+    if (lead) name = lead[2].trim();
+    const s = lead ? null : /^(.*?)\s*[(\[]([A-Za-z0-9]{2,6})[)\]]\s*(\S+)?$/.exec(name);
     if (s) name = s[1].trim();
     if (!name) return;
     const target = sb ? 'side' : sec;
@@ -371,7 +388,7 @@ function scanList(lines) {
 }
 
 /** The commander(s) DeckImport takes from a list that marks none: a headerless last / first block of 1-2 single cards, else a 1-2 card sideboard (not a companion). */
-function implicitCommanders(ents) {
+function implicitCommanders(ents, server = false) {
   const loose = ents.filter(e => e.loose);
   const one = es => es.length >= 1 && es.length <= 2 && es.every(e => e.count === 1);
   if (loose.length) {
@@ -380,7 +397,7 @@ function implicitCommanders(ents) {
     if (last > 0 && one(blk(last))) return blk(last);
     if ((last > 0 || ents.some(e => e.sec === 'main' && !e.loose)) && one(blk(0))) return blk(0);
   }
-  const side = ents.filter(e => e.sec === 'side' && !e.companion);
+  const side = ents.filter(e => e.sec === 'side' && !e.companion && (!server || e.serverSec === 'commander'));   // 0.3.3: see markCommanders
   const n = side.reduce((t, e) => t + e.count, 0);
   return n >= 1 && n <= 2 ? side : [];
 }

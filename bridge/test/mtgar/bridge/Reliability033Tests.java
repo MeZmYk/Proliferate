@@ -18,6 +18,9 @@ import java.util.List;
  *                      "Discard one artifact card" then Sol Ring discards only Sol Ring
  *   shortCostSays      audit: Crew 3 with Llanowar Elves alone (power 1) says "total power 1; this needs 3" (the prompt lists each
  *                      creature's power), then Elves + Bears crew it; Uro's escape with 3 of 5 cards says it needs exactly 5
+ *   deckImportFixes    deck audit: ANSI / UTF-16 deck files read like DeckImport (Open / Play used to fail with a 500); "1 [M21]
+ *                      Cultivate" lines are cards (they vanished); a 2-card sideboard that can't command (Cultivate, Counterspell)
+ *                      stays the sideboard of an Atraxa list instead of becoming its commanders
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -327,5 +330,36 @@ final class Reliability033Tests {
             dump("escape", you2, 10);
         }
         LiveTests.check(saw(you2, "; this needs exactly 5 (Exile five other cards from your graveyard)."), "escape with fewer than 5 cards says it needs exactly 5");
+    }
+
+    static void deckImportFixes() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("prolif-decks");
+        java.nio.file.Path u16 = dir.resolve("u16.txt"), ansi = dir.resolve("ansi.txt");
+        byte[] body = "1 Sol Ring\r\n1 Lim-D\u00fbl's Vault\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+        byte[] withBom = new byte[body.length + 2];
+        withBom[0] = (byte) 0xFF; withBom[1] = (byte) 0xFE;
+        System.arraycopy(body, 0, withBom, 2, body.length);
+        java.nio.file.Files.write(u16, withBom);
+        java.nio.file.Files.write(ansi, "1 Sol Ring\r\n1 Lim-D\u00fbl's Vault\r\n".getBytes(java.nio.charset.Charset.forName("windows-1252")));
+        LiveTests.check(DeckImport.readText(u16).contains("Lim-D\u00fbl's Vault"), "a UTF-16 deck file reads");
+        LiveTests.check(DeckImport.readText(ansi).contains("Lim-D\u00fbl's Vault"), "an ANSI deck file reads");
+        DeckImport.Result r = DeckImport.parse("tags", "1 [M21] Cultivate\n1 [C21] Counterspell\n1 [2XM] Sol Ring\n", false);
+        LiveTests.check(r.deck() != null && r.deck().getMain().countAll() == 3, "set-tag-first lines are 3 cards: " + (r.deck() == null ? null : r.deck().getMain().countAll()) + " " + r.problems());
+        StringBuilder list = new StringBuilder("1 Atraxa, Praetors' Voice\n96 Forest\n1 Sol Ring\n\nSIDEBOARD:\n1 Cultivate\n1 Counterspell\n");
+        DeckImport.Result a = DeckImport.parse("atraxa", list.toString(), true);
+        forge.deck.Deck d = a.parsed() != null ? a.parsed() : a.deck();
+        boolean noBadCmd = d == null || !d.has(forge.deck.DeckSection.Commander) || d.get(forge.deck.DeckSection.Commander).toFlatList().stream()
+                .noneMatch(c -> c.getName().equals("Cultivate") || c.getName().equals("Counterspell"));
+        LiveTests.check(noBadCmd, "Cultivate / Counterspell (a sideboard that can't command) are not made the commanders: "
+                + (d != null && d.has(forge.deck.DeckSection.Commander) ? d.get(forge.deck.DeckSection.Commander).toFlatList() : "none"));
+        LiveTests.check(d != null && d.getMain().countAll() == 98, "and they don't join the main deck (98): " + (d == null ? null : d.getMain().countAll()));
+        DeckImport.Result o = DeckImport.parse("own", "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n98 Forest\n1 Sol Ring\n", true, List.of("Omnath, Locus of Mana"));
+        forge.deck.Deck od = o.parsed() != null ? o.parsed() : o.deck();
+        LiveTests.check(od != null && od.has(forge.deck.DeckSection.Commander) && od.get(forge.deck.DeckSection.Commander).toFlatList().stream().anyMatch(c -> c.getName().equals("Atraxa, Praetors' Voice")),
+                "an old pick (Omnath) not in the new list keeps the list's own commander (Atraxa)");
+        DeckImport.Result k = DeckImport.parse("dck", "[Commander]\n1 Atraxa, Praetors' Voice\n[Main]\n98 Forest\n1 Sol Ring\n", true);
+        forge.deck.Deck kd = k.parsed() != null ? k.parsed() : k.deck();
+        LiveTests.check(kd != null && kd.has(forge.deck.DeckSection.Commander) && kd.get(forge.deck.DeckSection.Commander).countAll() == 1 && kd.getMain().countAll() == 99,
+                "Forge .dck headings ([Commander], [Main]) pasted as text are sections: " + (kd == null ? null : kd.getMain().countAll()));
     }
 }

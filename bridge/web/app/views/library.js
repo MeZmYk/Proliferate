@@ -162,7 +162,11 @@ async function importFlow(pre = null) {
     },
   });
   if (!r || !r.value) return;
-  if (!await confirmReplaceDraft()) return;   // 2026-12-18 QA F19: the import replaces the Deck Lab's draft
+  if (!await confirmReplaceDraft()) {   // 2026-12-18 QA F19: the import replaces the Deck Lab's draft
+    // 0.3.3 (deck audit): Cancel there threw the pasted list away (the import dialog was already closed): open it again
+    const dd = r.dialog;
+    return importFlow({ text: dd.querySelector('[name=text]').value, name: dd.querySelector('[name=name]').value });
+  }
   const d = r.dialog;
   const typed = d.querySelector('[name=name]').value.trim();
   const format = d.querySelector('[name=format]').value;
