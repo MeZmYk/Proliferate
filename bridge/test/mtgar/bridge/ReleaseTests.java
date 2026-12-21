@@ -98,11 +98,13 @@ final class ReleaseTests {
     /** 0.3.3 (lifecycle audit): Forge's settings that change our games are at Forge's defaults whatever the player's Forge says. */
     static void forgePrefsPinned() {
         forge.localinstance.properties.ForgePreferences p = forge.model.FModel.getPreferences();
-        for (forge.localinstance.properties.ForgePreferences.FPref f : LiveGame.PINNED)
+        for (forge.localinstance.properties.ForgePreferences.FPref f : forge.localinstance.properties.ForgePreferences.FPref.values())
             LiveTests.check(f.getDefault().equals(p.getPref(f)), f + " is Forge's default (" + f.getDefault() + "): " + p.getPref(f));
         forge.localinstance.properties.ForgePreferences fresh = new forge.localinstance.properties.ForgePreferences();
         fresh.setPref(forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE, "de-DE");
+        fresh.setPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS, "true");
         LiveGame.pinForgePrefs(fresh);
+        LiveTests.check("false".equals(fresh.getPref(forge.localinstance.properties.ForgePreferences.FPref.YIELD_AUTO_PASS_NO_ACTIONS)), "Forge's auto-pass is off in Proliferate");
         LiveTests.check("en-US".equals(fresh.getPref(forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE)), "a German Forge setting is pinned back to en-US");
     }
 
