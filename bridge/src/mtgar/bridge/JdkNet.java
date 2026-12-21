@@ -44,11 +44,68 @@ final class JdkNet extends Net.Client {
             t.initCause(e);
             throw t;
         }
+        InputStream body = new StallGuard(res.body());   // 0.3.3
         return new Net.Response() {
             @Override public int statusCode() { return res.statusCode(); }
             @Override public Optional<String> header(String name) { return res.headers().firstValue(name); }
-            @Override public InputStream body() { return res.body(); }
+            @Override public InputStream body() { return body; }
         };
+    }
+
+    /** How long a download may bring nothing before it counts as dead (tests change it). */
+    static long stallMillis = 60_000;
+
+    private static final java.util.concurrent.ScheduledThreadPoolExecutor WATCH = watch();
+
+    private static java.util.concurrent.ScheduledThreadPoolExecutor watch() {
+        java.util.concurrent.ScheduledThreadPoolExecutor x = new java.util.concurrent.ScheduledThreadPoolExecutor(1, r -> {
+            Thread t = new Thread(r, "download-watch");
+            t.setDaemon(true);
+            return t;
+        });
+        x.setRemoveOnCancelPolicy(true);
+        return x;
+    }
+
+    /**
+     * 0.3.3 (lifecycle audit): java.net.http's request timeout ends once the headers are in, so when the Wi-Fi dropped or
+     * the PC slept in the middle of a download the read waited for ever ("Downloading 41%", and "already running" until a
+     * restart). A read that gets nothing for stallMillis closes the stream and fails like any lost connection, for the app
+     * update, card updates and Scryfall alike (each already deletes its partial file and offers or makes another try).
+     */
+    private static final class StallGuard extends java.io.FilterInputStream {
+        private volatile boolean stalled;
+
+        StallGuard(InputStream in) { super(in); }
+
+        private interface Read { int get() throws IOException; }
+
+        private int guarded(Read r) throws IOException {
+            if (stalled) throw new java.net.SocketTimeoutException("the connection was lost");
+            java.util.concurrent.ScheduledFuture<?> alarm = WATCH.schedule(() -> {
+                stalled = true;
+                try {
+                    in.close();
+                } catch (IOException e) {
+                    // the read below ends either way
+                }
+            }, stallMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+            int n;
+            try {
+                n = r.get();
+            } catch (IOException e) {
+                if (stalled) throw new java.net.SocketTimeoutException("the connection was lost (nothing arrived for " + stallMillis / 1000 + " seconds)");
+                throw e;
+            } finally {
+                alarm.cancel(false);
+            }
+            if (stalled && n < 0) throw new java.net.SocketTimeoutException("the connection was lost (nothing arrived for " + stallMillis / 1000 + " seconds)");
+            return n;
+        }
+
+        @Override public int read() throws IOException { return guarded(in::read); }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException { return guarded(() -> in.read(b, off, len)); }
     }
 
     @Override

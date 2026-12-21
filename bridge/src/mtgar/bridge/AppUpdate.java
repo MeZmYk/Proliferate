@@ -308,7 +308,7 @@ final class AppUpdate {
             } catch (NotAvailable e) {
                 finishCheck("notAvailable", null, e.getMessage());
                 return;
-            } catch (IOException | InterruptedException e) {
+            } catch (IOException | InterruptedException | RuntimeException e) {   // 0.3.3: + an answer that is not JSON (a blocked or filtered GitHub): it said "Checking..." for ever
                 System.out.println("[update] check failed (offline?): " + e);
                 if (latest != null && Release.isNewer(latest.version, Release.current())) {   // keep offering what we already know
                     state = before.equals("ready") ? "ready" : "available";
@@ -370,17 +370,28 @@ final class AppUpdate {
         Got api = get(c.apiLatestUrl());
         if (api.statusCode() == 404) throw new NotAvailable("no public release in " + c.repo() + " (private repository or nothing released yet)");
         if (api.statusCode() != 200) throw new IOException("GitHub API answered " + api.statusCode());
-        JsonObject rel = JsonParser.parseString(new String(api.body(), StandardCharsets.UTF_8)).getAsJsonObject();
-        if (rel.has("assets")) for (JsonElement a : rel.getAsJsonArray("assets")) {
-            JsonObject asset = a.getAsJsonObject();
-            if (!"latest.json".equals(str(asset, "name"))) continue;
-            String u = str(asset, "browser_download_url");
-            if (u == null || !u.startsWith("https://")) break;
-            Got m = get(u);
-            if (m.statusCode() == 200) return parseManifest(new String(m.body(), StandardCharsets.UTF_8));
-            throw new NotAvailable("latest.json asset answered " + m.statusCode());
+        String u = latestJsonAsset(new String(api.body(), StandardCharsets.UTF_8));
+        if (u == null) throw new NotAvailable("the latest release of " + c.repo() + " has no latest.json");
+        Got m = get(u);
+        if (m.statusCode() == 200) return parseManifest(new String(m.body(), StandardCharsets.UTF_8));
+        throw new NotAvailable("latest.json asset answered " + m.statusCode());
+    }
+
+    /** latest.json's address in the GitHub API's answer, or null. 0.3.3: an answer that is not that JSON (a web page from
+     *  a filter) is an IOException like being offline; it used to leave the state at "Checking..." for ever. */
+    static String latestJsonAsset(String answer) throws IOException {
+        try {
+            JsonObject rel = JsonParser.parseString(answer).getAsJsonObject();
+            if (rel.has("assets")) for (JsonElement a : rel.getAsJsonArray("assets")) {
+                JsonObject asset = a.getAsJsonObject();
+                if (!"latest.json".equals(str(asset, "name"))) continue;
+                String u = str(asset, "browser_download_url");
+                return u == null || !u.startsWith("https://") ? null : u;
+            }
+            return null;
+        } catch (RuntimeException e) {
+            throw new IOException("GitHub's answer is not a release description: " + e.getMessage());
         }
-        throw new NotAvailable("the latest release of " + c.repo() + " has no latest.json");
     }
 
     /** R21 android: a small answer read whole (status + body). */
@@ -618,6 +629,34 @@ final class AppUpdate {
         return p.isAlive();
     }
 
+    /**
+     * 0.3.3 (lifecycle audit): deletes what a finished update leaves behind and nothing uses again: the updater's copy of
+     * the runtime (~116 MB) and a version that was rolled back (.update-failed, ~250 MB; its logs stay, for a report).
+     * Never previous-version\\, a waiting update, or anything while an updater works. A folder still in use cannot be
+     * renamed, so it is left whole for a later start.
+     */
+    static synchronized void tidy(Path root, Path updates) throws IOException {
+        if ("applying".equals(state) || Files.exists(root.resolve(Updater.JOURNAL)) || Updater.working(root)) return;
+        for (Path helper : List.of(updates.resolve("updater"), root.resolve(Updater.HELPER_DIR))) {
+            Path old = helper.resolveSibling(helper.getFileName() + ".old");
+            try {
+                Updater.deleteTree(old);
+                if (!Files.isDirectory(helper)) continue;
+                Files.move(helper, old);
+                Updater.deleteTree(old);
+                System.out.println("[update] removed " + helper);
+            } catch (IOException e) {
+                System.out.println("[update] left " + helper + " for later: " + e);
+            }
+        }
+        Path failed = root.resolve(Updater.FAILED_DIR);
+        if (!Files.isDirectory(failed)) return;
+        for (String item : Updater.PROGRAM) {
+            if (!item.equals("home")) Updater.deleteTree(failed.resolve(item));
+        }
+        for (String item : List.of("web", "forge-run", "decks-seed")) Updater.deleteTree(failed.resolve("home").resolve(item));
+    }
+
     // ------------------------------------------------------------------ automatic card updates
 
     static Path cardAutoFile() { return CardSync.shared().run.resolve("cardsync-auto.json"); }
@@ -750,6 +789,18 @@ final class AppUpdate {
         if (started) return;
         started = true;
         loadState();
+        Thread tidy = new Thread(() -> {
+            try {
+                Thread.sleep(60_000);   // an updater that just started this version is done by then
+                Path root = packagedRoot();
+                if (root != null) tidy(root, Release.updatesDir());
+            } catch (Exception e) {
+                System.out.println("[update] tidy: " + e);
+            }
+        }, "update-tidy");
+        tidy.setDaemon(true);
+        tidy.setPriority(Thread.MIN_PRIORITY);
+        tidy.start();
         if (System.getenv("PROLIFERATE_NO_AUTO_UPDATE") != null) return;
         long delay = 45;
         try {

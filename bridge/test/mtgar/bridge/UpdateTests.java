@@ -49,6 +49,12 @@ public class UpdateTests {
         run("failureHalfWayRestores", () -> failureHalfWayRestores(tmp.resolve("half")));
         run("incompleteUpdateRefused", () -> incompleteUpdateRefused(tmp.resolve("inc")));
         run("interruptedInstallRecovered", () -> interruptedInstallRecovered(tmp.resolve("intr")));
+        run("interruptedAtTheEndFinishes", () -> interruptedAtTheEndFinishes(tmp.resolve("late")));   // 0.3.3
+        run("updaterRunsForAnyUserName", () -> updaterRunsForAnyUserName(tmp.resolve("names")));   // 0.3.3
+        run("deadUpdaterKeepsTheApp", () -> deadUpdaterKeepsTheApp(tmp.resolve("dead")));   // 0.3.3
+        run("stalledDownloadEnds", () -> stalledDownloadEnds(tmp.resolve("stall")));   // 0.3.3
+        run("webPageInsteadOfRelease", UpdateTests::webPageInsteadOfRelease);   // 0.3.3
+        run("tidyAfterUpdate", () -> tidyAfterUpdate(tmp.resolve("tidy")));   // 0.3.3
         run("cardNoticeSkipsFailed", UpdateTests::cardNoticeSkipsFailed);
         run("recoverNoteDuringInstall", () -> recoverNoteDuringInstall(tmp.resolve("note")));   // R15 release (D18)
         run("relaunchFollowsMovedPort", () -> relaunchFollowsMovedPort(tmp.resolve("port")));   // R15 release (D19)
@@ -451,6 +457,160 @@ public class UpdateTests {
         Properties r = Updater.readProps(Release.resultFile());
         check("false".equals(r.getProperty("ok")) && "0.3.0".equals(r.getProperty("to")) && r.getProperty("error").contains("interrupted"), "result says interrupted: " + r);
         check(!Updater.recoverIfInterrupted(root), "nothing to recover the second time");
+    }
+
+    /** 0.3.3: the power went off with the whole new version in place: the next start completes the install at once. */
+    static void interruptedAtTheEndFinishes(Path dir) throws Exception {
+        Path root = fakeInstall(dir), prev = root.resolve(Updater.PREVIOUS), n = root.resolve(Updater.NEW_DIR);
+        Files.createDirectories(prev);
+        Files.writeString(root.resolve(Updater.JOURNAL), "started\n");
+        Updater.writeRecoverNote(root);
+        for (String i : List.of("app", "runtime", "home", "Proliferate.exe", "README.txt")) Files.move(root.resolve(i), prev.resolve(i));
+        for (String i : List.of("app", "runtime", "home", "Proliferate.exe")) Files.move(n.resolve(i), root.resolve(i));
+        Files.deleteIfExists(Release.resultFile());
+        check(Updater.recoverIfInterrupted(root), "recovery ran");
+        check(read(root.resolve("app/bridge.jar")).equals("jar 0.3.0") && read(root.resolve("Proliferate.exe")).equals("exe 0.3.0")
+                && read(root.resolve("README.txt")).equals("readme 0.3.0"), "the new version stays and is completed");
+        check(read(root.resolve("home/logs/server.log")).equals("old log") && read(root.resolve("home/custom/thing.txt")).equals("user folder in home"), "user data carried over");
+        check(read(prev.resolve("app/bridge.jar")).equals("jar 0.2.0"), "the previous version is kept");
+        check(!Files.exists(root.resolve(Updater.JOURNAL)) && !Files.exists(n) && !Files.exists(root.resolve(Updater.RECOVER_NOTE)), "nothing left to do");
+        check("true".equals(Updater.readProps(Release.resultFile()).getProperty("ok")), "result says updated");
+        // one old item is not in previous-version (a rollback had begun): not "finished", so the old way
+        Path root2 = fakeInstall(dir.resolveSibling("late2"));
+        Files.createDirectories(root2.resolve(Updater.PREVIOUS));
+        check(!Updater.finishInterrupted(root2, LOG::add), "an install that never moved anything is not finished");
+        check(read(root2.resolve("app/bridge.jar")).equals("jar 0.2.0") && Files.exists(root2.resolve(Updater.NEW_DIR)), "and nothing was touched");
+    }
+
+    /** 0.3.3: java.exe cannot run from a folder outside the code page, so the updater's copy goes into the install folder. */
+    static void updaterRunsForAnyUserName(Path dir) throws Exception {
+        Path root = dir.resolve("install");
+        check(AppUpdate.helperDir(root, dir.resolve("Tyler/updates")).equals(dir.resolve("Tyler/updates/updater")), "a plain name: as before");
+        String jnu = System.getProperty("sun.jnu.encoding");
+        for (String name : List.of("Pawe\u0142", "\u041a\u0438\u0440\u0438\u043b\u043b", "\u65e5\u672c", "Jos\u00e9")) {
+            Path upd = dir.resolve(name + "/updates");
+            boolean fits = java.nio.charset.Charset.forName(jnu).newEncoder().canEncode(name);
+            check(AppUpdate.helperDir(root, upd).equals(fits ? upd.resolve("updater") : root.resolve(Updater.HELPER_DIR)),
+                    name + " (" + jnu + " holds it: " + fits + "): " + AppUpdate.helperDir(root, upd));
+        }
+        // the class path is never handed over as "@env:": the JVM reads it itself (an install in C:\\Users\\Jos\u00e9\\Downloads)
+        Map<String, String> env = new java.util.HashMap<>();
+        List<String> out = ArgsEnv.wrap(List.of("java", "-Dx=\u0142", "-cp", "C:\\Jos\u00e9\\bridge.jar", "Main", "--a", "\u0142"), env);
+        check(out.get(3).equals("C:\\Jos\u00e9\\bridge.jar") && out.get(1).startsWith("-Dx=@env:") && out.get(6).startsWith("@env:") && env.size() == 2, "class path kept: " + out);
+        // long values, spaces, quotes and percent signs arrive as they were
+        for (String odd : List.of("C:\\Pawe\u0142 \"x\" %PATH% & ^ ;' \\", "\u0416" + "long name ".repeat(800))) {
+            ProcessBuilder pb = new ProcessBuilder();
+            pb.command(ArgsEnv.wrap(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
+                    "mtgar.bridge.ArgsEnv", odd), pb.environment()));
+            Process p = pb.redirectErrorStream(true).start();
+            String got = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            check(got.replace("\r", "").startsWith(odd + "\n"), "arrives as it was: " + got.substring(0, Math.min(200, got.length())));
+        }
+    }
+
+    /** 0.3.3: the app closes for an update only once the updater runs. */
+    static void deadUpdaterKeepsTheApp(Path root) throws Exception {
+        Files.createDirectories(root);
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process dead = new ProcessBuilder(java, "-cp", "nowhere", "mtgar.bridge.Updater").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        check(!AppUpdate.updaterStarted(dead, root, 30_000), "an updater that cannot start is noticed");
+        fakeInstall(root);
+        ProcessBuilder pb = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "mtgar.bridge.Updater", "--root", root.toString(),
+                "--result", root.resolve("result.properties").toString(), "--no-relaunch", "--wait-pid", String.valueOf(ProcessHandle.current().pid()));
+        Process live = pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            check(AppUpdate.updaterStarted(live, root, 30_000), "a running updater is recognised");
+            check(Updater.working(root) && read(root.resolve("app/bridge.jar")).equals("jar 0.2.0"), "and waits for this process before it touches anything");
+        } finally {
+            live.destroyForcibly().waitFor();
+        }
+    }
+
+    /** 0.3.3: a download that stops half way without closing ends with a message, and Download works again. */
+    static void stalledDownloadEnds(Path dir) throws Exception {
+        KeyPair k = keys();
+        String sha = "ab".repeat(32);
+        long old = JdkNet.stallMillis;
+        JdkNet.stallMillis = 1500;
+        try (java.net.ServerSocket ss = new java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
+            Thread srv = new Thread(() -> {
+                try (java.net.Socket s = ss.accept()) {
+                    s.getInputStream().read(new byte[4096]);
+                    s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    for (int i = 0; i < 5; i++) {   // slow but alive for longer than the limit: not a stall
+                        s.getOutputStream().write(new byte[1000]);
+                        s.getOutputStream().flush();
+                        Thread.sleep(500);
+                    }
+                    Thread.sleep(60_000);
+                } catch (Exception e) {
+                    // the test is over
+                }
+            });
+            srv.setDaemon(true);
+            srv.start();
+            AppUpdate.Manifest m = new AppUpdate.Manifest("0.3.9", "", "", "http://127.0.0.1:" + ss.getLocalPort() + "/x.zip", 1_000_000, sha, Release.sign(k.getPrivate(), "0.3.9", sha));
+            long t0 = System.currentTimeMillis();
+            try {
+                AppUpdate.downloadVerified(m, pub(k), dir);
+                throw new AssertionError("a stalled download was accepted");
+            } catch (IOException e) {
+                check(e.getMessage().contains("connection was lost"), "says why: " + e);
+            }
+            long took = System.currentTimeMillis() - t0;
+            check(AppUpdate.downloadDone == 5000, "the slow part arrived: " + AppUpdate.downloadDone);
+            check(took > 3000 && took < 15_000, "ended " + took + " ms after the start");
+            check(!Files.exists(dir.resolve("Proliferate-0.3.9-windows.zip.part")), "no partial file left");
+        } finally {
+            JdkNet.stallMillis = old;
+        }
+    }
+
+    /** 0.3.3: a page of HTML where JSON should be (a filtered network) reads as a failed check, not as an endless one. */
+    static void webPageInsteadOfRelease() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", ex -> {
+            byte[] b = "<html>Blocked by your network</html>".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            try (OutputStream o = ex.getResponseBody()) { o.write(b); }
+        });
+        server.start();
+        try {
+            AppUpdate.fetchManifest(new Release.Config("a/b", "stable", pub(keys()), "http://127.0.0.1:" + server.getAddress().getPort() + "/latest.json"));
+            throw new AssertionError("a web page was read as latest.json");
+        } catch (IOException expected) {
+            // fine
+        } finally {
+            server.stop(0);
+        }
+        try {
+            AppUpdate.latestJsonAsset("<html>Blocked</html>");
+            throw new AssertionError("a web page was read as GitHub's answer");
+        } catch (IOException expected) {
+            // fine: check() then says it could not reach the update server
+        }
+    }
+
+    /** 0.3.3: the updater's runtime copy and a rolled-back version are deleted later; its logs and everything else stay. */
+    static void tidyAfterUpdate(Path dir) throws Exception {
+        Path root = fakeInstall(dir.resolve("root")), upd = dir.resolve("updates");
+        Updater.install(root, LOG::add);
+        write(root.resolve("home/logs/server.log"), "why it failed");
+        Updater.rollback(root, LOG::add);
+        write(upd.resolve("updater/runtime/bin/java.exe"), "copy");
+        write(root.resolve(Updater.HELPER_DIR).resolve("bridge.jar"), "copy");
+        write(upd.resolve("updater.log"), "log");
+        Properties pid = new Properties();
+        pid.setProperty("pid", String.valueOf(ProcessHandle.current().pid()));
+        Updater.writeProps(root.resolve(Updater.JOURNAL + ".pid"), pid);
+        AppUpdate.tidy(root, upd);
+        check(Files.exists(upd.resolve("updater")) && Files.exists(root.resolve(Updater.FAILED_DIR).resolve("app")), "nothing is deleted while an updater works");
+        Files.delete(root.resolve(Updater.JOURNAL + ".pid"));
+        AppUpdate.tidy(root, upd);
+        check(!Files.exists(upd.resolve("updater")) && !Files.exists(root.resolve(Updater.HELPER_DIR)), "the runtime copies are gone");
+        check(!Files.exists(root.resolve(Updater.FAILED_DIR).resolve("app")) && !Files.exists(root.resolve(Updater.FAILED_DIR).resolve("home/forge-run")), "the failed version is gone");
+        check(read(root.resolve(Updater.FAILED_DIR).resolve("home/logs/server.log")).equals("why it failed") && Files.exists(upd.resolve("updater.log")), "its logs stay");
+        check(read(root.resolve("app/bridge.jar")).equals("jar 0.2.0") && read(root.resolve("home/custom/thing.txt")).equals("user folder in home"), "the installed version is untouched");
     }
 
     /** R15 release (D18): the by-hand recovery note exists while the items are swapped, and is gone afterwards. */
