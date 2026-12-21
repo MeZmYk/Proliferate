@@ -38,6 +38,7 @@ import java.util.List;
  *                      chance" not a turn early; Telepathy shows the opponent's hand and Oracle of Mul Daya your top card
  *   replacementCounters triggers audit: Auto orders Hardened Scales ("that many plus one") before Doubling Season ("twice")
  *   strionicOwnTrigger triggers audit: your own Soul Warden trigger on the stack with Strionic Resonator ready: you are asked
+ *   spreeModeCost      triggers audit: Caught in the Crossfire's Spree modes say "(+{1})"
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -569,5 +570,18 @@ final class Reliability033Tests {
         JsonObject d = stopDuring(you, "Soul Warden");
         if (d == null) dump("strionic", you, 10);
         LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains("Strionic Resonator can respond"), "asked with your own trigger on top: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+    }
+
+    static void spreeModeCost() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Caught in the Crossfire'}");
+        MechanicsQaTests.play("spree-modes.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject d = null;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received())
+                if ("decision".equals(ScriptPolicy.str(m, "type")) && !"priority".equals(ScriptPolicy.str(m, "kind")) && m.has("options")
+                        && m.get("options").toString().contains("outlaw")) { d = m; break; }
+        }
+        if (d == null) dump("spree", you, 8);
+        LiveTests.check(d != null && d.get("options").toString().contains("(+{1})"), "Spree modes show +{1}: " + (d == null ? null : d.get("options")));
     }
 }

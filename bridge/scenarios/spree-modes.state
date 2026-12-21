@@ -1,0 +1,13 @@
+# 0.3.3 (triggers audit, batch 1 #11): Spree modes show their extra cost. Caught in the Crossfire ({R}, Spree: +{1} each mode).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Caught in the Crossfire
+p0battlefield=Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

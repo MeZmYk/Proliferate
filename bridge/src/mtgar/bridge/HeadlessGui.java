@@ -883,6 +883,44 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     private String labelOf(Object o, Function<Object, String> display) {
+        return spreeCost(labelOf0(o, display));
+    }
+
+    /**
+     * 0.3.3 (triggers audit, batch 1 #11: 21 Spree cards): a Spree mode says what it adds to the cost ("... (+{1})"), from
+     * the mode's ModeCost, while that spell's modes are being chosen.
+     */
+    private String spreeCost(String label) {
+        try {
+            if (label == null || label.contains("(+{")) return label;
+            Card host = null;
+            SpellAbility sa = currentSa();
+            if (sa != null && sa.getHostCard() != null && sa.getHostCard().hasKeyword(forge.game.keyword.Keyword.SPREE)) host = sa.getHostCard();
+            if (host == null) {   // the label starts with the spell's name ("Caught in the Crossfire: ...")
+                for (Card c : game().getCardsIn(List.of(ZoneType.Stack, ZoneType.Hand)))
+                    if (c.hasKeyword(forge.game.keyword.Keyword.SPREE) && label.startsWith(c.getName() + ":")) { host = c; break; }
+            }
+            if (host == null) return label;
+            for (SpellAbility root : host.getSpells()) {
+                java.util.List<forge.game.spellability.AbilitySub> modes = root.getAdditionalAbilityList("Choices");
+                if (modes == null) continue;
+                for (forge.game.spellability.AbilitySub m : modes) {
+                    if (!m.hasParam("ModeCost")) continue;
+                    String desc = m.getParamOrDefault("SpellDescription", String.valueOf(m.getDescription())).replace("CARDNAME", host.getName()).trim();
+                    String key = desc.length() > 40 ? desc.substring(0, 40) : desc;
+                    if (!key.isEmpty() && label.contains(key)) {
+                        forge.card.mana.ManaCost mc = new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(m.getParam("ModeCost")));
+                        return label + " (+" + mc.getSimpleString() + ")";
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            // only a label
+        }
+        return label;
+    }
+
+    private String labelOf0(Object o, Function<Object, String> display) {
         if (display != null) return knownHost(o, display.apply(o));
         if (o instanceof CardView cv) {
             String name = cv.canBeShownTo(me()) ? cv.getName() : "(hidden card)";
