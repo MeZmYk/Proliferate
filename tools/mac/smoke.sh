@@ -144,20 +144,13 @@ done < <(find "$C" -type f -print0)
 [ $hardened = 0 ] && ok "P: no hardened-runtime flag under ad-hoc signing (the JVM's JIT is allowed)" || bad "P: $hardened files have the hardened runtime flag without entitlements"
 [ -z "$(find "$APP" -name '._*' -o -name '.DS_Store' | head -1)" ] && ok "P: no ._ or .DS_Store files in the app" || bad "P: stray ._/.DS_Store files"
 [ -z "$(find "$APP" -type l | head -1)" ] && ok "P: no symbolic links inside the app" || echo "  links: $(find "$APP" -type l | head -3)"
-# what the user sees on the first double-click (best effort: runners may have Gatekeeper turned off)
-lim 30 open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
-lim 30 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
-  || open "x-apple.systempreferences:com.apple.preference.security" 2>/dev/null; sleep 6; shot "A2-privacy-security"
-pkill -x "System Settings" 2>/dev/null; pkill -x "System Preferences" 2>/dev/null   # (no osascript: Automation prompts hang CI)
-pkill -x CoreServicesUIAgent 2>/dev/null   # closes a Gatekeeper dialog left open
 clean_state
 hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null
 ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
 # "Open Anyway": macOS lifts the quarantine for this app
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
-# A fresh CI Mac has never started Chrome: macOS checks the whole browser on its first start (over a minute on Apple
-# silicon runners), which a person's Mac did when they first used Chrome. Timed here, then the app is tested.
+# A fresh CI Mac has never started Chrome (a person with Chrome has): its first start is timed here, then the app is tested
 GC="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 if [ -x "$GC" ]; then
   t0=$(date +%s); lim 300 "$GC" --headless=new --user-data-dir="$WORK/chrome-warm" --no-first-run --dump-dom about:blank >/dev/null 2>&1
@@ -258,6 +251,25 @@ pkill -x Safari 2>/dev/null
 for b in "$HID"/*.app; do [ -d "$b" ] && sudo mv "$b" /Applications/; done
 save_logs C
 
+# ------------------------------------------------------------------ D. install paths
+step "D. a folder with spaces, ~/Applications, straight from the .dmg"
+for where in "$HOME/Proliferate Apps/My Games" "$HOME/Applications"; do
+  clean_state; mkdir -p "$where"
+  PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json PROLIFERATE_INSTALL_DIR="$where" PROLIFERATE_NO_OPEN=1 bash "$HERE/install.sh" >/dev/null 2>&1
+  open_app "$where/Proliferate.app"
+  if wait_up 300 && page_connected 90; then ok "D: runs from '$where'"; else bad "D: does not run from '$where'"; fi
+  SMOKE_LIGHT=1 OUT_DIR="$OUT/D" lim 900 node "$HERE/smoke.mjs" >/dev/null 2>&1 && ok "D: '$where': cards load, bracket check works" || bad "D: '$where': checks failed"
+  quit_check "D '$where'"
+  rm -rf "$where/Proliferate.app"
+done
+clean_state
+hdiutil attach -nobrowse -readonly "$DMG" -mountpoint "/Volumes/Proliferate" >/dev/null
+open_app "/Volumes/Proliferate/Proliferate.app"
+if wait_up 300 && page_connected 90; then ok "D: runs straight from the mounted .dmg"; else bad "D: does not run from the mounted .dmg"; fi
+quit_check "D dmg"
+hdiutil detach "/Volumes/Proliferate" >/dev/null 2>&1 || hdiutil detach -force "/Volumes/Proliferate" >/dev/null 2>&1
+save_logs D
+
 # ------------------------------------------------------------------ E. App Translocation
 step "E. opened from ~/Downloads while still quarantined (macOS runs it from a random read-only copy)"
 clean_state
@@ -282,26 +294,21 @@ fi
 rm -rf "$HOME/Downloads/Proliferate.app"
 save_logs E
 
-# ------------------------------------------------------------------ D. install paths
-step "D. a folder with spaces, ~/Applications, straight from the .dmg"
-for where in "$HOME/Proliferate Apps/My Games" "$HOME/Applications"; do
-  clean_state; mkdir -p "$where"
-  PROLIFERATE_LATEST=http://127.0.0.1:8765/latest.json PROLIFERATE_INSTALL_DIR="$where" PROLIFERATE_NO_OPEN=1 bash "$HERE/install.sh" >/dev/null 2>&1
-  open_app "$where/Proliferate.app"
-  if wait_up 300 && page_connected 90; then ok "D: runs from '$where'"; else bad "D: does not run from '$where'"; fi
-  SMOKE_LIGHT=1 OUT_DIR="$OUT/D" lim 900 node "$HERE/smoke.mjs" >/dev/null 2>&1 && ok "D: '$where': cards load, bracket check works" || bad "D: '$where': checks failed"
-  quit_check "D '$where'"
-  rm -rf "$where/Proliferate.app"
-done
-clean_state
-hdiutil attach -nobrowse -readonly "$DMG" -mountpoint "/Volumes/Proliferate" >/dev/null
-open_app "/Volumes/Proliferate/Proliferate.app"
-if wait_up 300 && page_connected 90; then ok "D: runs straight from the mounted .dmg"; else bad "D: does not run from the mounted .dmg"; fi
-quit_check "D dmg"
-hdiutil detach "/Volumes/Proliferate" >/dev/null 2>&1 || hdiutil detach -force "/Volumes/Proliferate" >/dev/null 2>&1
-save_logs D
-
 kill $HTTP 2>/dev/null
+
+# ------------------------------------------------------------------ G. screenshots of the blocked first double-click
+# Last on purpose: the "Not Opened" dialog cannot be clicked away on CI, and while it stays up, programs the app starts
+# (its Chrome window) wait behind it on Apple silicon. A person clicks Done, then Open Anyway, before the app runs.
+step "G. what a person sees on the first double-click (for the site's Open Anyway steps)"
+clean_state
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$QDMG" >/dev/null
+ditto "$MNT/Proliferate.app" "$APP"; hdiutil detach "$MNT" >/dev/null
+xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$APP"
+lim 30 open "$APP" 2>/dev/null; sleep 7; shot "A1-first-open-$VER"
+lim 30 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" 2>/dev/null \
+  || open "x-apple.systempreferences:com.apple.preference.security" 2>/dev/null; sleep 6; shot "A2-privacy-security"
+pkill -x "System Settings" 2>/dev/null; pkill -x "System Preferences" 2>/dev/null   # (no osascript: Automation prompts hang CI)
+pkill -x CoreServicesUIAgent 2>/dev/null
 clean_state
 echo; echo "=== summary ($(sw_vers -productVersion), $(uname -m))"
 printf '%s\n' "${results[@]}" | tee "$OUT/summary.txt"
