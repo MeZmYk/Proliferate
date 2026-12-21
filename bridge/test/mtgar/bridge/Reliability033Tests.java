@@ -32,6 +32,7 @@ import java.util.List;
  *   autoNotLethal      payment audit: at 1 life with only City of Brass, paying Opt offers no Auto and says it would be lethal
  *   ninjutsuWindow     zones audit: Yuriko in the command zone, Ornithopter unblocked: you are asked after blocks with default stops,
  *                      and commander ninjutsu brings Yuriko in
+ *   miracleCost        zones audit: the miracle offer for Terminus says {W} (its miracle cost), not {4}{W}{W}
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -454,5 +455,16 @@ final class Reliability033Tests {
         if (d == null) dump("ninja", you, 12);
         LiveTests.check(d != null && d.get("options").toString().contains("Ninjutsu"), "after blocks you are asked, with Yuriko's ninjutsu: " + (d == null ? null : d.get("options")));
         LiveTests.check(saw(you, "Yuriko, the Tiger's Shadow") && (saw(you, "Resolved: Yuriko") || saw(you, "Ninjutsu")), "commander ninjutsu was used");
+    }
+
+    static void miracleCost() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Think Twice'}");
+        MechanicsQaTests.play("miracle-terminus.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject offer = null;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) if (m.has("offer") && m.getAsJsonObject("offer").toString().contains("Terminus")) { offer = m.getAsJsonObject("offer"); break; }
+        }
+        if (offer == null) dump("miracle", you, 10);
+        LiveTests.check(offer != null && "{W}".equals(ScriptPolicy.str(offer, "cost")), "the miracle offer costs {W}: " + offer);
     }
 }

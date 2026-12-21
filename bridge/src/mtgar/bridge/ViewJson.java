@@ -313,7 +313,9 @@ public final class ViewJson {
         }
         if (c.isPlaneswalker() && c.isInPlay()) j.addProperty("loyalty", c.getCurrentLoyalty());
         if (c.isInPlay() && c.isDetained()) j.addProperty("detained", true);   // R15 table-polish
-        if (c.isInPlay() && !c.getCounters().isEmpty()) j.add("counters", counters(c));   // e.g. {"P1P1":2}
+        // 0.3.3 (zones audit): also in exile: time counters on a suspended card, Dauthi Voidwalker's void counters (a
+        // hidden card returned earlier, so face-down cards stay hidden)
+        if ((c.isInPlay() || c.isInZone(ZoneType.Exile)) && !c.getCounters().isEmpty()) j.add("counters", counters(c));   // e.g. {"P1P1":2}
         if (c.isInPlay() && !c.isFaceDown()) addChosen(j, c);   // R15 boards-c: what Pithing Needle named, Cavern's type, Painter's colour...
         if (c.isCommander()) {
             j.addProperty("commander", true);

@@ -75,6 +75,7 @@ public class LiveTests {
         run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named
+        if (!only.isEmpty()) run("stopCount", only, StopCount::stopCount);   // measurement, only when named
         if (!only.isEmpty()) run("phyrexianProbe", only, Reliability033Tests::phyrexianProbe);   // debug probe, only when named
         run("heroicVsWrath", only, Reliability033Tests::heroicVsWrath);         // 0.3.3: a board wipe always stops you (Reliability033Tests)
         run("wipeNoNag", only, Reliability033Tests::wipeNoNag);
@@ -88,6 +89,7 @@ public class LiveTests {
         run("counterHeld", only, Reliability033Tests::counterHeld);
         run("autoNotLethal", only, Reliability033Tests::autoNotLethal);
         run("ninjutsuWindow", only, Reliability033Tests::ninjutsuWindow);
+        run("miracleCost", only, Reliability033Tests::miracleCost);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

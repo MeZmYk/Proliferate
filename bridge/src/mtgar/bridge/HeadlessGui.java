@@ -934,7 +934,14 @@ public final class HeadlessGui implements InvocationHandler {
             boolean free = sa != null && (sa.hasParam("WithoutManaCost") || sa.isKeyword(forge.game.keyword.Keyword.CASCADE));
             offer.addProperty("free", free);
             forge.card.mana.ManaCost cost = c.getManaCost();
-            if (!free && !c.isLand() && cost != null && !cost.isNoCost()) offer.addProperty("cost", cost.getSimpleString());
+            // 0.3.3 (zones audit): a miracle / madness offer is cast for its own cost (Terminus' miracle is {W}, not {4}{W}{W})
+            String play = sa != null && sa.hasParam("PlayCost") && !"ManaCost".equals(sa.getParam("PlayCost").trim()) ? sa.getParam("PlayCost").trim() : null;
+            if (play != null) {
+                if (play.matches("[0-9WUBRGCSX/P ]+")) {
+                    forge.card.mana.ManaCost pc = new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(play));
+                    if (pc.isZero() || pc.isNoCost()) { free = true; offer.addProperty("free", true); } else offer.addProperty("cost", pc.getSimpleString());
+                }
+            } else if (!free && !c.isLand() && cost != null && !cost.isNoCost()) offer.addProperty("cost", cost.getSimpleString());
             SpellAbility root = sa == null ? null : sa.getRootAbility();
             String desc = root == null ? "" : str(root.getDescription());
             java.util.regex.Matcher not = IF_NOT.matcher(desc);

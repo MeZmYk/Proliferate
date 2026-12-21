@@ -1,0 +1,12 @@
+# 0.3.3 (zones audit): Think Twice draws Terminus as the first card this turn: the miracle offer shows its real cost {W}, not {4}{W}{W}.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Think Twice
+p0library=Terminus;Island;Island;Island;Island;Island;Island
+p0battlefield=Island;Island;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains
