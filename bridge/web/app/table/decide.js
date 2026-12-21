@@ -76,18 +76,28 @@ export function createDecider(ctx) {
   }
   // R30 (M12): on a phone "Pass until my turn" can be armed while an AI acts (most of the game): it runs at your next stop
   let endArmed = false;
+  /**
+   * 0.3.3 (priority audit #4): a stop that a queued / armed End turn must never pass: an opponent's item on top of the
+   * stack, or a stop about an attack, a block, a target, a wipe, lethal damage or your answer to their spell.
+   */
+  function threatStop(d) {
+    const top = ctx.state?.stack?.[0];
+    if (top && top.controller && top.controller !== ctx.me) return true;
+    return /attack|block|target|affects everyone|lethal|can respond|win the game|end the game/i.test(String(d?.stop || ''));
+  }
   function replayQueued() {
     const q = queued; queued = null;
     const d = ctx.decision;
     if (endArmed && d && d.kind === 'priority') {
       endArmed = false; els.endTurn.setAttribute('aria-pressed', 'false');
       if (ctx.state?.activePlayer === ctx.me) ctx.toast('Your turn: "Pass until my turn" is off');
+      else if (threatStop(d)) ctx.toast('"Pass until my turn" stopped: ' + (d.stop || 'something needs you'));
       else { endTurn(); return; }
     }
     if (!q || !d || performance.now() - q.at > (q.type === 'endTurn' ? 3000 : QUEUE_MS)) return;
     if (q.type === 'card' && (d.kind === 'priority' || d.kind === 'attack' || d.kind === 'block' || d.kind === 'payMana' || d.kind === 'target')) onCardClick(q.id, {});
     else if (q.type === 'player' && d.kind === 'target') onPlayerClick(q.name);
-    else if (q.type === 'endTurn' && d.kind === 'priority') endTurn();
+    else if (q.type === 'endTurn' && d.kind === 'priority' && !threatStop(d)) endTurn();   // 0.3.3: never onto a threat
     else if (q.type === 'primary' && d.kind === 'priority') {
       // only a pass that cannot surprise you: your own spell/ability on top, or your own empty-stack step
       const top = ctx.state?.stack?.[0];

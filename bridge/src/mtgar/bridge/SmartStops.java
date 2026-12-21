@@ -279,10 +279,15 @@ public final class SmartStops {
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
                                        boolean couldPay, String answerTop) {
         SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
-        if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
         PhaseHandler ph = game.getPhaseHandler();
         String phase = String.valueOf(ph.getPhase());
         boolean myTurn = ph.isPlayerTurn(player);
+        // 0.3.3 (priority audit #5: End turn pressed on turn 2 still ran on turn 4; a Mac player "couldn't get out of
+        // auto-pass"): End turn ends when your next turn begins and Resolve all when the stack is empty, BEFORE the
+        // "nothing you can do" pass below (it returned first, so with nothing to do neither was ever cleared)
+        if (endTurnUntil >= 0 && myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;
+        if (resolveAll && top == null) resolveAll = false;
+        if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
 
         // "End turn": runs until your next turn begins
         if (endTurnUntil >= 0) {
@@ -291,6 +296,14 @@ public final class SmartStops {
                 if (endTurnInterrupts) {
                     String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
                     if (why == null && worthResponding) why = targetedOrAttacked(game, player, top);
+                    // 0.3.3 (priority audit #6): "every opponent spell", your answer to the top item, and the steps you ticked
+                    // for opponents' turns interrupt End turn too
+                    if (why == null && top != null && top.getActivatingPlayer() != player && couldPay) {
+                        if (stopOnEveryOpponentSpell && top.isSpell()) why = top.getActivatingPlayer().getName() + " put " + topName(top) + " on the stack";
+                        else if (answerTop != null) why = whose(top) + " is on the stack: your " + answerTop + " can respond to it";
+                    }
+                    if (why == null && top == null && !myTurn && worthResponding && theirStops.contains(phase))
+                        why = stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)";
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
                 noteIfTargeted(top, player);
@@ -321,9 +334,10 @@ public final class SmartStops {
             // 0.3.3: targeted or hit by everything: stop before (and whatever) the affordability answer says
             String targeted = stopWhenTargeted && couldPay ? targetsMine(top, player) : null;
             if (targeted != null) return Verdict.stop(whose(top) + " targets " + targeted);
-            if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
+            // 0.3.3 (priority audit #7): "always let X resolve" never waves a wipe through
             String mass = stopOnMassEffects && couldPay ? massReason(top, player) : null;
             if (mass != null) return Verdict.stop(whose(top) + " " + mass);
+            if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
             // 0.3.3 (priority audit): your affordable Counterspell (or any spell / ability) can target it
             if (answerTop != null) return Verdict.stop(whose(top) + " is on the stack: your " + answerTop + " can respond to it");
             // 0.3.3 (channel review): "every opponent spell" means every one, whatever the affordability answer says
