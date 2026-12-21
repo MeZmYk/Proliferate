@@ -927,6 +927,30 @@ public class BridgeController extends PlayerControllerHuman {
      * modelled and no payment exists), UNKNOWN = Forge's "no" could be wrong (the reasons say "might not").
      */
     /**
+     * 0.3.3 (audit: Thirst for Knowledge always took two cards, an artifact included): "discard N cards unless you discard a
+     * <type> card". Forge's own screen asks for N and accepts one of the type early; our table enforces the N. When both
+     * ways are possible the player first chooses the way (one card of the type, or N cards), then exactly those cards.
+     */
+    @Override
+    public CardCollectionView chooseCardsToDiscardUnlessType(final int num, final CardCollectionView hand, final String[] uTypes, final SpellAbility sa) {
+        try {
+            forge.game.card.CardCollection typed = new forge.game.card.CardCollection();
+            for (Card c : hand) if (c.isValid(uTypes, sa.getActivatingPlayer(), sa.getHostCard(), sa)) typed.add(c);
+            int n = Math.min(num, hand.size());
+            if (typed.isEmpty() || n <= 1) return super.chooseCardsToDiscardUnlessType(num, hand, uTypes, sa);
+            String type = String.join(" or ", java.util.Arrays.stream(uTypes).map(t -> t.toLowerCase(java.util.Locale.ROOT)).toList());
+            String one = "Discard one " + type + " card", many = "Discard " + n + " cards";
+            boolean typedWay = forge.gamemodes.match.input.InputConfirm.confirm(this, sa,
+                    (sa.getHostCard() != null ? sa.getHostCard().getName() + ": d" : "D") + "iscard " + n + " cards, unless you discard one " + type + " card.",
+                    true, List.of(one, many));
+            if (typedWay) return chooseCardsToDiscardFrom(player, sa, typed, 1, 1, hand);
+            return chooseCardsToDiscardFrom(player, sa, new forge.game.card.CardCollection(hand), n, n, hand);
+        } catch (RuntimeException e) {
+            return super.chooseCardsToDiscardUnlessType(num, hand, uTypes, sa);
+        }
+    }
+
+    /**
      * 0.3.3 (channel review: "don't overcorrect into nagging"): could this action be paid now? Yes when affordable, when
      * our exact check isn't sure (ChainPay UNKNOWN), or when a static grants it convoke / improvise / delve / emerge /
      * assist only on the stack; no only when ChainPay is sure it can't (every source modelled). A wipe or a targeted spell

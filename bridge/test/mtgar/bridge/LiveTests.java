@@ -79,6 +79,7 @@ public class LiveTests {
         run("heroicVsWrath", only, Reliability033Tests::heroicVsWrath);         // 0.3.3: a board wipe always stops you (Reliability033Tests)
         run("wipeNoNag", only, Reliability033Tests::wipeNoNag);
         run("heroicEndTurn", only, Reliability033Tests::heroicEndTurn);
+        run("thirstOneArtifact", only, Reliability033Tests::thirstOneArtifact);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

@@ -82,7 +82,8 @@ export const DEFAULTS = {
   commanderHome: true,
   autoPickSingle: true,   // R2-24: a single legal target is picked for you after a short highlight
   autoOrderTriggers: true,   // QA3 N3: triggers whose order cannot matter are ordered for you (toast)
-  autoOrderNoChoice: true,   // QA4 A2: all your own triggers and none targets or chooses: ordered for you (toast)
+  autoOrderMine: false,      // QA4 A2 / 0.3.3: all your own triggers and none targets or chooses: ordered for you (toast). Off by
+                             // default since 0.3.3 (the order of your own triggers can matter: Hero of Bladehold); was autoOrderNoChoice
   pauseOnReveals: false,     // QA3 N7: an opponent's "Looking at cards in X's hand" is acknowledged for you
   remembered: {},
   rememberedOrders: {},

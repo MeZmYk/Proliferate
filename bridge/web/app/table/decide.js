@@ -431,7 +431,9 @@ export function createDecider(ctx) {
       const ids = applySavedOrder(s, d);
       if (ids && ids.length === d.options.filter(o => !o.button).length) { ctx.metrics.autoAnswered++; keepEndTurn(); choose(ids, false); ctx.toast('Ordered the way you saved'); return true; }
       // QA3 N3 / N6: orders that cannot change anything are answered at once (setting "Auto-order identical triggers")
-      const why = (s.autoOrderTriggers ? orderDoesNotMatter(d) : null) || (s.autoOrderNoChoice ? noChoiceOrder(d) : null);
+      // 0.3.3 (audit: two Hero of Bladeholds ordered tokens/cry/tokens/cry, not lethal): "my triggers without choices" is a
+      // new setting, off by default (autoOrderMine; the old autoOrderNoChoice, stored as on for everyone, is not read any more)
+      const why = (s.autoOrderTriggers ? orderDoesNotMatter(d) : null) || (s.autoOrderMine ? noChoiceOrder(d) : null);
       if (why) {
         ctx.metrics.autoAnswered++; keepEndTurn();
         choose(d.options.filter(o => !o.button).map(o => o.id), false);
@@ -481,7 +483,9 @@ export function createDecider(ctx) {
     const srcs = new Set(items.map(srcOf));
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
-    if (srcs.size === 1 && !srcs.has(null)) return `Ordered ${items.length} triggers from ${items[0].card?.name || [...srcs][0]} for you`;
+    // 0.3.3 (audit): "all from one card" is gone: Hero of Bladehold's battle cry and tokens come from one card and their
+    // order decides the damage (srcs stays for the identical-text case above)
+    void srcs;
     const harmless = t => /\b(gains?|loses?|draws?)\b/.test(t) && /\b(life|cards?)\b/.test(t)
       && !/\b(sacrific\w*|destroy\w*|exile\w*|counter\w*|return\w*|search\w*|create\w*|copy|copies|tap|untap|discard\w*|mill\w*|shuffle\w*|attach\w*|damage|choose|chooses|if you do|instead|reveal\w*|put\w*|token|target (creature|permanent|artifact|enchantment|land|spell|card))\b/.test(t);
     if (items.every(o => harmless(text(o)))) return `Ordered ${items.length} life/draw triggers for you (order can't matter)`;

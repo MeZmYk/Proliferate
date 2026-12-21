@@ -1177,7 +1177,9 @@ export function createDialogs(ctx) {
     const n = items.length;
     const all = d.min === n && d.max === n;
     // "which of these, in order" (the rest stay where they are) versus "put all of these in order"
-    const pickSome = d.kind === 'libraryBottom' || (!all && d.kind !== 'order');
+    // 0.3.3 (audit: Glorybringer always exerted): an "order" question that may take fewer than all (exert, enlist: min 0)
+    // is a pick-some question too, with a None button and no Auto
+    const pickSome = d.kind === 'libraryBottom' || (!all && (d.kind !== 'order' || d.min < n));
     const seq = [];
     let firstIs = ((/\(first\s*=\s*([^)]+)\)/i.exec(d.prompt || '') || [])[1] || '').trim().replace(/^./, c => c.toLowerCase());   // "(first = Resolve first)"
     if (!firstIs && /first one resolves first/i.test(d.prompt || '')) firstIs = 'resolves first';   // R15 table-prompts: "Order your simultaneous triggers (the first one resolves first)"
@@ -1250,6 +1252,7 @@ export function createDialogs(ctx) {
     }
     const ok = button('OK', 'tw-primary', () => { const ids = toSend(); if (ids.length < d.min || ids.length > d.max) return; saveIfAsked(ids); ctx.choose(ids); });   // R19 table: "OK", as in every other window (was "Confirm")
     for (const o of buttons) f.right.append(optButton(d, o, '', () => ctx.choose([o.id])));
+    if (pickSome && d.min === 0 && d.kind === 'order') f.right.append(button('None', '', () => ctx.choose([])));   // 0.3.3: exert / enlist none
     f.right.append(ok);
     f.hint.dataset.extra = `<kbd>1</kbd>${n > 1 ? `–<kbd>${Math.min(n, 9)}</kbd>` : ''} number${pickSome ? '' : ' · <kbd>A</kbd> Auto'}`;
 

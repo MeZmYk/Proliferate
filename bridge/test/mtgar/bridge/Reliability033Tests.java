@@ -14,6 +14,8 @@ import java.util.List;
  *                      pays it, and Witherbloom and Grizzly Bears survive the Wrath
  *   wipeNoNag          channel review: tapped out (nothing payable) = no question for a wipe, in default and "every opponent
  *                      spell"; tapped out with Fierce Guardianship and a commander out = a question, and it is cast free
+ *   thirstOneArtifact  audit: Thirst for Knowledge ("discard two cards unless you discard an artifact card") offers the way first;
+ *                      "Discard one artifact card" then Sol Ring discards only Sol Ring
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -277,5 +279,28 @@ final class Reliability033Tests {
         st.stopPassing();
         LiveTests.check(!st.passingEverything(null), "stopPassing ends it at once");
         LiveTests.check(!st.toJson(null).get("resolveAll").getAsBoolean() && !st.toJson(null).get("endTurn").getAsBoolean(), "and the settings say so: " + st.toJson(null));
+    }
+
+    static void thirstOneArtifact() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Thirst for Knowledge'}", "{'kind':'confirm','pick':'Discard one artifact card'}",
+                "{'kind':'select','pick':['Sol Ring']}");
+        MechanicsQaTests.play("thirst-discard-artifact.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject way = null;
+        java.util.List<String> grave = null;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                if ("decision".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "prompt").contains("unless you discard one artifact")) way = m;
+                JsonObject me = LiveTests.playerIn(m, "You");
+                if (grave == null && m.toString().contains("Resolved: Thirst for Knowledge") && me != null && me.has("graveyard")) {
+                    grave = new java.util.ArrayList<>();
+                    for (JsonElement e : me.getAsJsonArray("graveyard")) grave.add(ScriptPolicy.str(e.getAsJsonObject(), "name"));
+                }
+            }
+        }
+        if (way == null) dump("thirst", you, 10);
+        LiveTests.check(way != null && option(way, "Discard one artifact card") != null && option(way, "Discard 2 cards") != null,
+                "Thirst for Knowledge asks the way first: " + (way == null ? null : way.get("options")));
+        LiveTests.check(grave != null && grave.contains("Sol Ring") && !grave.contains("Shock") && !grave.contains("Opt"),
+                "only Sol Ring was discarded: graveyard " + grave);
     }
 }

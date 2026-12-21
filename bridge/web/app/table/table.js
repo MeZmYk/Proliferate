@@ -3831,8 +3831,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts; click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked after a short highlight (Esc cancels)', 'root')}
-      ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: all from one card, identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
-      ${chk('autoOrderNoChoice', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything, the order can't matter for you (a toast says so)", 'root')}
+      ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
+      ${chk('autoOrderMine', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything (careful: the order of your own triggers can still matter, e.g. battle cry before tokens)", 'root')}
       ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <p class="tw-dim">${remembered} remembered answer${remembered === 1 ? '' : 's'}. <button class="tw-btn tw-forget">Forget them</button></p>
       <h4>Always target</h4>
