@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Esika, God of the Tree [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Chromatic Lantern;Nicol Bolas, Dragon-God;Smothering Tithe;Teferi's Protection
+p0command=
+p0battlefield=Command Tower;Forest;Island;Plains;Swamp;Mountain;Exotic Orchard;The World Tree;Esika, God of the Tree|IsCommander
+p0library=Plains;Island;Swamp;Mountain;Forest;Plains;Island;Swamp;Mountain;Forest;Plains;Island;Swamp;Mountain;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,19 @@
+# deck: Mutant Menace
+# Bucket F1/F2: an X spell glows (X = 1 judged from the estimate and the printed cost) but a cost increase (Sphere of Resistance) or a
+# filter land counted as free mana makes X = 1 unpayable.
+# Minimized by PayAuditBuckets from a sweep board (seed 1338786394681914165). Table on this board: cost {G}{G}{G}, affordable=True, cantCast=None, needs None (true None), X max 0 (true 0), realPlay=True; oracle payable=False
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Rampaging Yao Guai
+p0command=The Wise Mothman|IsCommander
+p0battlefield=Forest;Command Tower;Temple of Mystery;Darkwater Catacombs
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

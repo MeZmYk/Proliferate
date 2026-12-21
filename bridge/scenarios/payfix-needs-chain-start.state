@@ -1,0 +1,13 @@
+# Payability audit 0.2.4 fix test (PayFixTests): "needs N" too high: Darksteel Ingot {3} with Darkwater Catacombs and Simic Signet needs 1 more (it starts the chain: Catacombs U B, U pays Simic: G U), not 3.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Darksteel Ingot
+p0battlefield=Darkwater Catacombs;Simic Signet
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

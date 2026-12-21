@@ -1,0 +1,14 @@
+# Mothman report follow-up (AI seat): Island, Darkwater Catacombs and Overflowing Basin make B G U (one B): Sign in Blood ({B}{B})
+# is not payable, and there is no red for Anje Falkenrath. The AI (p1) must not start either payment.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Sign in Blood;Anje Falkenrath
+p1battlefield=Island;Darkwater Catacombs;Overflowing Basin
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

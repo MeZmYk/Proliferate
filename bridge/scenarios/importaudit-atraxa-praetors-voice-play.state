@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Atraxa, Praetors' Voice [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Tekuthal, Inquiry Dominus;Evolution Sage;Ezuri, Stalker of Spheres;Thrummingbird
+p0command=
+p0battlefield=Command Tower;Forest;Island;Plains;Swamp;Exotic Orchard;Karn's Bastion;Breeding Pool;Atraxa, Praetors' Voice|IsCommander
+p0library=Plains;Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains;Island;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

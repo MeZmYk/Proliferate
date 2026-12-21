@@ -1,0 +1,13 @@
+# Payability audit 0.2.4 fix test (PayFixTests): N1: Casualties of War {2}{B}{B}{G}{G} with three Islands and a Forest needs 3 more (was 'needs 2 more').
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Casualties of War
+p0battlefield=Island;Island;Island;Forest
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

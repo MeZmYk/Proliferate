@@ -1028,6 +1028,8 @@ public final class HeadlessGui implements InvocationHandler {
                 (act != null && act.getController() instanceof BridgeController bc ? bc : controller).restoreCostSacrifice(rsa);
             }
 
+            // Mothman report: a filter's own cost opened by ChainPay's Auto is paid from its plan, not asked
+            if (input instanceof InputPayMana cpi && ChainPay.runFrame(cpi, () -> controller.getInputQueue().getInput() == cpi, HeadlessGui::flushUiThread)) continue;
             if (input instanceof InputSelectEntitiesFromList<?> list) {   // discard, sacrifice, choose cards...
                 selectMany(list);
                 if (decider.hasConceded()) break;
@@ -1099,9 +1101,19 @@ public final class HeadlessGui implements InvocationHandler {
                 // succeed: say so, and point at Cancel, which takes the spell back (Forge keeps it unless the payment
                 // is mandatory).
                 boolean auto = button1On && !button1.isEmpty();
+                // Soak B4 (0.2.4 audit): after taps by hand (Island for the {1} that Viridescent Bog's own {1} needed)
+                // Forge's Auto button can stay on for a rest nothing can pay; pressing it did nothing (or gave the paid
+                // mana back to the pool) and the same payment came back. Once something was paid here, re-check the rest
+                // exactly (ChainPay): when it surely can't be paid, or Forge's Auto already did nothing here, no Auto.
+                if (auto && input instanceof InputPayMana hp && (autoDidNothing.contains(hp)
+                        || (untap.paidSince(hp) && ChainPay.forPromptUnchecked(hp).verdict() == ChainPay.Verdict.NO))) {
+                    auto = false;
+                    dropButton(options, clicks, "ok");
+                }
                 if (extra == null) extra = new JsonObject();
                 extra.addProperty("canPay", auto);
                 ManaUntap.describe(paidWith, extra);   // R17 mana: what was tapped for this payment, and what can untap
+                cancelWarning(paidWith, options);      // soak B5: what Cancel can't give back
                 if (auto) {   // Round 10: auto-pay preview ("plannedTaps"); SmartPay's plan when it is better (see SmartPay)
                     InputPayMana pay = (InputPayMana) input;
                     List<Card> forgePlan = AutoPay.forgePlan(pay);
@@ -1117,10 +1129,26 @@ public final class HeadlessGui implements InvocationHandler {
                         extra.addProperty("smartPay", true);
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
                     } else {
-                        AutoPay.describe(forgePlan, me(), extra);
+                        AutoPay.describe(AutoPay.previewPlan(pay, forgePlan), me(), extra);   // 0.3.1: not a stale plan
                     }
                     SmartPay.report(payment, used, forgePlan, extra);   // R26 mana: "Keeps open: ...", "holdWarning"
                 }
+                // Player report (0.2.3, The Wise Mothman): Forge's planner won't chain mana abilities that cost mana, so it
+                // offered no Auto (and "Not enough mana") for a cost that Island -> Darkwater Catacombs -> Overflowing Basin
+                // pays. When ChainPay finds a real payment: say it can be paid, and offer Auto, which pays it step by step.
+                if (!auto && input instanceof InputPayMana cp) {
+                    ChainPay.Result cr = ChainPay.forPrompt(cp);
+                    if (cr.verdict() == ChainPay.Verdict.YES) {
+                        extra.addProperty("canPay", true);
+                        extra.addProperty("chainPay", true);
+                        AutoPay.describe(ChainPay.cards(cr.order()), me(), extra);
+                        extra.addProperty("autoPayText", ChainPay.autoPayText(cr.order()));
+                        options.add("Auto", button("ok"));
+                        clicks.add(() -> ChainPay.execute(cp, () -> controller.getInputQueue().getInput() == cp, HeadlessGui::flushUiThread));
+                        auto = true;
+                    }
+                }
+                if (auto) watchAuto((InputPayMana) input, options, clicks);   // soak B4: an Auto that pays nothing isn't offered again
                 if (!auto) {
                     boolean cancel = false;
                     for (var e : options.json) {
@@ -1450,6 +1478,8 @@ public final class HeadlessGui implements InvocationHandler {
     // R17 mana: a source tapped for the open payment can be clicked again to untap it (see ManaUntap)
     private final ManaUntap untap = new ManaUntap();
     private List<ManaUntap.Source> paidWith = List.of();
+    // Soak B4 (0.2.4 audit): payments where Forge's Auto was pressed and paid nothing; it is not offered there again
+    private final Set<InputPayMana> autoDidNothing = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     /**
      * R15 sweep (G-9, Rampaging Yao Guai / Grasp of Fate): Forge answers a refused target click by REPLACING its prompt with
@@ -1591,6 +1621,10 @@ public final class HeadlessGui implements InvocationHandler {
             JsonObject extra = new JsonObject();
             extra.add("card", ViewJson.card(c, me()));
             if (convoked.contains(c)) extra.addProperty("selected", true);
+            if (input instanceof InputPayMana up && useless(up, c)) {   // soak B6: none of its mana pays anything still owed
+                extra.addProperty("useless", true);
+                extra.addProperty("hint", "Its mana can't pay anything still owed");
+            }
             options.add((selected.contains(c) ? "(selected) " : "") + ViewJson.label(c, me()), extra);
             clicks.add(() -> {
                 if (!input.selectCard(c, null, null)) {
@@ -1610,7 +1644,14 @@ public final class HeadlessGui implements InvocationHandler {
         if (input instanceof InputPayMana pay) {
             for (byte color : ManaAtom.MANATYPES) {
                 if (me.getManaPool().getAmountOfColor(color) > 0) {
-                    options.add("Use {" + MagicColor.toShortString(color) + "} from mana pool");
+                    JsonObject extra = null;
+                    // soak B6: "Use {U} from mana pool" while only {G}{G} is owed did nothing when clicked
+                    if (field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid owed && !owed.isAnyPartPayableWith(color, me.getManaPool())) {
+                        extra = new JsonObject();
+                        extra.addProperty("useless", true);
+                        extra.addProperty("hint", "That mana can't pay anything still owed");
+                    }
+                    options.add("Use {" + MagicColor.toShortString(color) + "} from mana pool", extra);
                     clicks.add(() -> pay.useManaFromPool(color));
                 }
             }
@@ -1631,6 +1672,76 @@ public final class HeadlessGui implements InvocationHandler {
             }
         } else {
             paidWith = List.of();
+        }
+    }
+
+    /**
+     * Soak B6 (0.2.4 audit): a source Forge lists for a payment (it has a playable mana ability) none of whose mana
+     * abilities can pay a pip still owed (Temple of the False God's {C}{C} for a {W}{W} rest): clicking it does nothing.
+     * Forge's own test (InputPayMana.getUsefulManaAbilities: the colours the rest can use, and each ability's
+     * isManaAbilityFor). Not useless when unsure.
+     */
+    @SuppressWarnings("deprecation")
+    private static boolean useless(InputPayMana pay, Card c) {
+        try {
+            if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid cost) || cost.isPaid()) return false;
+            if (InputPayMana.getAllManaAbilities(c, (Player) field(pay, "player")).isEmpty()) return false;   // not a mana source click
+            return pay.getUsefulManaAbilities(c).isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Soak B5 (0.2.4 audit): Cancel during a payment takes the spell back and untaps what can be untapped, but not a source
+     * whose mana ability can't be reversed (a sacrificed Treasure, a pain land or Talisman that dealt damage, a counter
+     * removed): its mana stays in the pool. Say so on the Cancel option ("warning") before the player presses it.
+     */
+    static void cancelWarning(List<ManaUntap.Source> paid, Decider.Options options) {
+        List<String> stuck = new ArrayList<>();
+        for (ManaUntap.Source s : paid)   // ("already spent on something else": Forge's rollback may still untap it)
+            if (s.why() != null && !s.why().contains("already spent") && !stuck.contains(s.card().getName())) stuck.add(s.card().getName());
+        if (stuck.isEmpty()) return;
+        String w = "Cancel can't undo " + BridgeController.andList(stuck) + ": that mana stays in your mana pool"
+                + " (lost at the end of the step if unused).";
+        for (var e : options.json) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.has("button") && "cancel".equals(o.get("button").getAsString())) o.addProperty("warning", w);
+        }
+    }
+
+    /** Soak B4: remove the button option ("ok" / "cancel") and its click; option ids stay 0..n-1. */
+    private static void dropButton(Decider.Options options, List<Runnable> clicks, String which) {
+        for (int i = 0; i < options.json.size(); i++) {
+            JsonObject o = options.json.get(i).getAsJsonObject();
+            if (o.has("button") && which.equals(o.get("button").getAsString())) {
+                options.json.remove(i);
+                clicks.remove(i);
+                break;
+            }
+        }
+        for (int i = 0; i < options.json.size(); i++) options.json.get(i).getAsJsonObject().addProperty("id", i);
+    }
+
+    /**
+     * Soak B4: wrap the payment's Auto click (Forge's, SmartPay's or ChainPay's). When it leaves the payment open with the
+     * cost unchanged, it is remembered (not offered again for this payment); when Forge's failed Auto gave the mana already
+     * paid back to the pool but kept the pips paid, the cost is put back (ManaUntap.repairFailedAuto: no mana paid twice).
+     */
+    private void watchAuto(InputPayMana pay, Decider.Options options, List<Runnable> clicks) {
+        for (int i = 0; i < options.json.size(); i++) {
+            JsonObject o = options.json.get(i).getAsJsonObject();
+            if (!o.has("button") || !"ok".equals(o.get("button").getAsString())) continue;
+            Runnable click = clicks.get(i);
+            clicks.set(i, () -> {
+                String before = String.valueOf(AutoPay.field(pay, "manaCost"));
+                click.run();
+                flushUiThread();
+                if (controller.getInputQueue().getInput() != pay || !(AutoPay.field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid cost) || cost.isPaid()) return;
+                boolean repaired = untap.repairFailedAuto(pay);
+                if (repaired || before.equals(cost.toString())) autoDidNothing.add(pay);
+            });
+            return;
         }
     }
 

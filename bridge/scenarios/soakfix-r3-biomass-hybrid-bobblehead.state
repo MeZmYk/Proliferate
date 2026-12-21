@@ -1,0 +1,18 @@
+# Soak bucket "canPay=false but paid by hand" (first run g15 seed 10015): Biomass Mutation {X}{G/U}{G/U}, X=0, with
+# Strength Bobblehead (any colour) and Temple of Malady (B or G) untapped: G + G pays it.
+# choose: Cast Biomass Mutation
+# pay: auto,auto,cancel
+p0hand=Biomass Mutation
+p0battlefield=Strength Bobblehead;Temple of Malady;Grizzly Bears
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0command=The Wise Mothman|IsCommander
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

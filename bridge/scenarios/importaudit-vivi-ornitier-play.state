@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Vivi Ornitier [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Curiosity;Brainstorm;Ponder;Ophidian Eye
+p0command=
+p0battlefield=Island;Mountain;Command Tower;Shivan Reef;Steam Vents;Sulfur Falls;Training Center;Reliquary Tower;Vivi Ornitier|IsCommander
+p0library=Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island;Mountain;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

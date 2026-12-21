@@ -1,0 +1,19 @@
+﻿# deck: The Fantastic Four
+# PayAudit bucket B: a source with a free mana ability AND a mana-costed one (Baxter Building: {T}: Add {C}; {4},{T}: four mana
+# in any combination). Silver Surfer {5} with Baxter Building, Scorched Geyser, Rejuvenating Springs, Mountain, Chromatic
+# Lantern: five untapped sources, five mana, but the table says it can't be paid.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Silver Surfer, Galactus's Herald
+p0command=Mister Fantastic|IsCommander
+p0battlefield=Baxter Building;Scorched Geyser;Rejuvenating Springs;Mountain;Chromatic Lantern
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

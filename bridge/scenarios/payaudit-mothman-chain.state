@@ -1,0 +1,19 @@
+﻿# deck: Mutant Menace
+# PayAudit reference board (the 0.2.3 player report): The Wise Mothman {1}{B}{G}{U} from the command zone with Island,
+# Darkwater Catacombs ({1},{T}: Add {U}{B}), Overflowing Basin ({1},{T}: Add {G}{U}) and Strength Bobblehead (any colour).
+# Payable: Island pays Catacombs' {1} -> U B; Bobblehead pays Basin's {1} -> G U; pool U B G U pays {1}{B}{G}{U}.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=The Wise Mothman|IsCommander
+p0battlefield=Island;Darkwater Catacombs;Overflowing Basin;Strength Bobblehead
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

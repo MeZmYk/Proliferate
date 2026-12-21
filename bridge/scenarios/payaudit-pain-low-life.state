@@ -1,0 +1,18 @@
+﻿# deck: Mutant Menace
+# PayAudit bucket: a pain source at low life. Harmonize {2}{G}{G} at 4 life with Woodland Cemetery, Island, Swamp and
+# Talisman of Resilience ({T}: Add {B} or {G}; 1 damage to you). Payable (4 -> 3 life); the table says the colours are missing.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=4
+p0hand=Harmonize
+p0command=The Wise Mothman|IsCommander
+p0battlefield=Woodland Cemetery;Island;Swamp;Talisman of Resilience
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

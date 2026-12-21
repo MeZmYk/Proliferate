@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Teval, the Balanced Scale [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Teval, the Balanced Scale|IsCommander
+p0battlefield=Forest;Command Tower;Swamp;Island;Woodland Cemetery
+p0library=Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

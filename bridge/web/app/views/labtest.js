@@ -160,8 +160,23 @@ export function renderTest(body, ctx) {
         <optgroup label="Precons">${precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`).join('')}</optgroup></select>`);
       sel.value = o.opps[i] || 'random';
       if (!sel.value) sel.value = 'random';
-      sel.onchange = () => { o.opps[i] = sel.value; save(); };
+      // 0.2.4 import audit: under a chosen precon, the cards Forge's AI never plays (AI:RemoveDeck:All), as Play setup shows
+      const skipNote = document.createElement('div');
+      skipNote.className = 'small dim ai-skips';
+      const showSkips = () => {
+        const v = sel.value;
+        skipNote.textContent = ''; skipNote.hidden = true;
+        if (!v.startsWith('precon:')) return;
+        api.deckFile(v).then(f => {
+          if (!alive || sel.value !== v || !f || !Array.isArray(f.aiSkips) || !f.aiSkips.length) return;
+          skipNote.textContent = `Opponent ${i + 1}'s AI never casts ${f.aiSkips.length === 1 ? 'this card' : `these ${f.aiSkips.length} cards`} of the precon: ${f.aiSkips.join(', ')}. Strong AI (slower) may still use ${f.aiSkips.length === 1 ? 'it' : 'them'}.`;
+          skipNote.hidden = false;
+        }).catch(() => {});
+      };
+      sel.onchange = () => { o.opps[i] = sel.value; save(); showSkips(); };
       box.appendChild(sel);
+      box.appendChild(skipNote);
+      showSkips();
     }
   }
   body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.oppCount = +b.dataset.n; save(); drawOpps(); });

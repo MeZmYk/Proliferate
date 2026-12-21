@@ -318,6 +318,51 @@ public class LiveTests {
         run("r19LogWords", only, R19RulesTests::logWords);   // R19 rules (#11/#14): plain log / reveal wording from the generator
         if (!only.isEmpty()) run("r19ProbeWords", only, R19RulesTests::probeWords);   // R19 rules: debug probe, only when named
         if (!only.isEmpty()) run("r19ProbeOwner", only, R19RulesTests::probeOwner);   // R19 rules: debug probe, only when named
+        if (!only.isEmpty()) run("chainManaProbe", only, ChainManaTests::probe);   // player report (Mothman): debug probe, only when named
+        run("chainMothmanReport", only, ChainManaTests::mothmanReport);   // player report (0.2.3): chained filter lands pay The Wise Mothman
+        run("chainMothmanVariants", only, ChainManaTests::mothmanVariants);   // Mothman report: Command Tower / Orchard / Path / Swamp / Forest
+        run("chainMothmanByHand", only, ChainManaTests::mothmanByHand);   // Mothman report: the chain paid by hand still works
+        run("chainMothmanAutoEndTurn", only, ChainManaTests::mothmanAutoEndTurn);   // Mothman report: "End my turn automatically" stops
+        run("chainSignets", only, ChainManaTests::signets);   // Mothman report: two Signets chained
+        run("chainAbility", only, ChainManaTests::ability);   // Mothman report: an activated ability paid by the chain
+        run("chainXSpell", only, ChainManaTests::xSpell);   // Mothman report: X up to what the chain makes
+        run("chainNotPayable", only, ChainManaTests::notPayable);   // Mothman report: real shortfalls still said plainly, no "?"
+        run("chainHybridFilter", only, ChainManaTests::hybridFilter);   // Mothman report: one hybrid filter land (regression)
+        run("chainUnsureWording", only, ChainManaTests::unsureWording);   // Mothman report: "Might not be enough mana (looks 1 short)"
+        run("chainUndo", only, ChainManaTests::undoChain);   // Mothman report: "Untap" on a chained filter gives the whole chain back
+        run("chainAiCasts", only, ChainManaTests::aiCasts);   // 0.2.4: AI seats pay with chained filter lands / Signets (Forge patch)
+        run("chainAiNotPayable", only, ChainManaTests::aiNotPayable);   // 0.2.4: ... and start no payment they can't finish
+        run("chainAuditBoards", only, ChainManaTests::auditBoards);   // 0.2.4: PayAudit P2 / P5 boards, human Auto
+        run("chainTax", only, ChainManaTests::tax);   // 0.2.4: {3}{B}{G}{U} (Mothman with {2} tax) through the chain
+        run("chainMultikicker", only, ChainManaTests::multikicker);   // 0.2.4: multikicker count through the chain
+        run("chainNoColourPrompt", only, ChainManaTests::noColourPrompt);   // 0.2.4: Auto doesn't ask "Select Mana to Produce"
+        run("chainHoldUp", only, ChainManaTests::holdUp);   // 0.2.4: keep-open warning counts filter lands
+        if (!only.isEmpty()) run("chainAiMenacePods", only, ChainManaTests::aiMutantMenacePods);   // 0.2.4: slow: AI-only Mutant Menace pods
+        run("payFixNeedsColours", only, PayFixTests::needsColours);   // payability audit 0.2.4 N1: "needs 3 more" counts the right colours
+        run("payFixNeedsRestricted", only, PayFixTests::needsRestricted);   // N1: Plaza of Heroes' mana can't pay Rip Apart
+        run("payFixNeedsChainStart", only, PayFixTests::needsChainStart);   // "needs N" too high: one more mana starts a filter chain
+        run("payFixXMaxSignets", only, PayFixTests::xMaxSignets);   // X1: X maximum through two chained Signets
+        run("payFixXMaxJegantha", only, PayFixTests::xMaxJegantha);   // X2: Jegantha's mana can't pay X
+        run("payFixXSpellNoGlow", only, PayFixTests::xSpellNoGlow);   // F: an X spell unpayable at X = 1 doesn't glow
+        run("payFixRealPlayWaits", only, PayFixTests::realPlayWaits);   // R3: auto end turn doesn't stop for one Island of two
+        run("payFixRealPlaySphere", only, PayFixTests::realPlaySphere);   // R1: ... nor for a spell Sphere makes too dear
+        run("payFixRealPlayReducer", only, PayFixTests::realPlayReducer);   // R4: a reducer makes it a real play
+        run("payFixJeganthaGeneric", only, PayFixTests::jeganthaGeneric);   // X2/F9: Jegantha's mana can't pay generic (CastBack.forgeYesButNot)
+        run("payFixJeganthaNoGlow", only, PayFixTests::jeganthaNoGlow);   // Forge's "yes" with Jegantha's mana: no glow (BridgeController)
+        run("payFixSelfSourceClock", only, PayFixTests::selfSourceClock);   // P11: Midnight Clock's ability paid with its own mana
+        run("payFixChainPaySelfTap", only, PayFixTests::chainPaySelfTap);   // resweep: a {T} ability can't use its own source's mana (ChainPay)
+        run("soakFixB1Boards", only, SoakFixTests::b1Boards);   // soak 0.2.4 B1/B2/B11: the soak's fixed boards are payable and Auto pays them
+        run("soakFixB11NotPayable", only, SoakFixTests::b11NotPayable);   // soak B11: Mountain + Sol Ring for {2}{W/U}: not affordable, no Auto
+        run("soakFixB4NoAutoAfterHandTap", only, SoakFixTests::b4NoAutoAfterHandTap);   // soak B4: no Auto that does nothing after taps by hand
+        if (!only.isEmpty()) run("soakFixB4FailedAutoRepair", only, SoakFixTests::b4FailedAutoRepair);   // soak B4: only when named, with -Dmtgar.chainPay=false
+        run("soakFixB4AutoStillAfterHandTap", only, SoakFixTests::b4AutoStillAfterHandTap);   // soak B4: a working Auto stays after taps by hand
+        run("soakFixB5CancelGivesBack", only, SoakFixTests::b5CancelGivesBack);   // soak B5: Cancel untaps what it can; warns about a Treasure
+        run("soakFixB6Useless", only, SoakFixTests::b6Useless);   // soak B6: pool mana / sources that pay nothing owed are "useless"
+        run("soakFixB7TableSource", only, SoakFixTests::b7TableSource);   // soak B7/B6/B5: the table handles "message", "useless", "warning"
+        run("soakFixB8Markup", only, SoakFixTests::b8Markup);   // soak B8: no CARDNAME in costs, no "[Discarded: ..., Cause: null]"
+        run("soakFixB12NoLegalMode", only, SoakFixTests::b12NoLegalMode);   // soak B12: a modal spell with no legal mode is not offered
+        run("soakFixOneColourMana", only, SoakFixTests::oneColourMana);   // 0.3.1 soak: "three mana of any one color" is one colour (ChainPay)
+        run("soakFixPreviewRefresh", only, SoakFixTests::previewRefresh);   // 0.3.1: "Auto-pay will tap" re-planned after a free hand tap
         System.out.println(failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
         suiteDone = true;
         System.exit(failures == 0 ? 0 : 1);

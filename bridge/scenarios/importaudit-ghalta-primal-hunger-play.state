@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Ghalta, Primal Hunger [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Garruk's Uprising;Elvish Mystic;Goreclaw, Terror of Qal Sisma;Return of the Wildspeaker
+p0command=
+p0battlefield=Forest;Rogue's Passage;Mosswort Bridge;Reliquary Tower;Castle Garenbrig;Nykthos, Shrine to Nyx;Cactus Preserve;Myriad Landscape;Ghalta, Primal Hunger|IsCommander
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

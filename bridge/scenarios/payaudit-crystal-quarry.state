@@ -1,0 +1,19 @@
+﻿# deck: any
+# Bucket P2: a land with a free {T}: Add {C} and a mana-costed ability that makes several mana (Crystal Quarry:
+# {5},{T}: Add {W}{U}{B}{R}{G}; Baxter Building: {4},{T}: four mana). Unstable Molecule Suit {3} with Crystal Quarry, Mountain,
+# Island: three free mana, but the table says it can't be paid and Auto is missing.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Unstable Molecule Suit
+p0command=
+p0battlefield=Crystal Quarry;Mountain;Island
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

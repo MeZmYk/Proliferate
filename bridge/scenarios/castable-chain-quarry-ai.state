@@ -1,0 +1,13 @@
+# PayAudit bucket P2 for the AI seat (p1): Crystal Quarry (free {T}: Add {C}; {5},{T}: WUBRG), Mountain, Island: Yotian Soldier {3}.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Yotian Soldier
+p1battlefield=Crystal Quarry;Mountain;Island
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

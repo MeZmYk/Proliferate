@@ -830,6 +830,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
       case 'info': if (m.text) { addLog([{ text: m.text }], ctx.state); toast(m.text, '', 5000); pushFeed(m.text); } break;
+      // soak B7 (0.2.4 audit): Forge's own notes ("Carol picked You", die rolls, votes, error dialogs): log + feed, no toast
+      case 'message': if (m.text) { addLog([{ text: m.text }], ctx.state); pushFeed(m.text); } break;
       case 'reveal': showReveal(m); break;               // R3: cards shown to you that need no answer
       case 'waiting': waitingNewGame = true; break;
       // the answer to {"type":"resend"} when nothing is open for this seat: the game is simply busy elsewhere

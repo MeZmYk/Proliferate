@@ -1,0 +1,14 @@
+# Mothman report follow-up (AI seat): the AI (p1) holds Anje Falkenrath ({1}{B}{R}) with Island, Izzet Signet and Rakdos Signet:
+# Island pays Izzet Signet's {1} (U R), that U pays Rakdos Signet's {1} (B R): R B R. Does the AI cast it, and does the payment finish?
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Anje Falkenrath
+p1battlefield=Island;Izzet Signet;Rakdos Signet
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

@@ -208,6 +208,55 @@ final class ManaUntap {
         return result;
     }
 
+    /**
+     * Soak B4 (0.2.4 audit): has anything been paid into this cost since the bridge first saw the payment (a source tapped
+     * by hand, mana used from the pool, life for a Phyrexian pip)? False when no snapshot was taken.
+     */
+    boolean paidSince(InputPayMana pay) {
+        Snap snap = snaps.get(pay);
+        if (snap == null) return false;
+        try {
+            SpellAbility sa = (SpellAbility) field(pay, "saPaidFor");
+            Object mc = field(pay, "manaCost");
+            if (sa == null || !(mc instanceof ManaCostBeingPaid cost)) return false;
+            return sa.getPayingMana().size() > snap.paid0() || sa.getPayingManaAbilities().size() > snap.abilities0()
+                    || !cost.toString().equals(snap.cost0().toString());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Soak B4 (0.2.4 audit): Forge's Auto (ComputerUtilMana.payManaCost) that fails gives back EVERY mana recorded as paid
+     * for the spell (sa.getPayingMana(), the mana tapped by hand before Auto included) to the pool, but leaves the cost's
+     * paid pips paid: the same mana could then pay again (Contagion Clasp {2} cast with one Island: Island by hand, Auto
+     * fails, "Use {U} from mana pool" pays the rest). Called after Auto when the payment is still open: if that refund
+     * happened, the cost goes back to what it was when the payment opened, so the mana in the pool and the cost agree
+     * again (the tapped sources stay tapped, their mana floats and can pay, "Untap" still works). True if it repaired.
+     */
+    boolean repairFailedAuto(InputPayMana pay) {
+        Snap snap = snaps.get(pay);
+        if (snap == null) return false;
+        try {
+            SpellAbility sa = (SpellAbility) field(pay, "saPaidFor");
+            Object mc = field(pay, "manaCost");
+            if (sa == null || !(mc instanceof ManaCostBeingPaid cost) || cost.isPaid()) return false;
+            // pips paid with no mana recorded for them: the refund happened (only when nothing was paid before the snapshot,
+            // so every mana paid since is now in the pool)
+            if (!sa.getPayingMana().isEmpty() || snap.paid0() != 0 || cost.toString().equals(snap.cost0().toString())) return false;
+            int life = field(pay, "phyLifeToLose") instanceof Integer i ? i : 0;
+            if (life != snap.life0()) return false;
+            copyInto(cost, new ManaCostBeingPaid(snap.cost0()));
+            setField(pay, "autoPayManaSourcesKnown", false);
+            setField(pay, "autoPayManaSources", null);
+            try { pay.showMessage(); } catch (RuntimeException e) { System.err.println("[bridge] auto repair: refresh failed: " + e); }
+            return true;
+        } catch (RuntimeException e) {
+            System.err.println("[bridge] auto repair: " + e);
+            return false;
+        }
+    }
+
     /** Copy every instance field of from into to (the unpaid-shards map in place: it is final). */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void copyInto(ManaCostBeingPaid to, ManaCostBeingPaid from) {
