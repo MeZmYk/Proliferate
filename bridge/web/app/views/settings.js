@@ -139,6 +139,8 @@ export function render(view, params = {}) {
 
         <section class="panel" data-m-fold id="s-data" aria-labelledby="h-data">
           <h2 id="h-data">Data</h2>
+          <div class="set-row"><div class="lbl"><b>Report a bug</b><span>Gathers your version and platform for a report you paste into Discord or GitHub. For a problem in a game, use Report a bug in the table's settings (S): it adds the board.</span></div>
+            <button class="btn" id="bugReport">${icon('external', 'sm')} Report a bug</button></div>
           <div class="set-row"><div class="lbl"><b>Forget remembered answers</b><span>The table can remember answers like "always yes" for a trigger. <span id="remCount">${remembered} remembered.</span></span></div>
             <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
           <div class="set-row"><div class="lbl"><b>Reset all settings</b><span>Back to the defaults (your decks are not touched).</span></div>
@@ -215,6 +217,7 @@ export function render(view, params = {}) {
     $('#remCount').textContent = '0 remembered.'; $('#forget').disabled = true;
     toast('Remembered answers cleared.', 'good');
   };
+  $('#bugReport').onclick = () => import('../common/bugreport.js').then(m => m.reportBug(null)).catch(() => toast('Could not build the report.', 'bad'));   // 0.3.3
   $('#resetAll').onclick = async () => {
     if (!await confirmDialog('Reset all settings?', 'Stops, display, accessibility and sound go back to their defaults.', 'Reset', 'danger')) return;
     // R15 screens-settings: remembered answers have their own "Forget all" (with a count and its own question); Reset

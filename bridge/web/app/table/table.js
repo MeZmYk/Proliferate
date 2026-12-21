@@ -3836,6 +3836,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('autoOrderMine', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything (careful: the order of your own triggers can still matter, e.g. battle cry before tokens)", 'root')}
       ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <p class="tw-dim">${remembered} remembered answer${remembered === 1 ? '' : 's'}. <button class="tw-btn tw-forget">Forget them</button></p>
+      <p class="tw-dim">Something wrong in this game? <button class="tw-btn tw-bugreport">Report a bug</button></p>
       <h4>Always target</h4>
       <div class="tw-yieldlist tw-rtlist">${targets.length ? targets.map(([src, r]) => `<span class="tw-chip">${esc(src)} → ${esc(r.player ? (r.player === ctx.me ? 'you' : r.player) : r.card)} <button data-untarget="${esc(src)}" title="Ask again for this card">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. When a card targets the same player or card again, its target prompt offers "Always target …".</span>'}</div>
       ${targets.length ? '<button class="tw-btn tw-cleartargets">Clear remembered targets</button>' : ''}
@@ -3866,6 +3867,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (v !== 'pick') s.payMode = v;
       ctx.saveSettings();
     };
+    // 0.3.3 (owner): the game's state, the open question and the last log lines, with names replaced (common/bugreport.js)
+    panel.querySelector('.tw-bugreport').onclick = () => import('../common/bugreport.js')
+      .then(m => m.reportBug({ state: ctx.state, decision: ctx.decision, log: logData.entries, me: ctx.me }))
+      .catch(() => toast('Could not build the report.', 'bad'));
     panel.querySelector('.tw-forget').onclick = () => { ctx.settings.remembered = {}; ctx.settings.rememberedOrders = {}; ctx.saveSettings(); renderSettings(); };
     panel.querySelectorAll('[data-unyield]').forEach(b => b.onclick = () => { ctx.setYield(b.dataset.unyield, false); renderSettings(); });
     panel.querySelectorAll('[data-untarget]').forEach(b => b.onclick = () => { delete ctx.settings.rememberedTargets[b.dataset.untarget]; ctx.saveSettings(); toast(`${b.dataset.untarget} will ask for its target again`); renderSettings(); });

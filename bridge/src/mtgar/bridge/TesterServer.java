@@ -312,7 +312,8 @@ public final class TesterServer {
     static final List<String> OUTSIDE_HOSTS = List.of("scryfall.com", "github.com", "ko-fi.com", "commanderspellbook.com",
             "edhrec.com", "tcgplayer.com", "cardkingdom.com", "cardmarket.com",
             "youtube.com", "youtu.be",
-            "proliferatemtg.com");   // 2026-12-20 Mac app: the download page (AppUpdate.DOWNLOAD_PAGE)   // 2026-12-20 owner: the Proliferate channel and its videos (common/store.js)
+            "proliferatemtg.com",
+            "discord.gg", "discord.com");   // 0.3.3: Report a bug opens the Discord #bug-reports invite   // 2026-12-20 Mac app: the download page (AppUpdate.DOWNLOAD_PAGE)   // 2026-12-20 owner: the Proliferate channel and its videos (common/store.js)
 
     /** The link to open in the default browser, or null: https only, an OUTSIDE_HOSTS site, default port, no user
      *  name, and nothing that could split or quote the command-line argument it becomes. */
