@@ -561,7 +561,8 @@ final class UpnpTests {
             check(gus.nextOfType("lobby", 8000) != null && gil.nextOfType("lobby", 8000) != null, "both friends are in the lobby through the invite");
             gus.send(OnlineTests.obj("{'type':'deck','random':true}"));
             gil.send(OnlineTests.obj("{'type':'deck','random':true}"));
-            check(gus.nextOfType("deckOk", 20000) != null && gil.nextOfType("deckOk", 20000) != null, "decks accepted");
+            boolean gusOk = gus.nextOfType("deckOk", 20000) != null, gilOk = gil.nextOfType("deckOk", 20000) != null;
+            check(gusOk && gilOk, "decks accepted (Gus " + gusOk + " " + gus.skipped + ", Gil " + gilOk + " " + gil.skipped + ")");
             gus.send(OnlineTests.obj("{'type':'ready','ready':true}"));
             gil.send(OnlineTests.obj("{'type':'ready','ready':true}"));
             OnlineTests.waitFor(() -> {

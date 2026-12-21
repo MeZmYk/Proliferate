@@ -76,6 +76,7 @@ public class LiveTests {
         run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
         run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);
         if (!only.isEmpty()) run("deckLimitsProbe", only, DeckLimitTests::deckLimitsProbe);   // debug probe, only when named
+        if (!only.isEmpty()) run("bannedPreconsProbe", only, DeckLimitTests::bannedPreconsProbe);   // debug probe, only when named
         run("quietRunsSideBySide", only, TournamentTests::quietRunsSideBySide);  // 0.3.2: the console comes back after pods side by side
         run("tournamentSchedule", only, TournamentTests::tournamentSchedule);    // 0.3.2 tournaments (TournamentTests)
         run("tournamentRanking", only, TournamentTests::tournamentRanking);

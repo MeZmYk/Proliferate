@@ -99,6 +99,20 @@ final class DeckLimitTests {
         }
     }
 
+    /** Debug probe (only when named): precons that hold a card on the Commander banned list. */
+    static void bannedPreconsProbe() throws Exception {
+        DeckTester.Config cfg = new DeckTester.Config();
+        int n = 0;
+        for (String p : LiveGame.preconNames()) {
+            try {
+                forge.deck.Deck d = new DeckTester(cfg, new DeckTester.Progress()).resolve("precon:" + p, new java.util.Random(0));
+                List<String> b = HouseRules.banned("commander", d);
+                if (!b.isEmpty()) { n++; System.out.println("  " + p + ": " + b); }
+            } catch (RuntimeException e) { System.out.println("  " + p + ": " + e.getMessage()); }
+        }
+        System.out.println("  " + n + " of " + LiveGame.preconNames().size() + " precons hold a banned card; random pool size " + DeckTester.preconsWith("").size());
+    }
+
     static void deckLimitsSeats() throws Exception {
         Path decks = Files.createTempDirectory("limit-seats");
         Files.writeString(decks.resolve("Nazgul Sauron.txt"), deck("Sauron, the Dark Lord", 9, "Nazgûl", "Swamp"));
