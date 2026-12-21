@@ -197,6 +197,9 @@ final class OptimizerOnline {
         o.addProperty("cached", cached);
         if (stale) o.addProperty("stale", true);
         if (error != null) o.addProperty("error", error);
+        // 0.3.3 (lab audit): Spellbook's top two tags were made for the old Brackets 4 and 5; since Dec 2026 those are one, so no single number
+        String tag = str(o, "bracketTag");
+        if (tag != null && TAG_BRACKET.containsKey(tag)) o.addProperty("aboutText", tag.equals("R") || tag.equals("S") ? "4 or 5" : String.valueOf(TAG_BRACKET.get(tag)));
         return o;
     }
 
@@ -235,6 +238,9 @@ final class OptimizerOnline {
         for (BracketAnalyzer.Card c : deck) { String n = BracketAnalyzer.norm(c.name()); have.add(n); if (n.contains(" // ")) have.add(n.substring(0, n.indexOf(" // "))); }
         out.add("combos", variants(res, "included", have, false, 12));
         out.add("almost", variants(res, "almostIncluded", have, true, 12));
+        JsonArray pairs = new JsonArray();   // 0.3.3: every card that alone completes a two-card combo (the list above stops at 12)
+        for (JsonElement e : variants(res, "almostIncluded", have, true, Integer.MAX_VALUE)) if (isPair(e.getAsJsonObject())) pairs.add(e.getAsJsonObject().get("missing").getAsString());
+        out.add("almostPairs", pairs);
         int inc = res.has("included") && res.get("included").isJsonArray() ? res.getAsJsonArray("included").size() : 0;
         int alm = res.has("almostIncluded") && res.get("almostIncluded").isJsonArray() ? res.getAsJsonArray("almostIncluded").size() : 0;
         out.addProperty("comboCount", inc);
@@ -263,6 +269,7 @@ final class OptimizerOnline {
                 if (!have.contains(nn) && !(nn.contains(" // ") && have.contains(nn.substring(0, nn.indexOf(" // "))))) missing.add(n);
             }
             o.add("cards", cards);
+            if (v.has("requires") && v.get("requires").isJsonArray() && v.getAsJsonArray("requires").size() > 0) o.addProperty("needsMore", true);   // + "a sacrifice outlet" etc.
             JsonArray produces = new JsonArray();
             if (v.has("produces")) for (JsonElement p : v.getAsJsonArray("produces")) {
                 JsonObject po = p.getAsJsonObject();
@@ -294,6 +301,29 @@ final class OptimizerOnline {
             JsonObject o = e.getAsJsonObject();
             if (o.has("missing")) out.add(BracketAnalyzer.norm(o.get("missing").getAsString()));
         }
+        return out;
+    }
+
+    /** 0.3.3: exactly two named cards and nothing else. */
+    private static boolean isPair(JsonObject combo) { return combo.getAsJsonArray("cards").size() == 2 && !combo.has("needsMore"); }
+
+    /** 0.3.3: lower-case names that alone complete a TWO-card Spellbook combo with this deck (cache only, no network). */
+    static Set<String> almostPairs(Deck deck) {
+        Set<String> out = new LinkedHashSet<>();
+        JsonObject hit = cached(hash(BracketAnalyzer.cardsOf(deck)));
+        if (hit == null) return out;
+        if (hit.has("almostPairs")) for (JsonElement e : hit.getAsJsonArray("almostPairs")) out.add(BracketAnalyzer.norm(e.getAsString()));
+        else if (hit.has("almost")) for (JsonElement e : hit.getAsJsonArray("almost"))   // an answer cached before 0.3.3
+            if (isPair(e.getAsJsonObject()) && e.getAsJsonObject().has("missing")) out.add(BracketAnalyzer.norm(e.getAsJsonObject().get("missing").getAsString()));
+        return out;
+    }
+
+    /** 0.3.3: lower-case names of the cards in this deck's own two-card Spellbook combos (cache only, no network). */
+    static Set<String> pairPieces(Deck deck) {
+        Set<String> out = new LinkedHashSet<>();
+        JsonObject hit = cached(hash(BracketAnalyzer.cardsOf(deck)));
+        if (hit != null && hit.has("combos")) for (JsonElement e : hit.getAsJsonArray("combos"))
+            if (isPair(e.getAsJsonObject())) for (JsonElement n : e.getAsJsonObject().getAsJsonArray("cards")) out.add(BracketAnalyzer.norm(n.getAsString()));
         return out;
     }
 

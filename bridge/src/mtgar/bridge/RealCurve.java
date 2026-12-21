@@ -227,6 +227,7 @@ final class RealCurve {
             boolean giftRamp = false, giftDraw = false, hurts = false;
             for (Map<String, String> m : chain) {
                 String a = m.getOrDefault("$api", "");
+                if (m.getOrDefault("Cost", "").matches(".*\\bDraw<\\w+/You>.*")) { draw = true; cardDraw = true; }   // 0.3.3 (lab audit): "you may draw two cards. If you do ..." (Sylvan Library)
                 String valid = m.getOrDefault("ValidTgts", "") + m.getOrDefault("ValidCards", "");
                 boolean targetsOthers = m.containsKey("ValidTgts") && !valid.contains("YouCtrl") && !valid.contains("YouOwn");
                 boolean them = forThem(m);
@@ -414,6 +415,9 @@ final class RealCurve {
             if (s.containsKey("AdjustLandPlays") || zone.equals("Library") && aff.startsWith("Land") && s.containsKey("MayPlay")) staticRamp = true;
             if ("Continuous".equals(s.get("Mode")) && !zone.equals("Graveyard") && has(s, "AddKeyword", "Hexproof", "Indestructible", "Shroud")
                     && (aff.contains("YouCtrl") && !aff.contains("Self") || aff.equals("You"))) staticProtect = true;
+            // 0.3.3 (lab audit): your creatures (or artifacts) tap for mana (Cryptolith Rite); a land that gains colours is fixing, not ramp
+            if (s.containsKey("AddAbility") && aff.contains("YouCtrl") && !aff.startsWith("Land") && !aff.contains("Self"))
+                for (String k : s.get("AddAbility").split(" & ")) if (svars.getOrDefault(k.trim(), "").startsWith("AB$ Mana")) staticRamp = true;
             if (zone.contains("Graveyard") && (aff.contains("YouOwn") || aff.contains("YouCtrl")) && (s.containsKey("MayPlay") || has(s, "AddKeyword", "Escape", "Flashback", "Unearth", "Retrace"))) staticRecursion = true;
         }
         // R15 lab-polish: pillow-fort / attack taxes protect YOU (Ghostly Prison, Propaganda, Sphere of Safety, Collective
@@ -817,7 +821,8 @@ final class RealCurve {
         if (!mdfcs.isEmpty()) {
             Info i = mdfcs.get(0);
             a.add(i.name() + (mdfcs.size() > 1 ? " and " + (mdfcs.size() - 1) + " other double-faced card" + (mdfcs.size() > 2 ? "s" : "") : "")
-                    + " count" + (mdfcs.size() > 1 ? "" : "s") + " as " + Optimizer.a(i.printed()) + " " + i.printed() + "-drop on paper but will mostly be played as a land.");
+                    + (mdfcs.size() > 1 ? " count as spells on paper but will mostly be played as lands."   // 0.3.3 (lab audit): the others have their own costs
+                    : " counts as " + Optimizer.a(i.printed()) + " " + i.printed() + "-drop on paper but will mostly be played as a land."));
         }
         double ap = s.get("avgPrinted").getAsDouble(), ae = s.get("avgEffective").getAsDouble();
         if (ae - ap >= 0.15) a.add("Average mana value " + fmt2(ap) + " on paper, about " + fmt2(ae) + " as the cards really play.");

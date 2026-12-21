@@ -1,6 +1,6 @@
 {
   "_about": "Proliferate's Commander Brackets data (BracketAnalyzer.java reads it; the app shows it as an ESTIMATE). gameChangers = Wizards' official Game Changers list as of listDate; fastMana = the Game Changers in Wizards' Permanent Fast Mana category (Bracket 3 allows none, Bracket 4 up to three). Wizards also groups the others into Disruption, Tutors, Resource Advantage and Combo Pieces; those are not stored because only fast mana changes a limit. To update: replace gameChangers with the current list (Scryfall: https://api.scryfall.com/cards/search?q=is%3Agamechanger&unique=cards gives it as JSON; use each card's front-face name), update fastMana from Wizards' announcement, set listDate to the date of the Wizards update, checked to today, nextReview to the next scheduled update, and bump version (it invalidates cached precon brackets). The app can also fetch the newest list itself: POST /api/bracket/refresh writes game-changers.json next to records.json, which wins over this file when its listDate is newer (names only: fastMana always comes from this file). massLandDenial, extraTurns and combos are Proliferate's own curated lists, not official.",
-  "version": 2,
+  "version": 3,
   "rulesVersion": "2026-12-14",
   "listDate": "2026-12-14",
   "checked": "2026-12-16",
@@ -214,6 +214,15 @@
     { "cards": ["Aggravated Assault", "Sword of Feast and Famine"], "what": "infinite combat steps", "early": false },
     { "cards": ["Mycosynth Lattice", "Vandalblast"], "what": "destroys every permanent", "early": false },
     { "cards": ["Mycosynth Lattice", "Karn, the Great Creator"], "what": "locks opponents' permanents", "early": false },
-    { "cards": ["Duskmantle Guildmage", "Mindcrank"], "what": "mills every library", "early": true }
+    { "cards": ["Duskmantle Guildmage", "Mindcrank"], "what": "mills every library", "early": true },
+    { "cards": ["Bloodthirsty Conqueror", "Sanguine Bond"], "what": "infinite drain", "early": false },
+    { "cards": ["Bloodthirsty Conqueror", "Vito, Thorn of the Dusk Rose"], "what": "infinite drain", "early": false },
+    { "cards": ["Bloodthirsty Conqueror", "Marauding Blight-Priest"], "what": "infinite drain", "early": false },
+    { "cards": ["Bloodthirsty Conqueror", "Enduring Tenacity"], "what": "infinite drain", "early": false },
+    { "cards": ["Exquisite Blood", "Enduring Tenacity"], "what": "infinite drain", "early": false },
+    { "cards": ["Professor Onyx", "Chain of Smog"], "what": "infinite drain", "early": false },
+    { "cards": ["Witherbloom Apprentice", "Chain of Smog"], "what": "infinite drain", "early": true },
+    { "cards": ["Kiki-Jiki, Mirror Breaker", "Village Bell-Ringer"], "what": "infinite hasty copies", "early": true },
+    { "cards": ["Mikaeus, the Unhallowed", "Walking Ballista"], "what": "infinite death and enter triggers", "early": false }
   ]
 }

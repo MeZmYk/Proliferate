@@ -573,7 +573,7 @@ Answer of `POST /api/curve` (everything **estimated**):
   proactiveBy2Printed,cheapSpells,cheapNotProactive,auras}`, `advice` (plain lines, compared with the baseline when present).
 - `measured`: `{fingerprint,olderList,stored,test:{games,firstProactive,manaUse,stuck,commander},practice:{...}}` from
   Test vs AI games (DeckTester) and Practice games (SandboxSupport) of this exact list (or, failing that, the newest
-  list with the same name: `olderList:true`). `manaUse.byTurn[i]` = average mana available at your main phase plus
+  list with the same name and commanders, never a default name such as "New deck": `olderList:true`). `manaUse.byTurn[i]` = average mana available at your main phase plus
   untapped land drops, and mana spent (Forge's paid mana), own turns 1-6; `pct` = sum(min(avail,spent)) / sum(avail).
 - `measuredAdvice`, `baseline` `{static,method,generated}`, `deck`.
 Measured games live in `real-curve.json` next to `records.json` (memory only on a `--quiet` server without `--records`).
@@ -619,7 +619,7 @@ include cheap on-plan cards. Styles and their bands: OptimizerStyles.java (Proli
 | `POST /api/curve/optimize/prices` | deck body + `style?` -> fetches missing Scryfall prices for the deck and the best candidates. **User action only** (the "Load prices" button) -> `{ok, fetched, requests, asked, offline?, error?}` |
 
 Plan answer: `{ok, estimated, style, goal{style,bracket,budget}, data{source,commanderKnown,sampleDecks,error?},
-adds[card], cuts[card], swaps[{out,in}], cost{total,unknown,budget?,within?}, before{rings,bracket}, after{rings,bracket},
+adds[card], cuts[card], swaps[{out,in}], cost{total,unknown,budget?,applied?,within?} (applied:false = no known price, so the budget chose nothing), cards, before{rings,bracket}, after{rings,bracket},
 text (the upgraded list, my-decks .txt layout), ladder[{bracket,name,current,direction:"down"|"here"|"up",items[card],
 cost,unknown,note}], prices{loaded,known,oldest,deckTotal}}`; `card = {name, action:"add"|"cut", does (one line), role,
 effective, ring?, ringLabel?, gain? (ring points), price? (USD, absent = unknown), why, gameChanger, onPlan,
@@ -661,7 +661,7 @@ User-Agent for Scryfall and Commander Spellbook: `Proliferate/<version> (free de
   `hash` (SHA-256 of the sorted list, 16 hex) in `spellbook-cache.json` next to records.json (kept 5 weeks for offline),
   at least 1 s between requests, 429 -> wait `Retry-After` (<= 20 s) once, else a gentle error and the old answer.
   `bracketTag` R/S/P/O/C/E/B = Ruthless/Spicy/Powerful/Oddball/Core/Exhibition/Banned; `aboutBracket` is OUR reading
-  (R,S 4; P 3; O,C 2; E 1). `almost` = combos exactly one card away (most popular 12); `almostCount` = Spellbook's count.
+  (R,S 4; P 3; O,C 2; E 1); `aboutText` is what the page shows ("4 or 5" for R,S). `almost` = combos exactly one card away (most popular 12); `almostCount` = Spellbook's count.
 - **Scryfall bulk** (ScryfallBulk): with `online`, a background refresh of `oracle_cards` (at most daily) and
   `oracle_tags` (at most weekly; one `api.scryfall.com/bulk-data` request, at most hourly retries, files from
   data.scryfall.io) into `scryfall-cards.json.gz` (name, oracle_id, edhrec_rank, game_changer, USD, purchase links; ~2 MB)

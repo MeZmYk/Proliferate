@@ -35,7 +35,12 @@ export function insights(body, force = false) {
   const key = keyOf(body);
   if (!force && memo.has(key)) return memo.get(key);
   const p = post('/api/curve/optimize/insights', { ...body, online: askOnline() })
-    .then(r => { if (!r || r.ok === false) memo.delete(key); return r; })
+    .then(r => {
+      if (!r || r.ok === false) memo.delete(key);
+      // 0.3.3 (lab audit): one offline moment stuck for as long as the page lived; half a minute later it is asked again
+      else if (r.value?.error || r.value?.offline || r.spellbook?.error) setTimeout(() => { if (memo.get(key) === p) memo.delete(key); }, 30000);
+      return r;
+    })
     .catch(e => { memo.delete(key); return { ok: false, error: e.message }; });
   if (memo.size > 20) memo.clear();
   memo.set(key, p);
@@ -68,6 +73,8 @@ export function overviewLine(r, ourBracket) {
   const b = ourBracket || (r && r.ours && r.ours.bracket);
   if (b) parts.push(`Bracket <b>${b}</b>${spellbookTag(sb) ? ` <span class="dim">(${esc(spellbookTag(sb))})</span>` : ''}`);
   if (sb && sb.ok) parts.push(`${sb.comboCount || 0} combo${sb.comboCount === 1 ? '' : 's'}`);
+  if (on && v && v.error) parts.push(`<span class="dim">today's prices could not be loaded</span>`);   // 0.3.3 (lab audit)
+  if (on && sb && !sb.ok && sb.error) parts.push('<span class="dim">combos could not be loaded</span>');
   if (!r) parts.push('<span class="spinner" aria-label="Loading deck insights"></span>');
   else if (!on) parts.push('<span class="dim">Offline estimate</span>');
   return parts.join(' <span class="dim">·</span> ');

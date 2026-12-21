@@ -2,7 +2,8 @@
 // Cached in memory and localStorage; up to 8 requests at a time (local server, answers in milliseconds).
 import { api } from './api.js';
 
-const LS_KEY = 'stackwise.cards.v1';
+const LS_KEY = 'stackwise.cards.v2';   // 0.3.3: v1 kept a guessed colour identity (Azula, Cunning Usurper read U B R)
+try { localStorage.removeItem('stackwise.cards.v1'); } catch { /* no storage */ }
 const cache = new Map();
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { stored = {}; }
@@ -66,12 +67,13 @@ function slimCard(r) {
   };
   if (r.power != null) { c.power = r.power; c.toughness = r.toughness; }
   if (r.loyalty != null) c.loyalty = r.loyalty;
+  if (r.layout) c.layout = r.layout;
   if (r.otherFace) c.otherFace = { name: r.otherFace.name, types: r.otherFace.types || [], manaCost: r.otherFace.manaCost || '' };
-  c.identity = identityOf(c, r);
+  c.identity = Array.isArray(r.identity) ? r.identity : identityOf(c, r);
   return c;
 }
 
-/** Color identity: colors plus mana symbols in the cost and rules text (approximation of the real rule). */
+/** Color identity: colors plus mana symbols in the cost and rules text (only for a server that does not send the real one: reminder text counts here). */
 function identityOf(c, r) {
   const set = new Set(c.colors);
   const text = [r.manaCost, r.oracleText, r.otherFace && r.otherFace.manaCost, r.otherFace && r.otherFace.oracleText].join(' ');
