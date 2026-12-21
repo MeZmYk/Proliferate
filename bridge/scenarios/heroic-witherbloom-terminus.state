@@ -1,0 +1,19 @@
+# 0.3.3 player report (@sterling5410): "lost a game to a board wipe that I absolutely had the mana to cast Heroic Intervention to
+# negate. The game just didn't let me tap my arcane signet or recognize the affinity from my Witherbloom, The Balancer that would
+# have reduced the cost down to one green." The opponent's main phase: they cast Terminus (put all creatures on the bottom: not matched by the old wording check). You control Witherbloom, the
+# Balancer (instants you cast have affinity for creatures) and two other creatures, so Heroic Intervention ({1}{G}) costs {G};
+# your only untapped mana is Arcane Signet (commander Meren: B/G).
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Heroic Intervention
+p0command=Meren of Clan Nel Toth|IsCommander
+p0battlefield=Witherbloom, the Balancer;Grizzly Bears;Llanowar Elves|Tapped;Arcane Signet;Swamp|Tapped;Forest|Tapped
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=40
+p1hand=Terminus
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Plains;Plains;Plains;Plains;Plains;Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

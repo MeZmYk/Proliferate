@@ -604,8 +604,19 @@ public class BridgeController extends PlayerControllerHuman {
         String fresh = newlyPlayableStop(game);   // R15 final-table: cards just made playable from exile are always shown once
         // Only stop if there is something real to do (a spell or ability Forge says we can pay for).
         // Tapping for mana alone, or spells we can't pay for, are not worth a question.
-        boolean worthAsking = false;
-        for (Playable p : playable) if (p.affordable() && !p.sa().isManaAbility()) worthAsking = true;
+        boolean worthAsking = false, anyAction = false;
+        for (Playable p : playable) {
+            if (p.sa().isManaAbility()) continue;
+            anyAction = true;
+            if (p.affordable()) worthAsking = true;
+        }
+        // 0.3.3 (Heroic Intervention vs Wrath of God): an opponent's spell that targets you or hits everyone is always asked
+        // when you hold anything you could cast or activate, whatever the affordability answer says (it can be wrong)
+        if (!worthAsking && anyAction && !game.getStack().isEmpty()) {
+            SpellAbility top = game.getStack().peekAbility();
+            if (top != null && top.getActivatingPlayer() != player
+                    && (SmartStops.targetsMine(top, player) != null || SmartStops.massReason(top, player) != null)) worthAsking = true;
+        }
         boolean practiceStop = askAfterSandbox || SandboxSupport.mustStop(game, player, false) != null;   // R10 goldfish
         askAfterSandbox = false;
         if (!worthAsking && !askAfterUndo && !practiceStop && fresh == null) {
@@ -1144,6 +1155,19 @@ public class BridgeController extends PlayerControllerHuman {
                         if (board[0] == null) board[0] = ChainPay.board(player);
                         chain = ChainPay.check(board[0], sa, player, null).verdict();
                         if (chain == ChainPay.Verdict.YES) affordable = true;
+                        // 0.3.3 (Witherbloom report): a cost change that applies only on the stack (instants you cast have
+                        // affinity) isn't in Forge's test of the card in hand: check the cost as it will be once cast
+                        int onStack = affordable ? 0 : StackCost.affinityOnStack(sa, player);
+                        if (onStack > 0) {
+                            try {
+                                forge.game.mana.ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
+                                c.decreaseGenericMana(Math.min(onStack, c.getGenericManaAmount()));
+                                ChainPay.Verdict v = ChainPay.check(board[0], sa, player, c).verdict();
+                                if (v == ChainPay.Verdict.YES) { affordable = true; chain = v; }
+                            } catch (RuntimeException e) {
+                                // only a hint
+                            }
+                        }
                     } else if (!xCost && CastBack.forgeYesButNot(player, sa, board)) {
                         // 0.2.4 payability audit: Forge's "yes" counts mana that can't pay generic costs (Jegantha, Ancient
                         // Ziggurat): Kindred Summons glowed with Forest, two Swamps and Jegantha. Not affordable, surely.

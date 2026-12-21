@@ -38,8 +38,13 @@ import forge.game.spellability.TargetChoices;
  *   - any extra steps you chose for opponents' turns
  *   - "hold priority" is on (you want to respond to your own spell, or combo)
  * Pass otherwise. Your own spell/ability on top of the stack passes (let it resolve) unless you hold.
- * "End turn" passes everything until your next turn, except things that target or attack you
+ * "End turn" passes everything until your next turn, except things that target you, hit everyone or attack you
  * (if endTurnInterrupts is on).
+ * 0.3.3 (a player's report: a Wrath of God resolved while he held Heroic Intervention and the mana for it): something that
+ * targets you or your things, hits everyone (by the ability's type: DestroyAll, SacrificeAll, ChangeZoneAll, a -X/-X to
+ * all...) or could end the game for you ALWAYS stops when you hold anything you could cast or activate right now,
+ * affordable or not, also during End turn and Resolve all: our "can you afford it" answer can be wrong, and that moment
+ * must never be skipped because of it.
  *
  * Settings come from the client: any reply may carry "smartStops": {...} (see apply()).
  */
@@ -262,8 +267,9 @@ public final class SmartStops {
         if (endTurnUntil >= 0) {
             if (myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;   // your new turn: it's over
             else {
-                if (endTurnInterrupts && worthResponding) {
-                    String why = targetedOrAttacked(game, player, top);
+                if (endTurnInterrupts) {
+                    String why = threat(player, top);   // 0.3.3: affordable or not (see the class comment)
+                    if (why == null && worthResponding) why = targetedOrAttacked(game, player, top);
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
                 noteIfTargeted(top, player);
@@ -280,21 +286,24 @@ public final class SmartStops {
         if (resolveAll) {
             if (top == null) resolveAll = false;
             else {
-                String why = worthResponding && top.getActivatingPlayer() != player ? targetsMine(top, player) : null;
+                String why = threat(player, top);   // 0.3.3: affordable or not (see the class comment)
                 if (why == null) { noteIfTargeted(top, player); return Verdict.pass("Resolve all"); }
                 resolveAll = false;
-                return Verdict.stop(whose(top) + " targets " + why + " (Resolve all was cancelled)");
+                return Verdict.stop(why + " (Resolve all was cancelled)");
             }
         }
 
         if (top != null) {
             Player caster = top.getActivatingPlayer();
             if (caster == player) return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
-            if (!worthResponding) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can afford right now"); }
             boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());
+            // 0.3.3: targeted or hit by everything: stop before (and whatever) the affordability answer says
             String targeted = stopWhenTargeted ? targetsMine(top, player) : null;
             if (targeted != null) return Verdict.stop(whose(top) + " targets " + targeted);
             if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
+            String mass = stopOnMassEffects ? massReason(top, player) : null;
+            if (mass != null) return Verdict.stop(whose(top) + " " + mass);
+            if (!worthResponding) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can afford right now"); }
             String why = interrupt(game, player, top);
             if (why != null) return Verdict.stop(why);
             // QA3 N7: on YOUR turn an opponent's trigger or spell that neither targets you/your things nor hits everyone
@@ -368,9 +377,8 @@ public final class SmartStops {
                 String t = targetsMine(top, player);
                 if (t != null) return whose(top) + " targets " + t;
             }
-            if (stopOnMassEffects && isMassEffect(top, player)) {
-                return whose(top) + " affects everyone";
-            }
+            String mass = stopOnMassEffects ? massReason(top, player) : null;
+            if (mass != null) return whose(top) + " " + mass;
         }
         if (top == null) return attackedReason(game, player, String.valueOf(game.getPhaseHandler().getPhase()));
         return null;
@@ -389,8 +397,20 @@ public final class SmartStops {
         return game.getPhaseHandler().getPlayerTurn().getName() + " attacks you with " + n + (n == 1 ? " creature" : " creatures");
     }
 
+    /**
+     * 0.3.3: an opponent's stack item that targets you or your things, hits everyone or could end the game for you (the
+     * reason, said as a stop), or null. Used where the affordability answer must not decide (End turn, Resolve all).
+     */
+    private String threat(Player player, SpellAbility top) {
+        if (top == null || top.getActivatingPlayer() == player) return null;
+        String t = stopWhenTargeted ? targetsMine(top, player) : null;
+        if (t != null) return whose(top) + " targets " + t;
+        String mass = stopOnMassEffects ? massReason(top, player) : null;
+        return mass == null ? null : whose(top) + " " + mass;
+    }
+
     /** Name of the first thing of yours the stack object (or its sub-abilities) targets, or null. */
-    private static String targetsMine(SpellAbility sa, Player me) {
+    static String targetsMine(SpellAbility sa, Player me) {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             TargetChoices tc = s.getTargets();
             if (tc == null) continue;
@@ -406,6 +426,68 @@ public final class SmartStops {
     private static final java.util.regex.Pattern MASS = java.util.regex.Pattern.compile(
             "(destroy|exile|return|sacrifice)s? (all|each)\\b|(all|each) (other )?(creatures?|permanents?|nonland permanents?|artifacts?|enchantments?|planeswalkers?|lands?)\\b.{0,40}(get -|gets -|are destroyed|is destroyed|damage)|deals? \\S+ damage to each (creature|player|opponent)|each (player|opponent) sacrifices|each (player|opponent) discards|all creatures get -|each creature gets -",
             java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 0.3.3: "affects everyone" / "could end the game for you" for an opponent's stack item, or null. By the ability's type
+     * first (sturdier than its wording): DestroyAll, DamageAll, SacrificeAll, Balance, ChangeZoneAll from the battlefield
+     * (Terminus, Farewell, Evacuation), PumpAll with a minus (Toxic Deluge), Sacrifice by each player; "you win the game"
+     * and life loss for you that is at least your life. Charms, Repeat, RepeatEach and Branch keep their effects in extra
+     * sub-abilities (Cataclysm, Tragic Arrogance): those are walked too. Then the old wording check.
+     */
+    static String massReason(SpellAbility sa, Player me) {
+        java.util.ArrayDeque<SpellAbility> todo = new java.util.ArrayDeque<>();
+        java.util.Set<SpellAbility> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        todo.add(sa);
+        while (!todo.isEmpty()) {
+            SpellAbility s = todo.poll();
+            if (s == null || !seen.add(s) || seen.size() > 60) continue;
+            if (s.getSubAbility() != null) todo.add(s.getSubAbility());
+            try {
+                for (SpellAbility x : s.getAdditionalAbilities().values()) todo.add(x);
+                for (java.util.List<? extends SpellAbility> l : s.getAdditionalAbilityLists().values()) todo.addAll(l);
+            } catch (RuntimeException e) {
+                // older scripts: the chain is enough
+            }
+            forge.game.ability.ApiType api = s.getApi();
+            if (api == null) continue;
+            switch (api) {
+                case DestroyAll, DamageAll, SacrificeAll, Balance -> { if (canHit(s, me)) return "affects everyone"; }
+                case ChangeZoneAll -> {
+                    String from = s.getParamOrDefault("Origin", "");
+                    if (from.contains("Battlefield") && canHit(s, me)) return "affects everyone";
+                }
+                case PumpAll -> {
+                    if ((s.getParamOrDefault("NumAtt", "").startsWith("-") || s.getParamOrDefault("NumDef", "").startsWith("-")) && canHit(s, me))
+                        return "affects everyone";
+                }
+                case Sacrifice -> {
+                    String who = s.getParamOrDefault("Defined", "");
+                    if (who.contains("Player") || who.contains("Opponent")) return "affects everyone";
+                }
+                case WinsGame -> { if (s.getActivatingPlayer() != me) return "would win the game"; }
+                case LoseLife -> {
+                    String who = s.getParamOrDefault("Defined", "");
+                    if (who.contains("Player") || who.contains("Opponent")) {
+                        try {
+                            int n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
+                            if (n >= me.getLife() && me.canLoseLife()) return "could end the game for you (lose " + n + " life)";
+                        } catch (RuntimeException e) {
+                            // unknown amount: not a stop by itself
+                        }
+                    }
+                }
+                default -> { }
+            }
+        }
+        return isMassEffect(sa, me) ? "affects everyone" : null;
+    }
+
+    /** A board-wide effect limited to creatures (ValidCards / ChangeType / Valid) only matters if you have creatures. */
+    private static boolean canHit(SpellAbility s, Player me) {
+        String valid = s.getParamOrDefault("ValidCards", s.getParamOrDefault("ChangeType", s.getParamOrDefault("Valid", "")));
+        if (valid.startsWith("Creature") && !valid.contains(",") && me.getCreaturesInPlay().isEmpty()) return false;
+        return true;
+    }
 
     /** Heuristic: THIS stack item hits everyone's board (wipes, "each player sacrifices", "damage to each creature"). */
     private static boolean isMassEffect(SpellAbility sa, Player me) {
