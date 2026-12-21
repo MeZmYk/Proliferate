@@ -283,7 +283,7 @@ final class LabQaTests {
             LiveTests.check(!pw.contains("Oath of Teferi") && !pw.contains("Deepglow Skate"), "Planeswalker Party keeps its staples: " + pw);
 
             // optimize #10: planning again on the saved version does not cut what was just added
-            for (String n : new String[] { "Deadly Disguise", "Mutant Menace", "Urza's Iron Alliance", "Sliver Swarm" }) {
+            for (String n : new String[] { "Deadly Disguise", "Cavalry Charge", "Draconic Rage", "Desert Bloom" }) {
                 JsonObject one = OptimizerPlan.plan(precon(n), data, null, 4, null);
                 JsonObject two = OptimizerPlan.plan(pasted(one.get("text").getAsString()), data, null, 4, null);
                 java.util.List<String> back = names(two, "cuts");
