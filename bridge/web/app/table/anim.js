@@ -5,6 +5,7 @@
 // (localStorage "play.speed": 0.5, 1, 2 or 0 = instant) and prefers-reduced-motion.
 
 import { el, fmtNum } from './util.js';
+import { reducedMotion } from './commander-fx.js';
 
 export function createAnimator(root, fxLayer, signal) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -16,7 +17,10 @@ export function createAnimator(root, fxLayer, signal) {
 
   function readSpeed() {
     const v = Number(localStorage.getItem('play.speed'));
-    return [0, 0.5, 1, 2].includes(v) && localStorage.getItem('play.speed') !== null ? v : 1;
+    if ([0, 0.5, 1, 2].includes(v) && localStorage.getItem('play.speed') !== null) return v;
+    // 0.3.3 (formats audit #6): never set at the table: Settings › Animation speed
+    try { const a = Number(JSON.parse(localStorage.getItem('app.settings') || '{}').animSpeed); if ([0, 0.5, 1, 2].includes(a)) return a; } catch { /* default */ }
+    return 1;
   }
   function setSpeed(v) { speed = v; try { localStorage.setItem('play.speed', String(v)); } catch { /* ignore */ } }
 
@@ -28,7 +32,8 @@ export function createAnimator(root, fxLayer, signal) {
     return Math.round(d);
   }
   const instant = () => speed === 0;
-  const calm = () => reduced.matches;                  // reduced motion: crossfades only, no shake
+  // reduced motion: crossfades only, no shake. 0.3.3 (formats audit #7): Settings › Reduced motion (On / Off / System) wins
+  const calm = () => { try { return reducedMotion(); } catch { return reduced.matches; } };
 
   /** Run fn now if instant, else queue it. fn returns its visual length in ms. Never blocks the game. */
   function enqueue(fn, label = '') {

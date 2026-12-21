@@ -44,6 +44,8 @@ import java.util.List;
  *                      answer it
  *   payLeftovers       payment audit: Deadly Dispute with only a Treasure is not castable; Utopia Sprawl's extra mana counts;
  *                      convoke on the opponent's turn
+ *   unfinishedDeck     formats audit #5: the check gives a reason ("legality") for a 6-card Constructed and a 7-card Commander
+ *                      deck (the Play screen asks "Play it anyway?"), and none for a normal precon list
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -633,5 +635,25 @@ final class Reliability033Tests {
         JsonObject co = cd == null ? null : option(cd, "Cast Clever Concealment");
         if (co == null) dump("convoke", c, 6);
         LiveTests.check(co != null && !co.has("affordable"), "on their turn, convoke (four creatures, no lands) pays Clever Concealment: " + co);
+    }
+
+    static void unfinishedDeck() throws Exception {
+        forge.deck.Deck mm = FormatTests.precon("Mutant Menace");
+        StringBuilder full = new StringBuilder("Commander\n1 " + mm.getCommanders().get(0).getName() + "\nDeck\n");
+        for (var e : mm.getMain()) full.append(e.getValue()).append(' ').append(e.getKey().getName()).append('\n');
+        JsonObject a = TesterServer.check(req(full.toString(), "commander"));
+        LiveTests.check(a.get("ok").getAsBoolean() && a.get("legality").isJsonNull(), "a precon's list is a legal Commander deck (no question): " + a.get("legality"));
+        JsonObject b = TesterServer.check(req("6 Mountain\n", "constructed"));
+        LiveTests.check(b.get("ok").getAsBoolean() && !b.get("legality").isJsonNull(), "a 6-card Constructed deck has a reason: " + b.get("legality"));
+        JsonObject c = TesterServer.check(req("Commander\n1 " + mm.getCommanders().get(0).getName() + "\nDeck\n6 Island\n", "commander"));
+        LiveTests.check(c.get("ok").getAsBoolean() && !c.get("legality").isJsonNull(), "a 7-card Commander deck has a reason: " + c.get("legality"));
+        System.out.println("  reasons: " + b.get("legality") + " | " + c.get("legality"));
+    }
+
+    private static JsonObject req(String text, String format) {
+        JsonObject r = new JsonObject();
+        r.addProperty("text", text);
+        r.addProperty("format", format);
+        return r;
     }
 }

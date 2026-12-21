@@ -33,7 +33,7 @@ export function likelyFormat(r) {
   const cmds = (r.commanders || []).filter(Boolean);
   if (!cmds.length) return null;
   const size = typeof r.mainCards === 'number' ? r.mainCards + cmds.length : r.cards;
-  if (!(size <= 64)) return null;
+  if (!(size >= 55 && size <= 64)) return null;   // 0.3.3 (formats audit #5): a 7-card Commander deck is unfinished, not Brawl
   const illegal = /illegal commander/i.test(String(r.legality || '')) || (r.issues || []).some(i => /illegal commander/i.test(String(i && i.text || '')));
   return illegal && cmds.length === 2 ? 'oathbreaker' : 'brawl';
 }

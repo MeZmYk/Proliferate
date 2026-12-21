@@ -677,6 +677,16 @@ export async function render(view, params = {}) {
    * that is no planeswalker in Oathbreaker). Such a game used to start without a word. Forge does play it, so ask.
    */
   async function legalOk(r, name, precon = false) {
+    // 0.3.3 (formats audit #5): Commander and Constructed too. A 6-card Constructed deck lost on turn 1 (empty library)
+    // and a 70-card or off-colour Commander deck started without a word: Forge's own reason ("legality"), same question.
+    // The banned list has its own check (bannedOk) and a precon is legal.
+    if (r && !precon && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
+      if (anyway === st.format) return;
+      const ok = await confirmDialog(`Not a legal ${fullLabel(st.format)} deck`,
+        `${name} ${String(r.legality).trim().replace(/[.!?]$/, '')}. Forge can still play it as a casual game.`, 'Play it anyway');   // Forge: "should have at least 60 cards"
+      if (!ok) throw new Error(`${name} is not a legal ${fullLabel(st.format)} deck yet: fix it in the Deck Lab, or pick another deck.`);
+      return;
+    }
     if (!r || r.formatLegal !== false || !r.formatNote) return;
     if (anyway === st.format) return;   // R15 shell-polish: "Play it anyway" already chosen under the deck picker
     const what = String(r.formatNote).replace(/^Not legal yet\.\s*/, '');

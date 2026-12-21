@@ -37,7 +37,9 @@ export function render(view, params = {}) {
   const owner = ownerMode(params);
   const play = loadPlaySettings();
   const app = loadAppSettings();
-  const remembered = Object.keys(play.remembered || {}).length + Object.keys(play.rememberedOrders || {}).length;
+  // 0.3.3 (formats audit #8): "Always target X" and "Always let X resolve" are remembered answers too
+  const remembered = Object.keys(play.remembered || {}).length + Object.keys(play.rememberedOrders || {}).length
+    + Object.keys(play.rememberedTargets || {}).length + ((play.stops && play.stops.yieldTo) || []).length;
 
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1><p>Changes save instantly and apply to the next game (the table also reads them live).</p></div>
@@ -176,6 +178,8 @@ export function render(view, params = {}) {
     if (!b) return;
     const key = g.dataset.seg;
     app[key] = key === 'animSpeed' ? Number(b.dataset.v) : b.dataset.v;
+    // 0.3.3 (formats audit #6): the table's cards move at the table's own speed ("play.speed"): Settings sets it too
+    if (key === 'animSpeed') { try { localStorage.setItem('play.speed', String(app.animSpeed)); } catch { /* blocked */ } }
     g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     saveApp();
   }));
@@ -205,7 +209,9 @@ export function render(view, params = {}) {
   // data
   $('#forget').onclick = async () => {
     if (!await confirmDialog('Forget remembered answers?', `The table will ask again for the ${remembered} answer${remembered === 1 ? '' : 's'} it remembered.`, 'Forget all', 'danger')) return;
-    play.remembered = {}; play.rememberedOrders = {}; savePlay();
+    play.remembered = {}; play.rememberedOrders = {}; play.rememberedTargets = {};
+    if (play.stops) play.stops.yieldTo = [];
+    savePlay();
     $('#remCount').textContent = '0 remembered.'; $('#forget').disabled = true;
     toast('Remembered answers cleared.', 'good');
   };
@@ -214,7 +220,11 @@ export function render(view, params = {}) {
     // R15 screens-settings: remembered answers have their own "Forget all" (with a count and its own question); Reset
     // used to wipe them too without saying so. They are kept.
     const kept = loadPlaySettings();
-    savePlaySettings({ ...structuredClone(PLAY_DEFAULTS), remembered: kept.remembered || {}, rememberedOrders: kept.rememberedOrders || {} });
+    // 0.3.3 (formats audit #8): remembered targets and "always let resolve" are remembered answers too: kept as well
+    const fresh = { ...structuredClone(PLAY_DEFAULTS), remembered: kept.remembered || {}, rememberedOrders: kept.rememberedOrders || {}, rememberedTargets: kept.rememberedTargets || {} };
+    if (kept.stops && kept.stops.yieldTo) fresh.stops.yieldTo = kept.stops.yieldTo;
+    savePlaySettings(fresh);
+    try { localStorage.removeItem('play.speed'); } catch { /* blocked */ }   // 0.3.3 (formats audit #6): the table's own speed too
     saveAppSettings({ ...APP_DEFAULTS });
     resetAudio();
     applyAppSettings();
