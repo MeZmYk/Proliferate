@@ -53,11 +53,19 @@ export async function downloadUpdate() {
   return r;
 }
 
+/** 0.3.3: what a restart would end, in words for the dialogs ("" = nothing): a game, a running test, a tournament. */
+export async function endsNow() {
+  const on = (s, states) => !!s && states.includes(s.status);
+  const [game, test, event] = await Promise.all(['/api/game/status', '/api/status', '/api/tournament/status'].map(u => get(u).catch(() => null)));
+  return (game && game.running ? 'A game is in progress: it will end. ' : '')
+    + (on(test, ['running', 'starting', 'cancelling']) ? `A Deck Lab test is running${test.total ? ` (${test.done} of ${plural(test.total, 'game')})` : ''}: it will stop, and the finished games are saved. ` : '')
+    + (on(event, ['running', 'starting', 'paused']) ? `A tournament is running (${event.gamesDone} of ${plural(event.gamesTotal, 'game')}): it will stop, and the finished games are saved in Past runs. ` : '');
+}
+
 export async function applyUpdate(version) {
-  let playing = false;
-  try { playing = !!(await get('/api/game/status')).running; } catch { /* no game info */ }
+  const ends = await endsNow();
   const ok = await confirmDialog(`Restart to update to ${version}?`,
-    (playing ? 'A game is in progress: it will end. ' : '') + 'Proliferate closes, installs the new version (your decks, results and settings are kept) and opens again. This takes up to a minute.',
+    ends + 'Proliferate closes, installs the new version (your decks, results and settings are kept) and opens again. This takes up to a minute.',
     'Restart to update');
   if (!ok) return;
   const r = await post('/api/update/apply', {});
@@ -71,10 +79,9 @@ export async function applyUpdate(version) {
 /** 2026-12-18 (owner): "Restart now" after a card update: the launcher starts the server again (the new cards go in as
  *  it starts) and this page reloads when it answers. Without the launcher (a dev server) it says to restart by hand. */
 export async function restartApp() {
-  let playing = false;
-  try { playing = !!(await get('/api/game/status')).running; } catch { /* no game info */ }
+  const ends = await endsNow();
   const ok = await confirmDialog('Restart Proliferate now?',
-    (playing ? 'A game is in progress: it will end. ' : '') + 'Proliferate restarts and installs the new cards. Your decks, results and settings are kept. This takes about a minute.',
+    ends + 'Proliferate restarts and installs the new cards. Your decks, results and settings are kept. This takes about a minute.',
     'Restart now');
   if (!ok) return;
   const r = await post('/api/app/restart', {});
@@ -87,7 +94,7 @@ export async function restartApp() {
   const tick = async () => {
     try {
       const st = await fetch('/api/status', { cache: 'no-store' });
-      if (st.ok && (wentDown || Date.now() - started > 8000)) { location.reload(); return; }
+      if (st.ok && (wentDown || Date.now() - started > (ends ? 30000 : 8000))) { location.reload(); return; }
     } catch { wentDown = true; }
     if (Date.now() - started > 6 * 60 * 1000) {
       document.querySelector('#restartVeil .panel').innerHTML = '<h2>Still starting…</h2><p class="dim">If nothing happens, close this window and start Proliferate again.</p>';

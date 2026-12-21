@@ -24,6 +24,7 @@ import forge.game.zone.ZoneType;
  *          played a land that turn, whether they still had one in hand, mana sources (lands + other permanents
  *          with a mana ability, e.g. Sol Ring or Llanowar Elves; each counted once), the colors those can make,
  *          and cards in hand
+ *   castOwn: names of the spells the player cast that are the player's own cards
  *   drawn: card names that went from library to hand after the game started (draws, also tutors)
  *   commanderCast: their own turn number when they first cast their commander (absent if never)
  *   commander and engine (added 2026-12-09): each turn entry also has cmdOut (commander on the battlefield), cmdReady
@@ -99,6 +100,13 @@ public class ManaWatcher {
             Player p = game.getPlayer(c.si().getActivatingPlayer());
             if (!of(p).has("commanderCast")) of(p).addProperty("commanderCast", Math.max(1, ownTurns.getOrDefault(p.getName(), 1)));
             add(of(p), "cmdCasts", 1);
+        }
+        // 0.3.3: the spells each player cast from among their own cards ("Your cards" in the deck tester's report)
+        if (event instanceof forge.game.event.GameEventSpellAbilityCast c && c.sa().isSpell() && c.sa().getHostCard() != null
+                && c.si() != null && c.si().getActivatingPlayer() != null && c.si().getActivatingPlayer().equals(c.sa().getHostCard().getOwner())) {
+            JsonObject o = of(game.getPlayer(c.si().getActivatingPlayer()));
+            if (!o.has("castOwn")) o.add("castOwn", new JsonArray());
+            o.getAsJsonArray("castOwn").add(c.sa().getHostCard().getName());
         }
         // abilities put on the stack (activated, non-mana, and triggered), by card; the commander's activations
         // (mana abilities never use the stack, so every non-spell here is an activated or a triggered ability)

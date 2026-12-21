@@ -65,6 +65,14 @@ public final class AppServer {
     /** 2026-12-18: started by the Proliferate launcher (--restartable true), which restarts the server on RESTART_EXIT. */
     static volatile boolean restartable;
 
+    /** 0.3.3: stops a running Test vs AI or tournament and saves its finished games (TesterServer.stopTestForExit); every
+     *  way the app ends itself (Restart now, Restart to update, Quit) calls it first. */
+    volatile Runnable stopTests = () -> { };
+
+    private void endTests() {
+        try { stopTests.run(); } catch (Throwable e) { System.err.println("stopping the test: " + e); }
+    }
+
     static final String WS_HOST = "127.0.0.1";
     static final int DEFAULT_WS_PORT = 7779;
 
@@ -144,6 +152,7 @@ public final class AppServer {
                     }
                     stop("Proliferate is restarting.");
                 } finally {
+                    endTests();
                     System.out.println("App server: restart requested, exiting with " + ProliferateMain.RESTART_EXIT + ".");
                     Platform.exit(ProliferateMain.RESTART_EXIT);
                 }
@@ -164,6 +173,7 @@ public final class AppServer {
                     }
                     stop("The app was closed.");
                 } finally {
+                    endTests();
                     System.out.println("App server: quit requested, exiting.");
                     Platform.exit(0);   // R21 android: System.exit on the desktop; the phone closes its window instead
                 }
@@ -173,7 +183,7 @@ public final class AppServer {
             // R21 android: no self-update or card download on the phone (a new APK brings both; plan A13, 3.5)
             json(ex, error("On the phone, updates come with a new version of the app."));
         } else if (path.startsWith("/api/update/")) {   // automatic updates: AppUpdate (docs/APP-API.md "Automatic updates")
-            JsonObject out = AppUpdate.api(ex, path, method, () -> stop("Proliferate is restarting to update."));
+            JsonObject out = AppUpdate.api(ex, path, method, () -> { try { stop("Proliferate is restarting to update."); } finally { endTests(); } });
             if (out == null) return false;
             json(ex, out);
         } else if (path.startsWith("/api/online/") && !Release.onlineEnabled()) {
@@ -837,7 +847,7 @@ public final class AppServer {
         if (spec.isJsonPrimitive()) {
             String s = spec.getAsString().trim();
             d = new JsonObject();
-            if (s.toLowerCase().startsWith("random")) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
+            if (DeckTester.isRandom(s)) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
             else if (s.startsWith("precon:")) d.addProperty("precon", s.substring(7));
             else d.addProperty("file", s);
         } else {

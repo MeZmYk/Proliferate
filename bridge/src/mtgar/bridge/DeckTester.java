@@ -149,6 +149,15 @@ public final class DeckTester {
         return out;
     }
 
+    /**
+     * 0.3.3: only "random" and "random:<colors>" mean a random precon. A deck of yours called "Random Goblins.txt" used to
+     * be swapped for a random precon without a word (every check read "starts with random"). A file name cannot hold a ':'.
+     */
+    static boolean isRandom(String spec) {
+        String s = spec == null ? "" : spec.trim();
+        return s.equalsIgnoreCase("random") || s.regionMatches(true, 0, "random:", 0, 7);
+    }
+
     /** Turn a spec into a deck. random specs pick with the given Random. Throws with a clear message on problems. */
     Deck resolve(String spec, Random random) {
         return resolve(spec, random, null);
@@ -157,7 +166,7 @@ public final class DeckTester {
     /** Same; a random spec never picks the precon named notThis (the deck under test), unless it is the only one with the colors. */
     Deck resolve(String spec, Random random, String notThis) {
         String s = spec.trim();
-        if (s.toLowerCase().startsWith("random")) {
+        if (isRandom(s)) {
             String colors = s.contains(":") ? s.substring(s.indexOf(':') + 1).trim() : "";
             List<String> pool = randomPool(colors, notThis);
             if (pool.isEmpty()) throw new IllegalArgumentException("no precon has the colors " + colors);
@@ -207,7 +216,14 @@ public final class DeckTester {
     /** One finished game, as the reports need it. */
     record GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
                       List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
-                      JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {}
+                      JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early,
+                      List<Integer> ownTurns) {   // 0.3.3: turns each seat really began (null = not known: worked out from the game's turns)
+        GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
+                   List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
+                   JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {
+            this(game, seed, decks, winner, turns, timeout, how, lostTurn, yourCasts, error, yourStats, yourColors, seconds, wallLimit, early, null);
+        }
+    }
 
     /** Run all games, write the results folder, return the summary. */
     public JsonObject run() throws Exception {
@@ -254,7 +270,7 @@ public final class DeckTester {
         progress.startedMs = System.currentTimeMillis();
         if (!progress.cancelled) progress.status = "running";
         // Resolve the fixed decks now, so a bad deck fails before any game runs.
-        for (String spec : cfg.seats) if (!spec.trim().toLowerCase().startsWith("random")) resolve(spec, null);
+        for (String spec : cfg.seats) if (!isRandom(spec)) resolve(spec, null);
         String[] names = new String[cfg.seats.size()];
         names[0] = "You";
         for (int i = 1; i < names.length; i++) names[i] = "Opponent " + i;
@@ -284,9 +300,11 @@ public final class DeckTester {
                     return null;
                 }
                 GameRecord rec = playOne(game, seed, names);
-                if (progress.cancelled) return null;
-                records.add(rec);
-                progress.done++;
+                synchronized (records) {   // 0.3.3: counted and kept in one step (two games finishing at once lost one from the counter)
+                    if (progress.cancelled) return null;
+                    records.add(rec);
+                    progress.done++;
+                }
                 return null;
             }));
             if (progress.cancelled) futures.get(futures.size() - 1).cancel(true);
@@ -301,22 +319,22 @@ public final class DeckTester {
         pool.shutdown();
         if (progress.cancelled) {
             // QA R2-17: a cancelled run still reports the games that finished (status "cancelled", summary.partial)
-            List<GameRecord> finished = new ArrayList<>(records);
+            List<GameRecord> finished;
+            synchronized (records) { finished = new ArrayList<>(records); }
             if (finished.isEmpty()) {
                 progress.status = "cancelled";
                 return new JsonObject();
             }
             finished.sort((a, b) -> Integer.compare(a.game(), b.game()));
             try {
-                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs);
-                summary.addProperty("partial", true);
-                summary.addProperty("gamesPlanned", cfg.games);
+                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs, true);
                 if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17
                 storeCurve(finished);   // R10 real curve
                 progress.summary = summary;
                 progress.resultsDir = summary.get("resultsDir").getAsString();
             } catch (Exception e) {
-                // no report after all: the run stays "cancelled" without a summary
+                // no report after all: the run stays "cancelled" without a summary, and says why (0.3.3)
+                progress.error = "The " + finished.size() + " finished games could not be saved: " + (e.getMessage() == null ? e : e.getMessage());
             }
             progress.status = "cancelled";
             return progress.summary == null ? new JsonObject() : progress.summary;
@@ -337,7 +355,7 @@ public final class DeckTester {
         if (cfg.houseRules) return;   // 2026-12-17: house-rules games stay out of the deck's measured games and win rate
         try {
             String spec = cfg.seats.get(0).trim();
-            if (!spec.toLowerCase().startsWith("random")) CurveStats.recordRun(resolve(spec, null), recs);
+            if (!isRandom(spec)) CurveStats.recordRun(resolve(spec, null), recs);
         } catch (RuntimeException e) {
             System.err.println("Real curve: " + e);
         }
@@ -381,12 +399,16 @@ public final class DeckTester {
                 if (i != winner && how.get(i) == null) how.set(i, early ? "behind at early end" : timeout ? "timeout/draw" : "draw");
             }
             List<String> casts = new ArrayList<>();
-            JsonObject cast = r.getAsJsonObject("cast");
-            if (cast.has("You")) for (JsonElement e : cast.getAsJsonArray("You")) casts.add(e.getAsString());
             JsonObject stats = r.getAsJsonObject("stats");
+            // 0.3.3: only cards you own ("Your cards" listed opponents' cards you cast with a steal effect)
+            JsonObject you = stats.has("You") ? stats.getAsJsonObject("You") : new JsonObject();
+            if (you.has("castOwn")) for (JsonElement e : you.getAsJsonArray("castOwn")) casts.add(e.getAsString());
+            List<Integer> ownTurns = new ArrayList<>();
+            JsonObject took = r.getAsJsonObject("playerStats");
+            for (String n : names) ownTurns.add(Math.max(1, took.getAsJsonObject(n).get("turns").getAsInt()));
             return new GameRecord(game, seed, decks, winner, r.get("turns").getAsInt(), timeout, how, lostTurn, casts, null,
-                    stats.has("You") ? stats.getAsJsonObject("You") : new JsonObject(), colors(seats.get(0).deck()),
-                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early);
+                    you, colors(seats.get(0).deck()),
+                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early, ownTurns);
         } catch (Exception e) {
             while (decks.size() < names.length) decks.add("?");
             return new GameRecord(game, seed, decks, -1, 0, false, Collections.nCopies(names.length, "error"),
@@ -470,5 +492,23 @@ public final class DeckTester {
 
     static void write(Path p, String text) throws java.io.IOException {
         Files.writeString(p, text, StandardCharsets.UTF_8);
+    }
+
+    /** Same through a temp file, so a crash or a power cut leaves the old file or the new one, never half of one. */
+    static void writeSafe(Path p, String text) throws java.io.IOException {
+        Path tmp = p.resolveSibling(p.getFileName() + ".tmp");
+        write(tmp, text);
+        for (int i = 0; ; i++) {
+            try {
+                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (java.io.IOException e) {   // a virus scanner or Past runs has the file open for a moment (Windows)
+                if (i >= 5) throw e;
+                try { Thread.sleep(100); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw e; }
+            }
+        }
     }
 }

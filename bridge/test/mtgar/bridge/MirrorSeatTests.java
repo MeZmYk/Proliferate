@@ -17,6 +17,9 @@ import com.google.gson.JsonObject;
  *   labTilesSumToGames   the summary's "you" (what the Deck Lab tiles read) counts your seat only: won + lost + draw =
  *                        games, won = yourWins, even when an opponent seat played the same deck (synthetic games, no Forge)
  *   randomSkipsYourDeck  a random opponent never picks the precon under test (it is in the pool, so this is not empty-true)
+ *   reportCounting       0.3.3: everyone left losing at once is a draw for them (rule 104.4a); win and loss rounds are the
+ *                        deck's own turns; two opponents on one deck count a game once; a stopped run is saved as partial
+ *   stolenCardsNotYours  0.3.3: "Your cards" leaves out opponents' cards you cast (Etali), and own turns add up to the game's
  */
 final class MirrorSeatTests {
     private MirrorSeatTests() {}
@@ -75,6 +78,63 @@ final class MirrorSeatTests {
             JsonObject o = e.getAsJsonObject();
             if (o.get("deck").getAsString().equals("Mine")) LiveTests.check(o.get("games").getAsInt() == 8, "the deck's row counts both seats: " + o);
         }
+    }
+
+    static void reportCounting() throws Exception {
+        DeckTester.Config cfg = new DeckTester.Config();
+        cfg.games = 10;
+        cfg.seats.addAll(List.of("a.txt", "b.txt", "c.txt", "b2.txt"));
+        cfg.results = Files.createTempDirectory("report-counting").toString();
+        List<String> d = List.of("A", "B", "C", "B");   // two opponents play deck B
+        String dead = "noncombat damage or life loss";
+        List<DeckTester.GameRecord> recs = new ArrayList<>();
+        // D dies on turn 20, then A, B and C die together on turn 40: a draw for those three
+        recs.add(game(1, d, -1, 40, false, false, new String[] { dead, dead, dead, "combat damage" }, new Integer[] { 40, 40, 40, 20 }, null));
+        // the round cap: A is out, the others are still in: A lost, they drew
+        recs.add(game(2, d, -1, 100, true, false, new String[] { "poison", "timeout/draw", "timeout/draw", "timeout/draw" }, new Integer[] { 30, null, null, null }, null));
+        // A wins on its own 12th turn; the game's turn 36 / 4 players would read round 9
+        recs.add(new DeckTester.GameRecord(3, 3, d, 0, 36, false, Arrays.asList(null, "combat damage", "combat damage", "combat damage"), Arrays.asList(null, 12, 20, 36),
+                List.of(), null, new JsonObject(), "", 1.0, false, false, List.of(12, 3, 6, 11)));
+        // the second B wins
+        recs.add(game(4, d, 3, 40, false, false, new String[] { "combat damage", "combat damage", "combat damage", null }, new Integer[] { 40, 20, 30, null }, null));
+        JsonObject s = Report.write(cfg, recs, 1000, true);
+        JsonObject a = s.getAsJsonArray("seats").get(0).getAsJsonObject(), last = s.getAsJsonArray("seats").get(3).getAsJsonObject();
+        LiveTests.check(a.get("draws").getAsInt() == 1 && a.get("losses").getAsInt() == 2 && a.get("wins").getAsInt() == 1, "A: 1 won, 2 lost, 1 draw (dying together): " + a);
+        LiveTests.check(last.get("draws").getAsInt() == 1 && last.get("losses").getAsInt() == 2, "seat 4 died earlier in game 1 (a loss) and drew at the cap: " + last);
+        LiveTests.check(a.get("avgWinTurn").getAsDouble() == 12, "the winning round is the deck's own turn: " + a.get("avgWinTurn"));
+        LiveTests.check(s.getAsJsonArray("seats").get(1).getAsJsonObject().get("avgLossTurn").getAsDouble() == 4, "so is the losing round (own 3rd turn; turn 20 / 4 = 5 when not known): " + s.getAsJsonArray("seats").get(1));
+        int games = 0;
+        for (var e : s.getAsJsonArray("headToHead")) {
+            JsonObject o = e.getAsJsonObject();
+            if (!o.get("opponent").getAsString().equals("B")) continue;
+            games = o.get("games").getAsInt();
+            LiveTests.check(o.get("yourWins").getAsInt() == 1 && o.get("theirWins").getAsInt() == 1 && o.get("otherOrDraw").getAsInt() == 2, "vs B: you 1, they 1, else 2: " + o);
+        }
+        LiveTests.check(games == 4, "4 games against deck B, though it sat in two seats: " + games);
+        var dir = java.nio.file.Path.of(s.get("resultsDir").getAsString());
+        JsonObject saved = com.google.gson.JsonParser.parseString(Files.readString(dir.resolve("summary.json"))).getAsJsonObject();
+        LiveTests.check(saved.get("partial").getAsBoolean() && saved.get("gamesPlanned").getAsInt() == 10 && Files.readString(dir.resolve("report.md")).contains("4 of 10 planned games"),
+                "a stopped run is saved as partial");
+        LiveTests.check(!Report.write(cfg, recs, 1000).has("partial"), "a complete one is not");
+        LiveTests.check(!s.get("resultsDir").equals(Report.write(cfg, recs, 1000).get("resultsDir")), "two reports in the same second get two folders");
+    }
+
+    static void stolenCardsNotYours() throws Exception {
+        var mine = DeckImport.parse("Etali", "Commander\n1 Etali, Primal Storm\n\nDeck\n1 Sol Ring\n98 Mountain\n", true, List.of()).deck();
+        var theirs = DeckImport.parse("Books", "Commander\n1 Kozilek, Butcher of Truth\n\nDeck\n70 Divination\n29 Island\n", true, List.of()).deck();
+        JsonObject r = null;
+        for (long seed = 1; seed <= 4; seed++) {   // until Etali attacked and cast something of theirs
+            r = LiveGame.play(null, List.of(LiveGame.Seat.ai("You", mine), LiveGame.Seat.ai("Opponent 1", theirs)), seed, null, forge.game.GameType.Commander, 36, 300,
+                    new Shortcuts.Options(false, false, 1, false));
+            if (r.getAsJsonObject("cast").has("You") && r.getAsJsonObject("cast").get("You").toString().contains("Divination")) break;
+        }
+        String cast = r.getAsJsonObject("cast").get("You").toString(), own = r.getAsJsonObject("stats").getAsJsonObject("You").get("castOwn").toString();
+        System.out.println("  you cast " + cast + "; your own: " + own);
+        LiveTests.check(cast.contains("Divination"), "you cast an opponent's card in this game");
+        LiveTests.check(own.contains("Etali") && !own.contains("Divination"), "only your own cards count as yours");
+        int turns = 0;
+        for (var e : r.getAsJsonObject("playerStats").entrySet()) turns += e.getValue().getAsJsonObject().get("turns").getAsInt();
+        LiveTests.check(turns == r.get("turns").getAsInt(), "every turn of the game is one player's own turn: " + turns + " of " + r.get("turns"));
     }
 
     static void randomSkipsYourDeck() throws Exception {

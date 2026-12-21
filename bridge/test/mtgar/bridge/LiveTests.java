@@ -72,6 +72,10 @@ public class LiveTests {
         run("aiVsAiSeatStandings", only, AiVsAiTests::aiVsAiSeatStandings);      // 0.3.2: one standings row per seat, mirrors included (AiVsAiTests)
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
+        run("reportCounting", only, MirrorSeatTests::reportCounting);            // 0.3.3: all lose at once = a draw, own turns, two opponents on one deck
+        run("stolenCardsNotYours", only, MirrorSeatTests::stolenCardsNotYours);  // 0.3.3: "Your cards" lists only your own cards
+        run("randomNamedDeck", only, AiVsAiTests::randomNamedDeck);              // 0.3.3: a deck called "Random ..." is that deck, not a random precon
+        run("cancelledGamesStop", only, AiVsAiTests::cancelledGamesStop);        // 0.3.3: cancelled games end; another game goes on
         run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named
@@ -119,6 +123,12 @@ public class LiveTests {
         run("tournamentRefusals", only, TournamentTests::tournamentRefusals);
         run("tournamentLiveSmall", only, TournamentTests::tournamentLiveSmall);
         run("tournamentCancel", only, TournamentTests::tournamentCancel);
+        run("tournamentCancelKeepsGames", only, TournamentTests::tournamentCancelKeepsGames);   // 0.3.3: 3 games per pod, cancelled part-way
+        run("tournamentWindowClosed", only, TournamentTests::tournamentWindowClosed);           // 0.3.3: closing the app keeps the finished games
+        run("tournamentCrashKeepsPods", only, TournamentTests::tournamentCrashKeepsPods);       // 0.3.3: saved after every pod, "unfinished" in Past runs
+        run("tournamentDeckRenamed", only, TournamentTests::tournamentDeckRenamed);             // 0.3.3: decks are read once, at the start
+        run("tournamentFailedGame", only, TournamentTests::tournamentFailedGame);               // 0.3.3: a failed game is said, not hidden
+        run("restartSavesTests", only, TournamentTests::restartSavesTests);                     // 0.3.3: Quit / Restart now stop and save first
         run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
         run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
         run("speedShortcuts", only, LiveTests::speedShortcuts);
@@ -922,7 +932,13 @@ public class LiveTests {
                 && mine.get("wins").getAsInt() == s.get("yourWins").getAsInt(), "your deck: 4 games");
         int h2hGames = 0;
         for (JsonElement e : s.getAsJsonArray("headToHead")) h2hGames += e.getAsJsonObject().get("games").getAsInt();
-        check(h2hGames == 12, "head-to-head covers 3 opponents x 4 games");
+        int met = 0;   // 0.3.3: a deck two opponents play in the same game counts once (this seed has such a game)
+        for (String row : rows.subList(1, rows.size())) {
+            String[] c = row.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
+            met += new java.util.HashSet<>(List.of(c[13], c[16], c[19])).size();
+        }
+        System.out.println("  different opponent decks met, over the 4 games: " + met + " of 12 seats; head-to-head games " + h2hGames);
+        check(h2hGames == met && met >= 8, "head-to-head covers every opponent deck of the 4 games once: " + h2hGames + " vs " + met);
         boolean fantastic = false;
         for (JsonElement e : s.getAsJsonArray("headToHead")) fantastic |= e.getAsJsonObject().get("opponent").getAsString().startsWith("The Fantastic Four");
         check(fantastic && s.getAsJsonArray("yourCards").size() > 0, "named precon seated; your spells counted");

@@ -471,7 +471,7 @@ final class ValuePack {
         if (humanSpec != null && humanSpec.isJsonPrimitive()) {
             String s = humanSpec.getAsString();
             if (s.startsWith("precon:")) spec.addProperty("precon", s.substring(7));
-            else if (!s.toLowerCase().startsWith("random")) spec.addProperty("file", s);
+            else if (!DeckTester.isRandom(s)) spec.addProperty("file", s);
         }
         if (spec.has("file")) {
             String f = spec.get("file").getAsString();

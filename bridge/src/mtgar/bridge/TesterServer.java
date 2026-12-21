@@ -150,12 +150,14 @@ public final class TesterServer {
 
     /** R21 android: ends a host's app server: stops a running game and the friends' room. */
     public void shutdown() {
+        cancelTests();   // 0.3.3: the finished games are saved in the background (the phone's process lives on for a while)
         if (app != null) app.stop("The app was closed.");
     }
 
     /** Add the desktop app's routes (bridge/web/app/, games over WebSocket); see AppServer and docs/APP-API.md. */
     void enableApp(int wsPort) {
         app = new AppServer(myDecks, page.getAbsoluteFile().getParentFile().toPath(), wsPort);
+        app.stopTests = this::stopTestForExit;   // 0.3.3: Restart now, Restart to update and Quit save a running test first
     }
 
     void start(int port) throws IOException {
@@ -369,20 +371,37 @@ public final class TesterServer {
         return out;
     }
 
-    /** QA S-M1: the app window is gone during a deck test: cancel it (same path as POST /api/run/cancel, so the games
-     *  that finished are saved as a partial report) and wait up to 20 s for it to stop. */
-    private void stopTestForExit() {
+    static final long EXIT_WAIT_MS = 20_000;   // the longest the app waits for a stopped test's report before it exits
+
+    private static boolean active(DeckTester.Progress p) {
+        return "running".equals(p.status) || "starting".equals(p.status) || "cancelling".equals(p.status);
+    }
+
+    /** Cancels a running Test vs AI and tournament. Takes no lock: a start that is still loading cards never holds up the exit. */
+    private void cancelTests() {
         DeckTester.Progress p = progress;
-        System.out.println("The app window was closed during a deck test (" + p.done + "/" + p.total
+        Tournament t = tournament;
+        if (active(p)) p.cancel();
+        if (t != null && tournamentActive()) t.cancel();
+    }
+
+    /** QA S-M1: the app is ending (window closed, Restart now, Restart to update, Quit) during a deck test: cancel it (as
+     *  its Cancel button does, so the finished games are saved as a partial report) and wait up to 20 s for that.
+     *  0.3.3: the same for a tournament, which used to be lost. */
+    void stopTestForExit() {
+        DeckTester.Progress p = progress;
+        Tournament t = tournament;
+        boolean test = active(p), event = tournamentActive();
+        if (!test && !event) return;
+        System.out.println("The app is closing during a " + (event ? "tournament (" + t.gamesDone + "/" + t.gamesTotal : "deck test (" + p.done + "/" + p.total)
                 + " games): stopping it; the finished games are saved.");
-        cancel();
-        long until = System.currentTimeMillis() + 20_000;
-        while (System.currentTimeMillis() < until) {
-            String s = p.status;
-            if (!"cancelling".equals(s) && !"running".equals(s) && !"starting".equals(s)) break;
-            try { Thread.sleep(200); } catch (InterruptedException e) { return; }
+        cancelTests();
+        long until = System.currentTimeMillis() + EXIT_WAIT_MS;
+        while (System.currentTimeMillis() < until && (test && active(p) || event && tournamentActive())) {
+            try { Thread.sleep(100); } catch (InterruptedException e) { return; }
         }
-        System.out.println("Deck test " + p.status + (p.resultsDir != null ? " (results: " + p.resultsDir + ")" : "") + ".");
+        if (test) System.out.println("Deck test " + p.status + (p.resultsDir != null ? " (results: " + p.resultsDir + ")" : "") + ".");
+        if (event) System.out.println("Tournament " + t.status + (t.resultsDir != null ? " (results: " + t.resultsDir + ")" : "") + ".");
     }
 
     private void handle(HttpCall ex) throws Exception {
@@ -792,7 +811,7 @@ public final class TesterServer {
     synchronized JsonObject startTournament(JsonObject req) {
         JsonObject out = new JsonObject();
         if (tournamentActive()) { out.addProperty("error", "a tournament is already running"); return out; }
-        if ("running".equals(progress.status) || "starting".equals(progress.status) || "cancelling".equals(progress.status)) {
+        if (active(progress)) {
             out.addProperty("error", "a Test vs AI run is going; wait for it or cancel it first");
             return out;
         }
@@ -800,7 +819,7 @@ public final class TesterServer {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         if (req.has("decks") && req.get("decks").isJsonArray())
             for (JsonElement e : req.getAsJsonArray("decks")) if (e.isJsonPrimitive()) seen.add(e.getAsString().trim());
-        seen.removeIf(x -> x.isEmpty() || x.toLowerCase(java.util.Locale.ROOT).startsWith("random"));
+        seen.removeIf(x -> x.isEmpty() || DeckTester.isRandom(x));
         tc.decks.addAll(seen);
         int n = tc.decks.size();
         if (n < Tournament.MIN_DECKS || n > Tournament.MAX_DECKS || n == 5) {
@@ -824,8 +843,24 @@ public final class TesterServer {
         tc.threads = req.has("threads") ? Math.max(1, Math.min(maxGameThreads(), req.get("threads").getAsInt())) : Math.min(2, maxGameThreads());
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
         b.seats.addAll(tc.decks);
+        LiveGame.initForge();   // 0.3.3: the checks below need the cards (started in the first seconds, they were skipped)
         JsonObject refused = checkSeats(b, fmt, out, true);
         if (refused != null) return refused;
+        // 0.3.3: every deck is read once, here, and the whole event plays that list: a deck renamed, deleted or edited
+        // while the event runs changes nothing (each pod used to read the file again, and a missing one ended the event).
+        // Precons lose the cards banned since they were printed in every seat (seat 1 of a pod used to keep them).
+        for (String spec : tc.decks) {
+            try {
+                forge.deck.Deck d = new DeckTester(b, new DeckTester.Progress()).resolve(spec, new java.util.Random(0));
+                if (b.commander && !b.houseRules) d = HouseRules.legalForRival("commander", d);
+                b.inline.put(spec, d);
+            } catch (RuntimeException e) {
+                String why = e.getMessage() == null ? e.toString() : e.getMessage();
+                out.addProperty("error", "The deck " + seatLabel(spec) + " can't be used: "
+                        + (why.startsWith("No deck or precon called") ? "it was not found (renamed or deleted?)" : why) + ". Fix it or take it out, then start again.");
+                return out;
+            }
+        }
         b.seats.clear();
         Tournament t = new Tournament(tc);
         tournament = t;
@@ -849,6 +884,7 @@ public final class TesterServer {
             try {
                 JsonObject s = com.google.gson.JsonParser.parseString(Files.readString(f.toPath())).getAsJsonObject();
                 s.addProperty("id", id);
+                unfinished(s, new File(root, id));
                 return s;
             } catch (Exception e) {
                 out.addProperty("error", "no such run");
@@ -871,8 +907,10 @@ public final class TesterServer {
                     r.addProperty("id", d.getName());
                     r.addProperty("when", s.has("finishedAt") ? s.get("finishedAt").getAsString()
                             : java.time.Instant.ofEpochMilli(f.lastModified()).toString());
-                    for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules", "champion", "rounds", "status"))
+                    for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules", "champion", "rounds", "status",
+                            "partial", "gamesPlanned", "gamesFailed", "errors", "error"))
                         if (s.has(k)) r.add(k, s.get(k));
+                    unfinished(r, d);
                     if ("tournament".equals(src)) {   // 0.3.2: an AI tournament: its standings (points) instead of seats
                         r.addProperty("kind", "tournament");
                         if (s.has("decks") && s.get("decks").isJsonPrimitive()) r.add("decks", s.get("decks"));
@@ -897,6 +935,15 @@ public final class TesterServer {
         return out;
     }
 
+    /** 0.3.3: a tournament saved as "running" is only running if it is this app's own: otherwise the app or the PC went down
+     *  during it, and Past runs says "unfinished" (the file itself is not touched). */
+    private void unfinished(JsonObject run, File dir) {
+        if (!run.has("status") || !"running".equals(run.get("status").getAsString())) return;
+        Tournament t = tournament;
+        String now = t == null ? null : t.resultsDir;
+        if (now == null || !tournamentActive() || !new File(now).equals(dir.getAbsoluteFile())) run.addProperty("status", "unfinished");
+    }
+
     /**
      * 0.3.2: every seat that holds one of your decks has its commander (Commander formats) and no banned card (unless
      * house rules): the refusal names the seat. Precons and random seats are Forge's own lists. null = all fine.
@@ -910,7 +957,7 @@ public final class TesterServer {
             for (int i = 0; i < cfg.seats.size(); i++) {
                 String spec = cfg.seats.get(i).trim();
                 String lower = spec.toLowerCase(java.util.Locale.ROOT);
-                if (lower.startsWith("random") || ((event || i > 0) && lower.startsWith("precon:"))) continue;
+                if (DeckTester.isRandom(spec) || ((event || i > 0) && lower.startsWith("precon:"))) continue;
                 String who = event ? "The deck " + seatLabel(spec) : i == 0 ? "Your deck" : "Seat " + (i + 1) + " (" + seatLabel(spec) + ")";
                 forge.deck.Deck d;
                 try {
@@ -979,7 +1026,7 @@ public final class TesterServer {
 
     synchronized JsonObject run(JsonObject req) {
         JsonObject out = new JsonObject();
-        if ("running".equals(progress.status) || "cancelling".equals(progress.status)) {
+        if (active(progress)) {   // 0.3.3: "starting" too: a second start replaced the first run, whose results then never showed
             out.addProperty("error", "cancelling".equals(progress.status) ? "the last test is still stopping; try again in a moment"
                     : "a test is already running");
             return out;

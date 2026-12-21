@@ -28,18 +28,18 @@ final class Report {
         final List<Integer> winTurns = new ArrayList<>(), lossTurns = new ArrayList<>();
         final Map<String, Integer> how = new TreeMap<>();   // how it lost -> count
 
-        /** One game of seat i (round = the game's round). */
-        void count(DeckTester.GameRecord g, int i, int round, int seats) {
+        /** One game of seat i. */
+        void count(DeckTester.GameRecord g, int i, int seats) {
             games++;
             if (i == g.winner()) {
                 wins++;
                 if (g.early()) earlyWins++;
-                winTurns.add(round);
-            } else if (g.winner() < 0 && g.lostTurn().get(i) == null) {
+                winTurns.add(ownRound(g, i, g.turns(), seats));
+            } else if (drew(g, i)) {
                 draws++;
                 how.merge(g.how().get(i), 1, Integer::sum);
             } else {
-                lossTurns.add(g.lostTurn().get(i) == null ? round : round(g.lostTurn().get(i), seats));
+                lossTurns.add(ownRound(g, i, g.lostTurn().get(i) == null ? g.turns() : g.lostTurn().get(i), seats));
                 how.merge(g.how().get(i) == null ? "another player won" : g.how().get(i), 1, Integer::sum);
             }
         }
@@ -66,10 +66,14 @@ final class Report {
     }
 
     static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms) throws Exception {
+        return write(cfg, games, ms, false);
+    }
+
+    /** partial = the run was cancelled: the saved summary and report say so (0.3.3: only the answer to the page did). */
+    static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms, boolean partial) throws Exception {
         int seats = cfg.seats.size();
         String mine = games.isEmpty() ? "deck" : games.get(0).decks().get(0);
-        File dir = new File(cfg.results, DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
-        dir.mkdirs();
+        File dir = newDir(new File(cfg.results), DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
 
         // ---- per deck (every seat counts for its deck)
         Map<String, Tally> decks = new LinkedHashMap<>();
@@ -97,28 +101,29 @@ final class Report {
                .append(',').append(g.timeout()).append(',').append(Math.round(g.seconds())).append(',').append(g.wallLimit()).append(',').append(g.early());
             for (int i = 0; i < seats; i++) {
                 csv.append(',').append(q(g.decks().get(i))).append(',').append(q(i == g.winner() ? (g.early() ? "likely win (early end)" : "won") : g.how().get(i)))
-                   .append(',').append(g.lostTurn().get(i) == null ? "" : round(g.lostTurn().get(i), seats));
+                   .append(',').append(g.lostTurn().get(i) == null ? "" : ownRound(g, i, g.lostTurn().get(i), seats));
             }
             csv.append(',').append(q(g.error() == null ? "" : g.error())).append('\n');
             if (g.error() != null) continue;   // errors are listed, not counted as games
 
-            for (int i = 0; i < seats; i++) decks.computeIfAbsent(g.decks().get(i), k -> new Tally()).count(g, i, round, seats);
+            for (int i = 0; i < seats; i++) decks.computeIfAbsent(g.decks().get(i), k -> new Tally()).count(g, i, seats);
             for (int i = 0; i < seats && i < g.decks().size(); i++) {
-                perSeat.get(i).count(g, i, round, seats);
+                perSeat.get(i).count(g, i, seats);
                 seatDecks.get(i).add(g.decks().get(i));
             }
-            you.count(g, 0, round, seats);   // your seat alone: a random opponent on the same deck is not you
+            you.count(g, 0, seats);   // your seat alone: a random opponent on the same deck is not you
             boolean youWon = g.winner() == 0;
             if (youWon) yourWins++;
             if (youWon && g.early()) yourLikelyWins++;
             if (g.early()) endedEarly++;
             if (g.timeout() && g.winner() < 0) atCap++;   // QA3 N5: stopped by the round cap or the time limit
             for (String h : g.how()) if ("conceded (no outs)".equals(h)) concessions++;
-            for (int i = 1; i < seats; i++) {
-                int[] h = h2h.computeIfAbsent(g.decks().get(i), k -> new int[4]);
+            // 0.3.3: once per game and deck, also when two opponents play the same deck (the game was counted twice)
+            for (String opp : new java.util.LinkedHashSet<>(g.decks().subList(1, seats))) {
+                int[] h = h2h.computeIfAbsent(opp, k -> new int[4]);
                 h[0]++;
                 if (youWon) h[1]++;
-                else if (g.winner() == i) h[2]++;
+                else if (g.winner() > 0 && g.decks().get(g.winner()).equals(opp)) h[2]++;
                 else h[3]++;
             }
             for (String c : new java.util.TreeSet<>(g.yourCasts())) {
@@ -172,6 +177,10 @@ final class Report {
         s.addProperty("seed", cfg.seed);
         if (cfg.source != null) s.addProperty("source", cfg.source);   // 0.3.2: Past runs lists Test vs AI's own runs
         if (cfg.houseRules) s.addProperty("houseRules", true);
+        if (partial) {
+            s.addProperty("partial", true);
+            s.addProperty("gamesPlanned", cfg.games);
+        }
         s.addProperty("finishedAt", java.time.Instant.now().toString());
         JsonArray deckArr = new JsonArray();
         decks.forEach((k, v) -> deckArr.add(v.json(k)));
@@ -181,7 +190,7 @@ final class Report {
             java.util.Set<String> names = seatDecks.get(i);
             String spec = i < cfg.seats.size() ? cfg.seats.get(i) : "";
             String name = names.size() == 1 ? names.iterator().next()
-                    : spec.toLowerCase(java.util.Locale.ROOT).startsWith("random") ? "Random precon" : names.isEmpty() ? spec : names.size() + " decks";
+                    : DeckTester.isRandom(spec) ? "Random precon" : names.isEmpty() ? spec : names.size() + " decks";
             JsonObject o = perSeat.get(i).json(name);
             o.addProperty("seat", i + 1);
             o.addProperty("spec", spec);
@@ -259,6 +268,18 @@ final class Report {
         DeckTester.write(p.resolve("report.html"), html(s));
         try { prune(new File(cfg.results), KEEP_REPORTS, dir); } catch (Exception e) { /* R15 lab-verify: housekeeping never fails a test */ }
         return s;
+    }
+
+    /** 0.3.3: makes a folder of its own for a report: two pods ending in the same second (names that read the same once
+     *  simplified, e.g. all in Japanese) used to write over each other. */
+    static File newDir(File parent, String name) throws java.io.IOException {
+        parent.mkdirs();
+        for (int n = 1; n <= 1000; n++) {
+            File d = new File(parent, n == 1 ? name : name + "-" + n);
+            if (d.mkdir()) return d;
+            if (!d.exists()) break;
+        }
+        throw new java.io.IOException("could not make the folder " + new File(parent, name));
     }
 
     // R15 lab-verify: the results folder no longer grows without limit (every Test vs AI run, "Test it" and the Real
@@ -431,6 +452,7 @@ final class Report {
         b.append("**Your deck won ").append(s.get("yourWins")).append(" of ").append(s.get("games")).append(" games (")
          .append(num(s, "yourWinRate")).append("%)** - an average deck in this pod would win ").append(num(s, "fairShare")).append("%.")
          .append(rangeText(s.get("yourWinRange"))).append("\n\n");
+        if (s.has("partial")) b.append("**Stopped early: ").append(s.get("games")).append(" of ").append(s.get("gamesPlanned")).append(" planned games were played.**\n\n");
         b.append(s.get("seconds")).append(" s, ").append(s.get("gamesPerMinute")).append(" games/minute, ")
          .append(s.get("threads")).append(" thread(s), round cap ").append(s.get("maxRounds")).append(", seed ").append(s.get("seed"));
         if (s.get("errors").getAsInt() > 0) b.append(", **").append(s.get("errors")).append(" games failed** (see games.csv)");
@@ -442,7 +464,7 @@ final class Report {
          .append(s.get("gamesEndedEarly")).append(" games ended early (a \"likely win\": stopped once one player was clearly winning; ")
          .append("your wins include ").append(s.get("yourLikelyWins")).append(" of these); ").append(s.get("concessions"))
          .append(" times a player conceded with no outs.");
-        b.append("\n\nA \"round\" is one turn for each player: round 8 = the deck's own 8th turn.");
+        b.append("\n\nA \"round\" is one of the deck's own turns: round 8 = the deck's own 8th turn.");
         b.append("\n\n## Decks\n\n| Deck | Games | Wins | of which likely (early end) | Losses | Draws | Win % | Win round avg/median | Loss round avg/median | How it lost (or drew) |\n|---|---|---|---|---|---|---|---|---|---|\n");
         for (var e : s.getAsJsonArray("decks")) {
             JsonObject o = e.getAsJsonObject();
@@ -545,6 +567,28 @@ final class Report {
         }
         if (inTable) h.append("</table>\n");
         return h.toString();
+    }
+
+    /**
+     * 0.3.3: the seat's own turn count at gameTurn = the end of its game (won, lost, or still in at the end). Knocked-out
+     * players take no more turns, so dividing the game's turns by the players at the start read low in 3-4 player games
+     * (a win on your own turn 9 showed as round 8). Older records do not have the real count: worked out as before.
+     */
+    static int ownRound(DeckTester.GameRecord g, int seat, int gameTurn, int players) {
+        List<Integer> own = g.ownTurns();
+        return own != null && seat < own.size() && own.get(seat) != null ? own.get(seat) : round(gameTurn, players);
+    }
+
+    /**
+     * Seat i drew: nobody won, and it was still in at the end, or (rule 104.4a: everyone left loses at the same time = a
+     * draw) nobody was left and it was among the last to go. 0.3.3: those seats counted as losses, so nobody got the draw.
+     */
+    static boolean drew(DeckTester.GameRecord g, int i) {
+        if (g.winner() >= 0) return false;
+        Integer mine = g.lostTurn().get(i);
+        if (mine == null) return true;
+        for (Integer t : g.lostTurn()) if (t == null || t > mine) return false;
+        return true;
     }
 
     /** Forge counts every player's turn (turn 9 in a 4-player game = round 3). */
