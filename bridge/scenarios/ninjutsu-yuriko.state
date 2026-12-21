@@ -1,0 +1,14 @@
+# 0.3.3 (zones audit, BLOCKER for ninja decks): Yuriko in the command zone, {U}{B} open, Ornithopter attacks unblocked:
+# you are asked after blocks ("Unblocked attacker: you can still bring in Yuriko") and commander ninjutsu works.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Ink-Eyes, Servant of Oni;Sol Ring
+p0library=Island;Island;Island;Island;Island;Island;Island;Island
+p0battlefield=Island;Swamp;Island;Swamp;Ornithopter
+p0command=Yuriko, the Tiger's Shadow|IsCommander
+p1life=40
+p1hand=
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains

@@ -1153,6 +1153,12 @@ public class BridgeController extends PlayerControllerHuman {
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
         for (Playable p : playable) {
             if (!p.affordable() || p.sa().isManaAbility()) continue;
+            // 0.3.3 (zones audit, BLOCKER for ninja decks): ninjutsu / commander ninjutsu / Sneak need an unblocked attacker,
+            // so their only window is after blocks on your turn; Forge lists them only when legal, so other decks get no stop
+            if (game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player)
+                    && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS
+                    && (p.sa().isNinjutsu() || p.sa().isSneak()) && p.sa().getHostCard() != null)
+                return "Unblocked attacker: you can still bring in " + p.sa().getHostCard().getName();
             JsonObject from = playFrom(p.sa(), p.sa().getHostCard());
             if (from == null) continue;
             String name = p.sa().getHostCard().getName();

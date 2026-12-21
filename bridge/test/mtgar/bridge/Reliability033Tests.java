@@ -30,6 +30,8 @@ import java.util.List;
  *   counterHeld        priority audit: Counterspell up, the opponent casts Craterhoof: you are asked ("your Counterspell can
  *                      respond") and Counterspell counters it
  *   autoNotLethal      payment audit: at 1 life with only City of Brass, paying Opt offers no Auto and says it would be lethal
+ *   ninjutsuWindow     zones audit: Yuriko in the command zone, Ornithopter unblocked: you are asked after blocks with default stops,
+ *                      and commander ninjutsu brings Yuriko in
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -441,5 +443,16 @@ final class Reliability033Tests {
         LiveTests.check(pay != null && option(pay, "Auto") == null, "no Auto at 1 life with City of Brass: " + (pay == null ? null : pay.get("options")));
         LiveTests.check(pay != null && pay.toString().contains("is lethal"), "and the reason says lethal: " + (pay == null ? null : pay.get("reason")));
         LiveTests.check(!saw(you, "\"life\":0"), "the player is alive");
+    }
+
+    static void ninjutsuWindow() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'attack','pick':['Ornithopter']}",
+                "{'kind':'priority','pick':'Ninjutsu','if':{'phase':'COMBAT_DECLARE_BLOCKERS'}}", "{'kind':'choose','pick':['Ornithopter']}",
+                "{'kind':'select','pick':['Ornithopter']}");
+        MechanicsQaTests.play("ninjutsu-yuriko.state", true, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject d = stopIn(you, "COMBAT_DECLARE_BLOCKERS", "Unblocked attacker");
+        if (d == null) dump("ninja", you, 12);
+        LiveTests.check(d != null && d.get("options").toString().contains("Ninjutsu"), "after blocks you are asked, with Yuriko's ninjutsu: " + (d == null ? null : d.get("options")));
+        LiveTests.check(saw(you, "Yuriko, the Tiger's Shadow") && (saw(you, "Resolved: Yuriko") || saw(you, "Ninjutsu")), "commander ninjutsu was used");
     }
 }
