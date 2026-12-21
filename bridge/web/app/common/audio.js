@@ -13,8 +13,10 @@ import { toast } from './ui.js';
 
 const KEY = 'app.audio';
 // 2026-12-18 boost: a slider at 50% plays as loud as 100% did before; 50-100% is a boost on top (up to twice as
-// loud). Everything starts at 100%; the Windows volume sets the overall level.
-export const AUDIO_DEFAULTS = Object.freeze({ master: 1, music: 1, effects: 1, ui: 1, muted: false, track: 'auto', heartbeat: false, muteInBackground: true });
+// loud). 0.3.3 (a viewer: "painfully loud on first launch"): every slider started at 100%, the boost, and the buses
+// multiply (master x effects = four times the old full level). They start at 50% now: exactly the old 100%, no boost.
+// Only settings never changed follow the defaults (save() keeps the differences), so a level a player chose stays.
+export const AUDIO_DEFAULTS = Object.freeze({ master: 0.5, music: 0.5, effects: 0.5, ui: 0.5, muted: false, track: 'auto', heartbeat: false, muteInBackground: true });
 const OLD_DEFAULTS = { master: 0.8, music: 0.35, effects: 0.7, ui: 0.4 };   // before the boost (saved settings without "vol2")
 const VOLS = ['master', 'music', 'effects', 'ui'];
 const BASE = new URL('../assets/', import.meta.url).href;

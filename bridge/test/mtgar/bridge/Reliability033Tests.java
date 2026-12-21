@@ -17,6 +17,7 @@ import java.util.List;
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
  *                      with K'rrik out, Doom Blade ({1}{B}, one Swamp) is listed affordable and paid with "Pay 2 life instead of {B}" + the
  *                      Swamp
+ *   stopPassingNow     a Mac player "couldn't get back out of End turn": stopPassing() ends Resolve all / End turn at once
  *   portAfterGame      GitHub issue #1: right after a game's connection closed (the server side closes first, as at game end,
  *                      leaving TIME_WAIT on macOS / Linux), the game port counts as free at once; the prompt no longer says to click a life total
  */
@@ -229,5 +230,17 @@ final class Reliability033Tests {
         boolean free = false;
         while (!free && System.currentTimeMillis() - t0 < 2000) { free = AppServer.listenPortFree("127.0.0.1", port); if (!free) Thread.sleep(100); }
         LiveTests.check(free, "the game port is free again within 2 s of the last game's connection closing (reuse=" + AppServer.REUSE_ADDRESS + ")");
+    }
+
+    static void stopPassingNow() {
+        SmartStops st = new SmartStops();
+        JsonObject on = new JsonObject();
+        on.addProperty("enabled", true);
+        on.addProperty("resolveAll", true);
+        st.apply(on, null);
+        LiveTests.check(st.passingEverything(null), "Resolve all is running");
+        st.stopPassing();
+        LiveTests.check(!st.passingEverything(null), "stopPassing ends it at once");
+        LiveTests.check(!st.toJson(null).get("resolveAll").getAsBoolean() && !st.toJson(null).get("endTurn").getAsBoolean(), "and the settings say so: " + st.toJson(null));
     }
 }

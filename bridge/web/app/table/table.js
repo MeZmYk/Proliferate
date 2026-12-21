@@ -72,7 +72,7 @@ const TEMPLATE = `
       <div class="tw-dyn"></div>
       <div class="tw-btnrow">
         <button class="tw-btn tw-hold" aria-pressed="false" title="Keep priority after your next play, to respond to your own spell (H)">${icon('hold')} Hold</button>
-        <button class="tw-btn tw-endturn" title="Pass until your next turn; still stops if you are attacked or targeted (E)">End turn</button>
+        <button class="tw-btn tw-endturn" title="Pass until your next turn; still stops if you are attacked or targeted, or for a spell that hits everyone (E)">End turn</button>
         <button class="tw-btn tw-resolveall" hidden title="Pass until the stack is empty; still stops if an opponent's spell targets you (R)">Resolve all</button>
         <button class="tw-primary-btn" title="Space">Pass</button>
       </div>
@@ -1096,6 +1096,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let endTurnRun = null;
   const hits = [];                       // damage dealt to you: {n, at, source, amount}
   ctx.onEndTurnStart = () => { endTurnRun = { at: Date.now(), turn: ctx.state?.turn || 0 }; };
+  ctx.onEndTurnStop = () => { endTurnRun = null; };   // 0.3.3: "Stop passing"
   ctx.endTurnRun = () => endTurnRun;
   ctx.onReply = (d, msg, user) => {
     if (!ctx.state || user === false) return;
@@ -3814,7 +3815,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('stopOnMassEffects', 'An opponent casts something that hits everyone', 'Board wipes, "each player sacrifices"…')}
       ${chk('stopBeforeMyTurn', 'End step of the player before me', 'The usual moment for instant-speed plays')}
       ${chk('stopOnEveryOpponentSpell', 'Every opponent spell and ability', 'Full control: many more stops')}
-      ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked')}
+      ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked, or for a spell that hits everyone')}
       ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
       <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. The top bar's Slow / Normal / Fast sets this with the animation speed.">Opponent pace <select class="tw-pace">${[['fast', 'Fast'], ['normal', 'Normal'], ['relaxed', 'Relaxed']].map(([v, l]) => `<option value="${v}" ${(s.oppPace || 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <h4>Extra stops</h4>
@@ -4097,6 +4098,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!$('.tw-settings').hidden) { $('.tw-settings').hidden = true; return; }
     if (!$('.tw-log').hidden) { closeLog(); return; }
     if (decide.escape()) return;
+    if (decide.stopPassing()) return;   // 0.3.3: Esc also stops a running End turn
     if (dialogs.current && !dialogs.minimized && dialogs.cancelDefault()) return;
     if (dialogs.current && dialogs.minimized) { dialogs.toggleMin(); return; }
     inspect.hide();

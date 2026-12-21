@@ -109,6 +109,12 @@ public final class SmartStops {
      * was pressed during the current turn. End turn pressed on your own turn keeps passing through the opponents' turns
      * that follow, but those turns are still paced (it is the usual way to finish your turn, not "don't show me").
      */
+    /** 0.3.3: "Stop passing": End turn and Resolve all end now; the next moment that is one of your stops asks you. */
+    public synchronized void stopPassing() {
+        endTurnUntil = -1;
+        resolveAll = false;
+    }
+
     public synchronized boolean passingEverything(Game game) {
         if (!enabled) return false;
         if (resolveAll) return true;

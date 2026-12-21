@@ -543,7 +543,7 @@ export function createDecider(ctx) {
     const run = ctx.endTurnRun && ctx.endTurnRun();
     if (!run || !ctx.state) return;
     // never past your own next turn: only while it is someone else's turn, or still the turn the run started in
-    if (ctx.state.activePlayer !== ctx.me || ctx.state.turn === run.turn) pending.endTurn = true;
+    if (ctx.state.activePlayer !== ctx.me || ctx.state.turn === run.turn) { pending.endTurn = true; passingRun = true; }
   }
 
   /** A harmless answer: pass, cancel, Forge's own "Auto", or the fewest picks allowed. */
@@ -608,6 +608,19 @@ export function createDecider(ctx) {
     els.banner.hidden = true;
     const aiActs = !d && !!ctx.phone?.active && !!st && !ctx.gameIsOver && !(ctx.isOut && ctx.isOut());   // R30 (M12): usable while an AI acts
     els.endTurn.disabled = !(d && d.kind === 'priority') && !aiActs;
+    // 0.3.3: while End turn runs, its button says so and stops it (also E or Esc)
+    if ((d && d.kind === 'priority') || ctx.gameIsOver) passingRun = false;
+    const passing = passingNow();
+    if (passing) els.endTurn.disabled = false;
+    els.endTurn.classList.toggle('tw-on', passing);
+    if (!ctx.phone?.active) els.endTurn.setAttribute('aria-pressed', String(passing));
+    const et = els.endTurn;   // the phone layout relabels this button too (phone.js endTurnLabel): swap the text in and out
+    if (passing && et.dataset.stopTxt == null) {
+      et.dataset.stopTxt = et.textContent; et.dataset.stopTitle = et.title;
+      et.textContent = 'Stop passing'; et.title = 'End turn is running: stop it and get asked at your next stop (E or Esc)';
+    } else if (!passing && et.dataset.stopTxt != null) {
+      et.textContent = et.dataset.stopTxt; et.title = et.dataset.stopTitle || ''; delete et.dataset.stopTxt; delete et.dataset.stopTitle;
+    }
     els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     els.resolveAll.hidden = !(d && d.kind === 'priority' && (st?.stack?.length || 0) >= 2);
@@ -2006,7 +2019,26 @@ export function createDecider(ctx) {
   }
 
   // ---------------------------------------------------------------- pass helpers
+  /**
+   * 0.3.3 (a Mac player "couldn't get back out of End turn"): End turn is running and nothing is being asked. Its own flag
+   * (not ctx.endTurnRun, which the summary card clears at any question, a discard included): set when End turn starts or
+   * goes on after another question (keepEndTurn), cleared by the next priority question (End turn never asks one), Stop
+   * passing, or the game ending.
+   */
+  let passingRun = false;
+  function passingNow() { return passingRun && !ctx.decision && !ctx.gameIsOver && !(ctx.isOut && ctx.isOut()); }
+  /** Stop an End turn run: the server ends it at once; the next moment that is one of your stops asks you. */
+  function stopPassing() {
+    if (!passingNow() && !pending.endTurn) return false;
+    passingRun = false; pending.endTurn = false; pending.resolveAll = false; endArmed = false;
+    ctx.send({ type: 'settings', smartStops: { endTurn: false, resolveAll: false } });
+    ctx.onEndTurnStop && ctx.onEndTurnStop();
+    ctx.toast('Stopped passing: the game asks you at your next stop');
+    render();
+    return true;
+  }
   function endTurn() {
+    if (passingNow()) { stopPassing(); return; }   // 0.3.3: the same button / E key stops it
     const d = ctx.decision;
     if (!d && ctx.phone?.active && !ctx.gameIsOver) {   // R30 (M12): armed now, runs at your next stop
       endArmed = !endArmed; els.endTurn.setAttribute('aria-pressed', String(endArmed));
@@ -2016,9 +2048,10 @@ export function createDecider(ctx) {
     if (!d) { if (queueInput({ type: 'endTurn' })) ctx.toast('End turn: as soon as the game asks you'); return; }   // R2-14
     if (d.kind !== 'priority') { ctx.toast('Answer the open question first, then End turn'); return; }
     pending.endTurn = true;
+    passingRun = true;
     ctx.onEndTurnStart && ctx.onEndTurnStart();
     choose(passOption(d).id);
-    ctx.toast('Passing until your turn (still stops if you are attacked or targeted)');
+    ctx.toast('Passing until your turn (stops if you are attacked or targeted, or for a spell that hits everyone). Stop passing: E or Esc');
   }
   function resolveAll() {
     const d = ctx.decision; if (!d || d.kind !== 'priority' || !ctx.state.stack?.length) return;
@@ -2116,7 +2149,7 @@ export function createDecider(ctx) {
   }
 
   return {
-    render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, escape,
+    render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, escape, stopPassing,
     closeMenu, pendingArrows, dragStart, dropPlay, dropAttack, passNow, reset, bottomCount, startBottom, replayQueued,
     queuePrimary: () => queueInput({ type: 'primary' }),
     onLoop,   // R26 loops: {"type":"loop"} messages (table.js)
