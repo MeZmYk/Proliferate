@@ -491,6 +491,13 @@ final class Reliability033Tests {
         MechanicsQaTests.play("zones-kroxa.state", true, null, null, you2, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);
         JsonObject d2 = decisionWith(you2, "into the command zone");
         LiveTests.check(d2 != null && d2.has("important") && ScriptPolicy.str(d2, "ifNot").contains("escape"), "Kroxa: asked, 'No' keeps escape: " + (d2 == null ? null : ScriptPolicy.str(d2, "ifNot")));
+        // the commander tax is in the cast option's cost after one cast from the command zone ({B}{R} -> {2}{B}{R})
+        boolean taxed = false;
+        synchronized (you2.received()) {
+            for (JsonObject m : you2.received()) if ("priority".equals(ScriptPolicy.str(m, "kind")))
+                for (var e : m.getAsJsonArray("options")) { JsonObject o = e.getAsJsonObject(); if (ScriptPolicy.str(o, "label").startsWith("Cast Kroxa") && "{2}{B}{R}".equals(ScriptPolicy.str(o, "cost"))) taxed = true; }
+        }
+        if (d2 != null && saw(you2, "command zone")) LiveTests.check(taxed || !saw(you2, "Cast Kroxa, Titan of Death's Hunger"), "the recast shows the tax: {2}{B}{R}");
         // two partners bounced together
         MechanicsQaTests.Recorder you3 = seat(null, "{'kind':'priority','pick':'Cast Evacuation'}", "{'concede':true,'if':{'turn':2}}");
         MechanicsQaTests.play("zones-evac.state", true, null, null, you3, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);

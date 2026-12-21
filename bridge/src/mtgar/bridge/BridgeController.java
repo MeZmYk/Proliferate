@@ -743,6 +743,20 @@ public class BridgeController extends PlayerControllerHuman {
             }
             // soak B8 (0.2.4 audit): "{T}, Sacrifice CARDNAME" -> the card's name (Decider.cleanText reads extra's card)
             if (sa.getPayCosts() != null) extra.addProperty("cost", Decider.cleanText(sa.getPayCosts().toSimpleString(), extra));
+            // 0.3.3 (zones audit): a commander cast from the command zone also pays its tax ({2} per earlier cast)
+            try {
+                if (sa.isSpell() && card.isCommander() && card.isInZone(ZoneType.Command) && card.getOwner() != null) {
+                    int tax = 2 * card.getOwner().getCommanderCast(card);
+                    if (tax > 0 && sa.getAlternativeCost() == null) {
+                        String c0 = extra.get("cost").getAsString();
+                        java.util.regex.Matcher g = java.util.regex.Pattern.compile("^\\{(\\d+)\\}").matcher(c0);
+                        extra.addProperty("commanderTax", tax);
+                        extra.addProperty("cost", g.find() ? "{" + (Integer.parseInt(g.group(1)) + tax) + "}" + c0.substring(g.end()) : "{" + tax + "}" + c0);
+                    }
+                }
+            } catch (RuntimeException e) {
+                // only a label
+            }
             String verb = sa.isManaAbility() ? "Tap for mana: " : sa.isLandAbility() ? "Play " : sa.isSpell() ? "Cast " : "Activate ";
             JsonObject faced = faceOf(sa, card, extra);
             String shown = ViewJson.label(card, me());
