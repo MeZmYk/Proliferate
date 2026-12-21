@@ -81,6 +81,7 @@ final class Optimizer {
         }
         boolean commander = !req.has("format") || !"constructed".equalsIgnoreCase(req.get("format").getAsString());
         Deck deck;
+        JsonArray leftOut = new JsonArray();
         if (req.has("file")) {
             String n = req.get("file").getAsString();
             if (n.contains("/") || n.contains("\\") || n.contains("..")) return AppServer.error("bad file name");
@@ -88,6 +89,7 @@ final class Optimizer {
             if (!f.isFile()) return AppServer.error("no deck file my-decks/" + n);
             DeckImport.Result r = DeckImport.read(f, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            leftOut = leftOut(r);
             if (deck != null) deck.setName(n.replaceFirst("(?i)\\.(txt|dck|dec)$", ""));
         } else if (req.has("precon")) {
             File pf = LiveGame.precon(req.get("precon").getAsString());
@@ -97,11 +99,21 @@ final class Optimizer {
             if (!req.has("name")) req.addProperty("name", "Deck");
             DeckImport.Result r = TesterServer.parsePasted(req, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            leftOut = leftOut(r);
         } else {
             return AppServer.error("send \"text\", \"file\" or \"precon\"");
         }
         if (deck == null) return AppServer.error("could not read that deck");
-        return optimize(deck, data, req.has("style") && !req.get("style").isJsonNull() ? req.get("style").getAsString() : null);
+        JsonObject out = optimize(deck, data, req.has("style") && !req.get("style").isJsonNull() ? req.get("style").getAsString() : null);
+        out.add("leftOut", leftOut);
+        return out;
+    }
+
+    /** 0.3.3 (lab audit): the lines the game did not recognise, as typed: no number of the answer counts them, so the page says so. */
+    static JsonArray leftOut(DeckImport.Result r) {
+        JsonArray out = new JsonArray();
+        for (JsonElement e : r.lines()) if (!e.getAsJsonObject().get("ok").getAsBoolean()) out.add(e.getAsJsonObject().get("typed").getAsString());
+        return out;
     }
 
     // ------------------------------------------------------------------ the analysis
@@ -124,7 +136,10 @@ final class Optimizer {
      * R12 optimizer: styleId = one of OptimizerStyles.STYLES, or null / "auto" = "Keep my plan" (the style the deck
      * already plays, inferred from its cards and commander). Every band, cut and need is relative to that style.
      */
-    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId) {
+    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId) { return optimize(deck, data, styleId, null); }
+
+    /** 0.3.3 (optimize audit): alsoId = the second style of a blended plan, so "after" is scored on the same plan as "before". */
+    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId, String alsoId) {
         List<RealCurve.Line> lines = RealCurve.linesOf(deck);
         JsonObject base = CurveStats.baseline();
         JsonObject st = base == null || !base.has("static") ? null : base.getAsJsonObject("static");
@@ -144,12 +159,14 @@ final class Optimizer {
         OptimizerStyles.Style style = chosen != null ? chosen : current.style();
         boolean good = style.id().equals(OptimizerStyles.GOOD);
         // "Keep my plan" can be a blend: a second style that fits almost as well (Firesong: Spellslinger + Burn) is on plan too
-        OptimizerStyles.Style style2 = null;
+        OptimizerStyles.Style style2 = chosen == null || good ? null : OptimizerStyles.byId(alsoId);
         if (chosen == null && ranked.size() > 1 && !good) {
             OptimizerStyles.Fit f2 = ranked.get(1);
             if (!f2.style().id().equals(OptimizerStyles.GOOD) && f2.fit() >= 1.0 && f2.fit() >= current.fit() - 0.3) style2 = f2.style();
         }
         String styleName = style.id().equals(OptimizerStyles.TRIBAL) && ctx.tribe() != null ? ctx.tribe() + " tribal" : style.label();
+
+        String planName = style2 == null ? styleName : styleName + " + " + style2.label();   // 0.3.3: the blend counts both, so it names both
 
         // per-card buckets (main deck, commanders out)
         Map<String, List<String>> counted = new LinkedHashMap<>(), also = new LinkedHashMap<>();
@@ -226,7 +243,7 @@ final class Optimizer {
         } else {
             double share = nonlandCount == 0 ? 0 : (double) synergyCount / nonlandCount;
             int sc = (int) Math.round(Math.min(100, 100 * share / style.share()));
-            sy = ring("synergy", "Synergy", sc, synergyCount, null, Math.round(100 * share) + "% of nonland cards are on plan for " + styleName
+            sy = ring("synergy", "Synergy", sc, synergyCount, null, Math.round(100 * share) + "% of nonland cards are on plan for " + planName
                     + (good ? " (" + labels(themes) + ")" : "") + "; " + Math.round(100 * style.share()) + "% reads 100", counted, also);
         }
         sy.addProperty("estimated", true);
@@ -260,7 +277,7 @@ final class Optimizer {
                 if (RealCurve.group(i.role()).equals(RealCurve.PROACTIVE) && !i.role().equals(RealCurve.WINCON) && cost >= 5
                         && offPlan.test(i) && !i.tags().contains("protection") && !i.tags().contains("defence") && !i.tags().contains("draw")) {
                     cut(cuts, cutNames, i.name(), "costs " + cost + ("miracle".equals(i.alt()) ? " (its miracle cost, " + i.altCost() + ", needs ways to set up the top of your library)" : "")
-                            + " and is not part of the " + styleName + " plan" + (good ? " (" + labels(themes) + ")" : ""));
+                            + " and is not part of the " + planName + " plan" + (good ? " (" + labels(themes) + ")" : ""));
                 }
             }
         }
@@ -309,7 +326,7 @@ final class Optimizer {
         out.addProperty("deck", deck.getName());
         JsonObject so = new JsonObject();
         so.addProperty("id", style.id());
-        so.addProperty("label", style2 == null ? styleName : styleName + " + " + style2.label());
+        so.addProperty("label", planName);
         if (style2 != null) so.addProperty("also", style2.id());
         so.addProperty("blurb", style.blurb());
         so.addProperty("mode", chosen == null ? "auto" : "chosen");
