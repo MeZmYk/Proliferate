@@ -62,7 +62,7 @@ public class SnapshotGame {
         // 1. Start Forge without a window, and load the card database (same as SimulateMatch).
         System.setProperty("java.awt.headless", "true");
         GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, null);
+        FModel.initialize(null, LiveGame::pinForgePrefs);   // 0.3.3: see LiveGame.pinForgePrefs
         MyRandom.setRandom(new Random(seed)); // fixed seed = same shuffle every run
 
         // 2. Two AI players, each with a deck.

@@ -213,7 +213,8 @@ public class LiveTests {
         run("releaseLauncherHeap", only, ReleaseTests::launcherHeap);
         run("releaseLauncherFiles", only, ReleaseTests::launcherFiles);
         run("storeSocketFallback", only, ReleaseTests::storeSocketFallback);
-        run("argsEnvUnicode", only, ReleaseTests::argsEnvUnicode);   // 0.3.3: non-ASCII user names (ReleaseTests)   // 0.3.3: Store install "java loop" error (ReleaseTests)
+        run("argsEnvUnicode", only, ReleaseTests::argsEnvUnicode);   // 0.3.3: non-ASCII user names (ReleaseTests)
+        run("forgePrefsPinned", only, ReleaseTests::forgePrefsPinned);   // 0.3.3: a player's own Forge settings don't leak in   // 0.3.3: Store install "java loop" error (ReleaseTests)
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)

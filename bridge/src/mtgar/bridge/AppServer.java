@@ -586,6 +586,23 @@ public final class AppServer {
 
     // ------------------------------------------------------------------ decks and cards
 
+    /**
+     * 0.3.3 (lifecycle audit): saving over a deck emptied the file first, so a crash or a full disk at that moment lost the
+     * deck. The text goes to a hidden temp file beside it, then replaces the deck in one move (the old file stays whole
+     * until then). The temp name never looks like a deck (".name.txt.saving").
+     */
+    static void writeAtomic(Path file, String text) throws IOException {
+        Path tmp = file.resolveSibling("." + file.getFileName() + ".saving");
+        Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        try {
+            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     /** {"name","text","overwrite"} -> my-decks/<safe name>.txt (UTF-8). Refuses to replace a file unless overwrite. */
     JsonObject saveDeck(JsonObject req) throws IOException {
         String raw = str(req, "name");
@@ -603,7 +620,7 @@ public final class AppServer {
             return out;
         }
         myDecks.mkdirs();
-        Files.writeString(f.toPath(), text, StandardCharsets.UTF_8);
+        writeAtomic(f.toPath(), text);   // 0.3.3: see writeAtomic
         JsonObject out = new JsonObject();
         out.addProperty("ok", true);
         out.addProperty("file", f.getCanonicalFile().getName());   // R15 shell-polish: Windows keeps an existing file's case

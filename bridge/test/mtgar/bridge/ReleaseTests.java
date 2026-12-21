@@ -95,6 +95,17 @@ final class ReleaseTests {
         LiveTests.check(out.contains("7778"), "plain arguments are unchanged");
     }
 
+    /** 0.3.3 (lifecycle audit): Forge's settings that change our games are at Forge's defaults whatever the player's Forge says. */
+    static void forgePrefsPinned() {
+        forge.localinstance.properties.ForgePreferences p = forge.model.FModel.getPreferences();
+        for (forge.localinstance.properties.ForgePreferences.FPref f : LiveGame.PINNED)
+            LiveTests.check(f.getDefault().equals(p.getPref(f)), f + " is Forge's default (" + f.getDefault() + "): " + p.getPref(f));
+        forge.localinstance.properties.ForgePreferences fresh = new forge.localinstance.properties.ForgePreferences();
+        fresh.setPref(forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE, "de-DE");
+        LiveGame.pinForgePrefs(fresh);
+        LiveTests.check("en-US".equals(fresh.getPref(forge.localinstance.properties.ForgePreferences.FPref.UI_LANGUAGE)), "a German Forge setting is pinned back to en-US");
+    }
+
     /** Log rotation, the remembered-port file and the log tail used in the error message. */
     static void launcherFiles() throws Exception {
         Path dir = Files.createTempDirectory("proliferate-r14-launcher");

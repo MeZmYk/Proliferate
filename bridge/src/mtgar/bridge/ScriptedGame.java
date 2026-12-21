@@ -59,7 +59,7 @@ public class ScriptedGame {
 
         System.setProperty("java.awt.headless", "true");
         GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, null);
+        FModel.initialize(null, LiveGame::pinForgePrefs);   // 0.3.3: see LiveGame.pinForgePrefs
         MyRandom.setRandom(new Random(seed));
 
         try (PrintWriter out = new PrintWriter(new FileWriter(args[6]))) {
