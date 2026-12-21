@@ -66,10 +66,14 @@ final class Report {
     }
 
     static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms) throws Exception {
+        return write(cfg, games, ms, false);
+    }
+
+    /** partial = the run was cancelled: the saved summary and report say so (0.3.3: only the answer to the page did). */
+    static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms, boolean partial) throws Exception {
         int seats = cfg.seats.size();
         String mine = games.isEmpty() ? "deck" : games.get(0).decks().get(0);
-        File dir = new File(cfg.results, DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
-        dir.mkdirs();
+        File dir = newDir(new File(cfg.results), DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
 
         // ---- per deck (every seat counts for its deck)
         Map<String, Tally> decks = new LinkedHashMap<>();
@@ -172,6 +176,10 @@ final class Report {
         s.addProperty("seed", cfg.seed);
         if (cfg.source != null) s.addProperty("source", cfg.source);   // 0.3.2: Past runs lists Test vs AI's own runs
         if (cfg.houseRules) s.addProperty("houseRules", true);
+        if (partial) {
+            s.addProperty("partial", true);
+            s.addProperty("gamesPlanned", cfg.games);
+        }
         s.addProperty("finishedAt", java.time.Instant.now().toString());
         JsonArray deckArr = new JsonArray();
         decks.forEach((k, v) -> deckArr.add(v.json(k)));
@@ -259,6 +267,18 @@ final class Report {
         DeckTester.write(p.resolve("report.html"), html(s));
         try { prune(new File(cfg.results), KEEP_REPORTS, dir); } catch (Exception e) { /* R15 lab-verify: housekeeping never fails a test */ }
         return s;
+    }
+
+    /** 0.3.3: makes a folder of its own for a report: two pods ending in the same second (names that read the same once
+     *  simplified, e.g. all in Japanese) used to write over each other. */
+    static File newDir(File parent, String name) throws java.io.IOException {
+        parent.mkdirs();
+        for (int n = 1; n <= 1000; n++) {
+            File d = new File(parent, n == 1 ? name : name + "-" + n);
+            if (d.mkdir()) return d;
+            if (!d.exists()) break;
+        }
+        throw new java.io.IOException("could not make the folder " + new File(parent, name));
     }
 
     // R15 lab-verify: the results folder no longer grows without limit (every Test vs AI run, "Test it" and the Real
@@ -431,6 +451,7 @@ final class Report {
         b.append("**Your deck won ").append(s.get("yourWins")).append(" of ").append(s.get("games")).append(" games (")
          .append(num(s, "yourWinRate")).append("%)** - an average deck in this pod would win ").append(num(s, "fairShare")).append("%.")
          .append(rangeText(s.get("yourWinRange"))).append("\n\n");
+        if (s.has("partial")) b.append("**Stopped early: ").append(s.get("games")).append(" of ").append(s.get("gamesPlanned")).append(" planned games were played.**\n\n");
         b.append(s.get("seconds")).append(" s, ").append(s.get("gamesPerMinute")).append(" games/minute, ")
          .append(s.get("threads")).append(" thread(s), round cap ").append(s.get("maxRounds")).append(", seed ").append(s.get("seed"));
         if (s.get("errors").getAsInt() > 0) b.append(", **").append(s.get("errors")).append(" games failed** (see games.csv)");

@@ -293,9 +293,11 @@ public final class DeckTester {
                     return null;
                 }
                 GameRecord rec = playOne(game, seed, names);
-                if (progress.cancelled) return null;
-                records.add(rec);
-                progress.done++;
+                synchronized (records) {   // 0.3.3: counted and kept in one step (two games finishing at once lost one from the counter)
+                    if (progress.cancelled) return null;
+                    records.add(rec);
+                    progress.done++;
+                }
                 return null;
             }));
             if (progress.cancelled) futures.get(futures.size() - 1).cancel(true);
@@ -310,22 +312,22 @@ public final class DeckTester {
         pool.shutdown();
         if (progress.cancelled) {
             // QA R2-17: a cancelled run still reports the games that finished (status "cancelled", summary.partial)
-            List<GameRecord> finished = new ArrayList<>(records);
+            List<GameRecord> finished;
+            synchronized (records) { finished = new ArrayList<>(records); }
             if (finished.isEmpty()) {
                 progress.status = "cancelled";
                 return new JsonObject();
             }
             finished.sort((a, b) -> Integer.compare(a.game(), b.game()));
             try {
-                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs);
-                summary.addProperty("partial", true);
-                summary.addProperty("gamesPlanned", cfg.games);
+                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs, true);
                 if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17
                 storeCurve(finished);   // R10 real curve
                 progress.summary = summary;
                 progress.resultsDir = summary.get("resultsDir").getAsString();
             } catch (Exception e) {
-                // no report after all: the run stays "cancelled" without a summary
+                // no report after all: the run stays "cancelled" without a summary, and says why (0.3.3)
+                progress.error = "The " + finished.size() + " finished games could not be saved: " + (e.getMessage() == null ? e : e.getMessage());
             }
             progress.status = "cancelled";
             return progress.summary == null ? new JsonObject() : progress.summary;
@@ -479,5 +481,23 @@ public final class DeckTester {
 
     static void write(Path p, String text) throws java.io.IOException {
         Files.writeString(p, text, StandardCharsets.UTF_8);
+    }
+
+    /** Same through a temp file, so a crash or a power cut leaves the old file or the new one, never half of one. */
+    static void writeSafe(Path p, String text) throws java.io.IOException {
+        Path tmp = p.resolveSibling(p.getFileName() + ".tmp");
+        write(tmp, text);
+        for (int i = 0; ; i++) {
+            try {
+                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (java.io.IOException e) {   // a virus scanner or Past runs has the file open for a moment (Windows)
+                if (i >= 5) throw e;
+                try { Thread.sleep(100); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw e; }
+            }
+        }
     }
 }

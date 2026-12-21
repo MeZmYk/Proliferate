@@ -29,6 +29,9 @@ import com.google.gson.JsonParser;
  * Every pod is an ordinary Test vs AI run (DeckTester with 4 fixed seats), so the AI, the caps, the per-seat counting
  * and the results files are the tested ones; this class only schedules pods, adds up points, and can pause (no new pod
  * starts; running pods finish) or cancel (running pods are cancelled; finished games stay counted).
+ *
+ * 0.3.3: the event is saved after every pod (status "running"), so a crash or a power cut keeps the finished pods; the
+ * status changes to done / cancelled / error only once the last save is on disk (the app waits for that before it exits).
  */
 final class Tournament {
     static final int MIN_DECKS = 4, MAX_DECKS = 32, POINTS_WIN = 3, POINTS_DRAW = 1;
@@ -107,7 +110,8 @@ final class Tournament {
     private final List<Row> rows = new ArrayList<>();
     private final JsonArray roundsLog = new JsonArray();
     private JsonObject finalLog;
-    volatile String status = "starting", error, resultsDir, phase = "";
+    volatile String status = "starting", error, warning, resultsDir, phase = "";
+    volatile int gamesCounted;   // games in the standings
     volatile int gamesDone, gamesTotal, round, podsDone, podsInRound;
     volatile long startedMs;
     volatile boolean paused, cancelled;
@@ -127,23 +131,29 @@ final class Tournament {
 
     void pause(boolean p) { paused = p; if ("running".equals(status) || "paused".equals(status)) status = p ? "paused" : "running"; }
 
+    /**
+     * 0.3.3: no pool.shutdownNow() here: it interrupted the pod threads while they wrote their report, so a pod of 3 games
+     * lost the games it had finished (and a pod still in the queue left run() waiting for ever). Pods not started yet see
+     * "cancelled" and return; run() then counts what finished, saves and ends.
+     */
     void cancel() {
         cancelled = true;
         paused = false;
         synchronized (running) { for (DeckTester.Progress p : running) p.cancel(); }
-        if (pool != null) pool.shutdownNow();
     }
 
     synchronized JsonObject state() {
         JsonObject o = new JsonObject();
         o.addProperty("status", status);
         if (error != null) o.addProperty("error", error);
+        if (warning != null) o.addProperty("warning", warning);   // 0.3.3: the results could not be written to disk
         o.addProperty("phase", phase);
         o.addProperty("round", round);
         o.addProperty("rounds", cfg.rounds);
         o.addProperty("podsDone", podsDone);
         o.addProperty("podsInRound", podsInRound);
         o.addProperty("gamesDone", gamesDone);
+        o.addProperty("gamesCounted", gamesCounted);
         o.addProperty("gamesTotal", gamesTotal);
         o.addProperty("startedMs", startedMs);
         o.addProperty("decks", rows.size());
@@ -174,11 +184,14 @@ final class Tournament {
         startedMs = System.currentTimeMillis();
         status = "running";
         pool = Executors.newFixedThreadPool(Math.max(1, cfg.threads));
+        String end = "error";
+        File saved = null;
         try {
             Random rnd = new Random(cfg.base.seed);
-            File dir = new File(cfg.base.results, DeckTester.stamp() + "_tournament-" + rows.size() + "-decks");
+            File dir = Report.newDir(new File(cfg.base.results), DeckTester.stamp() + "_tournament-" + rows.size() + "-decks");
             File podsDir = new File(dir, "pods");
             podsDir.mkdirs();
+            saved = dir;
             resultsDir = dir.getAbsolutePath();
             for (int r = 1; r <= cfg.rounds && !cancelled; r++) {
                 round = r;
@@ -197,9 +210,11 @@ final class Tournament {
                     synchronized (this) { roundPods.add(podJson); }
                     futures.add(pool.submit(() -> { playPod(pod, cfg.gamesPerPod, seed, podsDir, podJson, true); return null; }));
                 }
+                Throwable failed = null;   // 0.3.3: one pod's error waits until the others of the round are counted and saved
                 for (Future<?> f : futures) {
-                    try { f.get(); } catch (java.util.concurrent.CancellationException e) { /* cancelled */ }
+                    try { f.get(); } catch (java.util.concurrent.ExecutionException e) { if (failed == null) failed = e.getCause() == null ? e : e.getCause(); }
                 }
+                if (failed != null) throw failed;
             }
             if (!cancelled && cfg.finalTable && rows.size() > 4) {
                 phase = "final";
@@ -212,7 +227,9 @@ final class Tournament {
                 JsonObject fin = new JsonObject();
                 synchronized (this) { finalLog = fin; }
                 playPod(top, cfg.finalGames, cfg.base.seed * 7919 + 99_000L, podsDir, fin, false);
-                // the final table's winner: most wins at the final table, then the standings
+                // the final table's winner: most wins at the final table, then the standings. 0.3.3: no winner is named when the
+                // final was cancelled part-way or none of its games finished
+                if (!cancelled && fin.has("games") && fin.get("games").getAsInt() > 0) {
                 List<Row> finalists = new ArrayList<>(top);
                 Map<String, Integer> finalWins = new LinkedHashMap<>();
                 for (JsonElement e : fin.getAsJsonArray("seats")) {
@@ -224,16 +241,27 @@ final class Tournament {
                     fin.addProperty("champion", finalists.get(0).name);
                     fin.addProperty("championSpec", finalists.get(0).spec);
                 }
+                }
             }
-            status = cancelled ? "cancelled" : "done";
-            phase = "";
-            save(dir);
+            end = cancelled ? "cancelled" : "done";
         } catch (Throwable e) {
-            if (!cancelled) { status = "error"; error = String.valueOf(e.getMessage() == null ? e : e.getMessage()); }
-            else status = "cancelled";
-            try { if (resultsDir != null) save(new File(resultsDir)); } catch (Exception ignored) { /* nothing to keep */ }
+            if (cancelled) end = "cancelled";
+            else error = String.valueOf(e.getMessage() == null ? e : e.getMessage());
         } finally {
-            pool.shutdownNow();
+            pool.shutdown();
+            phase = "";
+            if (saved != null) keep(saved, end);
+            status = end;   // last: "not active any more" means the results are on disk
+        }
+    }
+
+    /** Saves the event so far; a disk problem never stops the event, the screen says it. */
+    private void keep(File dir, String as) {
+        try {
+            save(dir, as);
+            warning = null;
+        } catch (Exception e) {
+            warning = "The results could not be saved: " + (e.getMessage() == null ? e : e.getMessage());
         }
     }
 
@@ -261,8 +289,8 @@ final class Tournament {
         c.inline.putAll(cfg.base.inline);
         DeckTester.Progress p = new DeckTester.Progress();
         running.add(p);
+        if (cancelled) p.cancel();   // cancelled between the check above and the line before: cancel() did not see this pod
         JsonObject s;
-        int before = 0;
         try {
             Thread counter = new Thread(() -> {   // live game count while the pod plays
                 int seen = 0;
@@ -280,6 +308,14 @@ final class Tournament {
         } finally {
             running.remove(p);
         }
+        count(pod, s, p.error, log, counted);
+        // 0.3.3: every finished pod is on disk before the next one starts
+        if (s != null && s.has("seats")) keep(podsDir.getParentFile(), "running");
+    }
+
+    /** Adds one pod's results (a Test vs AI summary) to the standings and to the log. problem = why it stopped early, or null. */
+    void count(List<Row> pod, JsonObject s, String problem, JsonObject log, boolean counted) {
+        if (problem != null) synchronized (this) { log.addProperty("note", problem); }
         if (s == null || !s.has("seats")) return;
         synchronized (this) {
             JsonArray seats = s.getAsJsonArray("seats");
@@ -307,29 +343,37 @@ final class Tournament {
             }
             log.add("seats", named);
             log.addProperty("games", s.get("games").getAsInt());
+            gamesCounted += s.get("games").getAsInt();
             podsDone++;
         }
     }
 
-    /** tournament.json (everything) and summary.json (what Past runs lists: source "tournament", the standings). */
-    private synchronized void save(File dir) throws Exception {
+    /**
+     * tournament.json (everything) and summary.json (what Past runs lists: source "tournament", the standings). as = the
+     * status to save: "running" after each pod (then "savedAt", no "finishedAt": Past runs shows such an event as not
+     * finished), or how the event ended. Each file is replaced in one step, so a crash never leaves half a file.
+     */
+    private synchronized void save(File dir, String as) throws Exception {
         dir.mkdirs();
         JsonObject st = state();
-        st.addProperty("finishedAt", java.time.Instant.now().toString());
-        DeckTester.write(dir.toPath().resolve("tournament.json"), DeckTester.GSON.toJson(st));
+        st.addProperty("status", as);
+        st.addProperty("running".equals(as) ? "savedAt" : "finishedAt", java.time.Instant.now().toString());
+        DeckTester.writeSafe(dir.toPath().resolve("tournament.json"), DeckTester.GSON.toJson(st));
         JsonObject sum = new JsonObject();
         sum.addProperty("source", "tournament");
-        sum.addProperty("finishedAt", st.get("finishedAt").getAsString());
-        sum.addProperty("games", gamesDone);
+        for (String k : List.of("finishedAt", "savedAt")) if (st.has(k)) sum.add(k, st.get(k));
+        sum.addProperty("games", gamesCounted);   // the games in the standings (the live count can be ahead of it)
+        sum.addProperty("gamesPlanned", gamesTotal);
         sum.addProperty("players", Math.min(4, rows.size()));
         sum.addProperty("decks", rows.size());
         sum.addProperty("rounds", cfg.rounds);
-        sum.addProperty("status", status);
+        sum.addProperty("status", as);
+        if (error != null) sum.addProperty("error", error);
         sum.addProperty("format", cfg.base.commander ? "Commander" : "Constructed");
         sum.add("standings", st.get("standings"));
         if (finalLog != null && finalLog.has("champion")) sum.addProperty("champion", finalLog.get("champion").getAsString());
         sum.addProperty("resultsDir", dir.getAbsolutePath());
-        DeckTester.write(dir.toPath().resolve("summary.json"), DeckTester.GSON.toJson(sum));
+        DeckTester.writeSafe(dir.toPath().resolve("summary.json"), DeckTester.GSON.toJson(sum));
     }
 
     // ------------------------------------------------------------------ estimate from this PC's own runs

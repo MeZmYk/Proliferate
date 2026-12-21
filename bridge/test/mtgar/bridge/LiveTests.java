@@ -108,6 +108,10 @@ public class LiveTests {
         run("tournamentRefusals", only, TournamentTests::tournamentRefusals);
         run("tournamentLiveSmall", only, TournamentTests::tournamentLiveSmall);
         run("tournamentCancel", only, TournamentTests::tournamentCancel);
+        run("tournamentCancelKeepsGames", only, TournamentTests::tournamentCancelKeepsGames);   // 0.3.3: 3 games per pod, cancelled part-way
+        run("tournamentWindowClosed", only, TournamentTests::tournamentWindowClosed);           // 0.3.3: closing the app keeps the finished games
+        run("tournamentCrashKeepsPods", only, TournamentTests::tournamentCrashKeepsPods);       // 0.3.3: saved after every pod, "unfinished" in Past runs
+        run("restartSavesTests", only, TournamentTests::restartSavesTests);                     // 0.3.3: Quit / Restart now stop and save first
         run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
         run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
         run("speedShortcuts", only, LiveTests::speedShortcuts);
