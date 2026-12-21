@@ -123,6 +123,9 @@ final class OnlineTests {
         String next(long ms) throws InterruptedException { return in.poll(ms, TimeUnit.MILLISECONDS); }
 
         /** The next message with this "type" (others are skipped), or null. */
+        /** 0.3.2: the messages nextOfType skipped while waiting (newest last, at most 6), so a failed wait says what came instead. */
+        final java.util.ArrayDeque<String> skipped = new java.util.ArrayDeque<>();
+
         JsonObject nextOfType(String type, long ms) throws InterruptedException {
             long end = System.currentTimeMillis() + ms;
             while (System.currentTimeMillis() < end) {
@@ -130,6 +133,7 @@ final class OnlineTests {
                 if (t == null) return null;
                 JsonObject o = JsonParser.parseString(t).getAsJsonObject();
                 if (type.equals(ScriptPolicy.str(o, "type"))) return o;
+                synchronized (skipped) { skipped.addLast(t.length() > 300 ? t.substring(0, 300) : t); while (skipped.size() > 6) skipped.removeFirst(); }
             }
             return null;
         }

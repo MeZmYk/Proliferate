@@ -76,6 +76,11 @@ final class Report {
         // ---- your seat only (2026-12-19: the "decks" row of your deck also counts any opponent seat that played the same
         // list, so the Deck Lab's Won/Lost/Draw tiles read 101 + 105 + 1 = 207 for 200 games; they read this instead)
         Tally you = new Tally();
+        // ---- 0.3.2 (AI vs AI with your decks): every seat on its own, so a mirror match (the same deck in two or more
+        // seats) still reads one row per seat whose wins + losses + draws = games
+        List<Tally> perSeat = new java.util.ArrayList<>();
+        List<java.util.Set<String>> seatDecks = new java.util.ArrayList<>();
+        for (int i = 0; i < seats; i++) { perSeat.add(new Tally()); seatDecks.add(new java.util.LinkedHashSet<>()); }
         // ---- head-to-head: your deck vs each opponent deck it met
         Map<String, int[]> h2h = new TreeMap<>();   // opponent deck -> {games, your wins, their wins, others/draws}
         // ---- your cards: card -> {games cast, wins when cast}
@@ -98,6 +103,10 @@ final class Report {
             if (g.error() != null) continue;   // errors are listed, not counted as games
 
             for (int i = 0; i < seats; i++) decks.computeIfAbsent(g.decks().get(i), k -> new Tally()).count(g, i, round, seats);
+            for (int i = 0; i < seats && i < g.decks().size(); i++) {
+                perSeat.get(i).count(g, i, round, seats);
+                seatDecks.get(i).add(g.decks().get(i));
+            }
             you.count(g, 0, round, seats);   // your seat alone: a random opponent on the same deck is not you
             boolean youWon = g.winner() == 0;
             if (youWon) yourWins++;
@@ -161,9 +170,25 @@ final class Report {
         s.addProperty("maxMinutes", cfg.maxSeconds / 60);
         s.addProperty("gamesAtCap", atCap);   // QA3 N5: games stopped as a draw by the round cap or the time limit
         s.addProperty("seed", cfg.seed);
+        if (cfg.source != null) s.addProperty("source", cfg.source);   // 0.3.2: Past runs lists Test vs AI's own runs
+        if (cfg.houseRules) s.addProperty("houseRules", true);
+        s.addProperty("finishedAt", java.time.Instant.now().toString());
         JsonArray deckArr = new JsonArray();
         decks.forEach((k, v) -> deckArr.add(v.json(k)));
         s.add("decks", deckArr);
+        JsonArray seatArr = new JsonArray();   // 0.3.2: one row per seat (see perSeat)
+        for (int i = 0; i < seats; i++) {
+            java.util.Set<String> names = seatDecks.get(i);
+            String spec = i < cfg.seats.size() ? cfg.seats.get(i) : "";
+            String name = names.size() == 1 ? names.iterator().next()
+                    : spec.toLowerCase(java.util.Locale.ROOT).startsWith("random") ? "Random precon" : names.isEmpty() ? spec : names.size() + " decks";
+            JsonObject o = perSeat.get(i).json(name);
+            o.addProperty("seat", i + 1);
+            o.addProperty("spec", spec);
+            o.addProperty("varied", names.size() > 1);   // a random seat met a different precon in different games
+            seatArr.add(o);
+        }
+        s.add("seats", seatArr);
         s.add("you", you.json(mine));   // wins + losses + draws = games, always
         JsonArray h2hArr = new JsonArray();
         h2h.forEach((k, v) -> {

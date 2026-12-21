@@ -490,8 +490,16 @@ public final class Formats {
             if (!DeckFormat.canHaveAnyNumberOf(pc)) copies.merge(pc.getName(), 1, Integer::sum);
             if (!standardLegal(pc, houseRules) && !illegal.contains(pc.getName())) illegal.add(pc.getName());
         }
+        // 0.3.2 (a YouTube report about Nazgûl): "up to N cards named ..." (Nazgûl 9, Seven Dwarves 7) is Forge's DeckLimit,
+        // as in its own formats; only "any number of" was let through here, so those cards were held to 1
+        Map<String, Integer> limit = new HashMap<>();
+        for (PaperCard pc : all) {
+            Integer n = DeckFormat.canHaveSpecificNumberInDeck(pc);
+            if (n != null) limit.put(pc.getName(), n);
+        }
         for (Map.Entry<String, Integer> e : copies.entrySet()) {
-            if (e.getValue() > 1) return "must not contain more than 1 copy of the card " + e.getKey();
+            int max = limit.getOrDefault(e.getKey(), 1);
+            if (e.getValue() > max) return "must not contain more than " + max + (max == 1 ? " copy" : " copies") + " of the card " + e.getKey();
         }
         if (!illegal.isEmpty()) return "contains cards that are not legal in Standard Brawl (not Standard-legal or banned):\n" + String.join("\n", illegal);
         if (deck.has(DeckSection.Sideboard) && deck.get(DeckSection.Sideboard).countAll() > 0) return "Brawl has no sideboard";

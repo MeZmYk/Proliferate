@@ -1169,7 +1169,13 @@ final class OnlineHost {
                 spec.addProperty("precon", n);
                 d = app.resolveDeck(spec, r.commander, new Random(), g.name);
             } else if (bool(msg, "random", false)) {
-                d = app.resolveDeck(JsonParser.parseString("{\"random\":true}"), r.commander, new Random(), g.name);
+                // 0.3.2: "random precon" never hands a friend a deck the lobby then refuses: 2 of 184 precons hold a card
+                // now on the Commander banned list (Dockside Extortionist, Trade Secrets); without house rules those are
+                // drawn again (the suite's online tests failed now and then on exactly that)
+                Random rnd = new Random();
+                d = app.resolveDeck(JsonParser.parseString("{\"random\":true}"), r.commander, rnd, g.name);
+                for (int tries = 0; tries < 12 && !r.houseRules && !HouseRules.banned(r.commander ? "commander" : "constructed", d).isEmpty(); tries++)
+                    d = app.resolveDeck(JsonParser.parseString("{\"random\":true}"), r.commander, rnd, g.name);
             } else {
                 throw new IllegalArgumentException("Send a deck list, a precon name or random.");
             }

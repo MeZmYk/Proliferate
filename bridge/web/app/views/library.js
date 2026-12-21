@@ -3,7 +3,7 @@ import { api, decks } from '../common/api.js';
 import { saveDraft } from '../common/store.js';
 import { esc, icon, toast, deckTitle, isDeckFile, dialog, confirmDialog, errorNotice } from '../common/ui.js';   // R14 final: + confirmDialog
 import { saveDeckFlow, deckMeta, fillDeckMeta, cleanDeckName } from '../common/decksave.js';   // R15 screens-firstrun: + cleanDeckName
-import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
+import { deckTile, newDeckTile, keepTiles, tileBracket, tileRecord, ensureExtras } from '../common/decktile.js';   // 0.3.2: + sort keys
 import { openInLab, confirmReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
@@ -21,6 +21,8 @@ export async function render(view, params) {
     </div>
     <div class="row" style="margin-bottom:18px">
       <div class="search" style="flex:1;max-width:420px">${icon('search', 'sm')}<input type="search" id="q" placeholder="Search decks…${document.documentElement.classList.contains('touch') ? '' : '  ( / )'}" aria-label="Search decks"></div><!-- R23 shell2: no "/" key hint on a touch screen -->
+      <label class="small dim" style="display:flex;align-items:center;gap:6px">Sort<select id="sort" aria-label="Sort decks"><!-- 0.3.2 (Savon) -->
+        <option value="name">Name</option><option value="colors">Colours</option><option value="bracket">Bracket</option><option value="winrate" title="From the games you played with the deck">Win rate (your games)</option></select></label>
       <span class="dim small" id="count"></span>
     </div>
     <div class="dgrid" id="grid">${'<div class="skeleton"></div>'.repeat(6)}</div>`;
@@ -77,17 +79,37 @@ export async function render(view, params) {
       grid.innerHTML = `<div class="empty small dim" style="grid-column:1/-1;padding:18px 4px">No deck matches “${esc($('#q').value.trim())}”.</div>`;
       return;
     }
-    keepTiles(grid, shown, tile, [newTile()]);
+    keepTiles(grid, sorted(shown), tile, [newTile()]);
   }
+  // 0.3.2 (Savon: sort the library by colours, bracket and win rate). Ties and unknowns keep name order.
+  const SORT_KEY = 'stackwise.librarySort';
+  const byName = (a, b) => deckTitle(a).localeCompare(deckTitle(b), undefined, { sensitivity: 'base' });
+  const colorKey = f => { const c = (deckMeta(f) || {}).colors; return c == null ? 99 : c.length * 10 + ('WUBRG'.indexOf(c[0]) + 1); };
+  const bracketKey = f => { const b = tileBracket('file:' + f); return b && b.bracket && !b.banned ? +b.bracket : 99; };
+  const rateKey = f => { const r = tileRecord('file:' + f); return r && r.games ? -(r.wins / r.games) : 1; };
+  function sorted(list) {
+    const how = $('#sort').value, key = { colors: colorKey, bracket: bracketKey, winrate: rateKey }[how];
+    return [...list].sort((a, b) => (key ? key(a) - key(b) : 0) || byName(a, b));
+  }
+  $('#sort').value = localStorage.getItem(SORT_KEY) || 'name';
+  if (!$('#sort').value) $('#sort').value = 'name';
+  $('#sort').onchange = () => {
+    localStorage.setItem(SORT_KEY, $('#sort').value);
+    if (/^(bracket|winrate)$/.test($('#sort').value)) ensureExtras().then(() => { if (alive && view.isConnected) draw(); });
+    draw();
+  };
+  if (/^(bracket|winrate)$/.test($('#sort').value)) ensureExtras().then(() => { if (alive && view.isConnected) draw(); });
   const newTile = () => newDeckTile('Import a list', 'Paste any export', () => importFlow());
   const tile = f => deckTile(f, { onOpen: d => openInLab({ file: d.file, name: d.name }) });
   $('#q').oninput = draw;
   draw();
 
   // Fill in commander/colors for decks we haven't seen yet, one at a time in the background.
+  let resort = 0;   // 0.3.2: sorted by colours, a deck whose colours just arrived moves to its place (once per burst)
   const fill = () => fillDeckMeta(files, f => {
     const old = [...$('#grid').children].find(c => c.dataset && c.dataset.file === f);
     if (old) old.replaceWith(tile(f));
+    if ($('#sort').value === 'colors') { clearTimeout(resort); resort = setTimeout(() => { if (alive && view.isConnected) draw(); }, 400); }
   }, () => alive);
   fill();
 

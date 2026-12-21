@@ -24,6 +24,17 @@ public class LiveTests {
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
         List<String> only = List.of(args).subList(1, args.length);
+        // 0.3.2: a run that ended without its summary line (some code called System.exit) says during which test, and
+        // what every thread was doing, instead of ending silently with exit code 0
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (suiteDone) return;
+            System.out.println("THE TEST PROCESS ENDED DURING " + currentTest + " (something called System.exit); threads:");
+            Thread.getAllStackTraces().forEach((t, st) -> {
+                System.out.println("  thread " + t.getName());
+                for (int i = 0; i < Math.min(st.length, 30); i++) System.out.println("      at " + st[i]);
+            });
+            System.out.flush();
+        }, "suite-exit-guard"));
         // 2026-12-17: the project's release.properties says online=off (the public build). The online / network tests run
         // with online play forced on (Release.onlineEnabled); HouseRulesTests.onlineOff sets "off" for its own duration.
         if (System.getProperty("proliferate.online") == null) System.setProperty("proliferate.online", "on");
@@ -58,6 +69,22 @@ public class LiveTests {
         run("testerServer", only, LiveTests::testerServer);
         run("labTilesSumToGames", only, MirrorSeatTests::labTilesSumToGames);     // 2026-12-19: Won + Lost + Draw = games (MirrorSeatTests)
         run("randomSkipsYourDeck", only, MirrorSeatTests::randomSkipsYourDeck);   // 2026-12-19: a random opponent is never the deck under test
+        run("aiVsAiSeatStandings", only, AiVsAiTests::aiVsAiSeatStandings);      // 0.3.2: one standings row per seat, mirrors included (AiVsAiTests)
+        run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
+        run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
+        run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
+        run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
+        run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
+        run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);
+        if (!only.isEmpty()) run("deckLimitsProbe", only, DeckLimitTests::deckLimitsProbe);   // debug probe, only when named
+        if (!only.isEmpty()) run("bannedPreconsProbe", only, DeckLimitTests::bannedPreconsProbe);   // debug probe, only when named
+        run("quietRunsSideBySide", only, TournamentTests::quietRunsSideBySide);  // 0.3.2: the console comes back after pods side by side
+        run("tournamentSchedule", only, TournamentTests::tournamentSchedule);    // 0.3.2 tournaments (TournamentTests)
+        run("tournamentRanking", only, TournamentTests::tournamentRanking);
+        run("tournamentEstimate", only, TournamentTests::tournamentEstimate);
+        run("tournamentRefusals", only, TournamentTests::tournamentRefusals);
+        run("tournamentLiveSmall", only, TournamentTests::tournamentLiveSmall);
+        run("tournamentCancel", only, TournamentTests::tournamentCancel);
         run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
         run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
         run("speedShortcuts", only, LiveTests::speedShortcuts);
@@ -339,6 +366,7 @@ public class LiveTests {
         run("soakFixOneColourMana", only, SoakFixTests::oneColourMana);   // 0.3.1 soak: "three mana of any one color" is one colour (ChainPay)
         run("soakFixPreviewRefresh", only, SoakFixTests::previewRefresh);   // 0.3.1: "Auto-pay will tap" re-planned after a free hand tap
         System.out.println(failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
+        suiteDone = true;
         System.exit(failures == 0 ? 0 : 1);
     }
 
@@ -1744,7 +1772,8 @@ public class LiveTests {
         return bridge.resolveSibling("engine").resolve("decks").toString();
     }
 
-    static String currentTest = "test";
+    static volatile String currentTest = "test";
+    static volatile boolean suiteDone;
 
     /** Save what a client received to bridge/out/<test>-<seat>.jsonl so a human can read it. */
     static void save(ScriptPolicy p, String seat) throws Exception {

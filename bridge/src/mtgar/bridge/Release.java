@@ -63,6 +63,28 @@ public final class Release {
         return v;
     }
 
+    /**
+     * 0.3.2 (owner: "once it's been updated, let them know with their next use ... this version happened and then release
+     * notes"): this version's release notes, for the one-time "What's new" panel. bridge.jar's mtgar/bridge/release-notes.md
+     * (tools/package-app.ps1 and tools/package-mac.sh copy docs/release-notes/<version>.md there), else the project's
+     * docs/release-notes/<version>.md when running from the project; "" when there are none.
+     */
+    static String notes() {
+        String n = readResource("release-notes.md");
+        if (n == null) {
+            Path f = findUp("version.txt");   // the project root
+            try {
+                if (f != null) {
+                    Path md = f.getParent().resolve("docs").resolve("release-notes").resolve(current() + ".md");
+                    if (Files.isRegularFile(md)) n = Files.readString(md);
+                }
+            } catch (IOException e) {
+                n = null;
+            }
+        }
+        return n == null ? "" : n;
+    }
+
     /** -1 / 0 / 1 like a comparator. "v0.3.0" = "0.3.0" = "0.3"; a pre-release ("0.3.0-beta.1") sorts before its release. */
     static int compare(String a, String b) {
         String[] pa = split(a), pb = split(b);

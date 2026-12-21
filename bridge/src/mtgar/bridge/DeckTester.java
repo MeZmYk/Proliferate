@@ -78,6 +78,8 @@ public final class DeckTester {
          * Its summary says "houseRules":true and its games are not stored as the deck's measured games (CurveStats).
          */
         public boolean houseRules = false;
+        /** 0.3.2: the screen that started the run ("test", "curve", "optimize"), saved in summary.json for Past runs */
+        public String source;
     }
 
     /** Live progress, read by the /tester page. */
@@ -210,18 +212,39 @@ public final class DeckTester {
     /** Run all games, write the results folder, return the summary. */
     public JsonObject run() throws Exception {
         LiveGame.initForge();
-        java.io.PrintStream out = System.out, err = System.err;
-        if (cfg.quiet) {   // batch mode: Forge's per-game console messages go nowhere (or to forgeLog)
-            java.io.PrintStream sink = cfg.forgeLog == null ? new java.io.PrintStream(new java.io.OutputStream() { @Override public void write(int b) { } @Override public void write(byte[] b, int o, int n) { } })   /* R22 artsweep: OutputStream.nullOutputStream is API 33 */
-                    : new java.io.PrintStream(new java.io.FileOutputStream(cfg.forgeLog, true), true);
-            System.setOut(sink);
-            System.setErr(sink);
-        }
+        if (cfg.quiet) quietOn(cfg.forgeLog);   // batch mode: Forge's per-game console messages go nowhere (or to forgeLog)
         try {
             return runGames();
         } finally {
-            System.setOut(out);
-            System.setErr(err);
+            if (cfg.quiet) quietOff();
+        }
+    }
+
+    // 0.3.2: System.out / System.err are the whole process's: two quiet runs at once (a tournament's pods side by side)
+    // used to save and restore each other's sink, which left the process silent for good (the server's log, the test
+    // suite's PASS lines). Now the first quiet run switches the console off and the last one switches it back on.
+    private static final Object QUIET_LOCK = new Object();
+    private static int quietRuns;
+    private static java.io.PrintStream realOut, realErr;
+
+    static void quietOn(String forgeLog) throws java.io.IOException {
+        synchronized (QUIET_LOCK) {
+            if (quietRuns > 0) { quietRuns++; return; }
+            java.io.PrintStream sink = forgeLog == null ? new java.io.PrintStream(new java.io.OutputStream() { @Override public void write(int b) { } @Override public void write(byte[] b, int o, int n) { } })   /* R22 artsweep: OutputStream.nullOutputStream is API 33 */
+                    : new java.io.PrintStream(new java.io.FileOutputStream(forgeLog, true), true);
+            realOut = System.out;
+            realErr = System.err;
+            System.setOut(sink);
+            System.setErr(sink);
+            quietRuns = 1;
+        }
+    }
+
+    static void quietOff() {
+        synchronized (QUIET_LOCK) {
+            if (quietRuns == 0 || --quietRuns > 0) return;
+            System.setOut(realOut);
+            System.setErr(realErr);
         }
     }
 

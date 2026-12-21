@@ -2,7 +2,7 @@
 // shows the results. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, url } from '../common/api.js';
 import { readJson, writeJson } from '../common/store.js';
-import { esc, icon, toast, cardName, h, isDeckFile } from '../common/ui.js';
+import { esc, icon, toast, cardName, h, isDeckFile, deckTitle } from '../common/ui.js';
 import { lineChart } from '../common/charts.js';
 import { deckTile, keepTiles } from '../common/decktile.js';   // R14 final: the deck choice before a test
 import { fillDeckMeta } from '../common/decksave.js';
@@ -50,6 +50,7 @@ export function renderTestChooser(body, { openName = '', onPick }) {
 }
 
 const OPTS_KEY = 'stackwise.testOpts';
+const QUICK_GAMES = [1, 5, 10, 25];   // 0.3.2 (Savon): quick game counts next to "Games to run"
 // QA3 N5: a round cap this low stops nearly every game as a draw before anyone can win (a saved cap of 2 gave 4
 // "instant draws" that looked like a real result). 0 = no cap. Commander games need more rounds than 1v1.
 const MIN_ROUNDS = { commander: 8, constructed: 6 };
@@ -109,6 +110,7 @@ export function renderTest(body, ctx) {
       <div class="grid c2" style="margin-top:14px">
         <div class="stack">
           <label class="field">Games to run<input type="number" id="games" min="1" max="10000" value="${o.games}"></label>
+          <div class="seg tgames" role="group" aria-label="Quick game counts" style="align-self:flex-start;margin-top:-4px">${QUICK_GAMES.map(n => `<button type="button" data-games="${n}" aria-pressed="${+o.games === n}">${n}</button>`).join('')}</div><!-- 0.3.2 -->
           <label class="field">Threads <span class="tiny dim" style="font-weight:400">Games at the same time; 2 is fastest on most PCs</span><input type="number" id="threads" min="1" max="${maxThreads}" value="${Math.min(o.threads, maxThreads)}"></label>
           <div class="test-ai" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:13px;color:var(--ink-dim);font-weight:550"><span>AI difficulty</span><!-- R19 screens: the same Standard / Strong control as Play setup and Play with friends (was a "Strong AI (slower)" switch) -->
             <div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std" aria-pressed="${!o.strongAi}">Standard</button><button type="button" data-ai="strong" aria-pressed="${!!o.strongAi}" title="Forge's look-ahead AI: finds better lines, takes longer to act">Strong</button></div>
@@ -134,22 +136,28 @@ export function renderTest(body, ctx) {
         </div>
         <p class="small" id="capWarn" role="status" style="color:var(--warn);margin:10px 0 0" hidden></p></details>
       <div class="row" style="margin-top:20px"><button class="btn lg primary" id="run">${icon('flask')} Run test</button><button class="btn lg" id="watchGame" title="Forge's AI plays this deck while you watch from behind its seat (its hand face up), against these opponents. You can pause, change the speed and leave at any time.">${icon('hand')} Watch AI play it</button><!-- R19 screens: same name and tooltip as Play setup's button (was "Watch a game") --><span id="runErr" class="small" style="color:var(--bad)"></span></div>
+      <div style="margin-top:12px"><a href="#/tournament" class="small dim" style="text-decoration:underline;text-underline-offset:3px" id="tourLink" title="An AI-only event between the decks you pick: rounds of 4-player pods, then a final table">Simulate a tournament…</a></div><!-- 0.3.2 (owner: available, not forced) -->
       <p class="tiny dim" id="runSummary" style="margin:8px 0 0"></p>
     </div>
     <div id="progress" hidden></div>
-    <div id="results"></div>`;
+    <div id="results"></div>
+    <details id="pastRuns" style="margin-top:22px"><summary class="small" style="cursor:pointer;font-weight:600">Past runs</summary><!-- 0.3.2 (Savon: save the result history) -->
+      <p class="tiny dim" style="margin:8px 0">Every Test vs AI run is kept on this computer. Open one to see its standings again.</p>
+      <div id="pastList" class="stack" style="gap:4px"></div></details>`;
   const $ = s => body.querySelector(s);
   if (ctx.deck && ctx.onChangeDeck) $('#changeDeck').onclick = () => ctx.onChangeDeck();   // R14 final
 
-  let precons = [];
+  let precons = [], mine = [];   // 0.3.2: mine = your deck files, offered for every seat
   function drawOpps() {
     const n = o.oppCount || (ctx.format() === 'commander' ? 3 : 1);
     body.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
     const box = $('#opps');
     box.innerHTML = '';
     for (let i = 0; i < n; i++) {
-      const sel = h(`<select aria-label="Opponent ${i + 1}"><option value="random">Random precon (new each game)</option>
-        ${precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`).join('')}</select>`);
+      // 0.3.2 (owner: "pick which one plays the other"): your own decks can sit in any seat too, mirrors included
+      const sel = h(`<select aria-label="Opponent ${i + 1} (seat ${i + 2})"><option value="random">Random precon (new each game)</option>
+        ${mine.length ? `<optgroup label="My decks">${mine.map(f => `<option value="${esc(f)}">${esc(deckTitle(f))}</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="Precons">${precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`).join('')}</optgroup></select>`);
       sel.value = o.opps[i] || 'random';
       if (!sel.value) sel.value = 'random';
       // 0.2.4 import audit: under a chosen precon, the cards Forge's AI never plays (AI:RemoveDeck:All), as Play setup shows
@@ -172,9 +180,55 @@ export function renderTest(body, ctx) {
     }
   }
   body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.oppCount = +b.dataset.n; save(); drawOpps(); });
-  decks().then(d => { precons = d.precons || []; if (alive) drawOpps(); }).catch(e => { if (alive) $('#opps').innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; });
 
-  for (const id of ['games', 'threads', 'maxRounds', 'maxMinutes', 'seed', 'aiThinkSeconds']) $('#' + id).oninput = () => { o[id] = +$('#' + id).value; save(); checkCaps(); };
+  // 0.3.2: Past runs (results/<time>_<deck>/summary.json, read by GET /api/test-history)
+  const when = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  async function drawPast() {
+    const list = $('#pastList');
+    if (!list) return;
+    list.innerHTML = '<div class="skeleton" style="height:32px"></div>';
+    let r;
+    try { r = await api.testHistory(); } catch (e) { list.innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; return; }
+    if (!alive) return;
+    const runs = (r && r.runs) || [];
+    if (!runs.length) { list.innerHTML = '<p class="small dim">No runs yet.</p>'; return; }
+    list.innerHTML = '';
+    for (const run of runs) {
+      const tour = run.kind === 'tournament';   // 0.3.2: an AI tournament (Simulate a tournament…)
+      const names = tour ? [`Tournament · ${run.decks || (run.standings || []).length} decks${run.champion ? ` · winner ${run.champion}` : ''}`] : (run.seats || []).map(x => x.deck);
+      const btn = h(`<button type="button" class="btn sm ghost tpast-row" aria-expanded="false"><span>${esc(when(run.when))} · ${esc(nGames(run.games || 0))}</span>
+        <span class="dim" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(names.length ? names.join(', ') : run.yourDeck || '')}</span></button>`);
+      const panel = h('<div class="tpast-run" hidden></div>');
+      btn.onclick = async () => {
+        const open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        if (!open || panel.dataset.done) return;
+        if (tour) {
+          const { tourTable } = await import('./tournament.js');
+          panel.innerHTML = (run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) : '<p class="small dim">No standings saved for this event.</p>';
+          panel.dataset.done = '1';
+          return;
+        }
+        let seats = run.seats;
+        if (!seats) {   // a run saved before 0.3.2: its per-deck rows (no seat numbers)
+          try {
+            const m = await api.testHistory(run.id);
+            seats = (m.decks || []).map((d, i) => ({ ...d, seat: i + 1 }));
+          } catch { seats = []; }
+        }
+        panel.innerHTML = seats.length ? standingsTable(seats, run.games) + (run.seats ? '' : '<p class="tiny dim" style="margin:6px 0 0">Saved before 0.3.2: one row per deck, not per seat.</p>') : '<p class="small dim">No standings saved for this run.</p>';
+        panel.dataset.done = '1';
+      };
+      list.append(btn, panel);
+    }
+  }
+  $('#pastRuns').addEventListener('toggle', () => { if ($('#pastRuns').open) drawPast(); });
+  decks().then(d => { precons = d.precons || []; mine = (d.mine || []).filter(isDeckFile); if (alive) drawOpps(); }).catch(e => { if (alive) $('#opps').innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; });
+
+  const markGames = () => body.querySelectorAll('[data-games]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.games === +o.games)));
+  for (const id of ['games', 'threads', 'maxRounds', 'maxMinutes', 'seed', 'aiThinkSeconds']) $('#' + id).oninput = () => { o[id] = +$('#' + id).value; save(); checkCaps(); if (id === 'games') markGames(); };
+  body.querySelectorAll('[data-games]').forEach(b => b.onclick = () => { o.games = +b.dataset.games; $('#games').value = o.games; save(); checkCaps(); markGames(); });
   for (const id of ['strongAi', 'earlyEnd', 'concede']) $('#' + id).onchange = () => { o[id] = $('#' + id).checked; save(); checkCaps(); };
   body.querySelectorAll('.test-ai [data-ai]').forEach(b => b.onclick = () => {   // R19 screens: the Standard / Strong control drives #strongAi
     const strong = b.dataset.ai === 'strong', cb = $('#strongAi');
@@ -299,6 +353,7 @@ export function renderTest(body, ctx) {
     if (s.status === 'done' && s.summary) {
       try { nudge.testFinished(String(s.summary.folder || s.summary.started || s.startedMs || (s.summary.games + '|' + s.summary.deck))); } catch { /* only a counter */ }
       showResults(s, initial);
+      if ($('#pastRuns') && $('#pastRuns').open) drawPast();   // 0.3.2
     }
   }
 
@@ -457,10 +512,32 @@ const RES_CSS = `
 .tres-tiles .stat.rate { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .tres-none { margin-bottom: 14px; align-items: flex-start; }
 .tres-none .row { margin-top: 10px; }
+.tstand { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tstand th { text-align: left; font-weight: 600; color: var(--ink-dim); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tstand td { padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.tstand .n { text-align: right; font-variant-numeric: tabular-nums; }
+.tpast-row { display: flex; width: 100%; text-align: left; justify-content: space-between; gap: 12px; }
+.tpast-run { margin: 6px 0 12px; }
 @container labpanel (max-width: 640px) {
   .tres-tiles, .tres-tiles.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tres-tiles .stat.rate { grid-column: 1 / -1; }
 }`;
+
+/**
+ * 0.3.2 (Savon / owner: "pick which one plays the other"): one row per seat, so a mirror match counts each seat on its
+ * own (wins + losses + draws = games in every row). seats = summary.seats from the server.
+ */
+export function standingsTable(seats, games) {
+  const rows = [...seats].sort((a, b) => (b.wins - a.wins) || (a.seat - b.seat));
+  const dup = {};
+  seats.forEach(x => { dup[x.deck] = (dup[x.deck] || 0) + 1; });
+  return `<table class="tstand"><thead><tr><th>Seat</th><th>Deck</th><th class="n">Won</th><th class="n">Lost</th><th class="n">Draw</th><th class="n">Win rate</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${x.seat}${x.seat === 1 ? ' <span class="tiny dim">(tested)</span>' : ''}</td>
+      <td>${esc(x.deck)}${dup[x.deck] > 1 && !x.varied ? ' <span class="chip" title="The same deck sits in more than one seat; each seat is counted on its own">mirror</span>' : ''}${x.varied ? ' <span class="tiny dim">(a different precon each game)</span>' : ''}</td>
+      <td class="n">${n1(x.wins)}</td><td class="n">${n1(x.losses)}</td><td class="n">${n1(x.draws)}</td><td class="n"><b>${x.winRate ?? 0}%</b></td></tr>`).join('')}
+    </tbody></table>
+    ${games && games < 10 ? `<p class="tiny dim" style="margin:6px 0 0">${nGames(games)} is a small sample: one lucky draw moves these numbers a lot.</p>` : ''}`;
+}
 
 /** The results block. opt: {form: {rounds, minutes}, opps, games, seed, onRerun(summary)} = the form's settings now. */
 function resultsView(s, opt = {}) {
@@ -516,6 +593,7 @@ function resultsView(s, opt = {}) {
       ${opt.onRerun ? `<div class="row"><button type="button" class="btn sm primary" data-rerun>${icon('flask', 'sm')} ${rerunLabel}</button></div>` : ''}</div></div>
     <div class="tres-tiles c4">${tiles}</div>`}
     <p class="small dim" style="margin:6px 0 0">${nGames(m.games)} in ${fmtSpan(m.seconds)} (${m.gamesPerMinute} per minute).${failed}</p>
+    ${Array.isArray(m.seats) && m.seats.length > 1 ? `<div class="tres-sec"><h3 style="margin:24px 0 10px">Standings <span class="dim small">(every seat)</span></h3>${standingsTable(m.seats, m.games)}</div>` : ''}
 
     <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 10px">How your games ended</h3>
     <p class="small dim" style="margin:0 0 6px">${Object.keys(you.lossesBy || {}).length ? `How you lost or drew: ${by(you.lossesBy)}` : 'You never lost or drew.'}</p><!-- R19 screens: was "How you lost or drew: –" -->
