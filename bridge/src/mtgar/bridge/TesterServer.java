@@ -283,7 +283,14 @@ public final class TesterServer {
                         stopTestForExit();
                         if (!pageClosed) continue;
                     }
-                } else if (idle < seconds || testing || (playing && idle < 6L * seconds)) continue;
+                } else {
+                    if (idle < seconds || testing || (playing && idle < 6L * seconds)) continue;
+                    // 0.3.1 (owner: "server has stopped" with the window still open after ~30 min in the background):
+                    // Chrome and Edge slow down or freeze a minimised or covered window's page, so it can stop calling
+                    // for longer than any limit. While the window's browser still holds the app profile, the window is
+                    // open: keep the server.
+                    if (windowLock != null && ProliferateMain.profileInUse(windowLock)) continue;
+                }
                 System.out.println("No app window for " + idle + " s" + (playing ? " (a game was left waiting)" : "")
                         + ": the server is exiting.");
                 System.exit(0);

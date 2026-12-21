@@ -119,7 +119,7 @@ async function route() {
     if (token !== navToken) return;
     if (await serverGone()) {   // 2026-12-18 QA m2: "busy for a moment" and "Reload the app" were wrong: nothing answers any more
       if (token !== navToken) return;
-      main.innerHTML = `<div class="view"><div class="notice bad" role="alert">${icon('warn')}<div><b>Proliferate's server has stopped.</b> Close this window and start Proliferate again.</div></div></div>`;
+      main.innerHTML = `<div class="view"><div class="notice bad" role="alert">${icon('warn')}<div><b>Proliferate's server has stopped.</b> Start Proliferate again: this window reconnects by itself.</div></div></div>`;
       return;
     }
     if (token !== navToken) return;
@@ -242,10 +242,14 @@ export const go = hash => { if (location.hash === hash) route(); else location.h
 // ------------------------------------------------------------------ server status (nav footer)
 const dot = document.getElementById('serverDot');
 let pollFails = 0;   // R15 screens-settings: one dropped request on a busy PC no longer flashes "Server offline"
+let wasOffline = false;   // 0.3.1: the server stopped while this window stayed open
 async function pollServer() {
   try {
     const s = await api.status();
     pollFails = 0;
+    // 0.3.1 (owner: a dead end saying "server has stopped"): it answers again (Proliferate was started again, or it
+    // restarted): reload, so every screen reconnects to it
+    if (wasOffline) { location.reload(); return; }
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
     markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
@@ -253,6 +257,7 @@ async function pollServer() {
   } catch {
     if (++pollFails === 1) { setTimeout(pollServer, 1500); return; }   // look again soon before saying it is gone
     dot.className = 'server-dot down'; dot.textContent = 'Server offline';
+    wasOffline = true;
   }
 }
 

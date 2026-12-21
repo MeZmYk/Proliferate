@@ -153,10 +153,11 @@ public final class ProliferateMain {
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
         // 2026-12-20 Mac app: the server never shows a Dock icon of its own (only the launcher's Proliferate icon)
         if (isMac()) cmd.add(1, "-Dapple.awt.UIElement=true");
-        // 2026-12-17 evening: see TesterServer.startIdleExit. 2026-12-20 Mac app: not on the Mac, where Chrome keeps
-        // running with no window open: the server ends when the page stops asking (IDLE_EXIT), and the launcher then
+        // 2026-12-17 evening: see TesterServer.startIdleExit. 0.3.1: the Mac too (Chrome's SingletonLock, see
+        // profileInUse): a window left in the background never ends the server. Chrome on the Mac keeps running with no
+        // window open, so there the app runs until Quit (Dock or the app's Quit), like other Mac apps; the launcher then
         // ends that browser process (below).
-        Path windowLock = noWindow() || isMac() ? null : Launcherless.ownProfileLock();
+        Path windowLock = noWindow() ? null : Launcherless.ownProfileLock();
         if (windowLock != null) cmd.addAll(List.of("--window-lock", windowLock.toString()));
         cmd.addAll(List.of("--restartable", "true"));   // 2026-12-18: this launcher restarts the server on RESTART_EXIT
         if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
