@@ -1,0 +1,20 @@
+# deck: Heavenly Inferno
+# Bucket X1 (chain): Earthquake {X}{R} with Swamp, Orzhov Signet and Boros Signet: Swamp pays Orzhov ({1}: W B), its W pays Boros
+# ({1}: R W): pool B R W = X 2. The X question says at most 1.
+# Minimized by PayAuditBuckets from a sweep board (seed 7745107850789145389). Table on this board: cost {R}, affordable=True, cantCast=None, needs None (true None), X max 1 (true 2), realPlay=True; oracle payable=True
+# Oracle witness: Swamp makes B -> Orzhov Signet paying B makes W B -> Boros Signet paying W makes R W
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Earthquake
+p0command=
+p0battlefield=Swamp;Orzhov Signet;Boros Signet
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

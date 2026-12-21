@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Frodo, Adventurous Hobbit + Sam, Loyal Attendant [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Peregrin Took;Mirkwood Bats;Gilded Goose;The Gaffer
+p0command=
+p0battlefield=Forest;Plains;Swamp;Command Tower;Woodland Cemetery;Exotic Orchard;Isolated Chapel;Sunpetal Grove;Frodo, Adventurous Hobbit|IsCommander;Sam, Loyal Attendant|IsCommander
+p0library=Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

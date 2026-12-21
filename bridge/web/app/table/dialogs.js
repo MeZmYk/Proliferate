@@ -262,7 +262,7 @@ export function createDialogs(ctx) {
     if (!o) return null;
     const b = button(`${icon('undo')} Back`, 'tw-back', () => ctx.choose([o.id]));
     b.dataset.esc = '';
-    b.title = o.backHint || 'Cancel the whole cast: nothing is paid, anything tapped for it untaps';
+    b.title = o.backHint || 'Cancel the whole cast: sources tapped for it untap';   // soak B5: true wording
     f.left.prepend(b);
     return b;
   }

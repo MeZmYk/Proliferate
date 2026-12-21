@@ -114,6 +114,22 @@ public class BridgeController extends PlayerControllerHuman {
     }
 
     /**
+     * 0.2.4 (Mothman report follow-up): while ChainPay's Auto activates an any-colour source (a Bobblehead, Command Tower,
+     * Exotic Orchard) to pay a filter's {1}, Forge asked "Select Mana to Produce" in the middle of Auto. The plan answers.
+     */
+    @Override
+    public byte chooseColor(String message, SpellAbility sa, forge.card.ColorSet colors) {
+        byte c = colors == null ? 0 : ChainPay.colorHint(player, colors.getColor());
+        return c != 0 ? c : super.chooseColor(message, sa, colors);
+    }
+
+    @Override
+    public byte chooseColorAllowColorless(String message, Card card, forge.card.ColorSet colors) {
+        byte c = colors == null ? 0 : ChainPay.colorHint(player, colors.getColor());
+        return c != 0 ? c : super.chooseColorAllowColorless(message, card, colors);
+    }
+
+    /**
      * Conceding at the "Keep this hand?" question of a 3+ player game (the first decision when an opponent won the
      * toss) used to spin forever: the player is still in Forge's mulligan list, the unanswered prompt counts as
      * "mulligan", and MulliganService asks again and again (100% CPU, turn 0). A player who is out keeps the hand.
@@ -614,7 +630,7 @@ public class BridgeController extends PlayerControllerHuman {
             if (sa.isManaAbility()) extra.addProperty("mana", true);
             if (!p.affordable()) {
                 extra.addProperty("affordable", false);
-                extra.addProperty("maybe", maybePlay(sa, avail));   // R19 rules (#9): "?" only when it may really be payable
+                extra.addProperty("maybe", !p.surelyNot() && maybePlay(sa, avail));   // ChainPay: no "?" when surely not   // R19 rules (#9): "?" only when it may really be payable
                 // QA3 #17: why it doesn't glow (Forge's affordability check); R16 castable: "Not enough mana (needs 2 more)"
                 extra.addProperty("reason", cantCast.getOrDefault(card.getId(), "Not enough mana"));
             }
@@ -707,11 +723,12 @@ public class BridgeController extends PlayerControllerHuman {
             if (sa.isManaAbility()) extra.addProperty("mana", true);
             if (!p.affordable()) {
                 extra.addProperty("affordable", false);
-                extra.addProperty("maybe", maybePlay(sa, avail));   // R19 rules (#9): "?" only when it may really be payable
+                extra.addProperty("maybe", !p.surelyNot() && maybePlay(sa, avail));   // ChainPay: no "?" when surely not   // R19 rules (#9): "?" only when it may really be payable
                 // QA3 #17: why it doesn't glow (Forge's affordability check); R16 castable: "Not enough mana (needs 2 more)"
                 extra.addProperty("reason", cantCast.getOrDefault(card.getId(), "Not enough mana"));
             }
-            if (sa.getPayCosts() != null) extra.addProperty("cost", sa.getPayCosts().toSimpleString());
+            // soak B8 (0.2.4 audit): "{T}, Sacrifice CARDNAME" -> the card's name (Decider.cleanText reads extra's card)
+            if (sa.getPayCosts() != null) extra.addProperty("cost", Decider.cleanText(sa.getPayCosts().toSimpleString(), extra));
             String verb = sa.isManaAbility() ? "Tap for mana: " : sa.isLandAbility() ? "Play " : sa.isSpell() ? "Cast " : "Activate ";
             JsonObject faced = faceOf(sa, card, extra);
             String shown = ViewJson.label(card, me());
@@ -815,7 +832,7 @@ public class BridgeController extends PlayerControllerHuman {
                         && java.util.stream.StreamSupport.stream(sa.getOptionalCosts().spliterator(), false)
                                 .anyMatch(c -> c == forge.game.spellability.OptionalCost.AltCost)) {
                     extra.addProperty("altCost", "Alternative");
-                    extra.addProperty("altCostText", sa.getPayCosts().toSimpleString().replaceFirst("^\\{0\\},\\s*", ""));
+                    extra.addProperty("altCostText", Decider.cleanText(sa.getPayCosts().toSimpleString().replaceFirst("^\\{0\\},\\s*", ""), extra));
                 }
                 if (sa.isKeyword(Keyword.FUSE)) extra.addProperty("face", "both halves (fused)");
             }
@@ -893,7 +910,15 @@ public class BridgeController extends PlayerControllerHuman {
     }
 
     /** Something we could do at priority, and whether Forge thinks we can pay for it right now. */
-    record Playable(SpellAbility sa, boolean affordable) {}
+    /**
+     * chain: ChainPay's verdict when Forge's test said no (null otherwise): NO = surely not payable now (every source was
+     * modelled and no payment exists), UNKNOWN = Forge's "no" could be wrong (the reasons say "might not").
+     */
+    record Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain) {
+        Playable(SpellAbility sa, boolean affordable) { this(sa, affordable, null); }
+        /** Not affordable, and that is certain. */
+        boolean surelyNot() { return !affordable && chain == ChainPay.Verdict.NO; }
+    }
 
     /**
      * R11: where a play comes from when it is not your hand, the battlefield or the command zone (null otherwise):
@@ -1088,11 +1113,13 @@ public class BridgeController extends PlayerControllerHuman {
 
         List<Playable> result = new ArrayList<>();
         int[] xAvail = { -1 };   // R19 rules: mana estimate for X spells, computed when needed
+        ChainPay.Board[] board = { null };   // the player's mana sources for ChainPay, read when first needed
         // The affordability check is Forge AI code; run it under an AI controller so it never prompts us.
         player.runWithController(() -> {
             for (Card card : cards) {
                 for (SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
                     if (!ComputerUtilAbility.isFullyTargetable(sa)) continue;
+                    if (CastWhy.noLegalMode(sa)) continue;   // soak B12: a modal spell with no mode that has its targets
                     if (needMayPlay.contains(card) && sa.getMayPlay() == null) continue;
                     // R15 boards-a: every player's "Planar Dice" effect may be activated by anyone (Forge: Activator$ Player), so
                     // the one roll was listed once per player ("Activate Planar Dice (Alice, #..)"): list only your own.
@@ -1109,6 +1136,20 @@ public class BridgeController extends PlayerControllerHuman {
                     }
                     boolean affordable = sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()
                             || ComputerUtilMana.canPayManaCost(sa, player, 0, false);
+                    // Player report (0.2.3, The Wise Mothman): Forge's test won't chain mana abilities that cost mana (Island
+                    // pays Darkwater Catacombs, whose {U} pays Overflowing Basin): our exact check (ChainPay) when it says no.
+                    // YES: affordable. NO: surely not (every source modelled). UNKNOWN: Forge's "no" stands, worded as unsure.
+                    ChainPay.Verdict chain = null;
+                    if (!affordable) {
+                        if (board[0] == null) board[0] = ChainPay.board(player);
+                        chain = ChainPay.check(board[0], sa, player, null).verdict();
+                        if (chain == ChainPay.Verdict.YES) affordable = true;
+                    } else if (!xCost && CastBack.forgeYesButNot(player, sa, board)) {
+                        // 0.2.4 payability audit: Forge's "yes" counts mana that can't pay generic costs (Jegantha, Ancient
+                        // Ziggurat): Kindred Summons glowed with Forest, two Swamps and Jegantha. Not affordable, surely.
+                        affordable = false;
+                        chain = ChainPay.Verdict.NO;
+                    }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
@@ -1116,7 +1157,7 @@ public class BridgeController extends PlayerControllerHuman {
                         if (xAvail[0] < 0) xAvail[0] = Math.max(0, ComputerUtilMana.getAvailableManaEstimate(player, true));
                         if (!CastWhy.realPlay(sa, player, true, xAvail[0])) affordable = false;
                     }
-                    result.add(new Playable(sa, affordable));
+                    result.add(new Playable(sa, affordable, chain));
                 }
             }
         }, new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));

@@ -105,14 +105,21 @@ export function makeDeckEditor(root, opts = {}) {
     cmdRow.hidden = true;
     if (r && ed.fresh()) {
       let html = '';
-      for (const l of r.lines) {
-        if (l.ok) continue;
+      const unknown = r.lines.filter(l => !l.ok);
+      for (const l of unknown) {
         const sug = l.suggestions || [];
+        // 0.2.4 import audit: a real card the rules engine has no rules for says so (l.tooNew); a name with no close
+        // match says what it may be (l.note); a typo keeps its did-you-mean buttons
+        const what = l.tooNew ? esc(l.note) : sug.length ? 'Did you mean' : esc(l.note || 'No similar card found');
         html += `<div class="problem"><span class="ln">Line ${l.line}</span><span class="typed">${esc(l.typed)}</span>
-          <span class="dim">${sug.length ? 'Did you mean' : 'No similar card found'}</span>
-          ${sug.map(s => `<button type="button" class="btn sm fix" data-line="${l.line - 1}" data-typed="${esc(l.typed)}" data-fix="${esc(s)}">${esc(s)}</button>`).join('')}
+          <span class="dim">${what}</span>
+          ${l.tooNew ? '' : sug.map(s => `<button type="button" class="btn sm fix" data-line="${l.line - 1}" data-typed="${esc(l.typed)}" data-fix="${esc(s)}">${esc(s)}</button>`).join('')}
           <button type="button" class="btn sm ghost" data-remove="${l.line - 1}" title="Delete this line">${icon('trash', 'sm')}<span class="sr-only">Delete line ${l.line}</span></button></div>`;
       }
+      // 0.2.4 import audit: an explicit way to play without the cards the game cannot play (they stay in the list as
+      // "# left out" comments, so nothing is lost and the deck can start)
+      if (unknown.length) html += `<div class="problem soft">${icon('info', 'sm')}<span>A deck with unrecognized lines cannot start. Fix them above, or play without ${unknown.length === 1 ? 'this card' : `these ${unknown.length} cards`}.</span>
+          <button type="button" class="btn sm" data-leave-out="1">Play without ${unknown.length === 1 ? 'this card' : 'these cards'}</button></div>`;
       const canPick = ['commander', 'brawl', 'brawl100'].includes(format()) && r.commanderOptions && r.commanderOptions.length;
       const issues = Array.isArray(r.issues) ? r.issues : null;   // 2026-12-18 QA F1: every rule problem (server)
       for (const p of r.problems || []) {
@@ -133,6 +140,9 @@ export function makeDeckEditor(root, opts = {}) {
         // what Start really does: no commander / banned cards (without the house rule) are refused, the rest plays as a casual game
         if (format() === 'commander' && shown.some(i => !i.blocks)) html += `<div class="problem soft legal">${icon('info', 'sm')}<span>${shown.some(i => i.blocks) ? 'The other issues do' : 'These issues do'} not stop a game: Forge still plays the deck as a casual game.</span></div>`;
       } else if (r.legality && !r.lines.some(l => !l.ok) && r.ok) html += `<div class="problem soft legal">${icon('info', 'sm')}<span>${bannedOnly ? `Legality note: ${r.banned.length} banned card${r.banned.length === 1 ? '' : 's'} (${esc(r.banned.join(', '))}). The deck plays only with House rules › Allow banned cards.` : `Legality note (the deck still plays): ${esc(legalityText(r, format()))}`}</span><button type="button" class="m-note-btn" aria-expanded="false">Legality note</button></div>`;   // R30 screens: the button shows only in the folded list on a phone (mobile.css)
+      // 0.2.4 import audit: cards Forge's AI never plays (AI:RemoveDeck:All) when it plays this list
+      const skips = Array.isArray(r.aiSkips) ? r.aiSkips : [];
+      if (skips.length && !r.lines.some(l => !l.ok)) html += `<div class="problem soft ai-skips">${icon('info', 'sm')}<span>When Forge's AI plays this deck (Deck Lab tests, an AI rival), it never casts ${skips.length === 1 ? 'this card' : `these ${skips.length} cards`}: ${esc(skips.join(', '))}. Strong AI (slower) may still use ${skips.length === 1 ? 'it' : 'them'}; your own games are not affected.</span></div>`;
       // R10 formats: Brawl / Oathbreaker say what the format asks and whether the list meets it
       if (r.formatNote && !r.lines.some(l => !l.ok)) html += `<div class="problem soft ${r.formatLegal ? 'good' : ''}">${icon(r.formatLegal ? 'check' : 'info', 'sm')}<span>${esc(r.formatNote)}</span></div>`;
       // R15 shell-polish: Oathbreaker boxes list the deck's own planeswalkers / signature spells (server: oathbreakers,
@@ -176,9 +186,13 @@ export function makeDeckEditor(root, opts = {}) {
   probEl.addEventListener('click', e => {
     const fix = e.target.closest('button.fix');
     const rm = e.target.closest('button[data-remove]');
-    if (!fix && !rm) return;
+    const leave = e.target.closest('button[data-leave-out]');
+    if (!fix && !rm && !leave) return;
     const all = ta.value.split('\n');
-    if (fix) {
+    if (leave) {   // 0.2.4 import audit: every unrecognized line becomes a comment the server skips
+      if (!ed.result || !ed.fresh()) return;
+      for (const l of ed.result.lines) if (!l.ok && all[l.line - 1] != null && !/^\s*#/.test(all[l.line - 1])) all[l.line - 1] = '# left out (the game cannot play it): ' + all[l.line - 1].trim();
+    } else if (fix) {
       const i = +fix.dataset.line;
       all[i] = all[i].includes(fix.dataset.typed) ? all[i].replace(fix.dataset.typed, fix.dataset.fix) : fix.dataset.fix;
     } else {
@@ -296,7 +310,8 @@ export function markCommanders(text, names) {
 }
 
 // The importer's own reading of a list (DeckImport.parse): its patterns, in the same order.
-const IMP_HEADER = /^(?:\/\/\s*)?(commanders?|companion|deck|main|mainboard|maindeck|sideboard|side|maybeboard|maybe|considering|tokens?)\s*:?\s*(?:\(\d+\))?$/i;
+// 0.2.4 import audit: kept in step with DeckImport.HEADER (Main Deck, Partner / Background, Unfinity sections)
+const IMP_HEADER = /^(?:\/\/\s*)?(commanders?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\s*:?\s*(?:\(\d+\))?$/i;
 const IMP_CATEGORY = /^(?:\/\/\s*)?(creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|spells?|other|nonland|non-land)\s*:?\s*(?:\(\d+\))?$/i;
 const IMP_GROUP = /^([A-Za-z][A-Za-z0-9 &/,'+-]{0,40}?)\s*\((\d{1,3})\)$/;
 const IMP_BULLET = /^[-*•·▪●–]\s+/;
@@ -304,7 +319,7 @@ const IMP_DIVIDER = /^[-=_*~—─]{2,}$/;
 const IMP_URL = /^(?:https?:\/\/|www\.)\S*$/i;
 const impClean = raw => String(raw).replace(/[﻿​-‍⁠]/g, '').replace(/[  -   　]/g, ' ').trim().replace(IMP_BULLET, '').trim();
 function headerOf(raw) { const m = IMP_HEADER.exec(impClean(raw)); return m ? m[1].toLowerCase() : null; }
-function cmdMark(s) { return /\*CMDR\*/.test(s) ? 'cmdr' : /\[[^\]]*[Cc]ommander[^\]]*\]/.test(s) ? 'tag' : /\s#\s*!\s*[Cc]ommander/.test(s) ? 'ds' : null; }
+function cmdMark(s) { return /\*CMDR\*/.test(s) ? 'cmdr' : /\[(?:[^\]]*,)?\s*[Cc]ommanders?(?:\{[^}]*\})*\s*(?:,[^\]]*)?\]/.test(s) ? 'tag' : /\s#\s*!\s*[Cc]ommander/.test(s) ? 'ds' : null; }
 
 /** Card lines as DeckImport reads them: {i, name (lower case), count, sec: commander|main|side, home (its section), sb, mark, companion, loose, block}. */
 function scanList(lines) {
@@ -328,7 +343,7 @@ function scanList(lines) {
       sawHeader = true;
       const w = h[1].toLowerCase();
       companion = w.startsWith('companion');
-      sec = w.startsWith('commander') ? 'commander' : w.startsWith('side') || companion ? 'side' : /^(maybe|consider|token)/.test(w) ? null : 'main';
+      sec = /^(commander|partner|background)/.test(w) ? 'commander' : w.startsWith('side') || companion ? 'side' : /^(maybe|consider|token|attraction|sticker|contraption)/.test(w) ? null : 'main';
       return;
     }
     if (sec == null) return;

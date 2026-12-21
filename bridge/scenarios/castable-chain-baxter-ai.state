@@ -1,0 +1,13 @@
+# PayAudit bucket P2 for the AI seat (p1): Baxter Building (free {T}: Add {C}; {4},{T}: four mana) and five Mountains: Steel Hellkite {6}.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Steel Hellkite
+p1battlefield=Baxter Building;Mountain;Mountain;Mountain;Mountain;Mountain
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

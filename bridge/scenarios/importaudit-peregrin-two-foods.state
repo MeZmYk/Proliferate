@@ -1,0 +1,17 @@
+# Import audit (0.2.4): Peregrin Took ("Sacrifice three Foods: Draw a card") with only TWO Food tokens. Found by
+# ImportAuditCommanders (Frodo + Sam, play test): the ability was picked and the sacrifice question "choose 3" was refused
+# 26 times ("Forge did not accept that selection (choose 3)") until the script gave up.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=
+p0battlefield=Frodo, Adventurous Hobbit|IsCommander;Sam, Loyal Attendant|IsCommander;Peregrin Took;T:c_a_food_sac;T:c_a_food_sac;Forest;Plains;Swamp
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

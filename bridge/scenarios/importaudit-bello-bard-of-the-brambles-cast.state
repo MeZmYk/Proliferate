@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Bello, Bard of the Brambles [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Bello, Bard of the Brambles|IsCommander
+p0battlefield=Forest;Mountain;Command Tower;Rootbound Crag
+p0library=Mountain;Forest;Mountain;Forest;Mountain;Forest;Mountain;Forest;Mountain;Forest;Mountain;Forest;Mountain;Forest;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

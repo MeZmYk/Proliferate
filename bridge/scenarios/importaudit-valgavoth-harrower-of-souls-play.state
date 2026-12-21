@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Valgavoth, Harrower of Souls [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Kederekt Parasite;Mogis, God of Slaughter;Fate Unraveler;Blood Seeker
+p0command=
+p0battlefield=Swamp;Mountain;Command Tower;Dragonskull Summit;Smoldering Marsh;Sulfurous Springs;Graven Cairns;Tainted Peak;Valgavoth, Harrower of Souls|IsCommander
+p0library=Swamp;Mountain;Swamp;Mountain;Swamp;Mountain;Swamp;Mountain;Swamp;Mountain;Swamp;Mountain;Swamp;Mountain;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

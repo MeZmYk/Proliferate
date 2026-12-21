@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Pantlaza, Sun-Favored | Kaheera, the Orphanguard [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Regisaur Alpha;Rhythm of the Wild;Wrathful Raptors;Topiary Stomper
+p0command=
+p0battlefield=Forest;Mountain;Plains;Command Tower;Path of Ancestry;Cinder Glade;Canopy Vista;Clifftop Retreat;Pantlaza, Sun-Favored|IsCommander
+p0library=Plains;Mountain;Forest;Plains;Mountain;Forest;Plains;Mountain;Forest;Plains;Mountain;Forest;Plains;Mountain;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

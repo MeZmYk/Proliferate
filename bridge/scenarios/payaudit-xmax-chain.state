@@ -1,0 +1,20 @@
+# deck: Mutant Menace
+# Bucket X1 (chain): Biomass Mutation {X}{G/U}{G/U}. Hinterland Harbor pays Darkwater Catacombs ({1}: U B), its U pays
+# Overflowing Basin ({1}: G U): pool B G U pays X = 1. The X question says the most you can afford is 0.
+# Minimized by PayAuditBuckets from a sweep board (seed -4226216217490359903). Table on this board: cost {G/U}{G/U}, affordable=True, cantCast=None, needs None (true None), X max 0 (true 1), realPlay=True; oracle payable=True
+# Oracle witness: Hinterland Harbor makes UG -> Darkwater Catacombs paying UG makes U B -> Overflowing Basin paying U makes G U
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Biomass Mutation
+p0command=
+p0battlefield=Darkwater Catacombs;Overflowing Basin;Hinterland Harbor
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

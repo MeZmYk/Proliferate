@@ -19,7 +19,8 @@ import forge.game.zone.ZoneType;
 /**
  * R18 undo (owner: "Can't cancel... there's no back button... I just want to back out"; casual play: "we untap all our
  * mana and retry"). Every question asked while YOU cast a spell or activate an ability at priority offers a way back that
- * takes the whole cast back: the card returns where it came from, everything tapped for it untaps, nothing is paid.
+ * takes the whole cast back: the card returns where it came from, everything tapped for it untaps (except mana with a side
+ * effect that can't be undone: a sacrificed Treasure, a pain land's damage; that mana stays in the pool), nothing is paid.
  *
  * Forge itself can take a cast back at any point before the cost is paid (PlaySpellAbility.playAbility: when choosing X,
  * the targets or the payment fails, GameActionUtil.rollbackAbility moves the card back and refunds what was paid, the same
@@ -102,7 +103,16 @@ final class CastBack {
         return o;
     }
 
-    /** "Cancel: Everflowing Chalice goes back to your hand. Nothing is paid; anything you tapped for it untaps." */
+    /**
+     * Soak B5 (0.2.4 audit): what taking the cast back gives back, said truly. Forge's rollback untaps every source whose mana
+     * ability can be reversed (lands, bounce lands, filter lands and what paid their {1}, Signets, a Talisman's {C}), but
+     * not one with a side effect: a sacrificed Treasure stays gone, damage from a pain land or Talisman stays dealt, a
+     * removed counter stays removed; that mana goes to your mana pool (and empties at the end of the step).
+     */
+    static final String GIVES_BACK = "Sources you tapped for it untap; mana from one that can't be undone (a sacrificed Treasure, "
+            + "a land that dealt you damage) stays in your mana pool.";
+
+    /** "Cancels the spell: Everflowing Chalice goes back to your hand. Sources you tapped for it untap; ..." */
     static String hintFor(SpellAbility sa, Card host) {
         try {
             String name = host == null ? "it" : host.getName();
@@ -116,11 +126,11 @@ final class CastBack {
                     case Library -> "your library";
                     default -> "where it came from";
                 };
-                return "Cancels the spell: " + name + " goes back to " + where + ". Nothing is paid; anything you tapped for it untaps.";
+                return "Cancels the spell: " + name + " goes back to " + where + ". " + GIVES_BACK;
             }
-            return "Cancels activating " + name + ": nothing is paid; anything you tapped for it untaps.";
+            return "Cancels activating " + name + ". " + GIVES_BACK;
         } catch (RuntimeException e) {
-            return "Cancels the whole cast: nothing is paid; anything you tapped for it untaps.";
+            return "Cancels the whole cast. " + GIVES_BACK;
         }
     }
 
@@ -169,10 +179,11 @@ final class CastBack {
         ManaCostBeingPaid base = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, 0, false);
         int avail = ComputerUtilMana.getAvailableManaEstimate(p, true);
         int hi = Math.max(0, Math.min(60, (avail - base.getConvertedManaCost()) / per.getCMC()));
+        ChainPay.Board[] board = { null };
         java.util.function.IntPredicate can = n -> {
             ManaCostBeingPaid c = new ManaCostBeingPaid(base);
             for (int i = 0; i < n; i++) c.addManaCost(per);
-            return ComputerUtilMana.canPayManaCost(c, sa, p, false);
+            return ChainPay.payable(sa, p, c, board);   // Mothman report: chained filter lands count too
         };
         if (hi > 0 && can.test(hi)) {   // the estimate can be low (mana doublers): a few more
             int n = hi;
@@ -188,25 +199,155 @@ final class CastBack {
     }
 
     /**
-     * X: the estimate (all mana, colours ignored) lowered to what Forge's payability test accepts, so "Spend only black mana
-     * on X" (Crypt Rats) or a coloured X counts only the right sources. Never raises it; returns the estimate on any doubt.
+     * X: the largest X the player can really pay. Starts from the estimate (all mana, colours ignored) and checks it with
+     * payableAt (Forge's test, ChainPay when Forge says no, and no more generic mana than the sources can spend on generic
+     * costs): lowered when it can't be paid ("Spend only black mana on X", Crypt Rats; Jegantha's mana, which can't pay
+     * generic costs: payability audit 0.2.4, bucket X2), raised when more can (chained filter lands and Signets the estimate
+     * misses: bucket X1, Earthquake with Swamp + Orzhov Signet + Boros Signet is X = 2). Returns the estimate on any doubt.
      */
     static int refineX(Player p, SpellAbility sa, int estimate) {
-        if (estimate <= 0 || p == null || sa == null) return estimate;
+        if (estimate < 0 || p == null || sa == null) return estimate;
         try {
             int[] out = { estimate };
             p.runWithController(() -> {
-                if (ComputerUtilMana.canPayManaCost(sa, p, estimate, false)) return;
+                ChainPay.Board[] board = { null };
+                java.util.function.IntPredicate can = x -> Boolean.TRUE.equals(payableAt(p, sa, x, board));
+                if (can.test(estimate)) {   // the estimate can be low (chained filters, doublers): a few more
+                    int n = estimate;
+                    while (n < estimate + X_RAISE && n < 99 && can.test(n + 1)) n++;
+                    out[0] = n;
+                    return;
+                }
                 int lo = 0, hi = estimate - 1;
                 while (lo < hi) {
                     int mid = (lo + hi + 1) / 2;
-                    if (ComputerUtilMana.canPayManaCost(sa, p, mid, false)) lo = mid; else hi = mid - 1;
+                    if (can.test(mid)) lo = mid; else hi = mid - 1;
                 }
-                out[0] = lo;
+                out[0] = Math.max(0, lo);
             }, new PlayerControllerAi(p.getGame(), p, p.getOriginalLobbyPlayer()));
             return out[0];
         } catch (RuntimeException e) {
             return estimate;
+        }
+    }
+
+    /** How far refineX looks above the estimate. */
+    static final int X_RAISE = 8;
+
+    /**
+     * Payability audit 0.2.4: can the player pay this ability with X = x (commander tax, cost reducers and increasers
+     * included, as Forge computes the cost)? TRUE / FALSE when that is known, null when it can't be told (Forge says no and
+     * ChainPay can't model every source). FALSE also when the cost has more generic mana than the player's sources could
+     * spend on generic costs (Jegantha's "can't be spent to pay generic mana costs", which Forge's test overlooks).
+     * Call with an AI controller in place (no prompts); board = ChainPay's board, read lazily.
+     */
+    static Boolean payableAt(Player p, SpellAbility sa, int x, ChainPay.Board[] board) {
+        try {
+            if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return Boolean.TRUE;
+            ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, x, false);
+            if (c.getGenericManaAmount() > genericCapacity(p, sa, board)) return Boolean.FALSE;
+            if (ComputerUtilMana.canPayManaCost(new ManaCostBeingPaid(c), sa, p, false)) {
+                // Forge's test overlooks "can't be spent to pay generic mana costs" (Jegantha): with such mana around and
+                // generic mana to pay, ChainPay's exhaustive "no" wins (once ChainPay honours that restriction itself)
+                if (c.getGenericManaAmount() == 0 || !genericRestricted(p, sa, board)) return Boolean.TRUE;
+                return ChainPay.check(board[0], sa, p, c).verdict() != ChainPay.Verdict.NO;
+            }
+            if (board[0] == null) board[0] = ChainPay.board(p);
+            ChainPay.Verdict v = ChainPay.check(board[0], sa, p, c).verdict();
+            return v == ChainPay.Verdict.YES ? Boolean.TRUE : v == ChainPay.Verdict.NO ? Boolean.FALSE : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Payability audit 0.2.4: Forge's test said this option can be paid (X as chosen, 0 if not yet); is that known to be
+     * wrong? True when its generic mana is more than the sources can spend on generic costs, or, with mana around that
+     * can't pay generic costs (Jegantha, the Wellspring), when ChainPay's exhaustive check finds no payment. Cheap when no
+     * such mana is around (no search). For BridgeController.playableAbilities: Kindred Summons {5}{G}{G} glowed with
+     * Forest, Selvala and Jegantha. Call with an AI controller in place; board = ChainPay's board, read lazily.
+     */
+    static boolean forgeYesButNot(Player p, SpellAbility sa, ChainPay.Board[] board) {
+        try {
+            if (!ChainPay.ENABLED || sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return false;
+            ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, 0, false);
+            if (c.getGenericManaAmount() == 0) return false;
+            if (c.getGenericManaAmount() > genericCapacity(p, sa, board)) return true;
+            return genericRestricted(p, sa, board) && ChainPay.check(board[0], sa, p, c).verdict() == ChainPay.Verdict.NO;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * An upper bound on the generic mana this player's sources (and pool) can pay for sa: every mana unit that may be spent
+     * on a generic cost of sa, less the generic part of the activation costs of the sources that make it (a filter's {1}).
+     * Integer.MAX_VALUE when not every source could be read (ChainPay's board is not complete).
+     */
+    static int genericCapacity(Player p, SpellAbility sa, ChainPay.Board[] board) {
+        try {
+            if (!ChainPay.ENABLED) return Integer.MAX_VALUE;
+            if (board[0] == null) board[0] = ChainPay.board(p);
+            ChainPay.Board b = board[0];
+            if (!b.complete) return Integer.MAX_VALUE;
+            int g = 0;
+            for (ChainPay.Unit u : b.pool) if (paysGeneric(u, sa)) g++;
+            for (java.util.List<ChainPay.Opt> opts : b.byCard.values()) {
+                int best = 0;   // a source need not be used
+                for (ChainPay.Opt o : opts) {
+                    int k = 0;
+                    for (ChainPay.Unit u : o.out) if (paysGeneric(u, sa)) k++;
+                    for (ChainPay.Req r : o.cost) if (r.generic()) k--;
+                    best = Math.max(best, k);
+                }
+                g += best;
+            }
+            return g;
+        } catch (RuntimeException e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    /** Is there mana on the board (or in the pool) that may pay sa but not its generic costs (Jegantha)? */
+    private static boolean genericRestricted(Player p, SpellAbility sa, ChainPay.Board[] board) {
+        try {
+            if (!ChainPay.ENABLED) return false;
+            if (board[0] == null) board[0] = ChainPay.board(p);
+            for (ChainPay.Unit u : board[0].pool) if (paysOnlyColoured(u, sa)) return true;
+            for (java.util.List<ChainPay.Opt> opts : board[0].byCard.values())
+                for (ChainPay.Opt o : opts) for (ChainPay.Unit u : o.out) if (paysOnlyColoured(u, sa)) return true;
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Can this unit pay sa, but not its generic costs? */
+    private static boolean paysOnlyColoured(ChainPay.Unit u, SpellAbility sa) {
+        try {
+            forge.game.spellability.AbilityManaPart part = u.mana != null ? u.mana.getManaAbility() : u.part;
+            if (part == null || (u.mana != null && !u.mana.meetsManaRestrictions(sa)) || !part.meetsManaRestrictions(sa)) return false;
+            return !paysGeneric(u, sa);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** May this mana unit pay a generic cost of sa? (Its spend restrictions; "can't be spent to pay generic mana costs".) */
+    private static boolean paysGeneric(ChainPay.Unit u, SpellAbility sa) {
+        try {
+            forge.game.spellability.AbilityManaPart part = u.part;
+            if (u.mana != null) {
+                if (!u.mana.meetsManaRestrictions(sa)) return false;
+                part = u.mana.getManaAbility();
+            }
+            if (part == null) return true;
+            if (!part.meetsManaRestrictions(sa)) return false;
+            byte col = (byte) forge.card.mana.ManaAtom.COLORLESS;
+            for (byte b : forge.card.mana.ManaAtom.MANATYPES) if ((u.mask & b) != 0) { col = b; break; }
+            return part.meetsManaShardRestrictions(forge.card.mana.ManaCostShard.GENERIC, col);
+        } catch (RuntimeException e) {
+            return true;   // an upper bound: on doubt, count it
         }
     }
 

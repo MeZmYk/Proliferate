@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Edgar Markov [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Captivating Vampire;Blood Artist;Cordial Vampire;Stromkirk Captain
+p0command=
+p0battlefield=Swamp;Plains;Command Tower;Mountain;Path of Ancestry;Voldaren Estate;Godless Shrine;Isolated Chapel;Edgar Markov|IsCommander
+p0library=Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain;Plains;Swamp;Mountain
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

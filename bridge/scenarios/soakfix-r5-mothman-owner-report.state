@@ -1,0 +1,18 @@
+# The player's report (0.2.3), as in bridge/scenarios/castable-mothman-forest-commander.state: The Wise Mothman
+# {1}{B}{G}{U} with Island, Darkwater Catacombs, Overflowing Basin, Forest.
+# choose: Cast The Wise Mothman
+# pay: auto,auto,cancel
+p0hand=
+p0battlefield=Island;Darkwater Catacombs;Overflowing Basin;Forest
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p0command=The Wise Mothman|IsCommander

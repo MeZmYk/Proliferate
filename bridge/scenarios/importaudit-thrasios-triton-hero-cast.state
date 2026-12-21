@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Thrasios, Triton Hero + Tymna the Weaver [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Thrasios, Triton Hero|IsCommander;Tymna the Weaver|IsCommander
+p0battlefield=Command Tower;City of Brass;Ancient Tomb
+p0library=Plains;Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains;Island;Swamp;Forest;Plains;Island;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

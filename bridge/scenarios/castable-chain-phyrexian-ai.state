@@ -1,0 +1,13 @@
+# PayAudit bucket P5 for the AI seat (p1): Thundering Tanadon {4}{G/P}{G/P} with four Forests at 20 life (pay 4 life for the two pips).
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Thundering Tanadon
+p1battlefield=Forest;Forest;Forest;Forest
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Y'shtola, Night's Blessed [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Snuff Out;Propaganda;Void Rend;Talisman of Dominance
+p0command=
+p0battlefield=Command Tower;Island;Swamp;Plains;Exotic Orchard;Glacial Fortress;Underground River;Drowned Catacomb;Y'shtola, Night's Blessed|IsCommander
+p0library=Plains;Island;Swamp;Plains;Island;Swamp;Plains;Island;Swamp;Plains;Island;Swamp;Plains;Island;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

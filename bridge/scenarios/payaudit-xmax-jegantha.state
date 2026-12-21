@@ -1,0 +1,18 @@
+﻿# deck: Dance of the Elements
+# Bucket X2: the X question's affordableMax counts mana that can't pay X. Jegantha, the Wellspring ({T}: Add {W}{U}{B}{R}{G};
+# this mana can't be spent on generic costs) with two Forests: Springleaf Parade's X can be at most what the Forests leave.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Springleaf Parade
+p0command=
+p0battlefield=Forest;Forest;Forest;Jegantha, the Wellspring
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

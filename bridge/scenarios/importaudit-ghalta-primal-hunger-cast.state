@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Ghalta, Primal Hunger [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Ghalta, Primal Hunger|IsCommander
+p0battlefield=Craterhoof Behemoth;Colossal Dreadmaw;Forest;Rogue's Passage;Mosswort Bridge;Reliquary Tower;Castle Garenbrig
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

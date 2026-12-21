@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Chatterfang, Squirrel General [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Chitterspitter;Toski, Bearer of Secrets;Zulaport Cutthroat;Hazel of the Rootbloom
+p0command=
+p0battlefield=Forest;Swamp;Command Tower;Woodland Cemetery;Swarmyard;Llanowar Wastes;Twilight Mire;Bojuka Bog;Chatterfang, Squirrel General|IsCommander
+p0library=Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

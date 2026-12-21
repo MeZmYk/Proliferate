@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Frodo, Adventurous Hobbit + Sam, Loyal Attendant [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Frodo, Adventurous Hobbit|IsCommander;Sam, Loyal Attendant|IsCommander
+p0battlefield=Forest;Plains;Swamp
+p0library=Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest;Plains;Swamp;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

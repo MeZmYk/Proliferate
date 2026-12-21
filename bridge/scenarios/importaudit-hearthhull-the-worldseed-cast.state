@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Hearthhull, the Worldseed [cast], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Hearthhull, the Worldseed|IsCommander
+p0battlefield=Forest;Mountain;Swamp;Command Tower;Bojuka Bog
+p0library=Swamp;Mountain;Forest;Swamp;Mountain;Forest;Swamp;Mountain;Forest;Swamp;Mountain;Forest;Swamp;Mountain;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
