@@ -36,6 +36,7 @@ import java.util.List;
  *   zonesCommander     zones audit: persist / escape commanders and two bounced partners are asked (important, with why)
  *   zonesOffers        zones audit: Sen Triplets offers the opponent's hand with playFrom; Warp lasts; Reckless Impulse's "Last
  *                      chance" not a turn early; Telepathy shows the opponent's hand and Oracle of Mul Daya your top card
+ *   replacementCounters triggers audit: Auto orders Hardened Scales ("that many plus one") before Doubling Season ("twice")
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -550,5 +551,14 @@ final class Reliability033Tests {
         }
         LiveTests.check(hand, "Telepathy: the opponent's hand is shown (Murder)");
         LiveTests.check(top, "Oracle of Mul Daya: your revealed top card is shown as the next draw");
+    }
+
+    static void replacementCounters() {
+        String scales = "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.";
+        String season = "If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.";
+        com.google.gson.JsonArray a = HeadlessGui.autoOrder(2, new int[] { 10, 20 }, new String[] { season, scales }, new String[] { season, scales });
+        LiveTests.check(a.get(0).getAsInt() == 1, "Hardened Scales applies first (1+1 = 2, doubled = 4): " + a);
+        com.google.gson.JsonArray b = HeadlessGui.autoOrder(2, new int[] { 20, 10 }, new String[] { scales, season }, new String[] { scales, season });
+        LiveTests.check(b.get(0).getAsInt() == 0, "whatever the listed order: " + b);
     }
 }

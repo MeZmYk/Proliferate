@@ -92,6 +92,7 @@ public class LiveTests {
         run("miracleCost", only, Reliability033Tests::miracleCost);
         run("zonesCommander", only, Reliability033Tests::zonesCommander);
         run("zonesOffers", only, Reliability033Tests::zonesOffers);
+        run("replacementCounters", only, Reliability033Tests::replacementCounters);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

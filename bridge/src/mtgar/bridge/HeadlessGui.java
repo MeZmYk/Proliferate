@@ -650,13 +650,25 @@ public final class HeadlessGui implements InvocationHandler {
             back[i] = oracle[i] != null && oracle[i].toLowerCase().contains("deals that much damage");
             anyPrev |= prev[i]; anyUp |= up[i]; anyPrevBack |= prev[i] && back[i];
         }
+        // 0.3.3 (triggers audit: Doubling Season before Hardened Scales put 3 counters instead of 4): counters added first
+        // ("that many plus one"), then multiplied ("twice that many")
+        boolean[] cAdd = new boolean[n];
+        boolean anyCAdd = false, anyCMul = false;
+        for (int i = 0; i < n; i++) {
+            String t = eff[i] == null ? "" : eff[i].toLowerCase();
+            boolean counters = t.contains("counter");
+            cAdd[i] = counters && (t.contains("plus one") || t.contains("plus 1") || t.contains("one more") || t.contains("an additional"));
+            anyCAdd |= cAdd[i];
+            anyCMul |= counters && (t.contains("twice") || t.contains("double") || t.contains("three times"));
+        }
         final boolean upFirst = anyPrevBack && anyUp;
         final boolean prevFirst = !upFirst && anyPrev;
+        final boolean addFirst = !upFirst && !prevFirst && anyCAdd && anyCMul;
         List<Integer> ids = new ArrayList<>();
         for (int i = 0; i < n; i++) ids.add(i);
         ids.sort((a, b) -> {
-            int ga = upFirst ? (up[a] ? 0 : 1) : prevFirst ? (prev[a] ? 0 : 1) : 0;
-            int gb = upFirst ? (up[b] ? 0 : 1) : prevFirst ? (prev[b] ? 0 : 1) : 0;
+            int ga = upFirst ? (up[a] ? 0 : 1) : prevFirst ? (prev[a] ? 0 : 1) : addFirst ? (cAdd[a] ? 0 : 1) : 0;
+            int gb = upFirst ? (up[b] ? 0 : 1) : prevFirst ? (prev[b] ? 0 : 1) : addFirst ? (cAdd[b] ? 0 : 1) : 0;
             if (ga != gb) return Integer.compare(ga, gb);
             if (cardId[a] != cardId[b]) return Integer.compare(cardId[a], cardId[b]);
             int c = String.valueOf(eff[a]).compareTo(String.valueOf(eff[b]));
