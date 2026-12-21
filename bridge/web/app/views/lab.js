@@ -363,6 +363,13 @@ export async function render(view, params) {
       refreshCards();
       if (tab === 'overview') renderOverview($('#tabBody'));
       if (tab === 'hand') renderHand($('#tabBody'));
+    } else if (!ed.result && onEditor.last && (!ed.text().trim() || ed.error)) {
+      // 0.3.3 (lab audit): the list was cleared, or its check failed: the last deck's numbers stayed on screen
+      onEditor.last = null;
+      lookupSeq++;
+      overview.loading = false;
+      if (tab === 'overview') renderOverview($('#tabBody'));
+      if (tab === 'hand') renderHand($('#tabBody'));
     }
     redrawAnalysisTab();   // R14 lab
   }
@@ -382,6 +389,11 @@ export async function render(view, params) {
     const cmdSet = new Set(r.commanders || []);
     const lands = known.filter(c => isLand(c.card)).reduce((a, c) => a + c.count, 0);
     const spells = known.filter(c => !isLand(c.card));
+    // 0.3.3 (lab audit): Real curve and Optimize also count these as lands: said here, so the tabs do not seem to disagree
+    const copies = f => known.filter(f).reduce((a, c) => a + c.count, 0);
+    const mdfcLands = copies(c => !isLand(c.card) && c.card.layout === 'Modal' && (c.card.otherFace?.types || []).includes('Land'));
+    const creatureLands = copies(c => (c.card.types || []).includes('Land') && (c.card.types || []).includes('Creature'));
+    const alsoLands = [mdfcLands ? `+${mdfcLands} double-faced` : '', creatureLands ? `+${creatureLands} creature land${creatureLands === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
     const spellCount = spells.reduce((a, c) => a + c.count, 0);
     const avg = spellCount ? spells.reduce((a, c) => a + c.count * (c.card.manaValue || 0), 0) / spellCount : 0;
     const identity = identityOf(r);
@@ -412,8 +424,8 @@ export async function render(view, params) {
       ${overview.loading ? `<div class="row small dim" data-progress style="margin-bottom:14px"><span class="spinner"></span> Looking up card details <span data-n>${overview.done}/${overview.total}</span><div class="progress" style="flex:1;max-width:240px;height:8px"><div class="fill" style="width:${pct}%"></div></div></div>` : ''}
       <div class="stat-tiles">
         <div class="stat"><div class="k">Cards</div><div class="v">${inDeck}${hasCommander(state.format) ? ` <small>/ ${formatOf(state.format).cards}</small>` : ''}</div></div>
-        <div class="stat"><div class="k">Lands</div><div class="v">${ready ? lands : '–'}${ready && inDeck ? ` <small>${Math.round(100 * lands / inDeck)}%</small>` : ''}</div></div>
-        <div class="stat"><div class="k">Avg mana value</div><div class="v">${ready ? avg.toFixed(2) : '–'} <small>nonland</small></div></div>
+        <div class="stat"><div class="k">Lands</div><div class="v">${ready ? lands : '–'}${ready && inDeck ? ` <small>${Math.round(100 * lands / inDeck)}%</small>` : ''}${ready && alsoLands ? ` <small title="Cards you can also play as a land. Real curve and Optimize count them as lands.">${alsoLands}</small>` : ''}</div></div>
+        <div class="stat"><div class="k">Avg mana value</div><div class="v">${ready ? avg.toFixed(2) : '–'} <small>nonland${spells.some(c => cmdSet.has(c.name)) ? ', commander included' : ''}</small></div></div>
         <div class="stat"><div class="k">Colour identity</div><div class="v" style="padding-top:4px">${ready ? pips(identity, 'lg') : '–'}</div></div>
       </div>
       <p class="small" id="insLine" style="margin:-6px 0 14px" aria-live="polite" hidden></p>
@@ -455,22 +467,28 @@ export async function render(view, params) {
 
   // ---------------------------------------------------------------- R10 value pack: bracket estimate + recent games
   // POST /api/bracket with the list as it is in the editor (saved or not); GET /api/records for the saved deck file.
-  const bracket = { key: null, result: null, error: null, busy: false };
+  const bracket = { key: null, result: null, error: null };
   const recent = { file: undefined, data: null, error: null };
   const bracketKey = () => state.format === 'commander' && ed.result ? JSON.stringify([ed.text(), ed.commanders || []]) : null;
   async function fetchBracket() {
     const key = bracketKey();
     if (!key || key === bracket.key) return;
-    bracket.key = key; bracket.busy = true; bracket.error = null;
+    bracket.key = key; bracket.error = null;
+    let res;
     try {
-      const res = await post('/api/bracket', { text: ed.text(), commanders: ed.commanders || [], name: $('#deckName').value.trim() || 'Deck' });
-      if (bracket.key !== key) return;
-      if (!res || res.ok === false) { bracket.error = (res && res.error) || 'No answer'; bracket.result = null; if (res && res.loading) bracket.key = null; }
-      else bracket.result = res;
-    } catch (e) { if (bracket.key === key) { bracket.error = e.message; bracket.result = null; bracket.key = null; } }
-    bracket.busy = false;
-    if (bracket.key === key) { drawBracket(); drawInsightsLine(); }
+      res = await post('/api/bracket', { text: ed.text(), commanders: ed.commanders || [], name: $('#deckName').value.trim() || 'Deck' });
+    } catch (e) { res = { ok: false, error: e.message }; }
+    if (bracket.key !== key) return;
+    const failed = !res || res.ok === false;
+    bracket.error = failed ? (res && res.error) || 'No answer from the server.' : null;
+    bracket.result = failed ? null : res;
+    // 0.3.3 (lab audit): an error is shown with a Try again button ("Estimating the bracket…" used to spin for good); while
+    // the card database is still loading it asks again by itself
+    if (failed && res && res.loading) setTimeout(() => { if (view.isConnected && bracket.key === key && bracket.error) retryBracket(); }, 3000);
+    drawBracket();
+    drawInsightsLine();
   }
+  const retryBracket = () => { bracket.key = null; fetchBracket(); drawBracket(); };
   const fetchBracketSoon = debounce(fetchBracket, 600);
   function drawBracket() {
     const box = view.querySelector('#bracketBox');
@@ -481,7 +499,9 @@ export async function render(view, params) {
     if (key && key !== bracket.key) fetchBracketSoon();
     const b = bracket.result;
     if (!b) {
-      box.innerHTML = `<h3>Commander bracket</h3>${bracket.error ? `<p class="small dim">${esc(bracket.error)}</p>` : `<div class="row small dim"><span class="spinner"></span> Estimating the bracket…</div>`}`;
+      box.innerHTML = `<h3>Commander bracket</h3>${bracket.error ? `<p class="small dim">${esc(bracket.error)}</p><button type="button" class="btn sm" data-act="bk-retry">Try again</button>` : `<div class="row small dim"><span class="spinner"></span> Estimating the bracket…</div>`}`;
+      const again = box.querySelector('[data-act="bk-retry"]');
+      if (again) again.onclick = retryBracket;
       return;
     }
     const names = list => list.map(n => cardName(n)).join(', ');
@@ -639,9 +659,11 @@ export async function render(view, params) {
   cleanupsForever.push(() => window.removeEventListener('records-changed', onRecords));
 
   // ---------------------------------------------------------------- sample hand
-  const hand = { lib: [], hand: [], mulls: 0, bottom: new Set(), kept: false, turn: 0, freeMull: true };
+  const hand = { key: null, lib: [], hand: [], mulls: 0, bottom: new Set(), kept: false, turn: 0, freeMull: true };
+  const handKey = r => JSON.stringify([deckCards(r).map(c => `${c.count} ${c.name}`).sort(), r.commanders || []]);
   function deal(resetMulls) {
     const r = ed.result;
+    hand.key = handKey(r);
     const cmd = [...(r && r.commanders) || []];
     const lib = [];
     for (const c of deckCards(r)) {
@@ -659,12 +681,15 @@ export async function render(view, params) {
     hand.turn = 0;
     hand.fresh = true;
   }
-  const toBottom = () => Math.max(0, hand.mulls - (hand.freeMull && state.format === 'commander' ? 1 : 0));
+  // 0.3.3 (lab audit): the free first mulligan is for multiplayer and every Brawl game (rule 103.5c), so every commander
+  // format here; never more cards to the bottom than the hand holds
+  const toBottom = () => Math.min(hand.hand.length, Math.max(0, hand.mulls - (hand.freeMull && hasCommander(state.format) ? 1 : 0)));
 
   function renderHand(body) {
     const r = ed.result;
+    if (!r && ed.error && ed.text().trim()) { body.innerHTML = `<div class="notice bad">${icon('warn')}<div>${esc(ed.error.message)}</div></div>`; return; }
     if (!r || !r.cards) { body.innerHTML = `<div class="empty">${icon('hand', 'lg')}<h3>No deck yet</h3><p>Paste a list on the left to draw sample hands.</p></div>`; return; }
-    if (!hand.hand.length) deal(true);
+    if (hand.key !== handKey(r)) deal(true);   // 0.3.3 (lab audit): the list changed: the old deck's hand and library go
     const need = hand.kept ? 0 : toBottom();
     const landsIn = hand.hand.filter(n => { const c = peekCard(n); return c && c.found && isLand(c); }).length;
     body.innerHTML = `
@@ -675,10 +700,10 @@ export async function render(view, params) {
           <button class="btn" data-act="keep" ${hand.kept || hand.bottom.size !== need ? 'disabled' : ''}>${icon('check', 'sm')} Keep${need ? ` (bottom ${hand.bottom.size}/${need})` : ''}</button>
           <button class="btn" data-act="draw" ${hand.kept && hand.lib.length ? '' : 'disabled'}>Draw next card</button>
         </div>
-        <label class="switch small"><input type="checkbox" data-act="free" ${hand.freeMull ? 'checked' : ''}><span class="track"></span><span>Free first mulligan</span></label>
+        ${hasCommander(state.format) ? `<label class="switch small"><input type="checkbox" data-act="free" ${hand.freeMull ? 'checked' : ''}><span class="track"></span><span>Free first mulligan</span></label>` : ''}
       </div>
       <div class="row small dim" style="margin-bottom:14px;gap:18px">
-        <span>${hand.kept ? `Turn ${hand.turn + 1}` : 'Opening hand'}</span>
+        <span>${!hand.kept ? 'Opening hand' : !hand.turn ? 'Hand kept' : `Turn ${hand.turn}${hasCommander(state.format) ? '' : ' on the draw'}`}</span>
         <span>Mulligans: <b style="color:var(--ink)">${hand.mulls}</b></span>
         <span>In hand: <b style="color:var(--ink)">${hand.hand.length}</b>${overview.cards.size ? ` · lands <b style="color:var(--ink)">${landsIn}</b>` : ''}</span>
         <span>Library: <b style="color:var(--ink)">${hand.lib.length}</b></span>
@@ -727,7 +752,8 @@ export async function render(view, params) {
       renderHand(body);
     };
     body.querySelector('[data-act="draw"]').onclick = () => { hand.hand.push(hand.lib.shift()); hand.newIdx = hand.hand.length - 1; hand.turn++; renderHand(body); showHand(); };
-    body.querySelector('[data-act="free"]').onchange = e => { hand.freeMull = e.target.checked; hand.bottom = new Set(); renderHand(body); };
+    const free = body.querySelector('[data-act="free"]');
+    if (free) free.onchange = e => { hand.freeMull = e.target.checked; hand.bottom = new Set(); renderHand(body); };
   }
 
   booted = true;

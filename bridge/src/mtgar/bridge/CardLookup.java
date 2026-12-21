@@ -147,6 +147,7 @@ final class CardLookup {
         j.addProperty("found", true);
         j.addProperty("name", rules.getName());   // e.g. "Fire // Ice" for split cards
         j.add("colors", colors(rules.getColor()));
+        j.add("identity", colors(rules.getColorIdentity()));   // 0.3.3 (lab audit): the real colour identity (common/cards.js guessed it from the text)
         j.addProperty("manaValue", rules.getManaCost().getCMC());
         j.addProperty("set", paper.getEdition());
         j.addProperty("collectorNumber", paper.getCollectorNumber());
