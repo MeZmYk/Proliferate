@@ -1261,6 +1261,9 @@ public class BridgeController extends PlayerControllerHuman {
                     JsonObject extra = new JsonObject();
                     extra.add("card", ViewJson.card(c, me()));
                     extra.addProperty("defender", d.getName());
+                    // 0.3.3 (audit: two planeswalkers with the same name, only one could be attacked): which one, by id (the
+                    // table already reads defenderId), and the label names it like any card ("... (Opponent, #123)")
+                    if (d instanceof Card dc) extra.addProperty("defenderId", dc.getId());
                     if (must) {   // R14 sweep (G-10)
                         extra.addProperty("mustAttack", true);
                         if (!mustNames.contains(c.getName())) mustNames.add(c.getName());
@@ -1269,7 +1272,7 @@ public class BridgeController extends PlayerControllerHuman {
                         if (cost) extra.addProperty("attackCost", true);
                         extra.addProperty("mustBest", !cost && best != Integer.MIN_VALUE && weight.getOrDefault(d, 0) == best);
                     }
-                    options.add(ViewJson.label(c, me()) + " attacks " + d.getName(), extra);
+                    options.add(ViewJson.label(c, me()) + " attacks " + (d instanceof Card dc2 ? ViewJson.label(dc2, me()) : d.getName()), extra);
                     creatures.add(c);
                     defenders.add(d);
                 }

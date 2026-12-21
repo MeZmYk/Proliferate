@@ -410,8 +410,11 @@ export function createDecider(ctx) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
         ctx.metrics.autoAnswered++; choose(yes.id, false); ctx.toast('Commander sent to the command zone'); return true;
       }
-      const saved = noRemember(d) ? null : s.remembered[d.kind + ':' + (d.card && d.card.name ? d.card.name + ':' : '') + promptKey(d.prompt)]
-        ?? (d.card ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
+      // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
+      // the question is about, else its source; an old answer saved without a card name only applies when there is neither
+      const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
+      const saved = noRemember(d) ? null : s.remembered[d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt)]
+        ?? (who ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
       const o = saved && d.options.find(x => x.label === saved);
       if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); ctx.toast(`Remembered answer: ${o.label}`); return true; }
     }

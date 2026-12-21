@@ -654,7 +654,8 @@ export function createDialogs(ctx) {
     // R15 live-practice: a question about a card other than its source (the server's "card": surveil 1's top card) shows it
     else if (d.card && d.card.name && d.card.name !== '(hidden)' && d.source && d.card.id !== d.source.id) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(d.card)); row.append(t); f.body.append(row); }
     // remembered answers are per card when the question names one (paying life for one land is not a rule for all)
-    const memKey = d.kind + ':' + (d.card && d.card.name ? d.card.name + ':' : '') + promptKey(d.prompt);
+    const memWho = (d.card && d.card.name) || (d.source && d.source.name) || '';   // 0.3.3: per card, else per source (decide.js)
+    const memKey = d.kind + ':' + (memWho ? memWho + ':' : '') + promptKey(d.prompt);
     // R14 table (trap sweep, same class as the Chandra report): a plain Yes / No about an optional action ("Use the
     // optional ability of Sunspeaker? (pay {1})", "Do you want to pay {2}?", "Use triggered ability?") had Yes as the
     // default, so a Space pressed to pass priority said Yes (and paid). It now has NO default: click, or Y / N.
