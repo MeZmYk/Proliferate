@@ -101,6 +101,10 @@ public class WebSocketServer {
         workers = new NioEventLoopGroup(2);
         new ServerBootstrap().group(boss, workers)
                 .channel(NioServerSocketChannel.class)
+                // 0.3.3 (GitHub issue #1): stated, not left to the platform default: on macOS / Linux the last game's
+                // connections wait ~60 s in TIME_WAIT, and only a reusable address can be bound again meanwhile. Never on
+                // Windows, where SO_REUSEADDR would let another program bind the same port.
+                .option(io.netty.channel.ChannelOption.SO_REUSEADDR, AppServer.REUSE_ADDRESS)
                 .childHandler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel ch) {

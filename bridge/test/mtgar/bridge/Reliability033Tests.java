@@ -16,7 +16,9 @@ import java.util.List;
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
  *                      with K'rrik out, Doom Blade ({1}{B}, one Swamp) is listed affordable and paid with "Pay 2 life instead of {B}" + the
- *                      Swamp; the prompt no longer says to click a life total
+ *                      Swamp
+ *   portAfterGame      GitHub issue #1: right after a game's connection closed (the server side closes first, as at game end,
+ *                      leaving TIME_WAIT on macOS / Linux), the game port counts as free at once; the prompt no longer says to click a life total
  */
 final class Reliability033Tests {
     private Reliability033Tests() {}
@@ -208,5 +210,24 @@ final class Reliability033Tests {
             }
         }
         LiveTests.check(life36, "the player paid 4 life in all (40 -> 36)");
+    }
+
+    static void portAfterGame() throws Exception {
+        int port;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { port = s.getLocalPort(); }
+        try (java.net.ServerSocket listen = new java.net.ServerSocket()) {
+            listen.setReuseAddress(AppServer.REUSE_ADDRESS);
+            listen.bind(new java.net.InetSocketAddress("127.0.0.1", port));
+            try (java.net.Socket client = new java.net.Socket("127.0.0.1", port); java.net.Socket served = listen.accept()) {
+                served.getOutputStream().write(1);
+                client.getInputStream().read();
+                served.close();   // the server closes first, as at the end of a game: its side waits in TIME_WAIT
+                Thread.sleep(100);
+            }
+        }
+        long t0 = System.currentTimeMillis();
+        boolean free = false;
+        while (!free && System.currentTimeMillis() - t0 < 2000) { free = AppServer.listenPortFree("127.0.0.1", port); if (!free) Thread.sleep(100); }
+        LiveTests.check(free, "the game port is free again within 2 s of the last game's connection closing (reuse=" + AppServer.REUSE_ADDRESS + ")");
     }
 }

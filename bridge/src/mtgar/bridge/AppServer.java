@@ -43,6 +43,25 @@ import forge.game.GameType;
  * One game at a time; a new start ends the old game first.
  */
 public final class AppServer {
+
+    /**
+     * 0.3.3 (GitHub issue #1, MaloSoreau: "port 7779 is busy" when a game starts within ~60 s of the last one, on Linux):
+     * the game port check bound with SO_REUSEADDR off, so the last game's connections waiting in TIME_WAIT (~60 s on Linux
+     * and macOS) made a free port look busy for a minute, and the game gave up after 10 s. The check binds as the game
+     * server does: address reuse on, except on Windows (there it would let another program share the port).
+     */
+    static final boolean REUSE_ADDRESS = !System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+
+    /** Can the game WebSocket server bind host:port right now (with the same address-reuse setting)? */
+    static boolean listenPortFree(String host, int port) {
+        try (java.net.ServerSocket probe = new java.net.ServerSocket()) {
+            probe.setReuseAddress(REUSE_ADDRESS);
+            probe.bind(new java.net.InetSocketAddress(host, port));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
     /** 2026-12-18: started by the Proliferate launcher (--restartable true), which restarts the server on RESTART_EXIT. */
     static volatile boolean restartable;
 
@@ -1390,13 +1409,7 @@ public final class AppServer {
         }
 
         private boolean portFree() {
-            try (java.net.ServerSocket probe = new java.net.ServerSocket()) {
-                probe.setReuseAddress(false);
-                probe.bind(new java.net.InetSocketAddress(WS_HOST, wsPort));
-                return true;
-            } catch (IOException e) {
-                return false;
-            }
+            return listenPortFree(WS_HOST, wsPort);
         }
 
         private void run() {
