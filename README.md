@@ -32,6 +32,28 @@ Your decks and results live in `Documents\Proliferate` and are never touched by 
 app folder (or `%LOCALAPPDATA%\Proliferate\logs` if the app folder is read-only). If the app cannot start, it shows a
 message with the log file's location.
 
+## Download and run (Mac, macOS 11 or later)
+
+One app for Apple silicon and Intel Macs.
+
+1. Download `Proliferate-<version>-mac.dmg` from the **Releases** page.
+2. Open it and drag **Proliferate** into **Applications**.
+3. Open Proliferate. The first time, macOS checks apps that come from outside the App Store: if it says it can't
+   check Proliferate, press **Done**, then open **System Settings > Privacy & Security** and press **Open Anyway**
+   next to Proliferate. You only do this once.
+
+Or install it from Terminal in one line (no Open Anyway step; it checks the download's SHA-256 first, and you can
+read [the script](tools/mac/install.sh) before running it):
+
+```
+curl -fsSL https://github.com/cmiles7888/Proliferate/releases/latest/download/install.sh | bash
+```
+
+The window uses Google Chrome or Microsoft Edge if one is installed (Brave works too), otherwise Safari. Your decks
+and results live in `Documents/Proliferate`; app data and logs in `~/Library/Application Support/Proliferate`.
+Settings > App updates tells you when a new version is out (download it the same way; your decks are kept).
+More: [docs/MAC.md](docs/MAC.md).
+
 ## Features
 
 - Play Commander pods (up to 6 seats) and other formats (Brawl, Oathbreaker, Planechase, Archenemy, Team, constructed)

@@ -7,7 +7,7 @@ import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLi
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
 import { onlineEnabled, comingSoonHtml } from '../common/features.js';   // 2026-12-17: the public build shows "Coming soon"
-const DEV = androidApp ? 'phone' : 'PC';   // R23 shell: the app on a phone says "phone" where the PC build says "PC"
+const DEV = androidApp ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'PC';   // 2026-12-20 Mac app: "Mac"   // R23 shell: the app on a phone says "phone" where the PC build says "PC"
 // R29 screens (m05): the phone app is also known from the server (/api/status platform, html.android), not only the UA
 const onAndroid = () => androidApp || document.documentElement.classList.contains('android');
 const onPhone = () => document.documentElement.classList.contains('phone');
@@ -298,7 +298,7 @@ export async function render(view, params = {}) {
             ${lanQr(v.lan.link)}<div class="ol-copy"><code>${esc(v.lan.invite)}</code><button type="button" class="btn sm" data-copy="${esc(v.lan.invite)}">Copy</button></div>
             <p class="small dim ol-lan-help">${v.lan.discovery === 'on' ? 'Friends on your Wi-Fi see this game under <b>Play with friends › Join › Games on your Wi-Fi</b> and join with one tap, or type this invite there' : 'Friends on your Wi-Fi type this in <b>Play with friends › Join</b>'}, on a PC or in the Proliferate phone app. Without Proliferate they can open <code>${esc(v.lan.link)}</code> in a browser${v.lan.link ? ', or scan the QR code with a phone camera' : ''}.
             ${(v.lan.addresses || []).length > 1 ? `Other addresses of this ${onAndroid() ? 'phone' : 'PC'}: ${v.lan.addresses.slice(1).map(a => `<code>${esc(a)}</code>`).join(' ')}.` : ''}
-            ${onAndroid() ? 'Your friends must be on the same Wi-Fi as this phone.' : 'Windows may ask whether Proliferate may use the network: allow it on <b>private</b> networks.'}</p></div>`);
+            ${onAndroid() ? 'Your friends must be on the same Wi-Fi as this phone.' : (document.documentElement.classList.contains('mac') ? 'Your Mac may ask whether Proliferate may find devices on your local network: allow it.' : 'Windows may ask whether Proliferate may use the network: allow it on <b>private</b> networks.')}</p></div>`);
         else w.push(`<div class="notice">${icon('warn')}<div>This ${onAndroid() ? 'phone' : 'PC'} has no home-network address right now. Is it connected to Wi-Fi${onAndroid() ? '' : ' or a router'}?</div></div>`);
         // R15 live-friends (S8): Tailscale addresses (100.x) are not "home network" to Java, so they were never shown
         // (only while the friends' port listens on every network card: a failed port or a 127.0.0.1-only test bind can't be reached)
@@ -307,7 +307,7 @@ export async function render(view, params = {}) {
           const inv = `${ts}:${v.lan.port || info.lanPort}/${v.code}`;
           w.push(`<div class="ol-where ol-ts"><div class="ol-where-h">${icon('external', 'sm')} Tailscale</div>
             <div class="ol-copy"><code>${esc(inv)}</code><button type="button" class="btn sm" data-copy="${esc(inv)}">Copy</button></div>
-            <p class="small dim">Friends in another house who share your Tailscale network join with this.${onAndroid() ? '' : " If they can't connect, allow Proliferate's Java on <b>public</b> networks in Windows Firewall."}</p></div>`);
+            <p class="small dim">Friends in another house who share your Tailscale network join with this.${onAndroid() ? '' : (document.documentElement.classList.contains('mac') ? " If they can't connect, check that your Mac's firewall (System Settings > Network > Firewall) lets Proliferate's Java accept connections." : " If they can't connect, allow Proliferate's Java on <b>public</b> networks in Windows Firewall.")}</p></div>`);
         } else if (!(v.online && v.online.enabled) && !(v.internet && v.internet.enabled)) {
           w.push(`<p class="small dim ol-ts">Friends in another house? Until online codes are set up, both of you can install Tailscale (free, tailscale.com); its address (100.x.x.x) then shows here.</p>`);
         }
@@ -370,7 +370,7 @@ export async function render(view, params = {}) {
       if (st === 'opening') inner = `<p class="small ol-net-note"><span class="spinner"></span><span>Asking your router to let friends in…</span></p>`;   // R17 finish: aligned like the notes below
       else if (st === 'ready' && n.invite) inner = `<div class="ol-copy"><code>${esc(n.invite)}</code><button type="button" class="btn sm" data-copy="${esc(n.invite)}">Copy</button></div>
           <p class="small dim">Friends can join with this invite: they paste it in <b>Play with friends › Join</b>. Without Proliferate they can open <code>${esc(n.link)}</code> in a browser.
-          ${onAndroid() ? '' : 'The first time, Windows may ask whether Proliferate may use the network: allow it.'}</p>`;
+          ${onAndroid() ? '' : (document.documentElement.classList.contains('mac') ? 'The first time, your Mac may ask whether Proliferate may use the network: allow it.' : 'The first time, Windows may ask whether Proliferate may use the network: allow it.')}</p>`;
       // R17 finish: these three are advice, not failures of the app: dim text with a warn icon instead of red
       else if (st === 'refused') inner = `<p class="small ol-net-note">${icon('warn', 'sm')}<span>Your router didn't allow it. Turn on UPnP in your router, forward port ${esc(String(port))}, or use Tailscale.</span></p>${retry}`;
       else if (st === 'noRouter') inner = `<p class="small ol-net-note">${icon('warn', 'sm')}<span>Your router didn't answer, so friends can't reach this ${onAndroid() ? 'phone' : DEV} directly. Turn on UPnP in your router, forward port ${esc(String(port))}, or use Tailscale.</span></p>${retry}`;

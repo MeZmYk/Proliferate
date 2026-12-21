@@ -296,7 +296,8 @@ public final class TesterServer {
     /** 2026-12-18 QA m4: the sites the app links to (and their subdomains); only these open through /api/app/open-url. */
     static final List<String> OUTSIDE_HOSTS = List.of("scryfall.com", "github.com", "ko-fi.com", "commanderspellbook.com",
             "edhrec.com", "tcgplayer.com", "cardkingdom.com", "cardmarket.com",
-            "youtube.com", "youtu.be");   // 2026-12-20 owner: the Proliferate channel and its videos (common/store.js)
+            "youtube.com", "youtu.be",
+            "proliferatemtg.com");   // 2026-12-20 Mac app: the download page (AppUpdate.DOWNLOAD_PAGE)   // 2026-12-20 owner: the Proliferate channel and its videos (common/store.js)
 
     /** The link to open in the default browser, or null: https only, an OUTSIDE_HOSTS site, default port, no user
      *  name, and nothing that could split or quote the command-line argument it becomes. */
@@ -336,8 +337,10 @@ public final class TesterServer {
         JsonObject out = new JsonObject();
         String url = outsideUrl(req != null && req.has("url") && req.get("url").isJsonPrimitive() ? req.get("url").getAsString() : null);
         String why = url == null ? "not a link this app opens"
-                : Platform.ANDROID || !System.getProperty("os.name", "").toLowerCase().contains("win") ? "not on this system" : null;
-        if (why == null) {
+                : !Platform.WINDOWS && !Platform.MAC ? "not on this system" : null;
+        if (why == null && Platform.MAC) {   // 2026-12-20 Mac app: the default browser (open), not the app window's profile
+            if (!Platform.openWithSystem(url)) why = "could not start the browser";
+        } else if (why == null) {
             try {
                 new ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", url).redirectErrorStream(true)
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -401,6 +404,7 @@ public final class TesterServer {
             JsonObject st = status();
             if (quiet) st.addProperty("quiet", true);   // --quiet: test servers; the page plays no sound at all
             st.addProperty("platform", Platform.name());   // R21 android: the web app hides desktop-only items on "android"
+            st.addProperty("os", Platform.os());   // 2026-12-20 Mac app: a few hints are worded for Windows or the Mac
             st.addProperty("online", Release.onlineEnabled());   // 2026-12-17: false = public build, Play with friends says "Coming soon"
             st.addProperty("flavour", Release.flavour());        // "public" | "friends" (release.properties online=)
             st.addProperty("restartable", AppServer.restartable);   // 2026-12-18: the launcher can restart the server

@@ -1,0 +1,46 @@
+#!/bin/bash
+# Proliferate for Mac: one-line install (attached to every GitHub release as install.sh).
+#   curl -fsSL https://github.com/cmiles7888/Proliferate/releases/latest/download/install.sh | bash
+# What it does, in order (read it first if you like; nothing else happens):
+#   1. reads latest.json from the latest Proliferate release on GitHub (the version, the Mac download and its SHA-256)
+#   2. downloads Proliferate-<version>-mac.dmg and checks its SHA-256 (stops if it does not match)
+#   3. copies Proliferate.app into /Applications (or ~/Applications if /Applications is not writable for you)
+#   4. signs the copy for this Mac (ad-hoc: no Apple account involved) and opens it
+# Your decks (Documents/Proliferate) and settings (~/Library/Application Support/Proliferate) are not touched.
+set -euo pipefail
+
+LATEST="${PROLIFERATE_LATEST:-https://github.com/cmiles7888/Proliferate/releases/latest/download/latest.json}"
+TMP="$(mktemp -d)"
+trap 'hdiutil detach -quiet "$TMP/mnt" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+
+echo "Proliferate for Mac: checking the latest release..."
+curl -fsSL "$LATEST" -o "$TMP/latest.json"
+field() {   # field <key>: a value of latest.json's "mac" entry (macOS's own JavaScript, no extra tools)
+  osascript -l JavaScript -e 'function run(a) { return JSON.parse(a[0]).mac[a[1]] }' "$(cat "$TMP/latest.json")" "$1"
+}
+VERSION="$(osascript -l JavaScript -e 'function run(a) { return JSON.parse(a[0]).version }' "$(cat "$TMP/latest.json")")"
+URL="$(field url)"
+SHA="$(field sha256)"
+[ -n "$URL" ] && [ "$URL" != "undefined" ] || { echo "This release has no Mac download yet."; exit 1; }
+
+echo "Downloading Proliferate $VERSION ($(( $(field size) / 1000000 )) MB)..."
+curl -fL --progress-bar "$URL" -o "$TMP/Proliferate.dmg"
+GOT="$(shasum -a 256 "$TMP/Proliferate.dmg" | cut -d' ' -f1)"
+if [ "$GOT" != "$SHA" ]; then echo "The download does not match its SHA-256 ($GOT, expected $SHA). Nothing was installed."; exit 1; fi
+echo "SHA-256 checked: $GOT"
+
+DEST="${PROLIFERATE_INSTALL_DIR:-/Applications}"
+if [ ! -w "$DEST" ]; then DEST="$HOME/Applications"; mkdir -p "$DEST"; fi
+# a running Proliferate is asked to close first (like its own Quit button)
+curl -fs -m 3 -X POST http://127.0.0.1:7778/api/app/quit >/dev/null 2>&1 && sleep 3 || true
+
+mkdir "$TMP/mnt"
+hdiutil attach -nobrowse -readonly -quiet -mountpoint "$TMP/mnt" "$TMP/Proliferate.dmg"
+rm -rf "$DEST/Proliferate.app"
+ditto "$TMP/mnt/Proliferate.app" "$DEST/Proliferate.app"
+hdiutil detach -quiet "$TMP/mnt"
+xattr -dr com.apple.quarantine "$DEST/Proliferate.app" 2>/dev/null || true
+codesign --force --deep --sign - "$DEST/Proliferate.app"
+
+echo "Installed Proliferate $VERSION in $DEST."
+[ -n "${PROLIFERATE_NO_OPEN:-}" ] || open "$DEST/Proliferate.app"

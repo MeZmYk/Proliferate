@@ -4,8 +4,9 @@
 // "android": mobile.css hides what only makes sense on a PC (Open folder, the app's self-update, card downloads).
 export const androidApp = /\bProliferate-Android\//.test(navigator.userAgent || '');
 
-export function markPlatform(name) {
+export function markPlatform(name, os) {
   if (name === 'android') document.documentElement.classList.add('android');
+  if (os === 'mac') document.documentElement.classList.add('mac');   // 2026-12-20 Mac app: hints say "Mac", not "Windows"
 }
 
 if (androidApp) markPlatform('android');

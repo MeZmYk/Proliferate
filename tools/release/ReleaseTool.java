@@ -149,6 +149,20 @@ public class ReleaseTool {
         String notes = o.containsKey("notes") && Files.exists(Path.of(o.get("notes"))) ? Files.readString(Path.of(o.get("notes"))) : "";
         String name = zip.getFileName().toString();
         String url = "https://github.com/" + repo + "/releases/download/v" + version + "/" + name;
+        // 2026-12-20 Mac app: --mac <Proliferate-x.y.z-mac.dmg> adds "mac": {url, size, sha256, signature} (signed the same
+        // way: version + the .dmg's SHA-256). The Windows updater reads only the top-level entry; install.sh and the
+        // website read this one.
+        String macEntry = "";
+        if (o.containsKey("mac")) {
+            Path dmg = Path.of(o.get("mac"));
+            String macSha = sha256(dmg);
+            Signature ms = Signature.getInstance("Ed25519");
+            ms.initSign(key);
+            ms.update(message(version, macSha));
+            macEntry = "  \"mac\": {\"url\": " + q("https://github.com/" + repo + "/releases/download/v" + version + "/" + dmg.getFileName())
+                    + ", \"size\": " + Files.size(dmg) + ", \"sha256\": " + q(macSha)
+                    + ", \"signature\": " + q(Base64.getEncoder().encodeToString(ms.sign())) + "},\n";
+        }
         String json = "{\n"
                 + "  \"name\": \"Proliferate\",\n"
                 + "  \"version\": " + q(version) + ",\n"
@@ -157,7 +171,8 @@ public class ReleaseTool {
                 + "  \"url\": " + q(url) + ",\n"
                 + "  \"size\": " + size + ",\n"
                 + "  \"sha256\": " + q(sha) + ",\n"
-                + "  \"signature\": " + q(sig) + "\n"
+                + "  \"signature\": " + q(sig) + (macEntry.isEmpty() ? "" : ",") + "\n"
+                + macEntry.replaceFirst(",\n$", "\n")   // last: readers that take the first "sha256"/"signature" get the zip's
                 + "}\n";
         Path out = Path.of(o.get("out"));
         if (out.toAbsolutePath().getParent() != null) Files.createDirectories(out.toAbsolutePath().getParent());

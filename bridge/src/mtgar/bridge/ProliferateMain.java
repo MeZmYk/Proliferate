@@ -90,7 +90,7 @@ public final class ProliferateMain {
         Path home = root.resolve("home");
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
-        if (!Release.storeBuild()) Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater); a Store install has none
+        if (!Release.storeBuild() && !isMac()) Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater); a Store install and the Mac app have none
         Path docs = userFolder();   // R14 release: Documents\Proliferate (OneDrive-aware; PROLIFERATE_DOCS_DIR for tests)
         Path prefs = docs.resolve("prefs.json");   // Round 9: the page's settings mirror (see Launcherless.openAppWindow)
         Path logs = logsFolder(home);   // R14 release: home\logs, or %LOCALAPPDATA%\Proliferate\logs when the install folder is read-only
@@ -151,14 +151,21 @@ public final class ProliferateMain {
                 // 5 s) for IDLE_EXIT s and no game or deck test is running (TesterServer.startIdleExit). 0 = never.
                 "--idle-exit-seconds", String.valueOf(IDLE_EXIT)));
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
-        Path windowLock = noWindow() ? null : Launcherless.ownProfileLock();   // 2026-12-17 evening: see TesterServer.startIdleExit
+        // 2026-12-20 Mac app: the server never shows a Dock icon of its own (only the launcher's Proliferate icon)
+        if (isMac()) cmd.add(1, "-Dapple.awt.UIElement=true");
+        // 2026-12-17 evening: see TesterServer.startIdleExit. 2026-12-20 Mac app: not on the Mac, where Chrome keeps
+        // running with no window open: the server ends when the page stops asking (IDLE_EXIT), and the launcher then
+        // ends that browser process (below).
+        Path windowLock = noWindow() || isMac() ? null : Launcherless.ownProfileLock();
         if (windowLock != null) cmd.addAll(List.of("--window-lock", windowLock.toString()));
         cmd.addAll(List.of("--restartable", "true"));   // 2026-12-18: this launcher restarts the server on RESTART_EXIT
         if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
         Path log = logs.resolve("server.log");
         rotate(log);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
         lastLog = log;
-        Path forgeRun = Release.storeBuild() ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
+        // 2026-12-20 Mac app: like the Store build, Forge runs from a copy in the data folder (Proliferate.app stays unchanged:
+        // macOS checks an app bundle, and one opened from Downloads may even run from a read-only copy)
+        Path forgeRun = Release.storeBuild() || isMac() ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
         Process server = new ProcessBuilder(cmd).directory(forgeRun.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         java.util.concurrent.atomic.AtomicReference<Process> current = new java.util.concurrent.atomic.AtomicReference<>(server);
@@ -185,10 +192,14 @@ public final class ProliferateMain {
         }
         if (!noWindow()) {   // env var: tests
             Process window = Launcherless.openAppWindow(url, prefs);
+            windowProcess = window;
             int serverPort = port;
             Thread w = new Thread(() -> watchWindow(window, "http://127.0.0.1:" + serverPort), "window-watch");
             w.setDaemon(true);
             w.start();
+            String openUrl = url;
+            macDock(() -> { Process again = Launcherless.openAppWindow(openUrl, prefs); if (again != null && windowProcess == null) windowProcess = again; },
+                    () -> post("http://127.0.0.1:" + serverPort + "/api/app/quit"));
         }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
         while (code == RESTART_EXIT) {   // 2026-12-18: "Restart now" (/api/app/restart): the same server again, same ports
@@ -199,10 +210,40 @@ public final class ProliferateMain {
             current.set(server);
             code = server.waitFor();
         }
+        // 2026-12-20 Mac app: Chrome on the Mac keeps running after its last window closes; the app's own browser process
+        // (its own profile) ends with the app
+        Process window = windowProcess;
+        if (isMac() && window != null && window.isAlive()) window.destroy();
         // Quit, idle exit and "restart to update" end with 0; anything else is a crash (or out of memory)
         if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
                 + (code == 3 ? " It ran out of memory." : ""), log);
         System.exit(code);
+    }
+
+    /** The app window's own browser process started by this launcher, or null (2026-12-20 Mac app: ended with the app). */
+    private static volatile Process windowProcess;
+
+    /**
+     * 2026-12-20 Mac app: the Dock. Clicking Proliferate again while it runs does not start a second launcher (macOS
+     * reopens the running app instead), so a reopen opens the app window again; Quit in the Dock or the app menu quits
+     * the app like its own Quit button. Uses AWT (the launcher's Dock icon), never in tests (PROLIFERATE_NO_WINDOW).
+     */
+    static void macDock(Runnable reopen, Runnable quit) {
+        if (!isMac() || noWindow() || java.awt.GraphicsEnvironment.isHeadless()) return;
+        try {
+            java.awt.Desktop d = java.awt.Desktop.getDesktop();
+            if (d.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED)) {
+                d.addAppEventListener((java.awt.desktop.AppReopenedListener) e -> new Thread(reopen, "reopen-window").start());
+            }
+            if (d.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+                d.setQuitHandler((e, response) -> {
+                    quit.run();
+                    response.performQuit();
+                });
+            }
+        } catch (Throwable e) {
+            System.out.println("Dock: " + e);   // the app still works; only Dock clicks do nothing
+        }
     }
 
     /** Set by the shutdown hook path: the launcher itself is being closed, so a non-zero exit is not a crash. */
@@ -248,7 +289,7 @@ public final class ProliferateMain {
         String want = Release.current();
         try {
             if (Files.isDirectory(target.resolve("res")) && Files.exists(stamp) && want.equals(Files.readString(stamp).trim())) return target;
-            System.out.println("Store build: copying the card data to " + target + " (first start of " + want + ")");
+            System.out.println("Copying the card data to " + target + " (first start of " + want + ")");
             Path tmp = target.resolveSibling("forge-run.new");
             deleteTree(tmp);
             try (var walk = Files.walk(installed)) {
@@ -266,7 +307,7 @@ public final class ProliferateMain {
             deleteTree(old);
             return target;
         } catch (IOException e) {
-            System.out.println("Store build: could not prepare " + target + " (" + e + "); using the installed card data");
+            System.out.println("Could not prepare " + target + " (" + e + "); using the installed card data");
             return installed;
         }
     }
@@ -281,7 +322,7 @@ public final class ProliferateMain {
     /** home\logs when it can be written, else <data folder>\logs (an install in Program Files is read-only). */
     static Path logsFolder(Path home) throws IOException {
         Path own = home.resolve("logs");
-        if (writable(own)) return own;
+        if (!isMac() && writable(own)) return own;   // 2026-12-20 Mac app: never inside Proliferate.app
         Path data = Release.dataDir().resolve("logs");
         Files.createDirectories(data);
         return data;
@@ -375,6 +416,7 @@ public final class ProliferateMain {
             int pick = javax.swing.JOptionPane.showOptionDialog(null, new javax.swing.JScrollPane(text), "Proliferate",
                     javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.ERROR_MESSAGE, null, options, options[0]);
             if (log != null && pick == 0 && isWindows()) new ProcessBuilder("explorer.exe", log.getParent().toString()).start();
+            else if (log != null && pick == 0 && isMac()) new ProcessBuilder("open", log.getParent().toString()).start();   // Finder
         } catch (Throwable e) {
             // no desktop: the message is in the console / log
         }
@@ -448,11 +490,24 @@ public final class ProliferateMain {
         } catch (InterruptedException e) {
             return;
         }
+        if (Launcherless.macFellBack) return;   // 2026-12-20 Mac app: the default browser shows the app now (see macWindowGuard)
         post(base + "/api/app/window-gone");
     }
 
     /** True while a browser holds the profile's lockfile (Chromium keeps it open, unshared, while it runs). Never creates it. */
     static boolean profileInUse(Path lock) {
+        // 2026-12-20 Mac app: Chromium's SingletonLock is a link to "<host>-<pid>" (no real file): in use while that
+        // process runs (a link left by a crashed browser names a process that is gone)
+        if (lock.getFileName().toString().equals("SingletonLock")) {
+            try {
+                if (!Files.isSymbolicLink(lock)) return false;
+                String target = Files.readSymbolicLink(lock).toString();
+                long pid = Long.parseLong(target.substring(target.lastIndexOf('-') + 1));
+                return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+        }
         if (!Files.exists(lock)) return false;
         try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(lock, java.nio.file.StandardOpenOption.WRITE)) {
             return false;
@@ -529,6 +584,9 @@ public final class ProliferateMain {
 
     static boolean isWindows() { return System.getProperty("os.name").toLowerCase().contains("win"); }
 
+    /** 2026-12-20 Mac app (os.name read here: the launcher does not need Forge's classes, see Platform.MAC). */
+    static boolean isMac() { return System.getProperty("os.name").toLowerCase().startsWith("mac"); }
+
     /**
      * Opens a URL as an app window (Edge, then Chrome, with --app=), else the default browser.
      *
@@ -553,6 +611,12 @@ public final class ProliferateMain {
                     String base = System.getenv(env);
                     if (base != null) browsers.add(base + "/Google/Chrome/Application/chrome.exe");
                 }
+            } else if (isMac()) {   // 2026-12-20 Mac app: a Chromium browser makes the app window (in /Applications or ~/Applications)
+                for (String app : List.of("Google Chrome.app/Contents/MacOS/Google Chrome", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                        "Brave Browser.app/Contents/MacOS/Brave Browser", "Chromium.app/Contents/MacOS/Chromium")) {
+                    browsers.add("/Applications/" + app);
+                    browsers.add(System.getProperty("user.home") + "/Applications/" + app);
+                }
             }
             List<String> flags = windowFlags(url, prefsFile);
             for (String b : browsers) {
@@ -562,12 +626,33 @@ public final class ProliferateMain {
                         cmd.add(b);
                         cmd.addAll(flags);
                         // its output is not read: discard it, so a chatty browser can never block on a full pipe
-                        return new ProcessBuilder(cmd).redirectErrorStream(true)
-                                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
+                                .redirectOutput(ProcessBuilder.Redirect.DISCARD);
+                        if (isMac()) {   // 2026-12-20 Mac app: kept in logs/window.log instead (a file never blocks), for "Report a Mac problem"
+                            Path wlog = Release.dataDir().resolve("logs").resolve("window.log");
+                            try {
+                                Files.createDirectories(wlog.getParent());
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(wlog.toFile()));
+                            } catch (IOException ignored) {
+                                // keep DISCARD
+                            }
+                            System.out.println("App window: " + b);
+                        }
+                        Process p = pb.start();
+                        if (isMac()) macWindowGuard(p, url);
+                        return p;
                     } catch (IOException ignored) {
                         // try the next one
                     }
                 }
+            }
+            if (isMac()) {   // 2026-12-20 Mac app: no Chrome or Edge: the default browser (Safari) opens it as a page
+                try {
+                    new ProcessBuilder("open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                } catch (IOException e) {
+                    System.err.println("Open " + url + " in your browser.");
+                }
+                return null;
             }
             try {
                 java.awt.Desktop.getDesktop().browse(URI.create(url));
@@ -575,6 +660,48 @@ public final class ProliferateMain {
                 System.err.println("Open " + url + " in your browser.");
             }
             return null;
+        }
+
+        /** 2026-12-20 Mac app: set when the app window's browser failed and the default browser was opened instead
+         *  (watchWindow then does not report the window gone: the page in the default browser keeps the server). */
+        static volatile boolean macFellBack;
+
+        /**
+         * 2026-12-20 Mac app (owner: Mac users must never be left with nothing on screen): the Chromium app window must
+         * take its profile within 60 s. If its browser ends at once or never gets that far, the app opens in the
+         * default browser (Safari) instead, like a Mac without Chrome or Edge.
+         */
+        static void macWindowGuard(Process window, String url) {
+            Path lock = ownProfileLock();
+            if (lock == null) return;
+            Thread t = new Thread(() -> {
+                long start = System.currentTimeMillis();
+                try {
+                    while (System.currentTimeMillis() - start < 60_000) {
+                        if (profileInUse(lock)) {
+                            System.out.println("App window is up (" + (System.currentTimeMillis() - start) / 1000 + " s).");
+                            return;
+                        }
+                        if (!window.isAlive()) {
+                            Thread.sleep(1500);   // a browser that hands over to another process of its own
+                            if (profileInUse(lock)) return;
+                            System.out.println("The app window's browser ended at once (exit " + window.exitValue()
+                                    + "); opening Proliferate in the default browser instead.");
+                            break;
+                        }
+                        Thread.sleep(500);
+                    }
+                    if (window.isAlive() && !profileInUse(lock))
+                        System.out.println("The app window did not appear in 60 s; opening Proliferate in the default browser too.");
+                    else if (window.isAlive()) return;
+                    macFellBack = true;
+                    new ProcessBuilder("open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                } catch (InterruptedException | IOException e) {
+                    System.out.println("Open " + url + " in your browser.");
+                }
+            }, "mac-window-guard");
+            t.setDaemon(true);
+            t.start();
         }
 
         /** The browser switches for the app window (own profile only when the settings mirror exists). */
@@ -596,10 +723,11 @@ public final class ProliferateMain {
                 "--disable-sync", "--disable-background-mode", "--disable-features=msEdgeWelcomePage,msImplicitSignin,SigninIntercept",
                 "--disk-cache-size=268435456");   // R14 release: the profile's cache (mostly card images) stays under 256 MB
 
-        /** The app profile's lockfile when the window uses the app's own profile (see windowFlags), else null. */
+        /** The app profile's lockfile when the window uses the app's own profile (see windowFlags), else null. Chromium
+         *  on the Mac (and Linux) marks a profile in use with a SingletonLock link instead (see profileInUse). */
         static Path ownProfileLock() {
             Path profile = windowProfile();
-            return profile != null && env("SHARED_PROFILE") == null ? profile.resolve("lockfile") : null;
+            return profile != null && env("SHARED_PROFILE") == null ? profile.resolve(isWindows() ? "lockfile" : "SingletonLock") : null;
         }
 
         /** %LOCALAPPDATA%\Proliferate\window-profile (null when LOCALAPPDATA is not set, e.g. not Windows). */
@@ -609,6 +737,7 @@ public final class ProliferateMain {
             String data = System.getenv("PROLIFERATE_DATA_DIR");
             if (data != null && !data.isBlank()) return Path.of(data, "window-profile").toAbsolutePath();
             String local = System.getenv("LOCALAPPDATA");
+            if (isMac()) return Release.dataDir().resolve("window-profile");   // 2026-12-20 Mac app: ~/Library/Application Support/Proliferate
             return local == null || local.isBlank() ? null : Path.of(local, "Proliferate", "window-profile");
         }
     }

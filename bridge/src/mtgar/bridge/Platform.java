@@ -24,6 +24,32 @@ public final class Platform {
     /** True inside Android's runtime (ART reports java.vm.name "Dalvik" and an Android java.vendor). */
     public static final boolean ANDROID = isAndroidVm(System.getProperty("java.vm.name", ""), System.getProperty("java.vendor", ""));
 
+    /** 2026-12-20 Mac app: macOS (Proliferate.app, tools/package-mac.sh). */
+    public static final boolean MAC = !ANDROID && System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
+
+    /** Windows (the zip and the Microsoft Store build). */
+    public static final boolean WINDOWS = !ANDROID && System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+
+    /** "windows", "mac" or "linux" (GET /api/status "os": the web app words a few hints for the right system). */
+    public static String os() {
+        return WINDOWS ? "windows" : MAC ? "mac" : ANDROID ? "android" : "linux";
+    }
+
+    /**
+     * 2026-12-20 Mac app: opens a folder in Finder or a link in the default browser with the system's own command (open
+     * on the Mac, xdg-open on Linux), so the server never starts AWT (on the Mac that would put a second icon in the Dock).
+     * Windows callers keep explorer.exe / url.dll. Returns false when there is no such command.
+     */
+    static boolean openWithSystem(String fileOrUrl) {
+        try {
+            new ProcessBuilder(MAC ? "open" : "xdg-open", fileOrUrl).redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     static boolean isAndroidVm(String vmName, String vendor) {
         return "dalvik".equalsIgnoreCase(vmName.trim()) || vendor.toLowerCase(Locale.ROOT).contains("android");
     }

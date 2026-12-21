@@ -8,7 +8,7 @@
 #         [-KeyFile <private key>] [-Repo account/name] [-Version x.y.z]
 # The private key: -KeyFile, else env PROLIFERATE_SIGNING_KEY (CI), else %USERPROFILE%\.proliferate-release\proliferate-release-private.key
 # Notes: -Notes, else docs\release-notes\<version>.md if it exists, else a short default text.
-param([string]$Version = "", [string]$Notes = "", [string]$KeyFile = "", [string]$Repo = "")
+param([string]$Version = "", [string]$Notes = "", [string]$KeyFile = "", [string]$Repo = "", [string]$MacDmg = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim() }
@@ -42,6 +42,9 @@ if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) { $java = "$e
 $toolArgs = @("$root\tools\release\ReleaseTool.java", "sign", "--zip", $zip, "--version", $Version, "--repo", $Repo,
     "--notes", $notesOut, "--out", (Join-Path $dist "latest.json"))
 if ($KeyFile) { $toolArgs += @("--key-file", $KeyFile) }
+# 2026-12-20 Mac app: dist\Proliferate-<version>-mac.dmg (from the "Mac app" workflow) gets its own entry in latest.json
+if (-not $MacDmg) { $MacDmg = Join-Path $dist "Proliferate-$Version-mac.dmg" }
+if (Test-Path $MacDmg) { $toolArgs += @("--mac", (Resolve-Path $MacDmg).Path); Write-Host "Mac disk image: $MacDmg" }
 Push-Location $root
 try { & $java @toolArgs; $code = $LASTEXITCODE } finally { Pop-Location }
 if ($code) { throw "signing failed (see above)" }

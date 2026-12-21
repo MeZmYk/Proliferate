@@ -1,0 +1,190 @@
+# Builds and tests the Mac app (2026-12-20): Proliferate-<version>-mac.dmg, one app for Apple silicon and Intel Macs.
+#
+#   build  (macos-15, Apple silicon): builds Forge, runs the bridge's rules test suite on macOS, packages the app
+#          (tools/package-mac.sh) and uploads the .dmg as a build artifact (Actions -> this run -> Artifacts).
+#   smoke  (macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
+#          the app starts, serves its pages (checked in headless Chrome), the Deck Lab bracket check, a game against
+#          1 AI, the app window opened like a user opens the app, and Quit.
+# Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
+# (docs/MAC.md "Signing later"); without them the app is ad-hoc signed and macOS asks once to allow it.
+name: Mac app
+
+on:
+  push:
+    branches: ['app/macos']
+    paths-ignore: ['site/**', 'docs/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 150
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+
+      - name: Java 17 for Apple silicon (builds, tests, and the arm64 runtime)
+        id: jdk
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: aarch64
+
+      - name: Java 17 for Intel (only its jmods, for the x64 runtime; same version)
+        id: jdk-x64
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+          architecture: x64
+
+      - name: Use the Apple silicon JDK from here on
+        run: |
+          echo "JAVA_HOME=${{ steps.jdk.outputs.path }}" >> "$GITHUB_ENV"
+          echo "${{ steps.jdk.outputs.path }}/bin" >> "$GITHUB_PATH"
+
+      - name: Read version and pinned Forge commit
+        id: ver
+        run: |
+          v="$(tr -d '[:space:]' < version.txt)"
+          forge="$(tr -d '[:space:]' < engine/FORGE_COMMIT)"
+          [[ "$forge" =~ ^[0-9a-f]{40}$ ]] || { echo "engine/FORGE_COMMIT must hold one full commit id"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "FORGE_COMMIT=$forge" >> "$GITHUB_ENV"
+          java -version
+
+      - name: Cache Forge (source + build) for this commit
+        id: forge-cache
+        uses: actions/cache@v4
+        with:
+          path: engine/forge
+          key: forge-mac-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**') }}-v1
+
+      - name: Cache Maven downloads
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-mac-${{ env.FORGE_COMMIT }}
+          restore-keys: m2-mac-
+
+      - name: Get Forge at the pinned commit
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        run: |
+          git init -q engine/forge
+          git -C engine/forge remote add origin https://github.com/Card-Forge/forge.git
+          git -C engine/forge fetch --depth 1 origin "$FORGE_COMMIT"
+          git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
+
+      - name: Apply Proliferate's engine patches (engine/patches, see its README)
+        run: |
+          rsync -a --exclude README.md engine/patches/ engine/forge/
+          echo "Applied engine/patches over Forge $FORGE_COMMIT"
+
+      - name: Build Forge (Maven; first run 10-20 min)
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        working-directory: engine/forge
+        run: |
+          command -v mvn >/dev/null || brew install maven
+          mvn -B -q -pl forge-gui-desktop -am -DskipTests package
+
+      - name: Build the bridge, pack the cards, run the rules test suite (on macOS)
+        run: |
+          set +e
+          java bridge/Launcher.java test 2>&1 | tee live-tests.txt
+          code=${PIPESTATUS[0]}
+          if [ $code != 0 ]; then
+            # networkVsAi and friends can clash over ports on a busy machine: run the failed ones once more, alone
+            failed=$(grep -oE '^FAIL [A-Za-z0-9_]+' live-tests.txt | awk '{print $2}' | tr '\n' ' ')
+            echo "Retrying: $failed"
+            java bridge/Launcher.java test $failed 2>&1 | tee retry-tests.txt
+            # tests built on the owner's own deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
+            real=$(grep -E '^FAIL ' retry-tests.txt | grep -v 'my-decks/firesong-v6b.txt exists' || true)
+            skipped=$(grep -cE '^FAIL .*my-decks/firesong-v6b.txt exists' retry-tests.txt || true)
+            if [ -n "$real" ]; then echo "Still failing:"; echo "$real"; exit 1; fi
+            echo "All rules tests passed on macOS, except $skipped that need the owner's own deck (my-decks/firesong-v6b.txt): skipped on CI"
+          fi
+          jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
+          java -cp "bridge/build:$jar" mtgar.bridge.UpdateTests
+
+      - name: Package the Mac app (tools/package-mac.sh)
+        env:
+          JDK_ARM64: ${{ steps.jdk.outputs.path }}
+          JDK_X64: ${{ steps.jdk-x64.outputs.path }}
+        run: bash tools/package-mac.sh
+
+      - name: Upload the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: Proliferate-${{ env.VERSION }}-mac
+          path: dist/Proliferate-${{ env.VERSION }}-mac.dmg
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-tests-mac
+          path: |
+            live-tests.txt
+            retry-tests.txt
+          retention-days: 14
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple silicon and Intel, both on macOS 15 (GitHub has retired macos-13 and macos-14)
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 110
+    steps:
+      - name: Get the source (for the smoke scripts)
+        uses: actions/checkout@v4
+
+      - name: Get the disk image
+        uses: actions/download-artifact@v4
+        with:
+          name: Proliferate-${{ needs.build.outputs.version }}-mac
+          path: dmg
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Java 17 (only for the updater check, which signs a test latest.json with tools/release/ReleaseTool.java)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Playwright (drives the Chrome that is installed on the runner; downloads no browser)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1
+          ls "/Applications/Google Chrome.app/Contents/MacOS/" || true
+
+      - name: End-user test (tools/mac/smoke.sh)
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: bash tools/mac/smoke.sh "dmg/Proliferate-${{ needs.build.outputs.version }}-mac.dmg" smoke-out
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.runner }}
+          path: smoke-out
+          retention-days: 14

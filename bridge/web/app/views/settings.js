@@ -86,7 +86,7 @@ export function render(view, params = {}) {
 
         <section class="panel" data-m-fold id="s-access" aria-labelledby="h-access">
           <h2 id="h-access">Accessibility</h2>
-          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
+          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
           ${sw('palette', 'Colour-blind-safe palette', 'Blue/orange status and combat colours that stay distinct with red-green colour blindness. Shapes and labels always back up colour.', app.palette === 'cb')}
         </section>
 

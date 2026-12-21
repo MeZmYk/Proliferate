@@ -130,8 +130,27 @@ final class AppUpdate {
         NoFriendsBuild(String version) { super("latest.json for " + version + " has no friends build"); }
     }
 
+    /** 2026-12-20 Mac app: a release without a Mac build (its latest.json has no "mac" entry) is not offered on the Mac. */
+    static final class NoMacBuild extends NotAvailable {
+        NoMacBuild(String version) { super("latest.json for " + version + " has no Mac build"); }
+    }
+
     /** This app's flavour: true = the friends build (release.properties online=on in bridge.jar). */
     static boolean friendsBuild() { return "friends".equals(Release.flavour()); }
+
+    /**
+     * 2026-12-20 Mac app: the Mac build checks for new versions like the zip does (latest.json, signature checked), but
+     * does not install them itself: a new Proliferate.app comes from the download page (an app bundle replaced in
+     * place would break macOS's checks on it). Settings shows "Get the new version" instead of Download / Restart.
+     */
+    static boolean manualInstall() {
+        String forced = System.getProperty("proliferate.updatePlatform");   // tests: "mac" or "zip" on any system
+        if (forced != null) return forced.equals("mac");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
+    }
+
+    /** Where the Mac build sends you for a new version. */
+    static final String DOWNLOAD_PAGE = "https://proliferatemtg.com/download/";
 
     /** Parses latest.json for this app's own flavour (see the two-argument form). */
     static Manifest parseManifest(String text) throws IOException {
@@ -165,6 +184,12 @@ final class AppUpdate {
             else if (!storedFriends) throw new NoFriendsBuild(version);
         } else if (storedFriends) {
             throw new IOException("latest.json describes a friends build, not this public build");
+        }
+        // 2026-12-20 Mac app: the Mac reads only the "mac" entry ({url, size, sha256, signature} of the .dmg, signed like
+        // the zip), or a stored entry marked "platform":"mac"; never the Windows zip at the top level
+        if (manualInstall()) {
+            if (o.has("mac") && o.get("mac").isJsonObject()) src = o.getAsJsonObject("mac");
+            else if (!"mac".equals(str(o, "platform"))) throw new NoMacBuild(version);
         }
         String url = str(src, "url"), sha = str(src, "sha256"), sig = str(src, "signature");
         // https only (plain http just for a test server on this computer; the signature protects the file either way)
@@ -277,6 +302,9 @@ final class AppUpdate {
             } catch (NoFriendsBuild e) {   // 2026-12-17: the friends build never turns into the public one by itself
                 finishCheck("friendsManual", null, e.getMessage());
                 return;
+            } catch (NoMacBuild e) {   // 2026-12-20 Mac app: a Windows-only release: nothing newer for this Mac
+                finishCheck("upToDate", null, e.getMessage());
+                return;
             } catch (NotAvailable e) {
                 finishCheck("notAvailable", null, e.getMessage());
                 return;
@@ -307,7 +335,11 @@ final class AppUpdate {
         JsonObject s = readJson(stateFile());
         s.addProperty("lastCheck", lastCheck);
         s.addProperty("outcome", outcome);
-        if (m != null) s.add("latest", m.json());
+        if (m != null) {
+            JsonObject stored = m.json();
+            if (manualInstall()) stored.addProperty("platform", "mac");   // 2026-12-20 Mac app: read back by parseManifest
+            s.add("latest", stored);
+        }
         else if (!outcome.equals("upToDate")) s.remove("latest");
         writeJson(stateFile(), s);
         latest = outcome.equals("available") ? m : null;
@@ -453,6 +485,7 @@ final class AppUpdate {
 
     static void startDownload() {
         if (Release.storeBuild()) throw new IllegalStateException(messageFor("store"));
+        if (manualInstall()) throw new IllegalStateException("Get the new version from " + DOWNLOAD_PAGE + " (the Mac app is replaced, not updated in place).");
         Manifest m = latest;
         Release.Config c = Release.config();
         if (m == null || !Release.isNewer(m.version, Release.current())) throw new IllegalStateException("No newer version to download. Check for updates first.");
@@ -491,6 +524,7 @@ final class AppUpdate {
     /** "Restart to update": starts the Updater from a copy of the runtime, then quit (stops the game) ends this server. */
     static JsonObject apply(Runnable quit) throws IOException {
         if (Release.storeBuild()) return AppServer.error(messageFor("store"));
+        if (manualInstall()) return AppServer.error("Get the new version from " + DOWNLOAD_PAGE + ".");
         Path root = packagedRoot();
         if (root == null) return AppServer.error("Installing updates works in the packaged app only.");
         String v = stagedVersion(root);
@@ -716,6 +750,8 @@ final class AppUpdate {
         o.addProperty("version", Release.current());
         o.addProperty("flavour", Release.flavour());   // 2026-12-17: "public" | "friends"; an update keeps it
         o.addProperty("store", Release.storeBuild());   // 2026-12-18: updates come from the Microsoft Store
+        o.addProperty("manual", manualInstall());   // 2026-12-20 Mac app: a new version comes from the download page
+        if (manualInstall()) o.addProperty("downloadPage", DOWNLOAD_PAGE);
         o.addProperty("channel", c.channel());
         o.addProperty("repo", c.placeholder() ? null : c.repo());
         o.addProperty("releasesPage", c.releasesPage());

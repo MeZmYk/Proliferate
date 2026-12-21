@@ -758,6 +758,8 @@ public final class AppServer {
             File dir = myDecks.getCanonicalFile();
             if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
                 new ProcessBuilder("explorer.exe", dir.getPath()).start();
+            } else if (Platform.MAC) {   // 2026-12-20 Mac app: Finder (the server runs headless: no AWT)
+                if (!Platform.openWithSystem(dir.getPath())) return error("could not open Finder");
             } else if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
                 java.awt.Desktop.getDesktop().open(dir);
             } else {

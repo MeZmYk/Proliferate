@@ -248,7 +248,19 @@ final class HouseRulesTests {
 
     // ------------------------------------------------------------------ the updater keeps the build's flavour
 
+    /** The zip's updater (Windows), also when the tests run on a Mac (2026-12-20: the Mac reads only the "mac" entry). */
     static void updaterFlavour() throws Exception {
+        String was = System.getProperty("proliferate.updatePlatform");
+        System.setProperty("proliferate.updatePlatform", "zip");
+        try {
+            updaterFlavourZip();
+        } finally {
+            if (was == null) System.clearProperty("proliferate.updatePlatform");
+            else System.setProperty("proliferate.updatePlatform", was);
+        }
+    }
+
+    static void updaterFlavourZip() throws Exception {
         String sha = "a".repeat(64), sha2 = "b".repeat(64);
         String both = "{\"version\":\"0.4.0\",\"url\":\"https://example.org/P-0.4.0-windows.zip\",\"size\":10,\"sha256\":\"" + sha + "\",\"signature\":\"c2ln\","
                 + "\"friends\":{\"url\":\"https://example.org/P-0.4.0-windows-friends.zip\",\"size\":11,\"sha256\":\"" + sha2 + "\",\"signature\":\"ZnJp\"}}";
