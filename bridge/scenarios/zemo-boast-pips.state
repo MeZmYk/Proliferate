@@ -1,0 +1,14 @@
+# Baron Helmut Zemo's Boast (a player's report: "it counts cards and not pips"): exile black cards from your graveyard with fifteen or more black mana symbols among their mana costs. Zemo attacked this turn; the graveyard holds 7 black cards with exactly 15 black symbols (Obliterator 4, Necropotence 3, Gray Merchant 2, Hymn 2, Liliana's Specter 2, Dark Ritual 1, Duress 1).
+turn=1
+activeplayer=p0
+activephase=COMBAT_DECLARE_BLOCKERS
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Baron Helmut Zemo|Attacking;Swamp;Swamp;Swamp
+p0graveyard=Phyrexian Obliterator;Necropotence;Gray Merchant of Asphodel;Hymn to Tourach;Liliana's Specter;Dark Ritual;Duress
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

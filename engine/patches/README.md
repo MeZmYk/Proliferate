@@ -68,3 +68,14 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   API); the Android build reads `forge-ai/target/forge-ai-<version>.jar`, so that jar must be rebuilt (or the two classes
   `ComputerUtilMana.class`, `ComputerUtilMana$ChainedFilters.class` swapped into it) as well as the desktop jar.
   Original in `backups/2026-12-21_chainpay-ai/engine/forge/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java`.
+
+- `forge-gui/src/main/java/forge/player/HumanCostDecision.java` (0.3.3, a player's report on Baron Helmut Zemo: "it counts
+  cards and not pips"): an exile cost that counts mana symbols (`withTotalManaSymbols_Black_GE15`, Baron Helmut Zemo's
+  Boast) asked "Select one or more to exile" with no symbol counts (Forge's tally used `totalM`, null on this path) and
+  a choice with too few symbols failed without a word. Now the prompt names the goal and each card's symbols of that
+  colour ("Choose cards with 15 or more black mana symbols ... Black symbols: Phyrexian Obliterator 4, Necropotence 3,
+  ..."), and a short choice gets a message ("Those cards have 4 black mana symbols among their mana costs; this needs
+  15."). Paying is unchanged (Forge's own check). Test: `LiveTests zemoBoastPips` (bridge/test/mtgar/bridge/ZemoPipsTests.java,
+  scenario `bridge/scenarios/zemo-boast-pips.state`). The desktop jar needs the classes `forge/player/HumanCostDecision*.class`
+  swapped in for a local Windows build (as for ComputerUtilMana); the Android build takes forge-gui from the same
+  module.

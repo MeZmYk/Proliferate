@@ -74,6 +74,7 @@ public class LiveTests {
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front
         run("whatsNewNotes", only, AiVsAiTests::whatsNewNotes);                  // 0.3.2: the one-time What's new panel's notes
         run("aiVsAiLiveRun", only, AiVsAiTests::aiVsAiLiveRun);                  // 0.3.2: your deck in two opponent seats, a real run
+        run("zemoBoastPips", only, ZemoPipsTests::zemoBoastPips);                // 0.3.3: Baron Helmut Zemo's Boast counts mana symbols (ZemoPipsTests)
         run("deckLimitsImport", only, DeckLimitTests::deckLimitsImport);          // 0.3.2: Nazgûl / Relentless Rats / Seven Dwarves (DeckLimitTests)
         run("deckLimitsSeats", only, DeckLimitTests::deckLimitsSeats);
         if (!only.isEmpty()) run("deckLimitsProbe", only, DeckLimitTests::deckLimitsProbe);   // debug probe, only when named
