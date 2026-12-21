@@ -106,6 +106,7 @@ final class ChainPay {
         final List<Unit> pool = new ArrayList<>();
         final Map<Card, List<Opt>> byCard = new java.util.LinkedHashMap<>();
         boolean complete = true;   // every mana source the player has could be modelled
+        boolean unsureYes;
         int lifeCosts;
         Board(Player player) { this.player = player; }
         boolean anyPaid() {
@@ -128,6 +129,7 @@ final class ChainPay {
     static final class Plan {
         final Map<Opt, List<Src>> frames = new java.util.IdentityHashMap<>();
         final List<Src> root = new ArrayList<>();
+        int life;   // pips of the cost itself paid with 2 life each
     }
 
     /** One mana for a frame: made by opt (null: floating in the pool), of these types. */
@@ -135,9 +137,28 @@ final class ChainPay {
 
     // ------------------------------------------------------------------ the board
 
+    /** True when 2 life can pay a pip still owed: a Phyrexian one, or {B} with K'rrik, Son of Yawgmoth. */
+    static boolean lifePays(ManaCostBeingPaid cost, Player p) {
+        return cost.containsPhyrexianMana() || (p.hasKeyword("PayLifeInsteadOf:B") && cost.hasAnyKind(ManaAtom.BLACK));
+    }
+
+    /** Something in play changes what tapping for mana makes: +1 = adds or multiplies, 2 = may make less or other mana. */
+    private static int manaChangers(Player p) {
+        int r = 0;
+        for (Card c : p.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana) r |= 1;
+            for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana)
+                r |= re.getOverridingAbility() != null && re.getOverridingAbility().hasParam("ReplaceAmount") ? 1 : 2;
+        }
+        return r;
+    }
+
     static Board board(Player player) {
         Board b = new Board(player);
         try {
+            int changers = manaChangers(player);
+            if (changers != 0) b.complete = false;
+            b.unsureYes = (changers & 2) != 0;
             for (Mana m : player.getManaPool()) b.pool.add(new Unit(m.isColorless() ? COLORLESS : (m.getColor() & 0xFF), m.isSnow(), null, m, m.getSourceCard()));
             for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
                 if (c.getManaAbilities().isEmpty()) continue;
@@ -352,6 +373,9 @@ final class ChainPay {
                 reqs.add(r);
             }
             if (or2.size() > 4) return Result.UNKNOWN;
+            if (board.unsureYes) return Result.UNKNOWN;
+            if (player.hasKeyword("PayLifeInsteadOf:B"))
+                for (int i = 0; i < reqs.size(); i++) { Req q = reqs.get(i); if (!q.generic() && (q.mask() & ManaAtom.BLACK) != 0) reqs.set(i, new Req(false, q.mask(), q.snow(), true)); }
             // the sources: every card but the one this ability taps / sacrifices for its own cost
             List<List<Opt>> cards = new ArrayList<>();
             for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) {
@@ -569,7 +593,7 @@ final class ChainPay {
             }
             if (out != null) {
                 for (int ci = 0; ci < cons.size(); ci++) {
-                    if (unitOf[ci] < 0) continue;   // a Phyrexian pip paid with life
+                    if (unitOf[ci] < 0) { if (cTime.get(ci) == Integer.MAX_VALUE) out.life++; continue; }   // a Phyrexian pip paid with life
                     Unit u = units.get(unitOf[ci]);
                     Src src = new Src(u.mana != null ? null : owner.get(u), u.mask & cons.get(ci).mask() | (cons.get(ci).generic() ? u.mask : 0));
                     int t = cTime.get(ci);
@@ -707,6 +731,7 @@ final class ChainPay {
             Exec ex = new Exec(r.plan());
             EXEC.put(player, ex);
             try {
+                for (int i = 0; i < r.plan().life && still.getAsBoolean(); i++) { input.selectPlayer(player, null); flush.run(); }   // before a source is tapped into those pips
                 ex.frame(input, r.plan().root, still, flush);
             } catch (RuntimeException e) {
                 System.err.println("[chainPay] " + e);
@@ -810,6 +835,7 @@ final class ChainPay {
             if (cost.getConvertedManaCost() < before) continue;
             Result r = check(board(player), sa, player, new ManaCostBeingPaid(cost));
             if (r.verdict() != Verdict.YES) return;
+            if (lifePays(cost, player) && r.plan() != null && r.plan().root.isEmpty()) { input.selectPlayer(player, null); flush.run(); if (cost.getConvertedManaCost() >= before) return; continue; }
             Opt next = null;
             for (Opt o : r.order()) if (!o.paid()) { next = o; break; }
             if (next == null) return;   // only filters left: leave it to the player (the prompt asks again)

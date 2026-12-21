@@ -23,6 +23,8 @@ import java.util.List;
  *                      stays the sideboard of an Atraxa list instead of becoming its commanders
  *   xTargetSpells      priority audit: Repeal (target with mana value X) is offered with only a mana value 2 target, and cast
  *                      with X = 2 it returns Grizzly Bears
+ *   manaDoubler        payment audit: Mirari's Wake + four Forests: Craterhoof Behemoth is offered (not "can't pay"), the turn is
+ *                      not ended for you, and Auto casts it
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -374,5 +376,16 @@ final class Reliability033Tests {
         LiveTests.check(first != null && option(first, "Cast Repeal") != null, "Repeal is offered: " + (first == null ? null : first.get("options")));
         if (!saw(you, "Resolved: Repeal")) dump("repeal", you, 10);
         LiveTests.check(saw(you, "Resolved: Repeal"), "Repeal with X = 2 resolves (returns Grizzly Bears)");
+    }
+
+    static void manaDoubler() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Craterhoof Behemoth'}");
+        MechanicsQaTests.play("mirari-wake-doubler.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject first = null;
+        synchronized (you.received()) { for (JsonObject m : you.received()) if ("priority".equals(ScriptPolicy.str(m, "kind"))) { first = m; break; } }
+        JsonObject hoof = first == null ? null : option(first, "Cast Craterhoof Behemoth");
+        LiveTests.check(hoof != null, "the player is asked in main phase 1 (the turn was not ended), with Craterhoof offered: " + (first == null ? null : first.get("options")));
+        if (!saw(you, "Resolved: Craterhoof Behemoth")) dump("hoof", you, 10);
+        LiveTests.check(saw(you, "Resolved: Craterhoof Behemoth"), "Auto pays it with four Forests and Mirari's Wake");
     }
 }

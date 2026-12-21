@@ -674,7 +674,7 @@ public class ComputerUtilMana {
         final ManaPool manapool = ai.getManaPool();
 
         // Apply color/type conversion matrix if necessary (already done via autopay)
-        if (ai.getControllingPlayer() == null) {
+        if (ai.getControllingPlayer() == null || (test && sa.getManaCostBeingPaid() == null && ai.getControllingPlayer() == ai)) {
             manapool.restoreColorReplacements();
             CardPlayOption mayPlay = sa.getMayPlayOption();
             if (!effect) {
@@ -811,7 +811,7 @@ public class ComputerUtilMana {
                     phyLifeToPay += 2;
                 }
 
-                if (sa.hasParam("AIPhyrexianPayment")) {
+                if (ai.isAI() && sa.hasParam("AIPhyrexianPayment")) {
                     if ("Never".equals(sa.getParam("AIPhyrexianPayment"))) {
                         break; // unwise to pay
                     } else if (sa.getParam("AIPhyrexianPayment").startsWith("OnFatalDamage.")) {

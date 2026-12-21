@@ -689,7 +689,9 @@ public class BridgeController extends PlayerControllerHuman {
             Card host = sa.getHostCard();
             boolean permanentAbility = !sa.isSpell() && !sa.isLandAbility() && host != null
                     && (host.isInZone(ZoneType.Battlefield) || host.isInZone(ZoneType.Command));
-            if (p.affordable() || permanentAbility) worthResponding = true;
+            // 0.3.3 (payment audit): an action our exact check can't rule out (ChainPay UNKNOWN: a mana doubler, Mirari's Wake)
+            // is worth a stop too; only "surely not" isn't
+            if (p.affordable() || permanentAbility || (!p.surelyNot() && !sa.isLandAbility())) worthResponding = true;
         }
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
                 idleOnMyTurn(game, playable), couldPay);   // R14 engine: undo / Practice stops below still win over an idle pass
@@ -789,6 +791,8 @@ public class BridgeController extends PlayerControllerHuman {
                             new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
                 }
                 if (CastWhy.realPlay(sa, player, p.affordable(), avail[0])) return new SmartStops.Idle(false, false);
+                // 0.3.3 (payment audit #8: Urza with Ornithopters, Nykthos): when our exact check can't tell, never end the turn
+                if (!p.affordable() && p.chain() == ChainPay.Verdict.UNKNOWN && !sa.isLandAbility()) return new SmartStops.Idle(false, false);
             }
             boolean canAttack = false;
             if (game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN1) {
