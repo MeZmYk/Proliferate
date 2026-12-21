@@ -51,7 +51,7 @@ export function render(view, params = {}) {
         <section class="panel" data-m-fold id="s-stops" aria-labelledby="h-stops">
           <h2 id="h-stops">Stops</h2>
           <p class="dim small">A stop is a moment where the game waits for you. Fewer stops = faster games; smart stops still catch the moments that matter.</p>
-          ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention.', play.stops.enabled)}
+          ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention. Off: you are asked at every chance to act, and End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing.', play.stops.enabled)}
           ${sw('stopWhenTargeted', 'Stop when something targets me or my stuff', '', play.stops.stopWhenTargeted)}
           ${sw('stopWhenAttacked', 'Stop when I am attacked', 'So you can block or respond.', play.stops.stopWhenAttacked)}
           ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', '', play.stops.stopOnMassEffects)}
