@@ -21,6 +21,8 @@ import java.util.List;
  *   deckImportFixes    deck audit: ANSI / UTF-16 deck files read like DeckImport (Open / Play used to fail with a 500); "1 [M21]
  *                      Cultivate" lines are cards (they vanished); a 2-card sideboard that can't command (Cultivate, Counterspell)
  *                      stays the sideboard of an Atraxa list instead of becoming its commanders
+ *   xTargetSpells      priority audit: Repeal (target with mana value X) is offered with only a mana value 2 target, and cast
+ *                      with X = 2 it returns Grizzly Bears
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -361,5 +363,16 @@ final class Reliability033Tests {
         forge.deck.Deck kd = k.parsed() != null ? k.parsed() : k.deck();
         LiveTests.check(kd != null && kd.has(forge.deck.DeckSection.Commander) && kd.get(forge.deck.DeckSection.Commander).countAll() == 1 && kd.getMain().countAll() == 99,
                 "Forge .dck headings ([Commander], [Main]) pasted as text are sections: " + (kd == null ? null : kd.getMain().countAll()));
+    }
+
+    static void xTargetSpells() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Repeal'}", "{'kind':'number','number':2}",
+                "{'kind':'target','pick':'Grizzly Bears'}");
+        MechanicsQaTests.play("x-target-spells.state", false, null, null, you, MechanicsQaTests.rec(), 60);
+        JsonObject first = null;
+        synchronized (you.received()) { for (JsonObject m : you.received()) if ("priority".equals(ScriptPolicy.str(m, "kind"))) { first = m; break; } }
+        LiveTests.check(first != null && option(first, "Cast Repeal") != null, "Repeal is offered: " + (first == null ? null : first.get("options")));
+        if (!saw(you, "Resolved: Repeal")) dump("repeal", you, 10);
+        LiveTests.check(saw(you, "Resolved: Repeal"), "Repeal with X = 2 resolves (returns Grizzly Bears)");
     }
 }

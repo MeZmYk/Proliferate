@@ -82,6 +82,7 @@ public class LiveTests {
         run("thirstOneArtifact", only, Reliability033Tests::thirstOneArtifact);
         run("shortCostSays", only, Reliability033Tests::shortCostSays);
         run("deckImportFixes", only, Reliability033Tests::deckImportFixes);
+        run("xTargetSpells", only, Reliability033Tests::xTargetSpells);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

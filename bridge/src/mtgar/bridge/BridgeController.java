@@ -1165,7 +1165,7 @@ public class BridgeController extends PlayerControllerHuman {
         player.runWithController(() -> {
             for (Card card : cards) {
                 for (SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
-                    if (!ComputerUtilAbility.isFullyTargetable(sa)) continue;
+                    if (!CastWhy.targetable(sa)) continue;   // 0.3.3: X-dependent targets (see CastWhy.targetable)
                     if (CastWhy.noLegalMode(sa)) continue;   // soak B12: a modal spell with no mode that has its targets
                     if (needMayPlay.contains(card) && sa.getMayPlay() == null) continue;
                     // R15 boards-a: every player's "Planar Dice" effect may be activated by anyone (Forge: Activator$ Player), so

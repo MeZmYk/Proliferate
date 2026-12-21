@@ -131,7 +131,7 @@ final class CastWhy {
             String add = sentence(card, "(?i)additional cost");
             return add != null ? "You can't pay its additional cost: \"" + add + "\"" : "You can't pay its additional cost right now";
         }
-        if (!ComputerUtilAbility.isFullyTargetable(spell)) return "No legal targets";
+        if (!targetable(spell)) return "No legal targets";
         if (noLegalMode(spell)) return "No legal targets for any of its modes";   // soak B12
         if (spell.getPayCosts() != null && spell.getPayCosts().hasManaCost() && !ComputerUtilMana.canPayManaCost(spell, player, 0, false)
                 && ChainPay.check(spell, player).verdict() != ChainPay.Verdict.YES) return manaReason(spell, player, avail);
@@ -145,6 +145,27 @@ final class CastWhy {
      * back. Forge's own mode filter (CharmEffect.makePossibleOptions, CR 603.3c) plus each mode's whole target chain. Only
      * for "choose one or more" modals (no "up to" / minimum-0 ones); false when unsure.
      */
+    /**
+     * 0.3.3 (audit: March of Otherworldly Light, Repeal, Entrancing Melody, Spell Blast were never offered; ~55 scripts):
+     * Forge's target check runs with X still 0, so "target ... with mana value X (or less)" found nothing to target. When
+     * the cost has an X and a target rule compares with X, X decides the targets: the cast is offered and the targets are
+     * checked once X is chosen.
+     */
+    static final java.util.regex.Pattern X_TARGET = java.util.regex.Pattern.compile("[A-Za-z]+(?:LE|EQ|GE|LT|GT)X(?![A-Za-z])");
+
+    static boolean targetable(SpellAbility sa) {
+        if (ComputerUtilAbility.isFullyTargetable(sa)) return true;
+        try {
+            if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost() || sa.getPayCosts().getTotalMana().countX() == 0) return false;
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                if (s.usesTargeting() && X_TARGET.matcher(s.getParamOrDefault("ValidTgts", "")).find()) return true;
+            }
+        } catch (RuntimeException e) {
+            // Forge's answer stands
+        }
+        return false;
+    }
+
     static boolean noLegalMode(SpellAbility sa) {
         try {
             if (sa == null || sa.getApi() != forge.game.ability.ApiType.Charm || sa.hasParam("MinCharmNum") || sa.hasParam("Optional")) return false;
