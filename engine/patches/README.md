@@ -48,3 +48,23 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
 - `forge-gui/.../deck/io/CardThemedMatrixIO.java`, `CardThemedLDAIO.java` (2026-12-18): the deck-generation data read
   at every start goes through a 64 KB `BufferedInputStream` (it was read unbuffered: 7.4 s, now about 0.3 s). Same data.
   Originals of all five in `backups/2026-12-18_engine/engine/forge/`.
+
+- `forge-ai/.../ComputerUtilMana.java` (2026-12-21, 0.2.4, player report: The Wise Mothman "1 short"): AI seats (and the
+  human seat's Auto, which runs the same code) pay costs that need chained filters: Island pays Darkwater Catacombs' {1},
+  its {U} pays Overflowing Basin's {1}; Island -> Izzet Signet -> Rakdos Signet. Forge's test payment refused a mana
+  ability that costs mana right after another one ("chaining filters risks misplay"), so the AI never cast such spells
+  (its commander included). Now, only when that usual test fails AND it refused a chained filter, the test runs again
+  with chaining allowed (`ChainedFilters`); every other board is planned exactly as before. Such a plan is sound when
+  carried out in reverse (each filter's cost was added after its mana was used, so sources chosen after it pay it), and
+  the real payment does exactly that first (`activateChainedFilters`: activates the plan's sources last-to-first, a
+  filter spending the floating mana the rest of the payment needs least, `CHAIN_SPEND`), then pays from the pool as
+  usual. Forge's greedy real order had tapped the only Island for Rakdos Signet and left {1} unpaid ("Didn't find what
+  to pay for {1}"). The same retry also covers PayAudit 0.2.4 buckets P2 (a card with a free {T}: Add {C} beside a
+  costed multi-mana ability, Baxter Building / Crystal Quarry: the planner took the costed one and failed; the retry
+  leaves such costed abilities out) and P5 (Phyrexian pips paid with coloured mana, then generic short; the retry pays
+  them with 2 life each under Forge's own life rules); each retry change is used only when the usual plan failed and
+  that thing happened in it. Tests: `LiveTests chainAiCasts chainAiNotPayable chainAuditBoards` (bridge/test/mtgar/bridge/ChainManaTests.java;
+  scenarios `bridge/scenarios/castable-mothman-ai-*.state`, `castable-chain-*-ai.state`). Plain Java (no Android-only
+  API); the Android build reads `forge-ai/target/forge-ai-<version>.jar`, so that jar must be rebuilt (or the two classes
+  `ComputerUtilMana.class`, `ComputerUtilMana$ChainedFilters.class` swapped into it) as well as the desktop jar.
+  Original in `backups/2026-12-21_chainpay-ai/engine/forge/forge-ai/src/main/java/forge/ai/ComputerUtilMana.java`.

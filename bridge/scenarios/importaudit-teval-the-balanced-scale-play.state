@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Teval, the Balanced Scale [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Teval's Judgment;Life from the Loam;Victimize;Hedron Crab
+p0command=
+p0battlefield=Forest;Command Tower;Swamp;Island;Woodland Cemetery;Exotic Orchard;Hinterland Harbor;Dreamroot Cascade;Teval, the Balanced Scale|IsCommander
+p0library=Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest;Island;Swamp;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

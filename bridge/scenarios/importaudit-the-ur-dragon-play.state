@@ -1,0 +1,15 @@
+# Import audit (0.2.4): The Ur-Dragon [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Dragon Tempest;Crux of Fate;Terror of the Peaks;Temur Ascendancy
+p0command=
+p0battlefield=Command Tower;Mountain;Forest;Island;Swamp;Plains;Haven of the Spirit Dragon;Exotic Orchard;The Ur-Dragon|IsCommander
+p0library=Plains;Island;Swamp;Mountain;Forest;Plains;Island;Swamp;Mountain;Forest;Plains;Island;Swamp;Mountain;Forest
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

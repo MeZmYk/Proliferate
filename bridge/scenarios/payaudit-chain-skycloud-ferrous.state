@@ -1,0 +1,20 @@
+# deck: Science!
+# Bucket P1 (chain, same as the Mothman report): Glacial Fortress pays Skycloud Expanse ({1},{T}: Add {W}{U}), whose W pays
+# Ferrous Lake ({1},{T}: Add {U}{R}): pool U, U, R = 3 mana for {3}. Table: not affordable, "needs 1 more", no Auto.
+# Minimized by PayAuditBuckets from a sweep board (seed -3068226630438297887). Table on this board: cost {3}, affordable=False, cantCast=Not enough mana (needs 1 more), needs None (true None), X max None (true None), realPlay=True; oracle payable=True
+# Oracle witness: Glacial Fortress makes WU -> Skycloud Expanse paying WU makes W U -> Ferrous Lake paying W makes U R
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Intelligence Bobblehead
+p0command=
+p0battlefield=Glacial Fortress;Skycloud Expanse;Ferrous Lake
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

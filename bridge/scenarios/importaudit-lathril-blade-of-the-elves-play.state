@@ -1,0 +1,15 @@
+# Import audit (0.2.4): Lathril, Blade of the Elves [play], real lands from Forge Commander.dat
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Elvish Archdruid;Priest of Titania;Elvish Mystic;Marwyn, the Nurturer
+p0command=
+p0battlefield=Forest;Swamp;Command Tower;Path of Ancestry;Woodland Cemetery;Llanowar Wastes;Overgrown Tomb;Wirewood Lodge;Lathril, Blade of the Elves|IsCommander
+p0library=Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp;Forest;Swamp
+p1life=40
+p1hand=
+p1command=Mister Fantastic|IsCommander
+p1battlefield=Plains;Island;Swamp
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

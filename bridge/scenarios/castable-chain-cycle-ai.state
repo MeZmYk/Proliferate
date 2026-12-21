@@ -1,0 +1,14 @@
+# Mothman report follow-up (AI seat): two filter lands alone can't start ({1} each, no other source). The AI (p1) holds Sign in
+# Blood ({B}{B}) and Anje Falkenrath: it must not try to cast either (no half-paid spell, no "Didn't find what to pay").
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Sign in Blood;Anje Falkenrath
+p1battlefield=Darkwater Catacombs;Overflowing Basin
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

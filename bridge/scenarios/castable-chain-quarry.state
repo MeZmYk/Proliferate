@@ -1,0 +1,17 @@
+# Copy of payaudit-crystal-quarry.state (PayAudit 0.2.4) at turn 1, for ChainManaTests.auditBoards (human Auto through Forge's patched planner).
+# deck: any
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Unstable Molecule Suit
+p0command=
+p0battlefield=Crystal Quarry;Mountain;Island
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

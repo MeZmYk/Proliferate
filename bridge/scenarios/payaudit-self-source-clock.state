@@ -1,0 +1,20 @@
+# deck: Creative Energy
+# Bucket P11: an activated ability that does not tap its source ({2}{U}: put an hour counter on Midnight Clock) can be paid
+# with that source's own mana ({T}: Add {U}). Plains, Talisman of Progress and Midnight Clock pay {2}{U}; the table says no.
+# Minimized by PayAuditBuckets from a sweep board (seed 8927061478139391130). Table on this board: cost {2}{U}, affordable=False, cantCast=None, needs None (true None), X max None (true None), realPlay=True; oracle payable=True
+# Oracle witness: Plains makes W -> Midnight Clock makes U -> Talisman of Progress makes C
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0command=
+p0battlefield=Plains;Talisman of Progress;Midnight Clock
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

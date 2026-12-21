@@ -1,0 +1,14 @@
+# Mothman report follow-up (commander tax, AI seat): castable-chain-tax.state for the AI (p1): Kheru Lich Lord ({3}{B}{G}{U},
+# The Wise Mothman's cost with {2} tax) with Island, Sol Ring, Darkwater Catacombs, Overflowing Basin, Strength Bobblehead.
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=Kheru Lich Lord
+p1battlefield=Island;Sol Ring;Darkwater Catacombs;Overflowing Basin;Strength Bobblehead
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island

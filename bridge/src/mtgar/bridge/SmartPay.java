@@ -381,7 +381,7 @@ final class SmartPay {
                 List<Hold> t = new ArrayList<>(keep);
                 t.add(h);
                 if (match(List.of(), t, after, Set.of()) != null) keep = t;
-                else if (h.pinned()) broken.add(h);
+                else if (h.pinned() && !chainKeeps(p, used, h)) broken.add(h);
             }
             List<Source> forgeAfter = forge == null ? null : without(p.sources, ids(forge));
             keep.removeIf(h -> !h.pinned() && (forgeAfter == null || match(List.of(), List.of(h), forgeAfter, Set.of()) != null));
@@ -433,6 +433,27 @@ final class SmartPay {
             }
         } catch (RuntimeException e) {
             // only a hint: never break a payment
+        }
+    }
+
+    /**
+     * 0.2.4 (Mothman report follow-up): this model only counts sources whose mana costs no mana, so a pinned card that the
+     * sources left after this payment can cast only by chaining a filter land / Signet (Swamp pays Darkwater Catacombs'
+     * {1}, its {U} and an Island make {U}{U}) got a false "This leaves you unable to cast ...". Before warning, ChainPay
+     * checks the board without the cards this payment uses (and without floating mana). Only asked when a filter is left.
+     */
+    private static boolean chainKeeps(Payment p, List<Card> used, Hold h) {
+        try {
+            ChainPay.Board b = ChainPay.board(p.player);
+            b.pool.clear();
+            for (Card c : used) b.byCard.remove(c);
+            if (!b.anyPaid()) return false;   // no filter left: the matching above was exact
+            SpellAbility sa = h.card().getFirstSpellAbility();
+            if (sa == null) return false;
+            sa.setActivatingPlayer(p.player);
+            return ChainPay.check(b, sa, p.player, null).verdict() == ChainPay.Verdict.YES;
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

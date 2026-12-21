@@ -282,7 +282,10 @@ final class OnlineTests {
             String open2 = b.next(5000);
             int sent = 0;
             try { for (; sent < 400 && flood.closeCode < 0; sent++) flood.send("ping"); } catch (RuntimeException e) { /* closed under us */ }
-            check(flood.waitClosed(5000) && flood.closeCode == 1008, "a flooding guest is closed with 1008 after " + sent + " messages: " + flood.closeCode);
+            // 1008 is the relay's close; 1006 (no close frame) when this test client was still sending as the relay
+            // dropped it: CI runners hit that race. Either way the guest is gone, and the host must hear it (below).
+            check(flood.waitClosed(5000) && (flood.closeCode == 1008 || flood.closeCode == 1006),
+                    "a flooding guest is closed (1008, or 1006 mid-send) after " + sent + " messages: " + flood.closeCode);
             String gone = null;
             for (int i = 0; i < 500 && gone == null; i++) { String t = b.next(2000); if (t == null) break; if (t.equals("C" + open2.substring(1))) gone = t; }
             check(gone != null, "the host hears the flooding guest leave");

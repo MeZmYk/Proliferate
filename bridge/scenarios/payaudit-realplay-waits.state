@@ -1,0 +1,18 @@
+﻿# deck: Mutant Menace
+# Bucket R3: realPlay checks that each colour exists and that the mana value fits, not how many of each colour. Inexorable
+# Tide {3}{U}{U} with one Island and four other lands: not castable, but 'End my turn automatically' stops and waits.
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Inexorable Tide
+p0command=The Wise Mothman|IsCommander
+p0battlefield=Island;Swamp;Swamp;Forest;Forest
+p0graveyard=Grizzly Bears;Shock
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=
+p1battlefield=Plains;Grizzly Bears;Ornithopter;Glorious Anthem
+p1graveyard=Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

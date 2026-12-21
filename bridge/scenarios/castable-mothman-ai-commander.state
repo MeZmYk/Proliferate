@@ -1,0 +1,16 @@
+# Player report (0.2.3): the same board for an AI seat. The AI (p1) holds Island, Darkwater Catacombs, Overflowing Basin and
+# Strength Bobblehead, The Wise Mothman in its command zone: does Forge's AI find the chained payment and cast it?
+turn=1
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0command=Krenko, Mob Boss|IsCommander
+p0battlefield=Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1command=The Wise Mothman|IsCommander
+p1battlefield=Island;Darkwater Catacombs;Overflowing Basin;Strength Bobblehead
+p1library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
