@@ -402,7 +402,8 @@ final class BracketAnalyzer {
             reasons.add("Two-card combo: " + String.join(" + ", c.cards()) + " (" + c.what() + "): Brackets 1-3 allow none, so at least Bracket 4");
         if (f.extra.size() >= 2)
             reasons.add(f.extra.size() + " extra-turn cards: " + String.join(", ", f.extra) + ". More than one reads as intending to take several extra turns: Bracket 4 and up");
-        if (reasons.isEmpty()) reasons.add("No Game Changers, two-card combos, mass land denial or more than one extra-turn card");
+        // 0.3.3 (lab audit): only the well-known pairs in data/commander-brackets.json are checked: say so, not "no combos"
+        if (reasons.isEmpty()) reasons.add("No Game Changers, mass land denial or more than one extra-turn card, and none of the well-known two-card combos we check");
 
         if (f.extra.size() == 1) notes.add("One extra-turn card (" + f.extra.iterator().next() + ") is fine in Brackets 1-3, as long as you don't plan to take it again and again (heavy recursion of instants and sorceries).");
         if (f.solRing) notes.add("Sol Ring is not a Game Changer: every deck may have one.");

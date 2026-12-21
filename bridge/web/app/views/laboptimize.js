@@ -393,7 +393,11 @@ export function renderOptimize(body, ctx) {
       <div class="op-plan">
         ${n ? `<div class="op-col out"><h4 class="out">Out</h4>${p.cuts.map(cardRow).join('')}</div>
         <div class="op-col in"><h4 class="in">In</h4>${p.adds.map(cardRow).join('')}</div>`
-        : `<p class="small dim" style="grid-column:1 / 3;margin:0">This list already meets the goal by these estimates. Try another style, bracket or budget above.</p>`}
+        // 0.3.3 (lab audit): "already meets the goal" only when the projected bracket is the goal's and no ring reads Low;
+        // else no safe swap was found (Sultai Arisen asked for Bracket 3-5 stayed Bracket 2 and was told it met the goal)
+        : (((after.bracket || {}).bracket == null || (after.bracket || {}).bracket === p.goal.bracket) && !(after.rings || []).some(r => /^low/i.test(String(r.word || '')))
+          ? `<p class="small dim" style="grid-column:1 / 3;margin:0">This list already meets the goal by these estimates. Try another style, bracket or budget above.</p>`
+          : `<p class="small dim" style="grid-column:1 / 3;margin:0">We found no safe swaps for this goal. The Bracket ladder below shows what it would take.</p>`)}
         ${projHtml(p, ringRows, before, after, cost, pr)}
       </div>
       ${p.note ? `<div class="notice" style="margin-top:8px">${icon('info', 'sm')}<div class="small">${esc(p.note)}</div></div>` : ''}
