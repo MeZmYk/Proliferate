@@ -102,7 +102,7 @@ $onlineNote = if ($Friends) { ", online rooms (only when you host or join one)" 
 Proliferate $Version - free, unofficial fan-made card game table (rules engine: Forge, GPL-3.0).
 Original Proliferate by Smiles. Copyright (C) 2026 Smiles; credits and the attribution term: NOTICE.txt.
 Double-click Proliferate.exe. The first start reads the card database (up to a minute).
-$(if ($Store) { "Installed from the Microsoft Store." } else { 'Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.' })
+$(if ($Store) { "Installed from the Microsoft Store." } else { 'Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.' + "`nIf nothing happens at all: move this folder to a plain path such as C:\Proliferate (Windows cannot start it from a folder`nwhose name has letters your Windows language does not use, for example inside some user folders)." })
 Your decks: Documents\Proliferate\decks   Test reports: Documents\Proliferate\results   Logs: home\logs
 (or %LOCALAPPDATA%\Proliferate\logs if this folder is read-only). If it does not start, a message shows the log.
 $(if ($Store) { "Updates: the Microsoft Store installs new versions; Proliferate checks for new cards by itself (Settings > Card updates)." } else { "Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).`nThe previous version is kept in previous-version\ after an update.`nUpdating by hand: close Proliferate, wait about 20 seconds, then unzip the new version over this folder." })
