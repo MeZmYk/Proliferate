@@ -1297,9 +1297,9 @@ public final class HeadlessGui implements InvocationHandler {
             extra.addProperty("commanderMove", true);
             extra.addProperty("from", z.name());
             extra.add("card", ViewJson.card(c, me()));
-            String back = z == ZoneType.Exile ? comesBack(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...
+            String back = z == ZoneType.Exile ? comesBack(c) : z == ZoneType.Graveyard ? returnsFromGraveyard(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...; 0.3.3: persist, undying, escape
             String ifNot = castable ? "It stays in exile" + how + ", and you may still cast it from there (no commander tax)."
-                    : back != null ? "It stays in exile and " + back + " (no commander tax)."
+                    : back != null ? "It stays in " + (z == ZoneType.Graveyard ? "your graveyard" : "exile") + " and " + back + " (no commander tax)."
                     : "It stays in " + where + ".";
             extra.addProperty("ifNot", ifNot);
             if (castable || back != null) extra.addProperty("important", true);
@@ -1341,12 +1341,23 @@ public final class HeadlessGui implements InvocationHandler {
                 // no targets
             }
         }
+        List<Card> several = new ArrayList<>();
         if (c == null) {
             for (Card k : me.getCommanders()) {
                 if (k.getZone() != null && k.getZone().getZoneType() == ZoneType.Command) continue;
-                if (c != null) return null;   // two candidates: keep Forge's own words
-                c = k;
+                several.add(k);
             }
+            if (several.size() == 1) c = several.get(0);
+        }
+        if (c == null && several.size() > 1) {
+            // 0.3.3 (zones audit): two partners bounced together: name them both, and never answer it for the player
+            String names = String.join(" or ", several.stream().map(Card::getName).toList());
+            String to2 = "Hand".equalsIgnoreCase(dest) ? "your hand" : "Library".equalsIgnoreCase(dest) ? "your library" : "your hand or library";
+            extra.addProperty("commanderMove", true);
+            extra.addProperty("from", "Library".equalsIgnoreCase(dest) ? "Library" : "Hand".equalsIgnoreCase(dest) ? "Hand" : "Battlefield");
+            extra.addProperty("important", true);
+            extra.addProperty("ifNot", "It goes to " + to2 + ".");
+            return "One of your commanders (" + names + ") is being put into " + to2 + ". Put it into the command zone instead? No: It goes to " + to2 + ".";
         }
         if (c == null) return null;
         String to = "Hand".equalsIgnoreCase(dest) ? "your hand" : "Library".equalsIgnoreCase(dest) ? "your library" : "your hand or library";
@@ -1367,6 +1378,25 @@ public final class HeadlessGui implements InvocationHandler {
      * the command zone then loses that free return, so the question must never be answered for the player.
      * Returns a few words ("comes back to the battlefield at the next end step") or null.
      */
+    /**
+     * 0.3.3 (zones audit): a commander in the graveyard that comes back by its own keyword or text: persist / undying
+     * (returns to the battlefield, if it qualifies), escape (may be cast from the graveyard), or its own "when it dies,
+     * return it" trigger (The Scarab God). Sending it home loses that, so the question is never answered for the player.
+     * Returns a few words or null. Returns granted by other cards (Feign Death) are not checked.
+     */
+    static String returnsFromGraveyard(Card c) {
+        try {
+            if (c.hasKeyword(forge.game.keyword.Keyword.PERSIST) || c.hasKeyword(forge.game.keyword.Keyword.UNDYING))
+                return "may come back to the battlefield (" + (c.hasKeyword(forge.game.keyword.Keyword.PERSIST) ? "persist" : "undying") + ")";
+            if (c.hasKeyword(forge.game.keyword.Keyword.ESCAPE)) return "you may still cast it from there with escape";
+            String text = c.getOracleText() == null ? "" : c.getOracleText().toLowerCase(java.util.Locale.ROOT);
+            if (text.matches("(?s).*when [^.]* dies,[^.]*return it.*")) return "comes back by its own ability";
+        } catch (RuntimeException e) {
+            // only a reason to ask
+        }
+        return null;
+    }
+
     private static String comesBack(Card c) {
         try {
             Game g = c.getGame();

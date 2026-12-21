@@ -1,0 +1,12 @@
+# 0.3.3 (zones audit, scenario telepathy.json): see Reliability033Tests
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Sol Ring
+p0library=Colossal Dreadmaw;Island;Island;Island;Island
+p0battlefield=Telepathy;Oracle of Mul Daya;Forest
+p1life=40
+p1hand=Murder;Plains
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains

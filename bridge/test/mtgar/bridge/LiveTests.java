@@ -90,6 +90,8 @@ public class LiveTests {
         run("autoNotLethal", only, Reliability033Tests::autoNotLethal);
         run("ninjutsuWindow", only, Reliability033Tests::ninjutsuWindow);
         run("miracleCost", only, Reliability033Tests::miracleCost);
+        run("zonesCommander", only, Reliability033Tests::zonesCommander);
+        run("zonesOffers", only, Reliability033Tests::zonesOffers);
         run("massByType", only, Reliability033Tests::massByType);
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1

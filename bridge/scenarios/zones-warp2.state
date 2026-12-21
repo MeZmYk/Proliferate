@@ -1,0 +1,12 @@
+# 0.3.3 (zones audit, scenario warp2.json): see Reliability033Tests
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=Starfield Shepherd
+p0library=Island;Island;Island;Island;Island;Island;Island;Island
+p0battlefield=Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1hand=
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains

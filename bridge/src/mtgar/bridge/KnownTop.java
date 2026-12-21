@@ -130,6 +130,11 @@ final class KnownTop {
         try {
             KnownTop k = of(game);
             Card c = k == null ? null : k.knownTop(viewer);
+            // 0.3.3 (zones audit: Oracle of Mul Daya / Courser of Kruphix): your top card revealed by an effect is known too
+            if (c == null) {
+                forge.game.card.CardCollectionView lib = viewer.getCardsIn(forge.game.zone.ZoneType.Library);
+                if (!lib.isEmpty() && forge.game.card.CardView.get(lib.get(0)).canBeShownTo(viewer.getView())) c = lib.get(0);
+            }
             if (c == null) return;
             JsonObject o = new JsonObject();
             o.addProperty("id", c.getId());

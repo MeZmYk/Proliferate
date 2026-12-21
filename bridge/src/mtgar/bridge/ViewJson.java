@@ -98,6 +98,13 @@ public final class ViewJson {
             if (p == viewer || (p.isControlled() && p.getControllingPlayer() == viewer)) {
                 pj.add("hand", cards(p.getCardsIn(ZoneType.Hand), pv));
                 if (p != viewer) pj.addProperty("handControlled", true);
+            } else if (pv != null) {
+                // 0.3.3 (zones audit: Telepathy, "your opponents play with their hands revealed", showed only a count): an
+                // opponent's hand is sent when Forge lets this viewer see a card in it (CardView.canBeShownTo, the same
+                // check as every other card); cards() still masks any card the viewer may not see
+                boolean seen = false;
+                for (Card hc : p.getCardsIn(ZoneType.Hand)) if (CardView.get(hc).canBeShownTo(pv)) { seen = true; break; }
+                if (seen) { pj.add("hand", cards(p.getCardsIn(ZoneType.Hand), pv)); pj.addProperty("handSeen", true); }
             }
             if (p == viewer) pj.add("mayPlay", mayPlay(game, viewer, pv));   // R15 final-table (acceptance F4)
             if (p == viewer) KnownTop.addTo(game, viewer, pj);   // R19 rules (#11): "nextDraw" while your top card is known to you

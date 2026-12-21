@@ -1014,6 +1014,17 @@ public class BridgeController extends PlayerControllerHuman {
             o.addProperty("controlled", true);
             return o;
         }
+        if (z == ZoneType.Hand && card.getOwner() != null && card.getOwner() != player) {
+            // 0.3.3 (zones audit): Sen Triplets ("you may play cards from that player's hand this turn"): the server offered
+            // those cards but the table had no way to show them: the "Playable now" tray takes them as "<name>'s hand"
+            JsonObject o = new JsonObject();
+            o.addProperty("zone", "Hand");
+            o.addProperty("owner", card.getOwner().getName());
+            o.addProperty("mine", false);
+            o.addProperty("where", card.getOwner().getName() + "'s hand");
+            addUntil(o, sa.getMayPlay(), sa.getAlternativeCost());
+            return o;
+        }
         if (z == ZoneType.Hand || z == ZoneType.Battlefield || z == ZoneType.Command || z == ZoneType.Stack) return null;
         JsonObject o = zoneInfo(player, card);
         forge.game.spellability.AlternativeCost ac = sa.getAlternativeCost();
@@ -1067,7 +1078,10 @@ public class BridgeController extends PlayerControllerHuman {
                 SpellAbility src = host == null ? null : host.getEffectSourceAbility();
                 if (src != null && host.isImmutable()) {
                     String d = src.getParam("Duration");
-                    if (d == null || d.equals("EndOfTurn") || d.equals("UntilEndOfTurn") || d.equals("EOT") || d.equals("UntilHostLeavesPlayOrEOT")) { kind = "turn"; until = "This turn"; }
+                    // 0.3.3 (zones audit): permissions built in Forge's Java (Warp, Airbend, Heist) have no Duration and last
+                    // while the card stays exiled; only Forge's Effect ability means "this turn" by default
+                    if (d == null && src.getApi() != forge.game.ability.ApiType.Effect) kind = "lasting";
+                    else if (d == null || d.equals("EndOfTurn") || d.equals("UntilEndOfTurn") || d.equals("EOT") || d.equals("UntilHostLeavesPlayOrEOT")) { kind = "turn"; until = "This turn"; }
                     else if (d.equals("UntilTheEndOfYourNextTurn")) { kind = "nextTurn"; until = "Until end of your next turn"; }
                     else if (d.equals("UntilYourNextTurn")) { kind = "nextTurn"; until = "Until your next turn"; }
                     else if (d.equals("UntilYourNextEndStep")) { kind = "nextTurn"; until = "Until your next end step"; }
@@ -1164,7 +1178,8 @@ public class BridgeController extends PlayerControllerHuman {
             String name = p.sa().getHostCard().getName();
             String kind = from.has("untilKind") ? from.get("untilKind").getAsString() : "";
             if (floating) return "Mana is floating: you can still play " + name + " from " + from.get("where").getAsString();
-            if (myEnd && (kind.equals("turn") || kind.equals("nextTurn"))) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played " + from.get("until").getAsString().toLowerCase();
+            // 0.3.3 (zones audit): "until end of your NEXT turn" was announced a whole turn early: only "this turn" now
+            if (myEnd && kind.equals("turn")) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played " + from.get("until").getAsString().toLowerCase();
         }
         return null;
     }

@@ -33,6 +33,9 @@ import java.util.List;
  *   ninjutsuWindow     zones audit: Yuriko in the command zone, Ornithopter unblocked: you are asked after blocks with default stops,
  *                      and commander ninjutsu brings Yuriko in
  *   miracleCost        zones audit: the miracle offer for Terminus says {W} (its miracle cost), not {4}{W}{W}
+ *   zonesCommander     zones audit: persist / escape commanders and two bounced partners are asked (important, with why)
+ *   zonesOffers        zones audit: Sen Triplets offers the opponent's hand with playFrom; Warp lasts; Reckless Impulse's "Last
+ *                      chance" not a turn early; Telepathy shows the opponent's hand and Oracle of Mul Daya your top card
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -466,5 +469,79 @@ final class Reliability033Tests {
         }
         if (offer == null) dump("miracle", you, 10);
         LiveTests.check(offer != null && "{W}".equals(ScriptPolicy.str(offer, "cost")), "the miracle offer costs {W}: " + offer);
+    }
+
+    static JsonObject decisionWith(ScriptPolicy p, String text) {
+        synchronized (p.received()) {
+            for (JsonObject m : p.received()) if ("decision".equals(ScriptPolicy.str(m, "type")) && m.toString().contains(text)) return m;
+        }
+        return null;
+    }
+
+    static void zonesCommander() throws Exception {
+        // persist: Glen Elendra Archmage (commander) is murdered
+        MechanicsQaTests.Recorder you = seat(null, "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("zones-persist.state", true, null, null, you,
+                MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Murder'}", "{'kind':'target','pick':'Glen Elendra'}", "{'concede':true,'if':{'turn':2}}"), 60);
+        JsonObject d = decisionWith(you, "into the command zone");
+        LiveTests.check(d != null && d.has("important") && d.get("important").getAsBoolean() && ScriptPolicy.str(d, "ifNot").contains("persist"),
+                "persist commander: asked as important, 'No' keeps persist: " + (d == null ? null : ScriptPolicy.str(d, "ifNot")));
+        // escape: Kroxa is sacrificed on entering (not escaped)
+        MechanicsQaTests.Recorder you2 = seat(null, "{'kind':'priority','pick':'Cast Kroxa'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("zones-kroxa.state", true, null, null, you2, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);
+        JsonObject d2 = decisionWith(you2, "into the command zone");
+        LiveTests.check(d2 != null && d2.has("important") && ScriptPolicy.str(d2, "ifNot").contains("escape"), "Kroxa: asked, 'No' keeps escape: " + (d2 == null ? null : ScriptPolicy.str(d2, "ifNot")));
+        // two partners bounced together
+        MechanicsQaTests.Recorder you3 = seat(null, "{'kind':'priority','pick':'Cast Evacuation'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("zones-evac.state", true, null, null, you3, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);
+        JsonObject d3 = decisionWith(you3, "One of your commanders");
+        if (d3 == null) dump("evac", you3, 8);
+        LiveTests.check(d3 != null && d3.has("important") && ScriptPolicy.str(d3, "prompt").contains("Thrasios") && ScriptPolicy.str(d3, "prompt").contains("Tymna"),
+                "two partners bounced: the question names both and is important: " + (d3 == null ? null : ScriptPolicy.str(d3, "prompt")));
+    }
+
+    static void zonesOffers() throws Exception {
+        // Sen Triplets: an opponent's hand card offered with playFrom
+        MechanicsQaTests.Recorder you = seat(null, "{'concede':true,'if':{'turn':4}}");
+        MechanicsQaTests.play("zones-sen.state", false, null, null, you, MechanicsQaTests.rec("{'concede':true,'if':{'turn':4}}"), 60);
+        boolean senOffer = false;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                if (!"priority".equals(ScriptPolicy.str(m, "kind")) || !m.has("options")) continue;
+                for (var e : m.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (ScriptPolicy.str(o, "label").contains("(Opponent") && o.has("playFrom") && "Hand".equals(ScriptPolicy.str(o.getAsJsonObject("playFrom"), "zone"))) senOffer = true;
+                }
+            }
+        }
+        LiveTests.check(senOffer, "Sen Triplets: an opponent's hand card is offered with playFrom (zone Hand)");
+        // Warp: castable from exile later, "lasting"
+        MechanicsQaTests.Recorder you2 = seat(null, "{'kind':'priority','pick':'Starfield Warp'}", "{'concede':true,'if':{'turn':4}}");
+        MechanicsQaTests.play("zones-warp2.state", false, null, null, you2, MechanicsQaTests.rec("{'concede':true,'if':{'turn':4}}"), 60);
+        boolean warpThisTurn = saw(you2, "Starfield Shepherd") && you2.received().toString().matches("(?s).*Starfield Shepherd[^}]*\"untilKind\":\"turn\".*");
+        LiveTests.check(!warpThisTurn, "a warped card is not called 'this turn'");
+        // Reckless Impulse: no "Last chance" at the end of the turn it was cast
+        MechanicsQaTests.Recorder you3 = seat(null, "{'kind':'priority','pick':'Cast Reckless Impulse'}", "{'concede':true,'if':{'turn':6}}");
+        MechanicsQaTests.play("zones-reckless.state", false, null, null, you3, MechanicsQaTests.rec("{'concede':true,'if':{'turn':6}}"), 60);
+        boolean early = false;
+        synchronized (you3.received()) {
+            for (JsonObject m : you3.received())
+                if ("priority".equals(ScriptPolicy.str(m, "kind")) && m.has("state") && m.getAsJsonObject("state").get("turn").getAsInt() == 1
+                        && ScriptPolicy.str(m, "stop").startsWith("Last chance")) early = true;
+        }
+        LiveTests.check(!early, "no 'Last chance' on the turn Reckless Impulse was cast (the cards last until the end of the next turn)");
+        // Telepathy + Oracle of Mul Daya
+        MechanicsQaTests.Recorder you4 = seat(null, "{'kind':'priority','pick':'Cast Sol Ring'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("zones-telepathy.state", false, null, null, you4, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);
+        boolean hand = false, top = false;
+        synchronized (you4.received()) {
+            for (JsonObject m : you4.received()) {
+                JsonObject opp = LiveTests.playerIn(m, "Opponent"), me = LiveTests.playerIn(m, "You");
+                if (opp != null && opp.has("hand") && opp.get("hand").toString().contains("Murder")) hand = true;
+                if (me != null && me.has("nextDraw") && me.get("nextDraw").toString().contains("Colossal Dreadmaw")) top = true;
+            }
+        }
+        LiveTests.check(hand, "Telepathy: the opponent's hand is shown (Murder)");
+        LiveTests.check(top, "Oracle of Mul Daya: your revealed top card is shown as the next draw");
     }
 }

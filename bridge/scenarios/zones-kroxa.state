@@ -1,0 +1,14 @@
+# 0.3.3 (zones audit, scenario kroxa.json): see Reliability033Tests
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0hand=
+p0library=Island;Island;Island;Island;Island;Island;Island;Island
+p0battlefield=Swamp;Mountain;Swamp;Mountain;Swamp;Mountain
+p0command=Kroxa, Titan of Death's Hunger|IsCommander
+p0graveyard=Shock;Murder;Shock;Murder;Shock;Murder
+p1life=40
+p1hand=
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains

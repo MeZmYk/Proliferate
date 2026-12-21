@@ -1,0 +1,12 @@
+# 0.3.3 (zones audit, scenario sen.json): see Reliability033Tests
+turn=2
+activeplayer=p1
+activephase=UPKEEP
+p0life=40
+p0hand=
+p0library=Island;Island;Island;Island;Island;Island;Island;Island
+p0battlefield=Sen Triplets;Swamp;Swamp;Swamp;Island;Plains
+p1life=40
+p1hand=Murder;Grizzly Bears;Swamp
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Plains
