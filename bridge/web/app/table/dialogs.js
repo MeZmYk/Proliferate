@@ -106,6 +106,21 @@ function titleFor(d) {
   return null;
 }
 
+/**
+ * 0.3.3: the warning under "Put your commander into the command zone?". It only says what the server's "No:" text says: the
+ * commander may come back to the hand, or for a cost (Squee, Jarad), or to an opponent (Grave Betrayal). '' = nothing to warn of.
+ */
+export function commanderWarning(d, ifNot) {
+  const t = String(ifNot || '');
+  const taker = (/\bunder (.+?)['\u2019]s? control\b/i.exec(t) || [])[1];
+  const never = d.important ? ' This question is never answered for you.' : '';
+  if (taker && !/^(its|the|their) owner$/i.test(taker)) return `No gives your commander to ${taker}. Choose Yes to keep it.${never}`;
+  if (!d.important) return '';
+  if (/\bcast it\b|goes to your hand\.?$/i.test(t)) return `Choose carefully: it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}.${never}`;
+  if (/comes? back|returns it/i.test(t)) return `Choose carefully: No leaves it where it can still come back.${never}`;
+  return `Choose carefully.${never}`;
+}
+
 export function createDialogs(ctx) {
   const { root } = ctx;
   const modal = root.querySelector('.tw-modal');
@@ -1168,9 +1183,8 @@ export function createDialogs(ctx) {
     if (a.card && a.card.name) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.card)); row.append(t); f.body.append(row); }
     const lines = [`<b>Yes:</b> it goes to your command zone (cast from there, it costs its commander tax).`];
     if (a.ifNot) lines.push(`<b>No:</b> ${esc(capFirst(a.ifNot))}`);
-    // R33 rules: Norin the Wary / Oblivion Ring: No keeps a free return to the battlefield, not a cast from exile
-    const back = /comes? back|returns it/i.test(a.ifNot || '');
-    if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: ${back ? 'No keeps it coming back to the battlefield for free' : `it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}`}. This question is never answered for you.</span>`);
+    const warn = commanderWarning(d, a.ifNot);
+    if (warn) lines.push(`<span class="tw-warn-text">${icon('warn')} ${esc(warn)}</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
     const no = d.options.find(o => o.button === 'cancel' && o !== yes) || d.options.find(o => o !== yes);
