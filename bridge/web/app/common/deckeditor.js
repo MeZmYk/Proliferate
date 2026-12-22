@@ -46,6 +46,13 @@ export function makeDeckEditor(root, opts = {}) {
   ed.setText = (t, commanders = []) => { ta.value = t || ''; ed.result = null; ed.commanders = commanders; ed.error = null; render(); };
   ed.payload = name => ({ name: name || 'My deck', text: ta.value, commanders: ed.commanders });
   ed.focus = () => ta.focus();
+  // 0.3.3: Start refused this list: its problems come into view (they were under Play setup's Start bar). After the
+  // message is in the bar, which can make it taller. On a phone the keyboard stays away: it would cover them again.
+  ed.showProblems = () => {
+    const phone = document.documentElement.classList.contains('phone');
+    if (!phone) ta.focus({ preventScroll: true });
+    setTimeout(() => (probEl.firstElementChild ? probEl : root).scrollIntoView({ block: phone ? 'start' : 'center' }), 60);
+  };
 
   ed.check = async () => {
     const text = ta.value, fmt = format(), my = ++seq;

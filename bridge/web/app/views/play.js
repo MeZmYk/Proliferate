@@ -649,7 +649,8 @@ export async function render(view, params = {}) {
         youEd.setText(f.text);
         await youEd.check();
         $('#youNote').innerHTML = `<div class="notice warn">${icon('warn')}<div><b>${esc(deckTitle(st.file))}</b> has problems. It's loaded into the paste box above — fix the lines (click a suggestion), then start again. Save the fixed list from the Deck Lab to update the file.</div></div>`;
-        throw new Error('Your deck needs fixing first (see the list on the left).');
+        youEd.showProblems();
+        throw new Error('Your deck needs fixing first: see the problems under the list.');
       }
       if (await otherFormatOk('f:' + st.file, deckTitle(st.file), r)) return validateYou();   // 2026-12-18 final QA (P-1)
       if (await commanderDeckOk('f:' + st.file, deckTitle(st.file), f.text, [])) return validateYou();   // 2026-12-18 QA
@@ -660,9 +661,9 @@ export async function render(view, params = {}) {
     if (!youEd.text().trim()) throw new Error('Paste your deck list first.');
     const r0 = youEd.ok() ? youEd.result : await youEd.check();
     if (!r0 || !r0.ok) {
-      youEd.focus();
+      youEd.showProblems();
       if (lacksCommander(r0)) throw new Error('Your list has no commander. Pick it in the Commander box under the list (or mark it *CMDR*), then start again.');   // 2026-12-18
-      throw new Error('Your pasted list has problems — fix them on the left first.');
+      throw new Error('Your pasted list has problems. Fix them under the list, then start again.');
     }
     // 2026-12-17: the editor's check knows nothing of the house rule: ask once more with it (banned list, relaxed legality)
     let r = r0;

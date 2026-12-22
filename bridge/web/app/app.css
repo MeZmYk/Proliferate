@@ -1439,6 +1439,11 @@ html.phone .bk-table td { white-space: normal; }
 html:not(.in-game):not(.phone):has(.start-bar:not([hidden])) :is(.toasts, .back-hint) { bottom: 108px; }
 html.phone:not(.in-game):has(.start-bar:not([hidden])) .toasts { bottom: 78px; }
 html.phone.portrait:not(.in-game):has(.start-bar:not([hidden])) .toasts { bottom: calc(var(--tabbar-h) + var(--safe-b) + 82px); }
+/* a message in the Start bar takes the room that is left: Start stays in its row */
+html:not(.phone) .start-bar:has(#startErr:not(:empty)) { flex-wrap: nowrap; }
+html:not(.phone) .start-bar:has(#startErr:not(:empty)) > :is(.sb-group, .btn) { flex: none; }
+html:not(.phone) .start-bar:has(#startErr:not(:empty)) .summary { min-width: 0; flex: 1 1 200px; }
+html:not(.phone) #startErr:not(:empty) { flex: 1 1 200px; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 /* short, narrow windows (1024 x 640): the Start bar stays one row; the Deck Lab's list box is not pushed out of sight */
 @media (max-width: 1100px) and (max-height: 800px) {
   html:not(.phone) .start-bar { flex-wrap: nowrap; gap: 10px; padding: 6px 12px; }
@@ -1446,7 +1451,6 @@ html.phone.portrait:not(.in-game):has(.start-bar:not([hidden])) .toasts { bottom
   html:not(.phone) .start-bar .sb-label { display: none; }
   html:not(.phone) .start-bar .btn.lg { min-height: 44px; padding: 8px 14px; font-size: 14.5px; white-space: nowrap; }
   html:not(.phone) .start-bar .sb-group, html:not(.phone) .start-bar .btn { flex: none; }
-  html:not(.phone) .start-bar:has(#startErr:not(:empty)) { flex-wrap: wrap; }
   html:not(.phone) .lab .editor .problems { max-height: 116px; }
 }
 
