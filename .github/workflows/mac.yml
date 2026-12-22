@@ -67,6 +67,11 @@ on:
         required: false
         default: false
         type: boolean
+      times:
+        description: 'Windows, with only: play these tests this many times, one start after the other, on each of the two machines'
+        required: false
+        default: ''
+        type: string
       from:
         description: 'With where = start-again: the number of the run whose finished disk image is started and played once more, on macOS 26 (Apple silicon)'
         required: false
@@ -582,11 +587,26 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           TOKENS_WARDEN: '6'
+          TIMES: ${{ inputs.times }}   # only ever read as a variable
         run: |
           set +e
           say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
           mapfile -t names < <(tr -d '\r' < "parts/part-$PART.txt")
           echo "Part $PART: ${#names[@]} tests on commit $GITHUB_SHA"
+          if [ -n "$TIMES" ]; then   # the same tests again and again, each time in a process of its own
+            case "$TIMES" in *[!0-9]*) echo "Only a number in times"; exit 1;; esac
+            good=0; : > live-tests.txt
+            for i in $(seq 1 "$TIMES"); do
+              java bridge/Launcher.java test "${names[@]}" 2>&1 | sed -u 's/\r$//' > one.txt
+              cat one.txt >> live-tests.txt; p=0
+              for t in "${names[@]}"; do if grep -qE "^PASS $t( |$)" one.txt; then p=$((p + 1)); fi; done
+              if [ $p = ${#names[@]} ]; then good=$((good + 1)); fi
+              say "Machine $PART, time $i: $p of ${#names[@]} passed ($(date -u +%H:%M:%S)) $(grep -m3 -E '^FAIL ' one.txt | cut -c1-300 | tr '\n' ' ')"
+            done
+            say "Machine $PART: $good of $TIMES times everything passed"
+            if [ "$good" = "$TIMES" ]; then echo "${#names[@]} ${#names[@]} 0 0 0" > counts.txt; exit 0; fi
+            echo "${#names[@]} 0 ${#names[@]} 0 0" > counts.txt; exit 1
+          fi
           java bridge/Launcher.java test "${names[@]}" 2>&1 | sed -u 's/\r$//' | tee live-tests.txt
           passed=0; failed=""; missing=""; skipped=""
           for t in "${names[@]}"; do
