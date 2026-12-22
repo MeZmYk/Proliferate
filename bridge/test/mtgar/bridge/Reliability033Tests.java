@@ -71,6 +71,7 @@ import java.util.List;
  *   plainWords         staples audit #8: Sylvan Library and Mox Diamond questions say what they mean
  *   undoLeftovers      undo audit #6: undo names the land it untaps; an undone and recast spell is counted once
  *   teamCombat2        hunt variants A/B: refused team blocks and attacks come back with a reason and can be changed
+ *   autoPaysLife       hunt batch 1 #3: Auto's life payment is said, counted as lethal, never pressed for you; Phyrexian Tower
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1549,5 +1550,48 @@ final class Reliability033Tests {
                     return id >= 0 ? BoardsQaTests.pick(d, id) : null;
                 }), 3, null);
         System.out.println("  Propaganda payments asked: " + pays[0]);
+    }
+
+    /** The first payment question after casting this card (the seat cancels it). */
+    private static JsonObject firstPay(String board, String cast) throws Exception {
+        String target = cast.contains("Sign in Blood") ? "Opponent" : "Grizzly Bears";
+        MechanicsQaTests.Recorder r = seat(null, "{'kind':'priority','pick':'" + cast + "'}", "{'kind':'target','pick':'" + target + "'}", "{'kind':'payMana','pick':'Cancel'}");
+        MechanicsQaTests.play(board, false, null, null, r, null, 30);
+        synchronized (r.received()) { for (JsonObject m : r.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) return m; }
+        dump(board, r, 6);
+        return null;
+    }
+
+    private static boolean hasOpt(JsonObject d, String text) {
+        if (d == null) return false;
+        for (JsonElement e : d.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").contains(text)) return true;
+        return false;
+    }
+
+    static void autoPaysLife() throws Exception {
+        JsonObject k4 = firstPay("pay-krrik-4.state", "Cast Sign in Blood");
+        System.out.println("  K'rrik at 4: canPay=" + (k4 == null ? null : k4.get("canPay")) + " reason=" + (k4 == null ? null : k4.get("reason")) + " options=" + (k4 == null ? null : k4.get("options")));
+        LiveTests.check(k4 != null && !hasOpt(k4, "Auto") && k4.has("canPay") && !k4.get("canPay").getAsBoolean(), "K'rrik at 4 life: Auto (4 life) is not offered");
+        LiveTests.check(k4 != null && ScriptPolicy.str(k4, "reason").contains("lethal"), "and the reason says lethal: " + (k4 == null ? null : k4.get("reason")));
+        LiveTests.check(hasOpt(k4, "life"), "paying life by hand is still offered: " + (k4 == null ? null : k4.get("options")));
+
+        JsonObject d4 = firstPay("pay-dismember-4.state", "Cast Dismember");
+        System.out.println("  Dismember at 4: canPay=" + (d4 == null ? null : d4.get("canPay")) + " reason=" + (d4 == null ? null : d4.get("reason")));
+        LiveTests.check(d4 != null && !hasOpt(d4, "Auto") && ScriptPolicy.str(d4, "reason").contains("lethal"), "Dismember with one Mountain at 4 life: Auto is not offered, lethal: " + (d4 == null ? null : d4.get("reason")));
+
+        JsonObject k20 = firstPay("pay-krrik-20.state", "Cast Sign in Blood");
+        System.out.println("  K'rrik at 20: autoLife=" + (k20 == null ? null : k20.get("autoLife")) + " text=" + (k20 == null ? null : k20.get("autoPayText")));
+        LiveTests.check(k20 != null && hasOpt(k20, "Auto") && k20.has("autoPaysLife") && k20.has("autoLife") && k20.get("autoLife").getAsInt() == 4
+                && ScriptPolicy.str(k20, "autoPayText").contains("4 life"), "K'rrik at 20: Auto says it pays 4 life and is marked never to be pressed for you");
+
+        JsonObject tg = firstPay("pay-tower-generic.state", "Cast Sol Ring");
+        System.out.println("  Tower for {1}: " + (tg == null ? null : tg.get("autoPayText")) + " autoSacrifices=" + (tg == null ? null : tg.get("autoSacrifices")));
+        LiveTests.check(tg != null && hasOpt(tg, "Auto") && !tg.has("autoSacrifices"), "Phyrexian Tower paying {1}: no sacrifice warning: " + (tg == null ? null : tg.get("autoPayText")));
+        JsonObject t2 = firstPay("pay-tower-two.state", "Cast Mind Stone");
+        System.out.println("  Tower alone for {2}: " + (t2 == null ? null : t2.get("autoPayText")) + " autoSacrifices=" + (t2 == null ? null : t2.get("autoSacrifices")));
+        LiveTests.check(t2 != null && (!hasOpt(t2, "Auto") || t2.has("autoSacrifices")), "Phyrexian Tower alone paying {2}: the sacrifice is said: " + (t2 == null ? null : t2.get("autoPayText")));
+        JsonObject tb = firstPay("pay-tower-black.state", "Cast Sign in Blood");
+        System.out.println("  Tower for {B}{B}: " + (tb == null ? null : tb.get("autoPayText")) + " autoSacrifices=" + (tb == null ? null : tb.get("autoSacrifices")));
+        LiveTests.check(tb != null && (!hasOpt(tb, "Auto") || tb.has("autoSacrifices")), "Phyrexian Tower needed for {B}{B}: the sacrifice is said (or there is no Auto): " + (tb == null ? null : tb.get("autoPayText")));
     }
 }

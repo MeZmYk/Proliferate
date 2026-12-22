@@ -68,8 +68,13 @@ final class AutoPay {
     }
 
     /** Adds "plannedTaps" and "autoPayText" for these sources (nothing if the list is empty). */
-    static void describe(List<Card> plan, PlayerView me, JsonObject extra) {
+    static void describe(List<Card> plan, PlayerView me, JsonObject extra) { describe(plan, me, extra, null); }
+
+    /** owed: the cost still owed (decides whether a card like Phyrexian Tower would use its plain ability; null: assume so). */
+    static void describe(List<Card> plan, PlayerView me, JsonObject extra, InputPayMana pay) {
         if (plan == null || plan.isEmpty()) return;
+        forge.game.mana.ManaCostBeingPaid owed = pay != null && field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid m ? m : null;
+        forge.game.mana.ManaPool pool = pay != null && field(pay, "player") instanceof forge.game.player.Player pl ? pl.getManaPool() : null;
         JsonArray taps = new JsonArray();
         Map<String, Integer> names = new LinkedHashMap<>();
         for (Card c : plan) {
@@ -85,15 +90,25 @@ final class AutoPay {
         // 0.3.3 (payment audit #10: Phyrexian Altar + 3 Grizzly Bears read "Auto-pay will tap: Phyrexian Altar" and Auto then
         // sacrificed creatures without asking which): a source that sacrifices or exiles another permanent is named as such, and
         // such a plan is never accepted for the player ("autoSacrifices": the table doesn't press Auto by itself)
+        // 0.3.3 (channel review: Phyrexian Tower also has a plain "{T}: Add {C}", so paying {1} with it said "and sacrifice
+        // something" and Auto stopped being pressed): a card counts only when it has no plain mana ability, or its plain
+        // one can't pay anything still owed (Tower needed for {B})
         List<String> outlets = new ArrayList<>();
+        // the plan's cards can't make the amount owed with their plain abilities: its outlets use the sacrificing one
+        // (Phyrexian Tower alone paying {2}: its {B}{B})
+        boolean shortPlain = false;
+        try {
+            if (owed != null) {
+                int plainTotal = 0;
+                for (Card c : plan) plainTotal += plainAmount(c);
+                shortPlain = plainTotal < owed.getConvertedManaCost();
+            }
+        } catch (RuntimeException e) { /* only a hint */ }
         for (Card c : plan) {
             try {
-                for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) {
-                    if (ma.getPayCosts() == null) continue;
-                    for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
-                        if ((part instanceof forge.game.cost.CostSacrifice || part instanceof forge.game.cost.CostExile) && !part.payCostFromSource()
-                                && !outlets.contains(c.getName())) outlets.add(c.getName());
-                }
+                boolean has = false;
+                for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) if (sacrificesOther(ma)) has = true;
+                if (has && (shortPlain || outletUsed(c, owed, pool)) && !outlets.contains(c.getName())) outlets.add(c.getName());
             } catch (RuntimeException e) { /* only a hint */ }
         }
         String text = "Auto-pay will tap: " + String.join(", ", parts);
@@ -102,6 +117,52 @@ final class AutoPay {
             text += ", and sacrifice (or exile) something for " + String.join(" and ", outlets) + " without asking which: pay by hand to choose";
         }
         extra.addProperty("autoPayText", text);
+    }
+
+    private static boolean sacrificesOther(forge.game.spellability.SpellAbility ma) {
+        if (ma.getPayCosts() == null) return false;
+        for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
+            if ((part instanceof forge.game.cost.CostSacrifice || part instanceof forge.game.cost.CostExile) && !part.payCostFromSource()) return true;
+        return false;
+    }
+
+    /** The most mana one plain (not sacrificing) mana ability of this card makes (Sol Ring 2, Forest 1; 0: none). */
+    static int plainAmount(Card c) {
+        int best = 0;
+        for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) {
+            if (sacrificesOther(ma)) continue;
+            int n = 1;
+            try {
+                String prod = ma.getManaPart() == null ? "" : String.valueOf(ma.getManaPart().getOrigProduced());
+                if (!prod.contains("Any") && !prod.contains("Combo")) n = Math.max(1, prod.trim().split("\\s+").length);
+                n *= Integer.parseInt(ma.getParamOrDefault("Amount", "1"));
+            } catch (RuntimeException e) { n = 1; }
+            best = Math.max(best, n);
+        }
+        return best;
+    }
+
+    /** Would paying with this card use a mana ability that sacrifices or exiles another permanent? */
+    static boolean outletUsed(Card c, forge.game.mana.ManaCostBeingPaid owed, forge.game.mana.ManaPool pool) {
+        boolean outlet = false;
+        List<forge.game.spellability.SpellAbility> plain = new ArrayList<>();
+        for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) {
+            if (sacrificesOther(ma)) outlet = true;
+            else plain.add(ma);
+        }
+        if (!outlet) return false;
+        if (plain.isEmpty()) return true;
+        if (owed == null || pool == null) return false;
+        for (forge.game.spellability.SpellAbility ma : plain) {
+            String prod = ma.getManaPart() == null ? "" : String.valueOf(ma.getManaPart().getOrigProduced());
+            for (String t : prod.split("\\s+")) {
+                byte atom = t.equals("C") ? (byte) forge.card.mana.ManaAtom.COLORLESS
+                        : t.equals("Any") ? (byte) forge.card.MagicColor.ALL_COLORS
+                        : "WUBRG".contains(t) && t.length() == 1 ? forge.card.MagicColor.fromName(t) : 0;
+                if (atom != 0 && owed.isAnyPartPayableWith(atom, pool)) return false;   // its plain ability pays something owed
+            }
+        }
+        return true;
     }
 
     static Object field(Object o, String name) {

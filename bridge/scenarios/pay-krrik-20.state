@@ -1,0 +1,13 @@
+# 0.3.3 (hunt batch 1 #3 / channel review): K'rrik at 20 life, no other mana: Auto says it will pay 4 life and is never pressed for you.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Sign in Blood
+p0battlefield=K'rrik, Son of Yawgmoth
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains;Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

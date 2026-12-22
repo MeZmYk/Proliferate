@@ -429,7 +429,8 @@ export function createDecider(ctx) {
       // may pay" (Mentor of the Meek, echo) is a choice, not a cost: never paid for you, whatever the auto-pay settings
       // R26 mana: a payment that would leave a card you pinned uncastable ("holdWarning") always waits for you
       // 0.3.3 (payment audit #10): never auto-accept a plan that sacrifices for a Phyrexian Altar ("autoSacrifices")
-      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
+      // 0.3.3 (hunt batch 1 #3): never pressed for the player when Auto pays life (K'rrik, Phyrexian mana: "autoPaysLife")
+      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices && !d.autoPaysLife) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
     }
     if (d.kind === 'confirm') {
       // R30 (m3): on a phone, "Sacrifice Terramorphic Expanse?" right after you tapped Activate on that very card (its
@@ -2129,6 +2130,8 @@ export function createDecider(ctx) {
     // can't be taken back (a sacrificed Treasure, life paid) says why when its source is clicked; no extra chip: the board
     // already shows what is tapped, and the auto-pay chip's tooltip says how to untap.
     for (const p of d.paidWith || []) { const e = p && p.canUntap && cardEl(p.id); if (e) mark(e, 'tw-paidsrc'); }
+    // 0.3.3 (hunt batch 1 #3): the life Auto pays is shown even with nothing to tap (K'rrik, no other mana)
+    if (!taps.length && auto && d.canPay !== false && d.autoPaysLife && d.autoPayText) chip(`${icon('warn')} ${esc(d.autoPayText)}`, 'tw-chip-warn tw-willtap-chip');
     if (taps.length && auto && d.canPay !== false) {
       // R26 mana: when no way to pay keeps a card you pinned castable, say so first, before you accept (no question: Auto,
       // tapping other sources yourself and Cancel all still work)
@@ -2161,7 +2164,7 @@ export function createDecider(ctx) {
       return;
     }
     if (cancel && auto) dyn(esc(cancelText), () => choose(cancel.id));
-    primary(auto ? 'Auto-pay' : cancelText, (auto || cancel) ? () => choose((auto || cancel).id) : null);
+    primary(auto ? (d.autoLife ? `Auto-pay (${d.autoLife} life)` : 'Auto-pay') : cancelText, (auto || cancel) ? () => choose((auto || cancel).id) : null);
   }
 
   // ---------------------------------------------------------------- R10: undo for misclicks

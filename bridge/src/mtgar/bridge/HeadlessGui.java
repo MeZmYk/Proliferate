@@ -1182,11 +1182,11 @@ public final class HeadlessGui implements InvocationHandler {
                     List<Card> used = forgePlan;
                     if (firstIsAuto && (SmartPay.better(smart, forgePlan) || SmartPay.savesHold(payment, forgePlan))) {
                         used = SmartPay.cards(smart);
-                        AutoPay.describe(used, me(), extra);
+                        AutoPay.describe(used, me(), extra, pay);
                         extra.addProperty("smartPay", true);
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
                     } else {
-                        AutoPay.describe(AutoPay.previewPlan(pay, forgePlan), me(), extra);   // 0.3.1: not a stale plan
+                        AutoPay.describe(AutoPay.previewPlan(pay, forgePlan), me(), extra, pay);   // 0.3.1: not a stale plan
                     }
                     SmartPay.report(payment, used, forgePlan, extra);   // R26 mana: "Keeps open: ...", "holdWarning"
                 }
@@ -1198,7 +1198,7 @@ public final class HeadlessGui implements InvocationHandler {
                     if (cr.verdict() == ChainPay.Verdict.YES) {
                         extra.addProperty("canPay", true);
                         extra.addProperty("chainPay", true);
-                        AutoPay.describe(ChainPay.cards(cr.order()), me(), extra);
+                        AutoPay.describe(ChainPay.cards(cr.order()), me(), extra, cp);
                         extra.addProperty("autoPayText", ChainPay.autoPayText(cr.order()));
                         options.add("Auto", button("ok"));
                         clicks.add(() -> ChainPay.execute(cp, () -> controller.getInputQueue().getInput() == cp, HeadlessGui::flushUiThread));
@@ -1207,7 +1207,11 @@ public final class HeadlessGui implements InvocationHandler {
                 }
                 // 0.3.3 (payment audit #5: City of Brass at 1 life, Ancient Tomb at 2 life): Auto never pays with sources whose
                 // damage or life cost would kill you; tapping them yourself stays possible
-                String lethal = auto && input instanceof InputPayMana lp ? lethalAuto(extra, lp) : null;
+                // 0.3.3 (hunt batch 1 #3: K'rrik or Phyrexian mana, Auto paid life down to 0 and the table pressed it by itself):
+                // the life Auto pays for the cost itself is said ("autoLife", in the chip's text), counted in the lethal check
+                // with pain-land damage, and such a payment is never pressed for the player ("autoPaysLife")
+                int autoLife = auto && input instanceof InputPayMana ip ? autoLife(ip, extra) : 0;
+                String lethal = auto && input instanceof InputPayMana lp ? lethalAuto(extra, lp, autoLife) : null;
                 if (lethal != null) {
                     auto = false;
                     dropButton(options, clicks, "ok");
@@ -1974,12 +1978,36 @@ public final class HeadlessGui implements InvocationHandler {
      * paid by any of its mana abilities (Ancient Tomb's DealDamage, Mana Confluence's PayLife) plus "whenever it becomes
      * tapped" damage to you (City of Brass).
      */
-    private String lethalAuto(JsonObject extra, InputPayMana pay) {
+    /**
+     * 0.3.3 (hunt batch 1 #3): the life Auto would pay for the cost itself (Phyrexian pips, K'rrik's {B}) by ChainPay's plan;
+     * marks the payment "autoPaysLife" (never pressed for the player) and adds it to the chip's text. 0 when none.
+     */
+    private int autoLife(InputPayMana pay, JsonObject extra) {
         try {
-            if (!extra.has("plannedTaps") || !(field(pay, "player") instanceof Player me) || !me.canLoseLife()) return null;
+            if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid owed) || !(field(pay, "player") instanceof Player me)) return 0;
+            if (!ChainPay.lifePays(owed, me)) return 0;
+            ChainPay.Result r = ChainPay.forPromptUnchecked(pay);
+            int life = r.plan() == null ? -1 : 2 * r.plan().life;
+            extra.addProperty("autoPaysLife", true);
+            if (life > 0) extra.addProperty("autoLife", life);
+            String text = extra.has("autoPayText") ? extra.get("autoPayText").getAsString() : null;
+            if (text != null && text.trim().endsWith(":")) text = null;   // "Auto-pay will tap: " with nothing to tap
+            String lifeText = life > 0 ? "pay " + life + " life" : life < 0 ? "may pay life" : null;
+            if (lifeText != null) extra.addProperty("autoPayText", text == null ? "Auto-pay will " + lifeText : text + ", and " + lifeText);
+            return Math.max(life, 0);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    private String lethalAuto(JsonObject extra, InputPayMana pay, int autoLife) {
+        try {
+            if (!(field(pay, "player") instanceof Player me) || !me.canLoseLife()) return null;
             int total = 0;
             List<String> names = new ArrayList<>();
-            for (var e : extra.getAsJsonArray("plannedTaps")) {
+            int costLife = autoLife > 0 && me.canPayLife(autoLife, false, null) ? autoLife : 0;
+            total += costLife;
+            if (extra.has("plannedTaps")) for (var e : extra.getAsJsonArray("plannedTaps")) {
                 JsonObject t = e.getAsJsonObject();
                 if (!t.has("id")) continue;
                 Card c = game().findById(t.get("id").getAsInt());
@@ -1987,8 +2015,9 @@ public final class HeadlessGui implements InvocationHandler {
                 if (p > 0) { total += p; if (!names.contains(c.getName())) names.add(c.getName()); }
             }
             if (total == 0 || total < me.getLife()) return null;
-            return "Auto would tap " + String.join(", ", names) + ": " + total + " damage or life to you at " + me.getLife()
-                    + " life is lethal. Tap other sources yourself, or Cancel.";
+            String what = (names.isEmpty() ? "" : "tap " + String.join(", ", names)) + (names.isEmpty() || costLife == 0 ? "" : " and ")
+                    + (costLife > 0 ? "pay " + costLife + " life for the cost" : "");
+            return "Auto would " + what + ": " + total + " damage or life to you at " + me.getLife() + " life is lethal. Pay your own way, or Cancel.";
         } catch (RuntimeException e) {
             return null;
         }
