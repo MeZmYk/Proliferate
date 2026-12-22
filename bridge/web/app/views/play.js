@@ -202,7 +202,9 @@ export async function render(view, params = {}) {
   const oppEds = [];
   let booted = false;
   let practice = null;   // R10 goldfish: views/play-practice.js
-  const persist = () => saveLobby({ ...st, text: youEd.text(), textCommanders: [...(youEd.commanders || [])], opps: st.opps.map((o, i) => ({ ...o, text: oppEds[i] ? oppEds[i].text() : o.text })) });
+  const persist = () => saveLobby({ ...st, text: youEd.text(), textCommanders: [...(youEd.commanders || [])], opps: st.opps.map((o, i) => ({ ...o, ...oppList(i) })) });
+  // 0.3.3 (hunt): a rival's pasted list keeps the commander picked for it (only its text was kept)
+  const oppList = i => (oppEds[i] ? { text: oppEds[i].text(), commanders: [...(oppEds[i].commanders || [])] } : { text: st.opps[i].text, commanders: st.opps[i].commanders || [] });
 
   // ---------------------------------------------------------------- your deck
   let myFiles = (data.mine || []).filter(isDeckFile);
@@ -308,7 +310,7 @@ export async function render(view, params = {}) {
       sel.onchange = () => { st.styles[i] = sel.value; about(); persist(); summary(); };
       about();
       oppEds[i] = makeDeckEditor(el.querySelector('[data-o="paste"]'), { format: fmt, rows: 6, label: `${AI_NAMES[i]}'s deck list`, onResult: () => { summary(); if (booted) persist(); } });   // P-5
-      oppEds[i].setText(o.text);
+      oppEds[i].setText(o.text, o.commanders || []);
       if (o.mode === 'paste' && o.text) oppEds[i].check();
       const setMode = (m, focus = false) => {
         o.mode = m;
@@ -323,7 +325,7 @@ export async function render(view, params = {}) {
     drawMatchNote();
   }
   view.querySelectorAll('[data-count]').forEach(b => b.onclick = () => {
-    oppEds.forEach((e, i) => { if (e) st.opps[i].text = e.text(); });
+    oppEds.forEach((e, i) => { if (e) Object.assign(st.opps[i], oppList(i)); });
     st.oppCount = +b.dataset.count;
     if (st.variant === 'team' && st.oppCount !== 3) { st.variant = ''; toast('Team battle needs 3 AI seats: the variant is off now.'); }   // R10 formats
     if (st.variant === 'archenemy' && st.archenemySeat > st.oppCount) st.archenemySeat = 0;   // R15 final-shell: that seat is gone
@@ -343,7 +345,7 @@ export async function render(view, params = {}) {
   }
   view.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
     if (b.dataset.format === st.format) return;
-    oppEds.forEach((e, i) => { if (e) st.opps[i].text = e.text(); });   // R15 final-shell: keep pasted rival lists
+    oppEds.forEach((e, i) => { if (e) Object.assign(st.opps[i], oppList(i)); });   // R15 final-shell: keep pasted rival lists
     const msgs = fixSetup(b.dataset.format);   // R15 final-shell: e.g. Team battle carried into Brawl
     // Commander defaults to 3 opponents, Constructed to 1
     st.oppCount = b.dataset.format === 'commander' || st.variant === 'team' ? 3 : 1;   // R10 formats: Team battle keeps 3
@@ -659,7 +661,7 @@ export async function render(view, params = {}) {
     await legalOk(r, 'Your pasted list');   // R15 screens-settings
     // R15 shell-polish: Recent decks names a pasted list after its commander(s) (every one read "Pasted list")
     const cmds = (r.commanders || []).filter(Boolean);
-    return { deck: { text: youEd.text(), commanders: youEd.commanders }, name: cmds.length ? cmds.join(' + ') : 'Pasted list', text: youEd.text(), commander: cmds[0] };
+    return { deck: { text: youEd.text(), commanders: youEd.commanders }, name: cmds.length ? cmds.join(' + ') : 'Pasted list', text: youEd.text(), commander: cmds[0], shown: cmds };
   }
 
   /**
@@ -763,7 +765,7 @@ export async function render(view, params = {}) {
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded
       const started = await startGame(body);
       if (!started) { gameState().then(showGame); return; }   // the player kept the running game
-      pushRecent({ file: you.deck.file, precon: you.deck.precon, text: you.text, commanders: you.deck.commanders || undefined, name: you.name, format: st.format, commander: you.commander, colors: you.colors });   // 0.3.3: + commanders
+      pushRecent({ file: you.deck.file, precon: you.deck.precon, text: you.text, commanders: you.deck.commanders || undefined, name: you.name, format: st.format, commander: you.commander, shown: you.shown, colors: you.colors });   // 0.3.3: + commanders
     } catch (e) {
       err.textContent = e.message;
       errSig = setupSig();   // R15 live-modes
