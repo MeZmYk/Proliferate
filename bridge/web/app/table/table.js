@@ -321,6 +321,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     for (const p of ctx.state?.players || []) for (const z of ['battlefield', 'hand', 'graveyard', 'exile', 'command']) {
       const c = (p[z] || []).find(x => x.id === id); if (c) return c;
     }
+    for (const p of ctx.state?.players || []) { const c = (p.phasedOut || []).find(x => x.id === id); if (c) return c; }   // 0.3.3: to read it
     const s = (ctx.state?.stack || []).find(x => x.source?.id === id);
     return s ? s.source : null;
   };
@@ -903,6 +904,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     decide.reset(); dialogs.close(); arrows.stopAim(); inspect.hide(); inspect.closePin(); inspect.closeZone();
     ctx.hideCasting();
     for (const e of cards.cardEls.values()) e.remove();
+    for (const e of phasedEls.values()) e.remove(); phasedEls.clear();
     cards.cardEls.clear(); stackEls.clear(); expanded.clear(); autoExpanded.clear();
     pileMembers = new Map(); pileRep = new Map();
     root.querySelectorAll('.tw-opp').forEach(x => x.remove());
@@ -1254,7 +1256,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         : (nowP.exile || []).some(x => x.id === c.id) ? 'was exiled'
         : (nowP.hand || []).some(x => x.id === c.id) ? 'returned to your hand'
         : (nowP.command || []).some(x => x.id === c.id) ? 'went to the command zone'
-        : c.token ? 'is gone' : 'left the battlefield';
+        : phasedOut(ctx.state, c.id) ? 'phased out' : c.token ? 'is gone' : 'left the battlefield';
       const ctrl = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
       const text = ctrl ? `${c.name} is now controlled by ${ctrl.name}` : `${c.name} ${where}`;
       // your own sacrifices and spells while you are acting are not news; while others act they are
@@ -1315,11 +1317,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const still = new Set((me.battlefield || []).map(c => c.id));
     const inZone = z => new Set((me[z] || []).map(c => c.id));
     const gy = inZone('graveyard'), ex = inZone('exile'), hd = inZone('hand'), cz = inZone('command');
-    const groups = { died: [], exiled: [], hand: [], command: [], stolen: [], gone: [] };
+    const groups = { died: [], exiled: [], hand: [], command: [], stolen: [], gone: [] }, phased = [];
     for (const c of base.bf) {
       if (still.has(c.id)) continue;
       const thief = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
-      if (thief) groups.stolen.push(`${c.name} (${thief.name})`);
+      if (phasedOut(ctx.state, c.id)) phased.push(c.name);   // 0.3.3: not lost: it comes back
+      else if (thief) groups.stolen.push(`${c.name} (${thief.name})`);
       else if (gy.has(c.id) || diedIds.has(c.id)) groups.died.push(c.name);
       else if (ex.has(c.id)) groups.exiled.push(c.name);
       else if (hd.has(c.id)) groups.hand.push(c.name);
@@ -1333,6 +1336,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (groups.hand.length) lines.push(`<li class="tw-feed-bad">Returned to your hand: ${listNames(groups.hand)}</li>`);
     if (groups.stolen.length) lines.push(`<li class="tw-feed-bad">Now controlled by an opponent: ${listNames(groups.stolen)}</li>`);
     if (groups.command.length) lines.push(`<li class="tw-feed-bad">Back to the command zone: ${listNames(groups.command)}</li>`);
+    if (phased.length) lines.push(`<li>Phased out: ${listNames(phased)}</li>`);
     if (groups.gone.length) lines.push(`<li class="tw-feed-bad">Gone: ${listNames(groups.gone)}</li>`);
     if (myD) {
       const by = new Map();
@@ -2115,13 +2119,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
     return roles.m.get(id) || '';
   }
+  // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
+  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
   function pileKey(c, paying) {
     if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}`;
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others
-    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${!!c.summoningSick}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}`;
+    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${!!c.summoningSick}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}|${markSig(c)}`;
     // Round 6: identical plain artifacts / enchantments (mana rocks too) pile up like lands
     if (!isCreature(c) && !isWalker(c) && !c.commander && c.attachedTo == null && !(c.attachments || []).length && !Object.values(c.counters || {}).some(v => v)) {
-      return `P|${c.name}|${paying && isManaSource(c) ? '' : !!c.tapped}`;
+      return `P|${c.name}|${paying && isManaSource(c) ? '' : !!c.tapped}|${markSig(c)}`;
     }
     return null;
   }
@@ -2166,6 +2172,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // mana rocks first in the mana band (next to the other artifacts), then the lands
     const rock = it => isManaSource(it.first || it) ? 1 : 0;   // R14 table: rocks last in the left zone, beside the lands
     rows.oth = rows.oth.map((it, i) => [it, i]).sort((a, b) => rock(a[0]) - rock(b[0]) || a[1] - b[1]).map(x => x[0]);
+    const away = phasedCards(p);
     for (const [name, list] of Object.entries(rows)) {
       const row = field.querySelector(`[data-row="${name}"]`);
       const els = list.map(item => {
@@ -2181,9 +2188,33 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         tuck(e, tucked.get(item.id));
         return e;
       });
-      replaceIfChanged(row, els);
+      replaceIfChanged(row, [...els, ...away[name] || []]);
     }
   }
+  /**
+   * 0.3.3: permanents that are phased out (the server's players[i].phasedOut; they are in no zone's list): dimmed copies with a
+   * "Phased out" label at the end of their row, to read only. They are not the table's own cards (cards.cardEls), so nothing
+   * can target, tap, attack or block with them, and they never join a pile.
+   */
+  const phasedEls = new Map();   // card id -> its copy
+  function phasedCards(p) {
+    const out = {};
+    for (const c of p.phasedOut || []) {
+      if (!c || c.id == null) continue;
+      let e = phasedEls.get(c.id);
+      if (!e) {
+        e = cards.copy(c);
+        e.classList.add('tw-phased');
+        e.append(el('span', 'tw-phasedlab', 'Phased out'));
+        phasedEls.set(c.id, e);
+      } else cards.update(e, c);
+      e.setAttribute('aria-label', `${c.name || 'Card'}, phased out`);
+      const r = rowOf(c), row = r === 'land' ? 'oth' : r;   // (a phone counts the lands' row as one stack)
+      (out[row] ||= []).push(e);
+    }
+    return out;
+  }
+  const phasedOut = (s, id) => (s?.players || []).some(p => (p.phasedOut || []).some(c => c && c.id === id));
   function setPile(e, key, members, paying) {
     const rep = members[0].id;
     const old = pileMembers.get(rep) || [];
@@ -3465,7 +3496,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (c.attachedTo != null && !isCreature(c)) continue;          // its host's fate says it
       const owner = (s.players || []).find(q => ['graveyard', 'exile', 'hand', 'library', 'command'].some(z => (q[z] || []).some(x => x.id === c.id)));
       const z = owner ? ['graveyard', 'exile', 'hand', 'command'].find(z => (owner[z] || []).some(x => x.id === c.id)) : null;
-      const verb = z === 'graveyard' ? (isCreature(c) ? 'dies' : 'is destroyed') : z === 'exile' ? 'is exiled' : z === 'hand' ? 'returns to hand' : z === 'command' ? 'goes to the command zone' : c.token ? 'is gone' : 'leaves the battlefield';
+      const verb = z === 'graveyard' ? (isCreature(c) ? 'dies' : 'is destroyed') : z === 'exile' ? 'is exiled' : z === 'hand' ? 'returns to hand' : z === 'command' ? 'goes to the command zone' : phasedOut(s, c.id) ? 'phases out' : c.token ? 'is gone' : 'leaves the battlefield';
       out.push({ name: c.name, verb });
     }
     return out;
@@ -3475,7 +3506,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (gone.length === 1) return `${capC(gone[0].name)} ${gone[0].verb}`;
     if (gone.length > 1) {
       const same = gone.every(g => g.verb === gone[0].verb);
-      return same ? `${capList(gone.map(g => g.name), 'permanents')} ${gone[0].verb.replace(/^is /, 'are ').replace(/^dies$/, 'die').replace(/^returns/, 'return').replace(/^goes/, 'go').replace(/^leaves/, 'leave')}` : `${gone.length} permanents leave the battlefield`;
+      return same ? `${capList(gone.map(g => g.name), 'permanents')} ${gone[0].verb.replace(/^is /, 'are ').replace(/^dies$/, 'die').replace(/^returns/, 'return').replace(/^goes/, 'go').replace(/^leaves/, 'leave').replace(/^phases/, 'phase')}` : `${gone.length} permanents leave the battlefield`;
     }
     const dmg = (u.log || []).map(l => /^Damage:\s*(.+?) deals (\d+) (?:non-combat |combat )?damage to (.+?)\.?$/.exec(cleanForge(l))).find(Boolean);   // cleanForge drops the "(id)"s
     if (dmg) return `${dmg[2]} damage to ${(s.players || []).some(p => p.name === dmg[3]) || dmg[3] === 'You' ? capP(dmg[3]) : capC(dmg[3])}`;
