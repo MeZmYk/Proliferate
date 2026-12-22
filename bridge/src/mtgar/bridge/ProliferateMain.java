@@ -234,6 +234,20 @@ public final class ProliferateMain {
             current.set(server);
             up = waitUp(server, url, null);
         }
+        // 0.3.3: a page left open from before (or install.sh on a Mac) reaches the new server before this launcher has seen it
+        // answer (it asks every half second): "Restart now" and Quit then showed "stopped while starting (exit code 75)"
+        while (!up && !server.isAlive() && server.exitValue() == RESTART_EXIT) {
+            System.out.println("Restart requested while starting: starting the server again.");
+            for (int t = 0; t < 40 && !portFree(port); t++) Thread.sleep(250);
+            rotate(log);
+            server = serverProcess(cmd, forgeRun, log);
+            current.set(server);
+            up = waitUp(server, url, null);
+        }
+        if (!up && !server.isAlive() && server.exitValue() == 0) {
+            System.out.println("Proliferate was closed while it was starting.");
+            System.exit(0);
+        }
         if (!up) {
             boolean alive = server.isAlive();
             if (alive) server.destroy();

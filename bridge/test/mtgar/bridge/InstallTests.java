@@ -57,6 +57,7 @@ final class InstallTests {
         m.put("startLoopbackBlocked", InstallTests::startLoopbackBlocked);
         m.put("startSecondAccount", InstallTests::startSecondAccount);
         m.put("startClickDuringRestart", InstallTests::startClickDuringRestart);
+        m.put("startEndedEarly", InstallTests::startEndedEarly);
         m.put("startClickDuringUpdate", InstallTests::startClickDuringUpdate);
         m.put("startForeignWebServer", InstallTests::startForeignWebServer);
         m.put("starterDeckAfterCutStart", InstallTests::starterDeckAfterCutStart);
@@ -92,6 +93,11 @@ final class InstallTests {
                     if (System.getenv("FAKE_SERVER_BROKEN") != null && sock.equals("none")) {
                         System.out.println("java.io.IOException: Unable to establish loopback connection");
                         Thread.sleep(120_000);   // the real one goes on loading its cards
+                    }
+                    String early = System.getenv("FAKE_EARLY_EXIT");   // the first server ends before the launcher has seen it answer
+                    if (early != null && new java.io.File(System.getProperty("proliferate.root"), "early").createNewFile()) {
+                        System.out.println("ENDED EARLY");
+                        System.exit(Integer.parseInt(early));
                     }
                     Thread.sleep(Long.parseLong(System.getenv().getOrDefault("FAKE_DELAY", "0")));
                     var s = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(o.get("--port"))), 50);
@@ -333,6 +339,26 @@ final class InstallTests {
             if (slowExit) return;   // the old server still wrote to the log when the new one started
             String log = Files.readString(f.log());
             check(log.indexOf("SERVER UP") == log.lastIndexOf("SERVER UP"), "one server in the log: " + log);
+        }
+    }
+
+    /** "Restart now" or Quit from a page left open, before the launcher has seen the new server answer: no crash message. A crash still has one. */
+    static void startEndedEarly() throws Exception {
+        try (Fake f = new Fake("Proliferate")) {
+            Click a = f.click("anna", "FAKE_EARLY_EXIT", "" + ProliferateMain.RESTART_EXIT);
+            check(!f.waitFor(f.port).isEmpty() && a.p.isAlive(), "Restart: the server is started again: " + a.text());
+            check(a.text().contains("Restart requested while starting") && !a.text().contains("stopped"), "and nothing is called a crash: " + a.text());
+            check(f.click("anna").ends(20) == 0, "a second click finds it");
+            f.get(f.port, "/api/app/quit");
+            check(a.ends(20) == 0, "Quit ends the launcher with 0: " + a.text());
+        }
+        try (Fake f = new Fake("Proliferate")) {
+            Click a = f.click("anna", "FAKE_EARLY_EXIT", "0");
+            check(a.ends(30) == 0 && a.text().contains("closed while it was starting") && !a.text().contains("stopped"), "Quit: the launcher ends too, without a message: " + a.text());
+        }
+        try (Fake f = new Fake("Proliferate")) {
+            Click a = f.click("anna", "FAKE_EARLY_EXIT", "1");
+            check(a.ends(30) == 1 && a.text().contains("stopped while starting (exit code 1)"), "a server that crashes is still told: " + a.text());
         }
     }
 
