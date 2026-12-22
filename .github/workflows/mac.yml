@@ -35,7 +35,7 @@ on:
         type: choice
         options: [both, mac, windows]
       also:
-        description: 'Full run on Windows: names of tests that only run when they are named, with spaces between them'
+        description: 'Full run on Windows: the names of its tests, with spaces between them (empty = all that run without being named)'
         required: false
         default: ''
         type: string
@@ -394,10 +394,11 @@ jobs:
           sed -n 's/^TEST \([A-Za-z0-9_]*\)$/\1/p' list.txt > known.txt
           if [ "$(wc -l < known.txt)" -lt 100 ]; then echo "The list of tests was not made:"; tail -40 list.txt; exit 1; fi
           mkdir -p parts
-          if [ -n "${ONLY// /}" ]; then n=1; printf '%s\n' $ONLY > names.txt; else n=12; { cat known.txt; printf '%s\n' $ALSO; } > names.txt; fi
+          if [ -n "${ONLY// /}" ]; then n=1; printf '%s\n' $ONLY > names.txt; else n=12; if [ -n "${ALSO// /}" ]; then printf '%s\n' $ALSO > names.txt; else cp known.txt names.txt; fi; fi
           grep . names.txt | awk '!seen[$0]++' > all.txt
           awk -v n=$n '{ print > ("parts/part-" ((NR - 1) % n + 1) ".txt") }' all.txt
           wc -l all.txt parts/*
+          echo "In the tests but not on this list: $(grep -vxFf all.txt known.txt | tr '\n' ' ')"
           if [ $n = 1 ]; then echo "parts=[1]" >> "$GITHUB_OUTPUT"; else echo "parts=[1,2,3,4,5,6,7,8,9,10,11,12]" >> "$GITHUB_OUTPUT"; fi
 
       - name: Hand the names over
