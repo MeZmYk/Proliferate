@@ -721,6 +721,25 @@ final class Reliability033Tests {
         if (hm == null) dump("harmonize", h, 8);
         JsonObject ho = hm == null ? null : option(hm, "Cast Winternight Stories");
         LiveTests.check(ho != null && !ho.has("affordable"), "Harmonize: main phase asked, Winternight Stories castable: " + ho);
+        // Harmonize, picking the Wurm and declining: one question each time, never a second "Tap creature?"
+        for (String pick : new String[] { "Tap Craw Wurm", "Don" }) {
+            MechanicsQaTests.Recorder hc = seat(null, "{'kind':'priority','pick':'Cast Winternight Stories'}", "{'kind':'choose','pick':'" + pick + "'}",
+                    "{'kind':'payMana','pick':'Auto'}");
+            MechanicsQaTests.play("nc-harmonize-choice.state", false, null, null, hc, MechanicsQaTests.rec(), 30);
+            boolean second = false, cast = false;
+            synchronized (hc.received()) {
+                for (JsonObject m : hc.received()) {
+                    if (ScriptPolicy.str(m, "prompt").contains("Tap creature?")) second = true;
+                    if (m.has("state")) for (var pl : m.getAsJsonObject("state").getAsJsonArray("players")) {
+                        JsonObject po = pl.getAsJsonObject();
+                        if ("You".equals(ScriptPolicy.str(po, "name")) && po.has("exile") && po.get("exile").toString().contains("Winternight Stories")) cast = true;
+                    }
+                }
+            }
+            if (second || !cast) dump("harmonize-" + pick, hc, 8);
+            LiveTests.check(!second, pick + ": no second 'Tap creature?' question");
+            LiveTests.check(cast, pick + ": Winternight Stories was cast (harmonize exiles it)");
+        }
         // Waterbend: three creatures and an Island pay {4}
         MechanicsQaTests.Recorder w = seat(null);
         MechanicsQaTests.play("nc-waterbend.state", false, null, null, w, MechanicsQaTests.rec(), 30);

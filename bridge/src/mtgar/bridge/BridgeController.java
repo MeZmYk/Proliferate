@@ -466,6 +466,15 @@ public class BridgeController extends PlayerControllerHuman {
         // 0.3.3 (new-cards audit #6): a one-time keyword cost that can't be paid (Casualty with no creature that big, Conspire
         // without two untapped creatures sharing a colour) isn't asked: "Yes" took the cast back without a word
         try { if (max == 1 && cost != null && !cost.canPay(sa, player, false)) return 0; } catch (RuntimeException e) { /* ask */ }
+        // 0.3.3 (channel review): Harmonize's "Tap creature?" comes after our own question (chooseNumber), which already
+        // offered only creatures that can tap: "Don't tap" (power 0) is no, a creature picked there is yes
+        if (max == 1 && sa != null && sa.isHarmonize() && cost != null) {
+            try {
+                for (forge.game.cost.CostPart part : cost.getCostParts()) if (String.valueOf(part.getType()).contains("powerEQ0")) return 0;
+                return cost.canPay(sa, player, false) ? 1 : 0;
+            }
+            catch (RuntimeException e) { /* ask */ }
+        }
         if (max == 1) {
             if (!back) return super.chooseNumberForKeywordCost(sa, cost, keyword, prompt, max);
             return withSource(sa, () -> {
