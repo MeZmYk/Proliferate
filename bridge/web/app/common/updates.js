@@ -1,6 +1,6 @@
 // Proliferate: automatic update notices (new cards from Forge, new app versions) and the Settings "App updates"
 // panel. Server side: AppUpdate.java, GET/POST /api/update/... (docs/APP-API.md "Automatic updates"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { get, post } from './api.js';
+import { get, post, askAgainIn } from './api.js';
 import { esc, icon, toast, dialog, confirmDialog, announce } from './ui.js';
 import { gameMounted } from './game.js';
 import { allowLeave } from './leaveguard.js';
@@ -345,13 +345,15 @@ async function noteRecords() {   // a game finished in an earlier session (recor
   try { const r = await get('/api/records?limit=1'); if (r && r.total > 0) playedOnce = true; } catch { /* no records route */ }
 }
 
+let missed = 0;   // looks in a row without an answer
 async function poll() {
   clearTimeout(timer);
   let st = null;
   await noteRecords();
   try { st = await getUpdateStatus(); } catch { /* server offline or older: no notices */ }
-  if (st && st.ok !== false) { takeNotices(st); render(st); }
-  timer = setTimeout(poll, busyKey ? 2000 : 60000);
+  if (st && st.ok !== false) { missed = 0; takeNotices(st); render(st); } else missed++;
+  clearTimeout(timer);   // 0.3.3: a screen change can start a second look while this one waits: never two loops
+  timer = setTimeout(poll, !busyKey ? 60000 : missed ? askAgainIn(missed - 1) : 2000);
 }
 
 /** Started once by the shell. First look a few seconds after start; the server's own checks run ~45 s after start. */
@@ -401,14 +403,18 @@ export function mountAppUpdates(el) {
     if ($('#auNotes')) $('#auNotes').onclick = () => showNotes(app.latest);
     return app.state === 'downloading' || app.state === 'checking';
   };
+  let missed = 0;   // looks in a row without an answer
   const refresh = async () => {
     clearTimeout(t);
     if (!el.isConnected) return;
-    try {
-      const st = await getUpdateStatus();
-      if (st.ok === false) { el.textContent = st.error; return; }
-      if (draw(st)) t = setTimeout(refresh, 1000);
-    } catch (e) { el.innerHTML = `<p class="dim small">${esc(e.message)}</p>`; }
+    let st, lost = '';
+    try { st = await getUpdateStatus(); if (st.ok === false) lost = st.error; } catch (e) { lost = e.message; }
+    if (!el.isConnected) return;
+    clearTimeout(t);   // (a second look meanwhile: never two loops)
+    // 0.3.3 (hunt): one missed answer left "Can't reach the Proliferate server" here although the download went on: look again
+    if (lost) { el.innerHTML = `<p class="dim small">${esc(lost)}</p>`; t = setTimeout(refresh, askAgainIn(missed++)); return; }
+    missed = 0;
+    if (draw(st)) t = setTimeout(refresh, 1000);
   };
   refresh();
 }
