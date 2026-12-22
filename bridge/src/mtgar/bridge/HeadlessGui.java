@@ -627,7 +627,7 @@ public final class HeadlessGui implements InvocationHandler {
         JsonObject j = new JsonObject();
         j.add("autoOrder", autoOrder(n, cardId, eff, oracle));
         // 0.3.3 (hunt batch 2 #23: at 1 life the table put Phyrexian Arena ahead of Fountain of Renewal without asking):
-        // "lifeOrder" ("lethal" / "mixed") when the triggers' life changes can make the order matter
+        // "lifeOrder":"lethal" when the triggers' life changes could kill a player in the wrong order
         List<SpellAbility> triggers = controller.ordering();
         String life = triggers.size() == n ? OrderLife.of(triggers, controller.getPlayer()) : null;
         if (life != null) j.addProperty("lifeOrder", life);

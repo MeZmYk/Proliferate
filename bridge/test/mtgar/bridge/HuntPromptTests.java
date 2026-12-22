@@ -74,7 +74,7 @@ final class HuntPromptTests {
         String s = lifeOrder(1, 20, "Phyrexian Arena;Fountain of Renewal;Plains", "Phyrexian Arena", "Fountain of Renewal");
         check("lethal".equals(s), "1 life, Arena + Fountain: the order decides whether you die: " + s);
         s = lifeOrder(20, 20, "Phyrexian Arena;Fountain of Renewal;Plains", "Phyrexian Arena", "Fountain of Renewal");
-        check("mixed".equals(s), "20 life, Arena + Fountain: life loss and gain are mixed: " + s);
+        check("".equals(s), "20 life, Arena + Fountain: nobody can die, so it isn't asked at every upkeep: " + s);
         s = lifeOrder(1, 20, "Phyrexian Arena;Honden of Seeing Winds;Plains", "Phyrexian Arena", "Honden");
         check("lethal".equals(s), "1 life, Arena + a draw trigger: the loss alone could kill you: " + s);
         // the opposite: still ordered without asking

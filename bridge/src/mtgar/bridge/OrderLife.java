@@ -25,8 +25,9 @@ final class OrderLife {
 
     /**
      * "lethal" = what the triggers take could bring you to 0 before the rest resolves, or one of them could kill a player
-     * another one gives life to; "mixed" = one makes you lose life and another makes you gain life; null = neither
-     * (or a trigger whose effect can't be read before it resolves: nothing is claimed about it).
+     * another one gives life to; null otherwise (or for a trigger whose effect can't be read before it resolves: nothing is
+     * claimed about it). Loss and gain at a healthy life total don't ask: Phyrexian Arena with Fountain of Renewal would ask
+     * at every upkeep; the table then puts the gain first.
      */
     static String of(List<SpellAbility> triggers, Player me) {
         List<Change> all = new ArrayList<>();
@@ -41,16 +42,14 @@ final class OrderLife {
         }
         Map<Player, Integer> total = new HashMap<>();
         for (Change c : all) c.loses().forEach((p, n) -> total.merge(p, n, Integer::sum));
-        String out = null;
         for (var e : total.entrySet()) {
             Player p = e.getKey();
             if (!p.canLoseLife()) continue;
             boolean mine = p.equals(me), kills = e.getValue() >= p.getLife(), mixed = false;
             for (Change a : all) for (Change b : all) mixed |= a != b && a.loses().containsKey(p) && b.gains().contains(p);
             if (kills && (mine || mixed)) return "lethal";
-            if (mine && mixed) out = "mixed";
         }
-        return out;
+        return null;
     }
 
     private static void walk(SpellAbility sa, Player me, Change c, int depth) {
