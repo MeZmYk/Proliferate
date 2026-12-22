@@ -1,0 +1,13 @@
+# 0.3.3 (new-cards audit #6): Piercing Exhale with no Dragon: the "behold a Dragon" option isn't offered, and the spell is cast.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Piercing Exhale
+p0battlefield=Forest;Forest;Grizzly Bears
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Hill Giant;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

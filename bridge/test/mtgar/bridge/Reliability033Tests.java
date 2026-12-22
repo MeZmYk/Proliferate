@@ -48,6 +48,8 @@ import java.util.List;
  *                      deck (the Play screen asks "Play it anyway?"), and none for a normal precon list
  *   altarOutlet        combos audit #1: Phyrexian Altar + Blood Artist stops you for Wrath of God; Gravecrawler + Altar gets its main
  *                      phase with "End my turn automatically"; an Altar with nothing to gain still lets the turn pass
+ *   newCardCosts       new-cards audit #3/#4/#6/#7: Firebending mana is asked about once in combat; Harmonize and Waterbend count
+ *                      the creatures they tap; an optional cost you can't pay (behold a Dragon) isn't offered
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -691,5 +693,64 @@ final class Reliability033Tests {
             }
         }
         return null;
+    }
+
+    static void newCardCosts() throws Exception {
+        // Firebending: Zuko attacks, Bolt in hand, no lands
+        MechanicsQaTests.Recorder f = seat(null, "{'kind':'attack','pick':['Zuko, Exiled Prince']}");
+        MechanicsQaTests.play("nc-firebend.state", false, null, null, f, MechanicsQaTests.rec(), 40);
+        int floating = 0; JsonObject fbStop = null;
+        synchronized (f.received()) {
+            for (JsonObject m : f.received()) if ("priority".equals(ScriptPolicy.str(m, "kind")) && ScriptPolicy.str(m, "stop").contains("mana floating")) { floating++; if (fbStop == null) fbStop = m; }
+        }
+        if (fbStop == null) dump("firebend", f, 10);
+        LiveTests.check(fbStop != null && option(fbStop, "Cast Lightning Bolt") != null, "Firebending mana: asked in combat, Lightning Bolt offered");
+        LiveTests.check(floating == 1, "asked once for the same mana, not in every combat step: " + floating);
+        // Harmonize: the Wurm's power pays the {4}
+        JsonObject auto = new JsonObject();
+        auto.addProperty("autoEndTurn", true);
+        MechanicsQaTests.Recorder h = seat(auto);
+        MechanicsQaTests.play("nc-harmonize.state", false, null, null, h, MechanicsQaTests.rec(), 40);
+        JsonObject hm = myMain(h);
+        if (hm == null) dump("harmonize", h, 8);
+        JsonObject ho = hm == null ? null : option(hm, "Cast Winternight Stories");
+        LiveTests.check(ho != null && !ho.has("affordable"), "Harmonize: main phase asked, Winternight Stories castable: " + ho);
+        // Waterbend: three creatures and an Island pay {4}
+        MechanicsQaTests.Recorder w = seat(null);
+        MechanicsQaTests.play("nc-waterbend.state", false, null, null, w, MechanicsQaTests.rec(), 30);
+        JsonObject wd = decisionWith(w, "Waterbender Ascension");
+        JsonObject wo = wd == null ? null : option(wd, "Activate Waterbender Ascension");
+        if (wo == null && wd != null) { com.google.gson.JsonArray os = wd.getAsJsonArray("options"); for (var e : os) if (e.toString().contains("Waterbender Ascension") && !e.toString().contains("Tap for mana")) wo = e.getAsJsonObject(); }
+        if (wo == null) dump("waterbend", w, 6);
+        LiveTests.check(wo != null && !wo.has("affordable"), "Waterbend: the Ascension's ability is affordable: " + wo);
+        // Behold a Dragon with no Dragon: not offered, the spell is cast
+        MechanicsQaTests.Recorder b = seat(null, "{'kind':'priority','pick':'Cast Piercing Exhale'}", "{'kind':'target','pick':'Grizzly Bears'}", "{'kind':'target','pick':'Hill Giant'}");
+        MechanicsQaTests.play("nc-behold.state", false, null, null, b, MechanicsQaTests.rec(), 30);
+        JsonObject beh = decisionWith(b, "Behold");
+        if (beh != null) dump("behold", b, 6);
+        LiveTests.check(beh == null, "no 'behold a Dragon' choice without a Dragon");
+        boolean onStack = false;
+        synchronized (b.received()) {
+            for (JsonObject m : b.received())
+                if (m.has("state")) {
+                    JsonObject st = m.getAsJsonObject("state");
+                    if (st.has("stack") && st.get("stack").toString().contains("Piercing Exhale")) onStack = true;
+                    if (st.has("players")) for (var pl : st.getAsJsonArray("players")) {
+                        JsonObject po = pl.getAsJsonObject();
+                        if ("You".equals(ScriptPolicy.str(po, "name")) && po.has("graveyard") && po.get("graveyard").toString().contains("Piercing Exhale")) onStack = true;
+                    }
+                }
+        }
+        if (!onStack) dump("behold-cast", b, 8);
+        LiveTests.check(onStack, "Piercing Exhale was cast (on the stack or in the graveyard)");
+        // Casualty: not asked without a creature that big, still asked with one
+        for (String[] c : new String[][] { { "nc-casualty.state", "no" }, { "nc-casualty-bears.state", "yes" } }) {
+            MechanicsQaTests.Recorder r = seat(null, "{'kind':'priority','pick':'Cast Cut Your Losses'}", "{'kind':'target','pick':'Opponent'}");
+            MechanicsQaTests.play(c[0], false, null, null, r, MechanicsQaTests.rec(), 30);
+            boolean asked = false;
+            synchronized (r.received()) { for (JsonObject m : r.received()) if (ScriptPolicy.str(m, "prompt").contains("Pay for Casualty")) asked = true; }
+            if (asked != c[1].equals("yes")) dump(c[0], r, 6);
+            LiveTests.check(asked == c[1].equals("yes"), c[0] + ": 'Pay for Casualty?' asked = " + asked);
+        }
     }
 }

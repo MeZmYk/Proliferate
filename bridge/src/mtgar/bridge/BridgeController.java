@@ -459,6 +459,9 @@ public class BridgeController extends PlayerControllerHuman {
         if (castBack.pending()) return 0;
         boolean back = castBack.offers(sa);
         if (max <= 0) return 0;
+        // 0.3.3 (new-cards audit #6): a one-time keyword cost that can't be paid (Casualty with no creature that big, Conspire
+        // without two untapped creatures sharing a colour) isn't asked: "Yes" took the cast back without a word
+        try { if (max == 1 && cost != null && !cost.canPay(sa, player, false)) return 0; } catch (RuntimeException e) { /* ask */ }
         if (max == 1) {
             if (!back) return super.chooseNumberForKeywordCost(sa, cost, keyword, prompt, max);
             return withSource(sa, () -> {
@@ -487,6 +490,12 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public List<forge.game.spellability.OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<forge.game.spellability.OptionalCostValue> optionalCost) {
         if (castBack.pending()) return new ArrayList<>();
+        // 0.3.3 (new-cards audit #6): Forge lists optional costs that can't be paid ("behold a Dragon" with no Dragon, Bargain
+        // with nothing to sacrifice, Teamwork, non-mana kickers); choosing one silently took the cast back. Mana parts
+        // always count as payable here, so ordinary kickers are unchanged.
+        optionalCost = new ArrayList<>(optionalCost);
+        optionalCost.removeIf(v -> { try { return !v.getCost().canPay(chosen, player, false); } catch (RuntimeException e) { return false; } });
+        if (optionalCost.isEmpty()) return optionalCost;
         castBack.here(castBack.offers(chosen));
         try {
             List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
@@ -555,6 +564,21 @@ public class BridgeController extends PlayerControllerHuman {
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, int min, int max) {
+        // 0.3.3 (new-cards audit #7): Harmonize asked "Choose power of creature to tap" 0..max, also powers no untapped creature
+        // has (the cast was then undone after payment): offer the creatures that can really be tapped
+        if (sa != null && sa.isHarmonize() && title != null && title.startsWith("Choose power")) {
+            java.util.TreeMap<Integer, String> by = new java.util.TreeMap<>();
+            for (Card c : player.getCreaturesInPlay())
+                if (forge.game.card.CardPredicates.CAN_TAP.test(c) && c.getNetPower() > 0 && c.getNetPower() <= Math.max(max, 0))
+                    by.merge(c.getNetPower(), c.getName(), (a, x) -> a.contains(x) ? a : a + " / " + x);
+            if (by.isEmpty()) return 0;
+            List<Integer> vals = new ArrayList<>(by.keySet());
+            Decider.Options o = new Decider.Options();
+            o.add("Don't tap a creature");
+            for (int v : vals) o.add("Tap " + by.get(v) + ": {" + v + "} less");
+            int id = withSource(sa, () -> decider.askOne("choose", "Harmonize: tap a creature to pay less?", o));
+            return id <= 0 ? 0 : vals.get(id - 1);
+        }
         // R15 boards-b: Forge lists EVERY number from min to max as a choice (getGui().one) unless max is Integer.MAX_VALUE, so
         // "pay any amount of life" (Plague of Vermin at 1,000,000 life) or energy built a decision with a million options
         // (~40 MB). A long range is asked like X instead: one "number" question (HeadlessGui.getInteger, same 40 limit).
@@ -1281,6 +1305,11 @@ public class BridgeController extends PlayerControllerHuman {
      * from another zone and can afford: mana is floating that could pay for it, or (your end step) it expires.
      */
     private String otherZoneStop(Game game, List<Playable> playable) {
+        // 0.3.3 (new-cards audit #3): mana made during your combat (Firebending: "until end of combat", Zuko's {R}{R}{R}) was
+        // lost because no combat step stops. Stop once per combat for that mana, only when the floating mana itself can help pay
+        // for something you can afford (a Lightning Bolt, Zuko's own {3}).
+        String fb = combatManaStop(game, playable);
+        if (fb != null) return fb;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
         for (Playable p : playable) {
@@ -1387,6 +1416,19 @@ public class BridgeController extends PlayerControllerHuman {
                         affordable = false;
                         chain = ChainPay.Verdict.NO;
                     }
+                    // 0.3.3 (new-cards audit #4): waterbend (tap artifacts and creatures, {1} each) and harmonize (tap a creature:
+                    // its power less) are ways to pay that neither test counts: "Not enough mana", never a stop, the turn passed
+                    int helpers = affordable || xCost ? 0 : tapHelp(sa, player);
+                    if (helpers > 0) {
+                        try {
+                            if (board[0] == null) board[0] = ChainPay.board(player);
+                            forge.game.mana.ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
+                            c.decreaseGenericMana(Math.min(helpers, c.getGenericManaAmount()));
+                            if (c.isPaid() || ChainPay.check(board[0], sa, player, c).verdict() == ChainPay.Verdict.YES) { affordable = true; chain = ChainPay.Verdict.YES; }
+                        } catch (RuntimeException e) {
+                            // only a hint
+                        }
+                    }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
@@ -1399,6 +1441,60 @@ public class BridgeController extends PlayerControllerHuman {
             }
         }, new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
         return result;
+    }
+
+    private String combatManaAsked = "";   // turn + pool already asked about in this combat (no second stop for the same mana)
+
+    private String combatManaStop(Game game, List<Playable> playable) {
+        try {
+            forge.game.phase.PhaseType ph = game.getPhaseHandler().getPhase();
+            if (player.getManaPool().isEmpty() || !game.getPhaseHandler().isPlayerTurn(player) || ph == null || !ph.name().startsWith("COMBAT_")) return null;
+            StringBuilder key = new StringBuilder("t" + game.getPhaseHandler().getTurn() + ":");
+            for (forge.game.mana.Mana m : player.getManaPool()) key.append(m.getColor()).append(',');
+            if (key.toString().equals(combatManaAsked)) return null;
+            ChainPay.Board pool = new ChainPay.Board(player);   // the floating mana alone
+            ChainPay.Board full = ChainPay.board(player);
+            pool.pool.addAll(full.pool);
+            for (Playable p : playable) {
+                SpellAbility sa = p.sa();
+                if (!p.affordable() || sa.isManaAbility() || sa.isLandAbility() || sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) continue;
+                forge.game.mana.ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
+                boolean helps = c.getGenericManaAmount() > 0 || ChainPay.check(pool, sa, player, null).verdict() == ChainPay.Verdict.YES;
+                if (!helps) for (forge.game.mana.Mana m : player.getManaPool()) if (c.isAnyPartPayableWith(m.getColor(), player.getManaPool())) { helps = true; break; }
+                if (!helps) continue;
+                combatManaAsked = key.toString();
+                return "You have mana floating: use it before combat ends (" + sa.getHostCard().getName() + ")";
+            }
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    /** 0.3.3 (new-cards audit #4): generic mana this player can pay by tapping permanents that make no mana: waterbend, harmonize. */
+    static int tapHelp(SpellAbility sa, Player p) {
+        try {
+            if (sa.getPayCosts() == null) return 0;
+            boolean tapsHost = sa.getPayCosts().hasTapCost();
+            String wb = sa.getPayCosts().getMaxWaterbend();
+            if (wb != null) {
+                int max = forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), wb, sa), n = 0;
+                for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+                    if (!(c.isArtifact() || c.isCreature()) || (tapsHost && c == sa.getHostCard())) continue;
+                    if (forge.game.card.CardPredicates.CAN_TAP.test(c) && c.getManaAbilities().isEmpty()) n++;
+                }
+                return Math.min(max, n);
+            }
+            if (sa.isHarmonize()) {
+                int best = 0;
+                for (Card c : p.getCreaturesInPlay())
+                    if (forge.game.card.CardPredicates.CAN_TAP.test(c) && c.getManaAbilities().isEmpty()) best = Math.max(best, c.getNetPower());
+                return best;
+            }
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        return 0;
     }
 
     // ------------------------------------------------------------------ combat
