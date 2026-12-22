@@ -659,7 +659,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-turnbanner.tw-small b { font-size: 18px; }
 
 /* ------------------------------------------------------------------ inspection */
-.tw-preview { position: absolute; left: 0; top: 0; z-index: 70; display: flex; gap: 0; pointer-events: none; border-radius: 14px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); overflow: hidden; max-width: 620px; }
+.tw-preview { position: absolute; left: 0; top: 0; z-index: 73; display: flex; gap: 0; pointer-events: none; border-radius: 14px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); overflow: hidden; max-width: 620px; }
 .tw-preview.tw-in { animation: tw-zoomin var(--t-fast) var(--t-ease); }
 @keyframes tw-zoomin { from { opacity: 0; scale: .96; } }
 .tw-prev-img { width: var(--prev-w, clamp(220px, 19vw, 290px)); aspect-ratio: 63 / 88; flex: none; background: var(--t-bg0); }

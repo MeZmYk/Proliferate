@@ -4066,8 +4066,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (k === 'Enter') {
       e.preventDefault();
       if (e.repeat) return;   // 0.3.3 (table audit): holding Enter kept passing priority (Space already ignores key repeat)
-      if (dlgOpen && dialogs.confirmDefault()) return;
-      if (arrows.aiming && arrows.confirmSnap()) return;
+      if (dlgOpen && !inspect.viewing && dialogs.confirmDefault()) return;
+      if (arrows.aiming && !inspect.viewing && arrows.confirmSnap()) return;
       pressPrimary();
       return;
     }
@@ -4094,6 +4094,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
   }, { signal });
   function pressPrimary() {
+    if (inspect.viewing) return;   // 0.3.3 (hunt): reading a graveyard or exile: Space / Enter passed priority behind it
     // R8 (owner: "Space doing nothing"): Space presses a question window's main button, like Enter
     if (dialogs.current && !dialogs.minimized) { if (dialogs.confirmDefault()) ctx.metrics.clicks++; return; }
     if (ctx.isOut() || gameOver || ended) return;
