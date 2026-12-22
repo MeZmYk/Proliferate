@@ -145,9 +145,9 @@ export function createPhone(ctx, { root, signal }) {
   // ------------------------------------------------------------------ long press on a chip: that board (or sheet)
   let lpTimer = 0, lpDone = 0, lpHeld = false, lpStart = null;   // lpHeld: the finger that pressed long has not started a new press (held longer than 0.8 s, its click still targeted the player)
   root.addEventListener('pointerdown', ev => {
+    lpHeld = false;
     if (!on() || ev.pointerType === 'mouse') return;
     const chip = ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head');   // 0.3.3: + a lone opponent's chip, which has no tab
-    lpHeld = false;
     if (!chip || chip.closest('.tw-p2-sheeted')) return;
     const name = chip.classList.contains('tw-me-chip') ? ctx.me : chip.dataset.name || chip.closest('.tw-opp')?.dataset.name;
     if (!name) return;
@@ -157,7 +157,10 @@ export function createPhone(ctx, { root, signal }) {
   }, { capture: true, signal });
   // R30 (B2): the click that ends a long press on a chip does nothing more (the arrow's own click handler on the table
   // would pick the player: on window, capture, so it runs first)
+  // 0.3.3 (N1): it lands on the scrim that came up under the finger, and closed the sheet as you let go. Only that click: the
+  // next press on the screen ends lpHeld, so a tap on the scrim closes it, also on a phone that sends no click after a long press
   addEventListener('click', ev => {
+    if (on() && lpHeld && ev.target === scrim) { lpHeld = false; ev.stopImmediatePropagation(); ev.preventDefault(); return; }
     if (!on() || !lpHeld && Date.now() - lpDone > 800 || !ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head')) return;
     lpHeld = false;
     ev.stopImmediatePropagation(); ev.preventDefault();

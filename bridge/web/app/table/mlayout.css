@@ -81,6 +81,11 @@
 .tw-table.tw-m .tw-loop-offer:not(:has(.tw-loop-order)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* on its side the dock column is ~200 px tall: 40 px loop buttons (touch.css makes them 44) keep the offer inside it */
 .tw-table.tw-m-land.tw-touch .tw-optrow .tw-loop-offer .tw-btn { min-height: 40px; }
+/* 0.3.3 (N2): the number to type made a fourth row there and "Keep choosing" fell out of the box: the small choices share one row */
+.tw-table.tw-m-land .tw-optrow .tw-loop-offer:not(.tw-cycle-offer) { grid-template-columns: minmax(0, 1fr) 36px min-content min-content; }
+.tw-table.tw-m-land .tw-optrow .tw-loop-offer:not(.tw-cycle-offer):not(:has(.tw-loop-order)) { grid-template-columns: 48px min-content minmax(0, 1fr); }
+.tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-cycle-n { width: auto; min-width: 0; height: auto; padding: 0 2px; text-align: center; }
+.tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-btn:not(.tw-loop-go) { padding: 2px 3px; font-size: 12px; overflow-wrap: normal; }
 /* a button is a flex box (no "..." there): a long label wraps to a second line inside the button instead of running out */
 .tw-table.tw-m .tw-loop-offer .tw-btn, .tw-table.tw-m .tw-actions > .tw-dyn > .tw-btn { white-space: normal; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
 

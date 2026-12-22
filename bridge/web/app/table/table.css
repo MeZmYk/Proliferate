@@ -1197,7 +1197,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-table:not(.tw-m) .tw-loop-offer { gap: 2px 4px; padding: 2px 6px; line-height: 1.2; }
 .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-table:not(.tw-m) .tw-loop-offer .tw-btn { min-height: 0; height: 24px; padding: 0 8px; }
-.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-go { flex: 1 1 100%; }
+.tw-table:not(.tw-m) .tw-loop-offer .tw-loop-go { flex: 1 1 100%; min-width: 0; height: auto; min-height: 24px; white-space: normal; line-height: 1.15; text-align: center; }   /* 0.3.3 (N3): "Repeat: Player 2 until out, then the next" ran off a tablet's screen */
 .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-order, .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-ten, .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-no { flex: 1 1 auto; padding: 1px 6px; }
 .tw-loop-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 4px;
   border-radius: 9px; background: var(--t-target); color: #000; font: 700 11px/1 system-ui, sans-serif; vertical-align: middle; }

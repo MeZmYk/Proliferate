@@ -224,9 +224,20 @@ final class RowsCastTests {
     }
 
     static List<String> labelsOf(JsonObject d) { return MechanicsQaTests.labels(d); }
+    /** The first option with this text in its label, or null. */
     static JsonObject option(JsonObject d, String label) {
         for (JsonElement e : d.getAsJsonArray("options")) if (s(e.getAsJsonObject(), "label").contains(label)) return e.getAsJsonObject();
-        return new JsonObject();
+        return null;
+    }
+    /** Is there an option with each of these texts? (Asked before "it isn't marked": what isn't offered has no mark either.) */
+    static boolean offered(JsonObject d, String... labels) {
+        for (String l : labels) if (option(d, l) == null) return false;
+        return true;
+    }
+    /** Is there a button of this kind with exactly this label? */
+    static boolean button(JsonObject d, String kind, String label) {
+        for (JsonElement e : d.getAsJsonArray("options")) if (label.equals(s(e.getAsJsonObject(), "label")) && kind.equals(s(e.getAsJsonObject(), "button"))) return true;
+        return false;
     }
 
     /** "4 Mountain;Sol Ring" -> "Mountain;Mountain;Mountain;Mountain;Sol Ring". */
@@ -359,7 +370,7 @@ final class RowsCastTests {
         g.never("choose", "optional costs");
         g.ok(g.zone("You", "graveyard").contains("Forest") && g.zone("Opponent", "graveyard").size() == 1, "it was cast and resolved: " + g.zone("You", "graveyard") + ", they discarded " + g.zone("Opponent", "graveyard"));
         JsonObject o = option(g.qs("priority", "").get(0), "Raven's Crime");
-        g.ok(s(o, "cost").equals("{B}, Discard a land card") || s(o, "cost").equals("{B}, Discard a land"), "the price says the discard: " + s(o, "cost"));
+        g.ok(o != null && (s(o, "cost").equals("{B}, Discard a land card") || s(o, "cost").equals("{B}, Discard a land")), "the price says the discard: " + (o == null ? "not offered" : s(o, "cost")));
         g = play("retrace, Cancel at the discard", "gy=Raven's Crime\nhand=Forest\nbf=2 Swamp\nohand=Plains", List.of("priority|Raven's Crime", "target|Opponent", "select|CANCEL"));
         g.used();
         g.ok(g.zone("You", "graveyard").equals(List.of("Raven's Crime")) && g.zone("You", "hand").equals(List.of("Forest")), "all back: " + g.zone("You", "graveyard"));
@@ -387,15 +398,15 @@ final class RowsCastTests {
         JsonObject d = g.q("choose", "Choose a mode");
         List<String> l = labelsOf(d);
         g.ok(l.get(0).endsWith("Galian Beast: 3/2. (+{0})") && l.get(1).endsWith("Death Gigas: 5/2. (+{1})") && l.get(2).endsWith("Hellmasker: 7/2. (+{3})"), "tiers with name and price: " + l);
-        g.ok(!option(d, "Galian").has("affordable") && !option(d, "Gigas").has("affordable") && option(d, "Hellmasker").has("affordable"), "only the tier for 5 mana is marked: " + d.get("options"));
+        g.ok(offered(d, "Galian", "Gigas", "Hellmasker") && !option(d, "Galian").has("affordable") && !option(d, "Gigas").has("affordable") && option(d, "Hellmasker").has("affordable"), "only the tier for 5 mana is marked: " + d.get("options"));
         g = play("tiers that start alike", "hand=Restoration Magic\nbf=5 Plains", List.of("priority|Restoration", "choose|CANCEL"));
         l = labelsOf(g.q("choose", "Choose a mode"));
         g.ok(l.get(0).contains("Cure: ") && l.get(0).endsWith("(+{0})") && l.get(1).contains("Cura: ") && l.get(1).endsWith("(+{1})") && l.get(2).contains("Curaga: ") && l.get(2).endsWith("(+{3}{W})"), "each tier its own price: " + l);
         g = play("spree, 4 Islands", "hand=Three Steps Ahead\nbf=4 Island;Sol Ring|Tapped;Grizzly Bears", List.of("priority|Three Steps", "choose|Draw two", "choose|None"));
         d = g.q("choose", "Choose a mode");
-        g.ok(!option(d, "Draw two").has("affordable") && !option(d, "copy of").has("affordable"), "{U}+{2} and {U}+{3} are fine with four Islands: " + d.get("options"));
+        g.ok(offered(d, "Draw two", "copy of") && !option(d, "Draw two").has("affordable") && !option(d, "copy of").has("affordable"), "{U}+{2} and {U}+{3} are fine with four Islands: " + d.get("options"));
         d = g.qs("choose", "Choose a mode").get(1);
-        g.ok(option(d, "copy of").has("affordable"), "after Draw two, {3} more is too much: " + d.get("options"));
+        g.ok(offered(d, "copy of") && option(d, "copy of").has("affordable"), "after Draw two, {3} more is too much: " + d.get("options"));
         g = play("escalate", "hand=Collective Brutality;Forest\nbf=2 Swamp\nobf=Grizzly Bears", List.of("priority|Collective", "choose|loses 2 life", "choose|None"));
         for (JsonObject m : g.qs("choose", "Choose a mode"))
             g.ok(s(m, "prompt").contains("Each mode after the first also costs: discard a card."), "both mode questions say what more modes cost: " + s(m, "prompt"));
@@ -410,14 +421,15 @@ final class RowsCastTests {
     static void gift() throws Exception {
         Game g = play("gift", "hand=Into the Flood Maw\nbf=Island\nobf=Hill Giant;Sol Ring", List.of("priority|Into the Flood", "choose|Gift", "target|Sol Ring", "priority|PASS"));
         g.used();
-        g.ok(option(g.q("choose", "optional costs"), "an opponent gets a tapped Fish") != null, "the gift is named: " + labelsOf(g.q("choose", "optional costs")));
+        List<String> gifts = labelsOf(g.q("choose", "optional costs"));
+        g.ok(gifts.contains("Promise Gift \u2013 an opponent gets a tapped Fish") && gifts.stream().noneMatch(l -> l.contains("something")), "the gift is named: " + gifts);
         g.ok(g.zone("Opponent", "hand").contains("Sol Ring") || !g.zone("Opponent", "battlefield").contains("Sol Ring"), "and it still works");
         String board = "hand=Glacial Ray;Kodama's Reach\nbf=3 Forest;2 Mountain\nobf=Grizzly Bears";
         g = play("splice", board, List.of("priority|Kodama", "choose|Glacial Ray", "target|Grizzly Bears", "priority|PASS"));
         g.used();
         JsonObject d = g.q("choose", "Splice onto Kodama's Reach?");
         g.ok(s(d, "prompt").contains("Glacial Ray {1}{R}") && !s(d, "prompt").contains("not enough mana"), "the cost is said: " + s(d, "prompt"));
-        g.ok(option(d, "Cancel") != null && option(d, "Cancel").has("castBack") && d.get("min").getAsInt() == 0, "Cancel and none: " + d.get("options"));
+        g.ok(button(d, "cancel", "Cancel") && option(d, "Cancel").has("castBack") && d.get("min").getAsInt() == 0, "Cancel and none: " + d.get("options"));
         g.ok(g.zone("Opponent", "graveyard").contains("Grizzly Bears"), "spliced, the Bears died");
         g = play("splice, Cancel", board, List.of("priority|Kodama", "choose|CANCEL"));
         g.used();
@@ -559,7 +571,7 @@ final class RowsCastTests {
         if (q.isEmpty()) q = Game.qs(g.opp(), "number", "casting Huddle Up. How much of its cost will you pay? (up to {2})");
         g.ok(q.size() == 1 && q.get(0).get("affordableMax").getAsInt() == 4, "the helper is told which spell, and what they can afford");
         q = Game.qs(g.opp(), "payMana", "to help");
-        g.ok(!q.isEmpty() && s(q.get(0), "prompt").startsWith("Pay {2} to help") && s(q.get(0), "prompt").endsWith("cast Huddle Up?") && option(q.get(0), "Don't pay") != null && !q.get(0).has("unless"),
+        g.ok(!q.isEmpty() && s(q.get(0), "prompt").startsWith("Pay {2} to help") && s(q.get(0), "prompt").endsWith("cast Huddle Up?") && button(q.get(0), "cancel", "Don't pay") && !q.get(0).has("unless"),
                 "the payment says what it is for: " + (q.isEmpty() ? null : q.get(0)));
         g.ok(g.zone("Opponent", "battlefield").contains("Mountain(T)") && g.zone("Opponent", "battlefield").stream().filter("Island(T)"::equals).count() == 1, "the lands the helper chose are tapped: " + g.zone("Opponent", "battlefield"));
         g.ok(g.told("Opponent pays {2} for Huddle Up."), "the caster is told");
@@ -671,19 +683,19 @@ final class RowsCastTests {
         g = play("Nethergoyf", "gy=Nethergoyf;Shock;Opt;Forest;Grizzly Bears;Sol Ring;Duress\nbf=3 Swamp", List.of("priority|from your graveyard", "select|Shock^Opt", "select|Shock^Forest^Grizzly Bears^Sol Ring", "priority|PASS"));
         g.used();
         d = g.q("select", "4 or more card types");
-        g.ok("types".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 4 && option(d, "Grizzly Bears").get("types").toString().equals("[\"Creature\"]"), "goal and types: " + d.get("goalKind") + " " + option(d, "Grizzly Bears").get("types"));
+        g.ok("types".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 4 && offered(d, "Grizzly Bears") && option(d, "Grizzly Bears").get("types").toString().equals("[\"Creature\"]"), "goal and types: " + d.get("goalKind") + " " + d.get("options"));
         g.ok(g.told("Those cards have 1 card type among them; this needs 4."), "one type is refused with the reason");
         g.ok(g.zone("You", "battlefield").contains("Nethergoyf"), "then it is cast");
         // total mana value, or more
         g = play("Capitoline Triad", "bf=The Capitoline Triad\ngy=3 Darksteel Colossus;Sol Ring", List.of("priority|Capitoline", "select|Darksteel Colossus", "select|Darksteel Colossus^Darksteel Colossus^Darksteel Colossus", "priority|PASS"));
         g.used();
         d = g.q("select", "total mana value 30 or more");
-        g.ok("manaValue".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 30 && !d.has("goalExact") && option(d, "Darksteel").get("value").getAsInt() == 11, "goal 30, 11 each: " + d.get("goal"));
+        g.ok("manaValue".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 30 && !d.has("goalExact") && offered(d, "Darksteel") && option(d, "Darksteel").get("value").getAsInt() == 11, "goal 30, 11 each: " + d.get("goal"));
         g.ok(g.told("Those cards have total mana value 11; this needs 30."), "11 is refused with the reason");
         // total mana value, exactly
         g = play("Fabrication Foundry", "bf=Fabrication Foundry;3 Plains;Sol Ring;Mind Stone;Worn Powerstone\ngy=Mox Opal", List.of("priority|{2}{W}", "number|2", "target|Mox Opal", "select|Worn Powerstone", "select|Mind Stone", "priority|PASS"));
         d = g.q("select", "total mana value 2, exactly");
-        g.ok(d.has("goalExact") && option(d, "Mind Stone").get("value").getAsInt() == 2, "an exact goal: " + d.get("goalExact"));
+        g.ok(d.has("goalExact") && offered(d, "Mind Stone") && option(d, "Mind Stone").get("value").getAsInt() == 2, "an exact goal: " + d.get("goalExact"));
         g.ok(g.told("Those cards have total mana value 3; this needs exactly 2."), "3 is too much");
         // two that share a type
         g = play("Eye of Ojer Taq", "bf=Eye of Ojer Taq;6 Plains\ngy=Sol Ring;Grizzly Bears;Hill Giant", List.of("priority|Craft", "select|Grizzly Bears^Sol Ring", "select|Grizzly Bears^Hill Giant", "priority|PASS"));
@@ -693,7 +705,7 @@ final class RowsCastTests {
         g = play("Giant Ox", "bf=Giant Ox;Llanowar Elves;Skysovereign, Consul Flagship", List.of("priority|Crew", "select|Giant Ox", "priority|PASS"));
         g.used();
         d = g.q("select", "total power 3 or more. Power: Giant Ox 6, Llanowar Elves 1");
-        g.ok("power".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 3 && option(d, "Giant Ox").get("value").getAsInt() == 6 && option(d, "Llanowar").get("value").getAsInt() == 1, "Giant Ox counts 6: " + d.get("options"));
+        g.ok("power".equals(s(d, "goalKind")) && d.get("goal").getAsInt() == 3 && offered(d, "Giant Ox", "Llanowar") && option(d, "Giant Ox").get("value").getAsInt() == 6 && option(d, "Llanowar").get("value").getAsInt() == 1, "Giant Ox counts 6: " + d.get("options"));
         g = play("an ordinary discard has no goal", "hand=Tormenting Voice;Shock;Opt\nbf=2 Mountain", List.of("priority|Tormenting Voice", "select|Opt"));
         g.ok(!g.q("select", "discard").has("goal"), "no goal on a plain choice");
     }
@@ -805,7 +817,7 @@ final class RowsCastTests {
         g = play("Thirst for Knowledge", "hand=Thirst for Knowledge;Sol Ring\nbf=3 Island\nlib=Shock;Opt;Duress;Island;Island", List.of("priority|Thirst", "priority|PASS", "confirm|Discard one artifact card", "select|CANCEL", "confirm|Discard 2 cards", "select|Shock^Opt"));
         g.used();
         d = g.qs("select", "Discard").get(0);
-        g.ok(option(d, "Back") != null, "the card choice has a Back: " + labelsOf(d));
+        g.ok(button(d, "cancel", "Back"), "the card choice has a Back: " + labelsOf(d));
         // conceding at a question that is asked again until it is answered: the game ends (a hang would fail at the time limit)
         String[][] left = { { "hand=Thirst for Knowledge;Sol Ring\nbf=3 Island\nlib=Shock;Opt;Duress;Island;Island", "priority|Thirst", "confirm|Discard one artifact card", "select|CONCEDE" },
                 { "hand=Thirst for Knowledge;Sol Ring\nbf=3 Island\nlib=Shock;Opt;Duress;Island;Island", "priority|Thirst", "confirm|CONCEDE" },

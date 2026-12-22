@@ -550,7 +550,7 @@ final class RowsStopsFreshTests {
             hit("Glistener Elf at 9 poison and your " + save.substring(1), 30, "1 poison at you is lethal", none, -1, RowsStopsFreshTests::attack, save, "Glistener Elf", "p0counters=POISON=9");
         }
         JsonObject s = hit("Hill Giant and the opponent's Exquisite Archangel", 3, three, none, -1, RowsStopsFreshTests::attack, "", "Hill Giant;Exquisite Archangel|Tapped");
-        expect(!me(s).has("cantLoseLife") && !me(s).has("savedOnce"), "it saves only its controller");
+        expect(me(s).has("life") && !me(s).has("cantLoseLife") && !me(s).has("savedOnce"), "it saves only its controller");
         s = hit("Hill Giant and your Platinum Angel", 3, null, none, -1, RowsStopsFreshTests::attack, ";Platinum Angel|Tapped", "Hill Giant");
         expect(me(s).has("cantLoseLife") && !me(s).has("savedOnce"), "Platinum Angel isn't used up");
         hit("Glistener Elf at 9 poison and your Platinum Angel", 30, null, none, -1, RowsStopsFreshTests::attack, ";Platinum Angel|Tapped", "Glistener Elf", "p0counters=POISON=9");

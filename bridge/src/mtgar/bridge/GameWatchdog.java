@@ -296,7 +296,7 @@ final class GameWatchdog {
                 }
                 String busy = other || endedBecause != null ? null : longStep(now());   // 0.3.3 (F-5)
                 if (busy != null) tell(busy);
-                if (idle > STALL_NOTICE_MS && !noticeSent && !silent) {
+                if (idle > STALL_NOTICE_MS && !noticeSent && !silent && !other) {   // other: this very look found no AI thinking
                     noticeSent = true;
                     tell("An AI player is taking a long time (" + idle / 1000 + " s). The game goes on as soon as it decides.");
                 }

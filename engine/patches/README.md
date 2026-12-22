@@ -139,7 +139,7 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   games at once in one app silently lost triggered abilities): each class's id counter is one per app, and every game start
   set Trigger's back to 50000 (`Trigger.resetIDs`), so a running game was handed numbers it already used and
   `TriggerHandler` dropped those triggers. The six counters are `AtomicInteger`s now and `resetIDs` only ever moves
-  Trigger's up. Only the counter lines differ from Forge's. Measured: 36 repeated ids in 8 test games run two at a time
+  Trigger's up. For this, only the counter lines differ from Forge's (`Game.java` also has the `BigNum` sums and `holdCombatView()`, see their entries). Measured: 36 repeated ids in 8 test games run two at a time
   without it, none with it. Test: `LiveTests triggerIdsTwoGames`.
 
 0.3.3 checklist rows (tests: `LiveTests rows...` in bridge/test/mtgar/bridge/RowsEngineTests.java; the packed card files of a test
@@ -434,3 +434,4 @@ run don't have the script patches, so those tests put the patched script in plac
   enough, and the cards with such an ability are found once per count. The answers are the same. Tests: `LiveTests
   tokensSacrifice`, times in `tokensReport`. Plain Java.
 - `forge-game/.../trackable/TrackableTypes.java` (GitHub issue 6): the tracker no longer keeps every CombatView of a game. One is made for each change of the combat and nothing removed them, so an attack with 6,144 creatures ran out of memory.
+- `forge-game/.../Game.java` (GitHub issue 6): `holdCombatView()`: while it is open `updateCombatForView` waits, and closing it makes the view once. Used by BridgeController for declaring attackers and blockers.

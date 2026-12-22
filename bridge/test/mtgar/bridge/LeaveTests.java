@@ -41,11 +41,7 @@ import forge.game.spellability.SpellAbility;
 final class LeaveTests {
     private LeaveTests() {}
 
-    /** Measuring leaveStuck: LEAVE_WAITS = 1 (as it is), 2 (its times doubled) or real (the app's own 120 and 180 s). */
-    private static final String WAITS = System.getenv("LEAVE_WAITS") == null ? "1" : System.getenv("LEAVE_WAITS");
-    private static final boolean REAL_WAITS = "real".equals(WAITS);
-    private static final int WAIT_X = REAL_WAITS ? 1 : Integer.parseInt(WAITS);
-    private static final long LIMIT_MS = REAL_WAITS ? 400000 : 20000, MAX_MS = REAL_WAITS ? 400000 : 90000;
+    private static final long LIMIT_MS = 20000, MAX_MS = 90000;
     private static final Formats.Spec TEAM = new Formats.Spec("constructed", "team", 0, "random", "random");
 
     /** One game. seats: 4, 2, or 0 = Team battle. */
@@ -1599,51 +1595,23 @@ final class LeaveTests {
         all(cs);
     }
 
-    /**
-     * Beside the watchdog, with its own pauses: how long a pause and a look at the game's thread really take, how many looks there
-     * are before the notice about an AI may come (it needs 10), and when a notice comes.
-     */
-    private static void lookLikeTheWatchdog(Case c, Thread game) {
-        long notice = Long.getLong("mtgar.watchdog.noticeMs"), stuck = Long.getLong("mtgar.watchdog.stuckMs"), pause = Math.min(2000, stuck / 10 / 4);
-        Thread t = new Thread(() -> {
-            long t0 = System.nanoTime(), sleepMax = 0, sleepSum = 0, lookMax = 0, lookSum = 0;
-            int all = 0, inTime = 0, seen = c.notices.size();
-            while (c.result == null && c.error == null && (System.nanoTime() - t0) / 1_000_000 < stuck * 2) {
-                long a = System.nanoTime();
-                try { Thread.sleep(pause); } catch (InterruptedException e) { return; }
-                long b = System.nanoTime();
-                game.getStackTrace();
-                long d = System.nanoTime(), at = (d - t0) / 1_000_000;
-                all++;
-                sleepSum += b - a; sleepMax = Math.max(sleepMax, b - a); lookSum += d - b; lookMax = Math.max(lookMax, d - b);
-                if (at > Math.min(notice, stuck) / 2 && at <= notice) inTime++;
-                for (; seen < c.notices.size(); seen++) System.out.println("  MEASURED notice after " + at + " ms, looks so far " + inTime + ": " + c.notices.get(seen));
-            }
-            System.out.printf(java.util.Locale.ROOT, "  MEASURED waits %s: notice %d ms, stuck %d ms; a pause of %d ms took %.1f on average, %.1f at most; a look %.2f on average, %.2f at most; looks before the notice: %d (10 needed)%n",
-                    WAITS, notice, stuck, pause, sleepSum / 1e6 / Math.max(1, all), sleepMax / 1e6, lookSum / 1e6 / Math.max(1, all), lookMax / 1e6, inTime);
-        }, "measure-leave");
-        t.setDaemon(true);
-        t.start();
-    }
-
     /** A loop that asks nothing and that nobody knows, while others play on: stopped, and nobody blames an AI or calls it your draw. */
     static void leaveStuck() throws Exception {
         LiveTests.check(!GameWatchdog.inAi(new Throwable().getStackTrace()) && GameWatchdog.inAi(new StackTraceElement[] {
                 new StackTraceElement("java.util.HashMap", "get", null, 1), new StackTraceElement("forge.ai.AiController", "chooseSpellAbilityToPlay", null, 1) }), "an AI's thinking is told from a loop");
-        System.setProperty("mtgar.watchdog.stuckMs", REAL_WAITS ? "180000" : "" + 4000 * WAIT_X);
-        System.setProperty("mtgar.watchdog.noticeMs", REAL_WAITS ? "120000" : "" + 3000 * WAIT_X);
+        System.setProperty("mtgar.watchdog.stuckMs", "4000");
         try {
             for (int i = 0; i < 3; i++) {
                 boolean honest = i > 0, slept = i == 2;
+                // the loop: the time for the notice comes before the watchdog has looked often enough to be sure, as on a slow machine
+                System.setProperty("mtgar.watchdog.noticeMs", honest ? "3000" : "1800");
                 Case c = new Case(slept ? "the PC sleeps for 20 minutes during a long effect" : honest ? "a long effect that ends by itself" : "a loop without a question", 4);
                 c.expect = "once?";
                 boolean[] enough = { false };
-                if (honest && REAL_WAITS) break;
                 onStack(c, (sa, p) -> {
                     ask(sa, p, "Heads or tails, once?");
-                    if (!honest) lookLikeTheWatchdog(c, Thread.currentThread());
                     long t0 = System.currentTimeMillis(), last = t0;
-                    for (int n = 0; !enough[0] && System.currentTimeMillis() - t0 < (REAL_WAITS ? 380000 : (honest ? 9000 : 15000) * WAIT_X); ) {
+                    for (int n = 0; !enough[0] && System.currentTimeMillis() - t0 < (honest ? 9000 : 15000); ) {
                         if (!honest || System.currentTimeMillis() - last < 1000) continue;
                         last = System.currentTimeMillis();   // an honest one shows what it does
                         p.getGame().fireEvent(new forge.game.event.GameEventAddLog(forge.game.GameLogEntryType.INFORMATION, "still working"));
@@ -1665,7 +1633,7 @@ final class LeaveTests {
                 free.setDaemon(true);
                 free.start();
                 c.run();
-                LiveTests.check(c.at != null && c.result != null && c.ms < (REAL_WAITS ? 370000 : 14000 * WAIT_X), "stopped before it ended by itself (" + c.ms + " ms), " + c.error);
+                LiveTests.check(c.at != null && c.result != null && c.ms < 14000, "stopped before it ended by itself (" + c.ms + " ms), " + c.error);
                 LiveTests.check(c.result.has("stuck") && c.result.get("winner").isJsonNull() && c.result.get("eliminated").toString().contains("\"player\":\"You\",\"reason\":\"Conceded\""), "you conceded, nobody won: " + c.result.get("eliminated") + c.result.get("stoppedBy"));
                 LiveTests.check(!c.notices.toString().contains("AI"), "no AI player is blamed: " + c.notices);
                 JsonObject rec = ValuePack.buildRecord(List.of("You", "Ashling", "Brannoc", "Corvina"), List.of("a", "b", "c", "d"), null, false, c.result, 7, null, false, 0);
@@ -1760,6 +1728,15 @@ final class LeaveTests {
         LiveTests.check(bad.isEmpty(), String.join("\n    ", bad));
     }
 
+    /** cast(), but only what you can pay for now. */
+    private static JsonObject castable(JsonObject d, String option) {
+        JsonObject r = cast(d, option);
+        if (r == null) return null;
+        int id = r.getAsJsonArray("choose").get(0).getAsInt();
+        for (var e : d.getAsJsonArray("options")) if (e.getAsJsonObject().get("id").getAsInt() == id && e.getAsJsonObject().has("affordable")) return null;
+        return r;
+    }
+
     private static String subgame(String what) throws Exception {
         boolean endTurn = what.startsWith("End turn"), quit = what.contains("you concede"), draw = what.contains("draw"), nested = what.startsWith("a subgame"),
                 people = what.startsWith("two people"), sheQuits = what.contains("she concedes"), four = what.startsWith("four"), gone = what.contains("gone");
@@ -1767,7 +1744,8 @@ final class LeaveTests {
         if (draw) mine = "Mountain;Flame Rift";
         if (nested) mine = "Plains;Shahrazad";
         String lib = String.join(";", java.util.Collections.nCopies(draw || nested ? 12 : 20, mine));
-        Case c = new Case(what, four ? 4 : 2, "p0hand=" + spell + ";Swamp", "p0battlefield=" + (draw ? "Mountain;Mountain;Mountain;Mountain;Mountain" : "Plains;Plains") + ";Grizzly Bears",
+        // Carrion Feeder: with nothing to cast after the land nobody is asked, so there would be no moment for the undo
+        Case c = new Case(what, four ? 4 : 2, "p0hand=" + spell + ";Swamp;Carrion Feeder", "p0battlefield=" + (draw ? "Mountain;Mountain;Mountain;Mountain;Mountain" : "Plains;Plains") + ";Grizzly Bears",
                 "p1battlefield=Forest", "p0library=" + lib, "p1library=Forest;Forest;Forest;Forest;Forest" + cards + (nested ? cards : "") + (draw ? ";" + lib.replace("Flame Rift", "Mountain") : ""));
         Channel[] seat = { null, null };
         c.wrap = inner -> seat[0] = inner;
@@ -1775,6 +1753,7 @@ final class LeaveTests {
         List<Integer> depths = java.util.Collections.synchronizedList(new ArrayList<>());   // how deep in subgames each question was
         List<String> back = new ArrayList<>();
         int[] rivalBack = { 0 }, life = { 0, 0 };
+        String[] last = { "" };
         boolean[] did = new boolean[6];   // the land, taken back, the land again, attacked, conceded the subgame; the rival conceded it
         Function<Integer, Integer> deep = i -> {
             int n = 0;
@@ -1787,8 +1766,12 @@ final class LeaveTests {
             depths.add(n);
             if (n > 0) {
                 if (quit && !did[4] && BoardsQaTests.is(d, "priority")) { did[4] = true; return BoardsQaTests.concede(); }
-                JsonObject r = nested && n == 1 && !depths.contains(2) ? cast(d, "Cast Shahrazad") : draw ? cast(d, "Cast Flame Rift") : null;
-                if (r == null && (draw || nested)) r = cast(d, "Play ");
+                last[0] = String.valueOf(BoardsQaTests.is(d, "priority") ? d.get("options") : d.get("prompt"));
+                if (depths.size() > 1000) return BoardsQaTests.concede();   // the test's own play goes round in circles: said below
+                // the land first: a spell you can't pay for is offered too, and asked again after each try, for ever
+                JsonObject r = draw || nested ? cast(d, "Play ") : null;
+                if (r == null && nested && n == 1 && !depths.contains(2)) r = castable(d, "Cast Shahrazad");
+                if (r == null && draw) r = castable(d, "Cast Flame Rift");
                 if (r == null && endTurn && BoardsQaTests.is(d, "priority")) {
                     r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
                     r.add("smartStops", BoardsQaTests.j("{'enabled':true,'endTurn':true}"));
@@ -1826,6 +1809,7 @@ final class LeaveTests {
         c.run();
         System.out.println("      how deep the questions were: " + depths + "; back in the main game: " + back + "; life You " + life[0] + ", Ashling " + life[1]
                 + (people ? "; she was asked " + rivalBack[0] + " times after it" : ""));
+        if (depths.size() > 1000) return what + ": more than 1000 questions, the last one in a subgame: " + last[0];
         if (!depths.contains(1) || nested && !depths.contains(2)) return what + ": BOARD NOT REACHED, no subgame began (" + depths + ")";
         String w = c.wrong();
         if (gone) return w;

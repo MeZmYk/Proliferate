@@ -286,6 +286,23 @@ final class R19RulesTests {
         check(want.equals(got), "expected: " + want + " / got: " + got);
     }
 
+    static void subgameWords() {
+        // 0.3.3: the end of a subgame (Shahrazad): players in seat order, what Forge says, what the table says
+        for (String[] w : new String[][] {
+                { "You|Rival", "Rival wins. You loses.", "Rival wins. You lose." },
+                { "You|Rival", "You wins. Rival loses.", "You win. Rival loses." },
+                { "Alice|You|Bob", "Bob wins. Alice, You loses.", "Bob wins. You and Alice lose." },
+                { "You|Alice|Bob|Carol", "You wins. Alice, Bob, Carol loses.", "You win. Alice, Bob and Carol lose." },
+                { "Alice|Bob", "Alice wins. Bob loses.", "Alice wins. Bob loses." },
+                { "You|Ann, who wins. Often", "Ann, who wins. Often wins. You loses.", "Ann, who wins. Often wins. You lose." },
+                { "A|A, B|B|C", "C wins. A, A, B, B loses.", "C wins. A, A, B and B lose." },
+                { "A|B|A, B|C", "A, B wins. A, B, C loses.", "A, B wins. A, B, C loses." },   // read in two ways: as it is
+                { "You|Rival", "in a draw.", "in a draw." } }) {
+            String s = w[1].startsWith("in") ? "Subgame ended " : "Subgame ended. ";
+            same(LiveGame.Subgames.words(List.of(w[0].split("\\|")), s + w[1]), s + w[2]);
+        }
+    }
+
     static void logWords() {
         same(Decider.cleanLog("Resolve Stack: Enlightened Tutor - You searches their library for an artifact or enchantment card, reveals it, puts it, then shuffles."),
                 "Resolved: Enlightened Tutor - You search your library for an artifact or enchantment card, reveal it, then shuffle and put it on top of your library.");

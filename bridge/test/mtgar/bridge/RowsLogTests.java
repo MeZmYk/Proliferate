@@ -457,7 +457,7 @@ final class RowsLogTests {
         // D218: the ally's library is empty
         Seat you = new Seat(6);
         JsonObject r = go(board(4, "p1library="), TEAM, you, null, new Seat(9), new Seat(9));
-        check("Ally".equals(str(out(r, "You"), "teammate")) && !out(r, "Ally").has("teammate"), "D218: it was the ally's library: " + r.get("eliminated"));
+        check("Ally".equals(str(out(r, "You"), "teammate")) && !out(r, "Ally").isEmpty() && !out(r, "Ally").has("teammate"), "D218: it was the ally's library: " + r.get("eliminated"));
         // D216: one of the two games above started with the ally or a rival; every mulligan question speaks of teams
         List<String> mull = you.asked.stream().filter(a -> a.startsWith("mulligan")).toList();
         System.out.println("  mulligan questions: " + mull);

@@ -489,6 +489,7 @@ public class LiveTests {
         run("r19TutorGamble", only, R19RulesTests::tutorGamble);   // R19 rules (#11): tutors put the card where the card says
         run("r19TutorTrinketMage", only, R19RulesTests::tutorTrinketMage);   // R19 rules (#11): tutors put the card where the card says
         run("r19TutorThenShuffle", only, R19RulesTests::tutorThenShuffle);   // R19 rules (#11): a shuffle hides the next-draw hint again
+        run("subgameWords", only, R19RulesTests::subgameWords);   // 0.3.3 (SG-1): "Subgame ended. Rival wins. You lose."
         run("r19LogWords", only, R19RulesTests::logWords);   // R19 rules (#11/#14): plain log / reveal wording from the generator
         if (!only.isEmpty()) run("r19ProbeWords", only, R19RulesTests::probeWords);   // R19 rules: debug probe, only when named
         if (!only.isEmpty()) run("r19ProbeOwner", only, R19RulesTests::probeOwner);   // R19 rules: debug probe, only when named

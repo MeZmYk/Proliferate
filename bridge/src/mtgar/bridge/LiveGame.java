@@ -485,7 +485,27 @@ public class LiveGame {
 
         @com.google.common.eventbus.Subscribe
         public void ended(forge.game.event.GameEventSubgameEnd e) {
-            for (Decider d : seats) d.leaveSubgame(e.maingame(), e.message());
+            String text = words(e.maingame().getPlayers().stream().map(Player::getName).toList(), e.message());
+            for (Decider d : seats) d.leaveSubgame(e.maingame(), text);
+        }
+
+        /** "Subgame ended. Rival wins. You loses." -> "... You lose.": Forge's sentence built again from the names; unknown or not clear = as it is. */
+        static String words(List<String> names, String text) {
+            String better = null;
+            for (int won = 1; won < 1 << Math.min(names.size(), 10); won++) {
+                List<String> win = new ArrayList<>(), lose = new ArrayList<>();
+                for (int i = 0; i < names.size(); i++) ((won >> i & 1) == 1 ? win : lose).add(names.get(i));
+                if (!text.equals("Subgame ended. " + String.join(", ", win) + " wins. " + String.join(", ", lose) + " loses.")) continue;
+                if (better != null) return text;   // names with commas: it could be read in two ways
+                better = "Subgame ended. " + side(win, "win", "wins") + (lose.isEmpty() ? "" : " " + side(lose, "lose", "loses"));
+            }
+            return better == null ? text : better;
+        }
+
+        private static String side(List<String> who, String many, String one) {
+            if (who.remove("You")) who.add(0, "You");
+            int last = who.size() - 1;
+            return (last == 0 ? who.get(0) : String.join(", ", who.subList(0, last)) + " and " + who.get(last)) + " " + (last > 0 || who.get(0).equals("You") ? many : one) + ".";
         }
     }
 

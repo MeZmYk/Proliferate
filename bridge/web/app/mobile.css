@@ -418,6 +418,7 @@ html.android.phone #folder { display: none; }
 /* Deck Library: Import list and New deck share the row (they sat at the right edge with an empty strip beside them) */
 html.phone.portrait .page-head .actions:has(> #import) { width: 100%; display: flex; }
 html.phone.portrait .page-head .actions:has(> #import) > .btn { flex: 1 1 0; min-width: 0; }
+html[data-text-size].phone.portrait .page-head .actions:has(> #import) > .btn { flex: 1 1 auto; min-width: max-content; padding-left: 8px; padding-right: 8px; }   /* 0.3.3: larger text: the names stay whole, a button that doesn't fit goes to a second row */
 /* typing: the tab bar leaves room for the keyboard (common/mobile.js sets m-kbd); a full-screen text box gets the room */
 html.phone.portrait.m-kbd .nav { display: none; }
 html.phone.portrait.m-kbd .main { padding-bottom: 0; }
