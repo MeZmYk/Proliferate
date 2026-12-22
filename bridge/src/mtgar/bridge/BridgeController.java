@@ -505,6 +505,43 @@ public class BridgeController extends PlayerControllerHuman {
         }
     }
 
+    /**
+     * 0.3.3 (new-cards audit #8: Celestial Reunion listed every creature type, and one you can't behold twice took the cast
+     * back): when the card's own cost beholds N creatures of the chosen type, only types you can show N of (in hand or on
+     * your battlefield) are offered; if none qualify, the full list (Forge refuses as before).
+     */
+    @Override
+    public String chooseSomeType(final String kindOfType, final SpellAbility sa, final java.util.Collection<String> validTypes, final boolean isOptional) {
+        java.util.Collection<String> types = validTypes;
+        try {
+            int need = 0;
+            Card host = sa == null ? null : sa.getHostCard();
+            if ("Creature".equals(kindOfType) && host != null) {
+                java.util.regex.Pattern behold = java.util.regex.Pattern.compile("Behold<(\\d+)/[^>]*ChosenType");
+                for (forge.game.staticability.StaticAbility st : host.getStaticAbilities()) {
+                    java.util.regex.Matcher m = behold.matcher(st.getParamOrDefault("Cost", ""));
+                    if (m.find()) need = Math.max(need, Integer.parseInt(m.group(1)));
+                }
+            }
+            if (need > 0) {
+                List<Card> pool = new ArrayList<>(player.getCardsIn(ZoneType.Hand));
+                pool.addAll(player.getCardsIn(ZoneType.Battlefield));
+                pool.remove(host);
+                List<String> ok = new ArrayList<>();
+                for (String t : validTypes) {
+                    int n = 0;
+                    for (Card c : pool) if (c.isCreature() && c.getType().hasCreatureType(t)) n++;
+                    if (n >= need) ok.add(t);
+                }
+                if (!ok.isEmpty()) types = ok;
+            }
+        } catch (RuntimeException e) {
+            types = validTypes;
+        }
+        java.util.Collection<String> offered = types;
+        return withSource(sa, () -> super.chooseSomeType(kindOfType, sa, offered, isOptional));
+    }
+
     /** R18 undo: the optional-costs list (kicker, entwine, gift, buyback; Forge: no cancel) offers the way back. */
     @Override
     public List<forge.game.spellability.OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<forge.game.spellability.OptionalCostValue> optionalCost) {

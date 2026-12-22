@@ -1277,6 +1277,13 @@ final class Reliability033Tests {
         String bq = null;
         synchronized (h.received()) { for (JsonObject m : h.received()) if ("decision".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "prompt").contains("Champions of the Perfect") && !"priority".equals(ScriptPolicy.str(m, "kind"))) { bq = ScriptPolicy.str(m, "prompt"); break; } }
         LiveTests.check(bq != null && !bq.contains("to reveal"), "Champions of the Perfect's behold doesn't say 'reveal': " + bq);
+        // Celestial Reunion: only creature types you can behold two of
+        MechanicsQaTests.Recorder cr = seat(null, "{'kind':'priority','pick':'Cast Celestial Reunion'}", "{'kind':'choose','pick':['Behold']}");
+        MechanicsQaTests.play("word-reunion.state", false, null, null, cr, MechanicsQaTests.rec(), 30);
+        JsonObject types = null;
+        synchronized (cr.received()) { for (JsonObject m : cr.received()) if ("decision".equals(ScriptPolicy.str(m, "type")) && m.toString().contains("\"Elf\"") && m.getAsJsonArray("options").size() > 1) { types = m; break; } }
+        if (types == null) dump("reunion", cr, 8);
+        LiveTests.check(types != null && types.getAsJsonArray("options").size() <= 4, "Celestial Reunion offers only types you can behold two of: " + (types == null ? null : types.get("options")));
     }
 
 }
