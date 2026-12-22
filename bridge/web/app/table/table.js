@@ -300,8 +300,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const e = cards.cardEls.get(pileRep.get(id) ?? id);
     return e && e.isConnected ? e : null;
   };
-  /** 0.3.3: how much poison loses the game: 10, or 15 for a team (Two-Headed Giant). */
-  ctx.poisonMax = () => { const t = ctx.state?.variant?.teams; return t && (Array.isArray(t) ? t.length : Object.keys(t).length) ? 15 : 10; };
+  /** 0.3.3: how much poison loses the game: 10, or 15 for a team that shares its life (Two-Headed Giant; Archenemy has teams too, and 10). */
+  ctx.poisonMax = () => ctx.state?.variant?.sharedLife ? 15 : 10;
   ctx.stackEl = sid => stackEls.get(sid)?.querySelector('.tw-card') || null;
   // Round 6: an opponent whose board is not shown (Focus / Split view) is reached through their tab
   const oppPanel = name => root.querySelector(`.tw-opp[data-name="${CSS.escape(name)}"]`);
