@@ -338,6 +338,9 @@ public final class SmartStops {
             if (caster == player) {
                 // 0.3.3 (batch 1 #9): your own trigger on top and an affordable Strionic Resonator-style answer: you are asked
                 if (answerTop != null) return Verdict.stop("Your " + topName(top) + " is on the stack: your " + answerTop + " can respond to it");
+                // 0.3.3 (staples audit #5): the last moment to use a card your own trigger is about to remove (Urza's Saga's
+                // chapter III: tap it for the second Construct), or floating mana in your combat (BridgeController.otherZoneStop)
+                if (otherZone != null) return Verdict.stop(otherZone);
                 return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
             }
             boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());

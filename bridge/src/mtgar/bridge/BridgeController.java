@@ -1330,6 +1330,8 @@ public class BridgeController extends PlayerControllerHuman {
         // for something you can afford (a Lightning Bolt, Zuko's own {3}).
         String fb = combatManaStop(game, playable);
         if (fb != null) return fb;
+        String last = lastUseBeforeOwnTrigger(game, playable);
+        if (last != null) return last;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
         for (Playable p : playable) {
@@ -1461,6 +1463,40 @@ public class BridgeController extends PlayerControllerHuman {
             }
         }, new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
         return result;
+    }
+
+    /**
+     * 0.3.3 (staples audit #5, with batch 1 #9's rule: stop for your own trigger only when an affordable action makes sense
+     * there): your own trigger on top will remove its card (a Saga's last chapter: the Saga is sacrificed after it; a trigger
+     * that sacrifices its own source) and that card has an affordable activated ability: the last chance to use it. Urza's
+     * Saga's chapter III used to resolve at once, losing the second Construct every game.
+     */
+    private String lastUseBeforeOwnTrigger(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            if (top == null || top.getActivatingPlayer() != player || !top.isTrigger()) return null;
+            Card host = top.getHostCard();
+            if (host == null || !host.isInZone(ZoneType.Battlefield) || host.getController() != player) return null;
+            boolean goes = host.getType().hasSubtype("Saga") && host.getFinalChapterNr() > 0
+                    && host.getCounters(forge.game.card.CounterEnumType.LORE) >= host.getFinalChapterNr();
+            for (SpellAbility s = top; s != null && !goes; s = s.getSubAbility())
+                if (s.getApi() == forge.game.ability.ApiType.Sacrifice && "Self".equals(s.getParamOrDefault("Defined", ""))) goes = true;
+            if (!goes) return null;
+            for (Playable p : playable) {
+                SpellAbility sa = p.sa();
+                if (sa.isManaAbility() || sa.isSpell() || sa.isLandAbility() || !p.affordable() || sa.getHostCard() != host) continue;
+                return "Last chance to use " + host.getName() + ": its " + topName(top) + " is about to remove it";
+            }
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    private static String topName(SpellAbility top) {
+        Card h = top.getHostCard();
+        return top.isTrigger() ? "trigger" : h == null ? "ability" : h.getName();
     }
 
     private String combatManaAsked = "";   // turn + pool already asked about in this combat (no second stop for the same mana)

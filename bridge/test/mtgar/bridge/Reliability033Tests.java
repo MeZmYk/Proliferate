@@ -53,6 +53,7 @@ import java.util.List;
  *   unsureSources      staples audit #6-7: Nykthos, Urza, Relic of Legends and Green Sun's Zenith for 0 don't let the turn pass
  *   undoCancel         undo audit #1-3: a misclicked land doesn't pass the turn while another land was possible; a cancel that
  *                      cost life (pain land) can be undone; cancelling a response keeps your priority
+ *   sagaLastChance     staples audit #5: Urza's Saga's chapter III on the stack asks once, with the Construct ability offered
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -828,5 +829,21 @@ final class Reliability033Tests {
         if (again == null) dump("hold-cancel", h, 8);
         LiveTests.check(again != null && again.has("state") && again.getAsJsonObject("state").get("stack").toString().contains("Grizzly Bears"),
                 "cancelling a response keeps your priority (the Bears still on the stack)");
+    }
+
+    static void sagaLastChance() throws Exception {
+        MechanicsQaTests.Recorder r = seat(null);
+        MechanicsQaTests.play("saga-last-chance.state", false, null, null, r, MechanicsQaTests.rec("{'concede':true,'if':{'turn':6}}"), 60);
+        JsonObject d = null;
+        synchronized (r.received()) {
+            for (JsonObject m : r.received()) if (ScriptPolicy.str(m, "stop").startsWith("Last chance to use Urza's Saga")) { d = m; break; }
+        }
+        if (d == null) dump("saga", r, 12);
+        boolean construct = false;
+        if (d != null) for (var e : d.getAsJsonArray("options")) {
+            String l = ScriptPolicy.str(e.getAsJsonObject(), "label");
+            if (l.contains("Urza's Saga") && !l.startsWith("Tap for mana") && !e.getAsJsonObject().has("affordable")) construct = true;
+        }
+        LiveTests.check(d != null && construct, "chapter III on the stack: asked, with the Saga's Construct ability affordable");
     }
 }
