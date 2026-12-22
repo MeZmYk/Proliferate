@@ -1,25 +1,34 @@
-# Builds, tests, signs and publishes a Proliferate release when a tag like v0.3.0 is pushed.
+# Builds, tests, signs and publishes a Proliferate release. By hand only: Actions -> Release -> Run workflow.
+# The owner normally makes releases on his own PC (docs/GITHUB-SETUP.md, Part 3 option A). Pushing a version tag starts nothing.
 #
 # UNTESTED: written before the repository's first CI run. Expect to fix small things on the first run
 # (Actions tab -> the failed run -> read the red step). docs/GITHUB-SETUP.md explains the setup.
 #
+# It never touches a release that exists: it stops before any build when there is one (also a draft) for this version.
+# It never publishes a latest.json without the Mac entry: Mac players would be told they are up to date.
+#
 # Needs:
-#   * version.txt = the tag without the "v" (tag v0.3.0 <-> version.txt 0.3.0), else the run stops.
+#   * version.txt = the new version, pushed.
+#   * a green "Mac app" run of the same commit: its number (the last part of its address) goes in "mac_run".
 #   * release.properties with repo=<this repository> and the publicKey line from tools/release/keygen.ps1.
 #   * Repository secret PROLIFERATE_SIGNING_KEY = the contents of proliferate-release-private.key
 #     (Settings -> Secrets and variables -> Actions -> New repository secret).
 # Cost: one run is roughly 25-45 minutes on windows-latest (the first one longer: it builds Forge; later runs reuse
 # the cache while engine/FORGE_COMMIT stays the same). In a PRIVATE repository Windows minutes count double against
-# the free 2,000 minutes a month, so this only runs on tags (plus a manual "Run workflow" button).
+# the free 2,000 minutes a month.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:          # manual run (Actions -> Release -> Run workflow): builds and publishes version.txt's version
+  workflow_dispatch:          # by hand only: builds and publishes version.txt's version
+    inputs:
+      mac_run:
+        description: 'Number of the green "Mac app" run of this commit (its .dmg goes into the release)'
+        required: true
+        type: string
 
 permissions:
   contents: write             # create the release and upload its files
+  actions: read               # read the "Mac app" run and its .dmg
 
 concurrency:
   group: release
@@ -45,9 +54,6 @@ jobs:
           HAS_SIGNING_KEY: ${{ secrets.PROLIFERATE_SIGNING_KEY != '' }}
         run: |
           $v = (Get-Content version.txt -Raw).Trim()
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
-            throw "The tag ${{ github.ref_name }} does not match version.txt ($v). Put $v in version.txt or tag v$v."
-          }
           $forge = (Get-Content engine/FORGE_COMMIT -Raw).Trim()
           if ($forge -notmatch '^[0-9a-f]{40}$') { throw "engine/FORGE_COMMIT must hold one full commit id" }
           $pub = (Get-Content release.properties | Where-Object { $_ -match '^\s*publicKey\s*=' }) -replace '^\s*publicKey\s*=\s*', ''
@@ -56,6 +62,24 @@ jobs:
           "VERSION=$v" >> $env:GITHUB_ENV
           "FORGE_COMMIT=$forge" >> $env:GITHUB_ENV
           git config --global core.longpaths true
+
+      - name: Stop when this version is already released, or its Mac app is missing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_RUN: ${{ inputs.mac_run }}
+        run: |
+          $tags = gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE) { throw "could not read the list of releases" }
+          if (@($tags) -contains "v$env:VERSION") { throw "Release v$env:VERSION already exists (published or a draft). Nothing was built or changed. Raise version.txt for a new release." }
+          if ($env:MAC_RUN -notmatch '^\d+$') { throw "mac_run must be the number of a Mac app run" }
+          $run = gh api "repos/${{ github.repository }}/actions/runs/$env:MAC_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw "there is no run $env:MAC_RUN" }
+          if ($run.name -ne "Mac app" -or $run.conclusion -ne "success") { throw "run $env:MAC_RUN is not a green Mac app run ($($run.name), $($run.conclusion))" }
+          if ($run.head_sha -ne "${{ github.sha }}") { throw "run $env:MAC_RUN tested commit $($run.head_sha), not this one (${{ github.sha }})" }
+          gh run download $env:MAC_RUN -R "${{ github.repository }}" -n "Proliferate-$env:VERSION-mac" -D mac-dmg
+          if ($LASTEXITCODE) { throw "run $env:MAC_RUN has no Proliferate-$env:VERSION-mac file (they are kept for 14 days)" }
+          if (-not (Test-Path "mac-dmg/Proliferate-$env:VERSION-mac.dmg")) { throw "no Proliferate-$env:VERSION-mac.dmg in run $env:MAC_RUN" }
 
       - name: Cache Forge (source + build) for this commit
         id: forge-cache
@@ -117,6 +141,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-app.ps1 -Zip
           if ($LASTEXITCODE) { throw "packaging failed" }
           if (-not (Test-Path "dist/Proliferate-$env:VERSION-windows.zip")) { throw "no zip was made" }
+          Copy-Item "mac-dmg/Proliferate-$env:VERSION-mac.dmg" dist/
 
       - name: Sign (latest.json with SHA-256 + Ed25519 signature)
         shell: pwsh
@@ -132,20 +157,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
-          # 0.3.3: the Mac files belong to every release (the site's Terminal line downloads install.sh, and latest.json must
-          # name the .dmg). The .dmg comes from the "Mac app" workflow, so without it this stays a draft nobody is offered.
-          $files = @("dist/Proliferate-$env:VERSION-windows.zip", "dist/latest.json", "dist/install.sh")
-          $dmg = "dist/Proliferate-$env:VERSION-mac.dmg"
-          $mac = Test-Path $dmg
-          if ($mac) { $files += $dmg }
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            if (-not $mac) { throw "Release $tag exists and this run has no Mac .dmg: replacing latest.json would drop the Mac entry. Finish it by hand (docs/MAC.md)." }
-            gh release upload $tag @files --clobber
-          } else {
-            $draft = if ($mac) { @() } else { @("--draft") }
-            gh release create $tag @files @draft `
-              --title "Proliferate $env:VERSION" --notes-file "dist/release-notes-$env:VERSION.md" --target "${{ github.sha }}"
-            if (-not $mac) { Write-Host "::warning::Draft only: run the Mac app workflow, run make-release.ps1 with its .dmg in dist, add the .dmg and the new latest.json, then publish." }
-          }
+          # the Mac files belong to every release: the site's Terminal line downloads install.sh, latest.json names the .dmg
+          $mac = (Get-Content dist/latest.json -Raw | ConvertFrom-Json).mac
+          if (-not $mac.url -or -not $mac.signature) { throw "latest.json has no Mac entry: not published" }
+          $files = @("dist/Proliferate-$env:VERSION-windows.zip", "dist/Proliferate-$env:VERSION-mac.dmg", "dist/latest.json", "dist/install.sh")
+          # create only: it fails, and changes nothing, when the release has appeared in the meantime
+          gh release create $tag @files `
+            --title "Proliferate $env:VERSION" --notes-file "dist/release-notes-$env:VERSION.md" --target "${{ github.sha }}"
           if ($LASTEXITCODE) { throw "could not publish the release" }
