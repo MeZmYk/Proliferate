@@ -129,8 +129,11 @@ public final class AppServer {
                 Prefs p = prefs;
                 if (p == null) out = error("the settings mirror is off (a --quiet test server without --prefs)");
                 else out = method.equals("POST") ? p.update(IoCompat.readUpTo(ex.getRequestBody(), Prefs.MAX_BODY + 1)) : p.get();   // R21 android: IoCompat (Android 8-12)
+                if (method.equals("POST")) Notices.clear(Notices.SETTINGS);
             } catch (Exception e) {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
+                Prefs p = prefs;
+                if (p != null && e instanceof IOException) Notices.notSaved(Notices.SETTINGS, "Your settings were", p.file, e);   // 0.3.3: nobody was told
             }
             json(ex, out);
         } else if (path.equals("/api/app/restart") && method.equals("POST")) {
@@ -222,7 +225,7 @@ public final class AppServer {
             try {
                 out = api(ex, path, method);
             } catch (Exception e) {
-                out = error(e.getMessage() == null ? e.toString() : e.getMessage());
+                out = error(Notices.words(e, myDecks));   // 0.3.3: a refused save was only a file path
             }
             if (out == null) return false;
             json(ex, out);
@@ -881,6 +884,8 @@ public final class AppServer {
             String key = "file:" + commander + ":" + f.getCanonicalPath();
             Deck cached = cachedDeck(key, f);
             if (cached != null) return cached;
+            String no = Notices.notADeck(f);   // 0.3.3: a picture named x.txt filled the message with raw characters
+            if (no != null) throw new IllegalArgumentException(seatName + ": " + f.getName() + ": " + no);
             DeckImport.Result r = DeckImport.read(f, commander);
             if (!r.ok()) throw new IllegalArgumentException(seatName + ": " + f.getName() + ": " + String.join("; ", r.problems()));
             return remember(key, f, r.deck());
