@@ -428,7 +428,8 @@ export function createDecider(ctx) {
       // R15 table-prompts2 (boards-c C-1): an "unless that player pays" tax (Rhystic Study, Mana Leak, ward) or your own "you
       // may pay" (Mentor of the Meek, echo) is a choice, not a cost: never paid for you, whatever the auto-pay settings
       // R26 mana: a payment that would leave a card you pinned uncastable ("holdWarning") always waits for you
-      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
+      // 0.3.3 (payment audit #10): never auto-accept a plan that sacrifices for a Phyrexian Altar ("autoSacrifices")
+      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
     }
     if (d.kind === 'confirm') {
       // R30 (m3): on a phone, "Sacrifice Terramorphic Expanse?" right after you tapped Activate on that very card (its

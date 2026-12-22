@@ -82,7 +82,26 @@ final class AutoPay {
         extra.add("plannedTaps", taps);
         List<String> parts = new ArrayList<>();
         for (Map.Entry<String, Integer> e : names.entrySet()) parts.add(e.getValue() > 1 ? e.getKey() + " ×" + e.getValue() : e.getKey());
-        extra.addProperty("autoPayText", "Auto-pay will tap: " + String.join(", ", parts));
+        // 0.3.3 (payment audit #10: Phyrexian Altar + 3 Grizzly Bears read "Auto-pay will tap: Phyrexian Altar" and Auto then
+        // sacrificed creatures without asking which): a source that sacrifices or exiles another permanent is named as such, and
+        // such a plan is never accepted for the player ("autoSacrifices": the table doesn't press Auto by itself)
+        List<String> outlets = new ArrayList<>();
+        for (Card c : plan) {
+            try {
+                for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) {
+                    if (ma.getPayCosts() == null) continue;
+                    for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
+                        if ((part instanceof forge.game.cost.CostSacrifice || part instanceof forge.game.cost.CostExile) && !part.payCostFromSource()
+                                && !outlets.contains(c.getName())) outlets.add(c.getName());
+                }
+            } catch (RuntimeException e) { /* only a hint */ }
+        }
+        String text = "Auto-pay will tap: " + String.join(", ", parts);
+        if (!outlets.isEmpty()) {
+            extra.addProperty("autoSacrifices", true);
+            text += ", and sacrifice (or exile) something for " + String.join(" and ", outlets) + " without asking which: pay by hand to choose";
+        }
+        extra.addProperty("autoPayText", text);
     }
 
     static Object field(Object o, String name) {

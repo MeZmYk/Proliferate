@@ -687,6 +687,14 @@ final class Reliability033Tests {
         JsonObject co = cd == null ? null : option(cd, "Cast Clever Concealment");
         if (co == null) dump("convoke", c, 6);
         LiveTests.check(co != null && !co.has("affordable"), "on their turn, convoke (four creatures, no lands) pays Clever Concealment: " + co);
+        // payment audit #10: an Auto plan that sacrifices for Phyrexian Altar says so and is marked never to be auto-accepted
+        MechanicsQaTests.Recorder al = seat(null, "{'kind':'priority','pick':'Cast Phyrexian Arena'}", "{'kind':'payMana','pick':'Cancel'}");
+        MechanicsQaTests.play("pay-altar-preview.state", false, null, null, al, MechanicsQaTests.rec(), 30);
+        JsonObject pm = null;
+        synchronized (al.received()) { for (JsonObject m : al.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) { pm = m; break; } }
+        if (pm == null) dump("altar", al, 6);
+        LiveTests.check(pm != null && pm.has("autoSacrifices") && ScriptPolicy.str(pm, "autoPayText").contains("sacrifice"),
+                "Phyrexian Altar in the Auto plan: named, and never auto-accepted: " + (pm == null ? null : ScriptPolicy.str(pm, "autoPayText")));
     }
 
     static void unfinishedDeck() throws Exception {
