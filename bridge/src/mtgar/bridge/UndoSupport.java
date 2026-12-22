@@ -49,9 +49,23 @@ final class UndoSupport {
 
     private static final java.util.Map<Game, java.util.List<Journal>> JOURNALS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    /**
+     * 0.3.3 (channel review: a memory leak): the journals hold their game, so this weak-keyed map never clears itself. LiveGame
+     * opens it only for a game with a bridge seat (nobody can undo in an all-AI test game) and closes it on every way out of
+     * play(): a normal end, a time-out, a cancelled test, an engine failure.
+     */
+    static void openJournals(Game g) {
+        if (g != null && ENABLED) JOURNALS.put(g, new java.util.concurrent.CopyOnWriteArrayList<>());
+    }
+
+    static void closeJournals(Game g) { if (g != null) JOURNALS.remove(g); }
+
+    /** Games with open journals now (tests). */
+    static int openJournalGames() { return JOURNALS.size(); }
+
     static void journal(Game g, Journal j) {
-        if (g == null || j == null || !ENABLED) return;
-        JOURNALS.computeIfAbsent(g, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(j);
+        java.util.List<Journal> js = g == null || j == null ? null : JOURNALS.get(g);
+        if (js != null) js.add(j);
     }
 
     private static Object[] saveJournals(Game g) {

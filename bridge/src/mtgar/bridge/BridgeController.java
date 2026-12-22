@@ -1860,7 +1860,7 @@ public class BridgeController extends PlayerControllerHuman {
         } catch (RuntimeException e) {
             // only words
         }
-        return "the team's attack as a whole wasn't legal (a requirement or restriction is broken); choose again";
+        return "the attack as a whole wasn't legal (a requirement or restriction is broken); choose again";
     }
 
     private static String restrictionWords(Card c, forge.game.combat.AttackRestrictionType t) {

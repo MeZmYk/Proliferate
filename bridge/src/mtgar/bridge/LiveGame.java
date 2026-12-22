@@ -142,6 +142,22 @@ public class LiveGame {
     public static JsonObject play(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
                                   int maxTurns, int maxSeconds, Shortcuts.Options options, AiStyles.Setup setup,
                                   Formats.Spec spec) throws Exception {
+        Game[] made = { null };
+        try {
+            return playGame(deckDir, seats, seed, scenario, format, maxTurns, maxSeconds, options, setup, spec, made);
+        } finally {
+            // 0.3.3 (channel review: a memory leak): maps keyed by this game whose values hold it. They were cleared only after a
+            // normal end, so each timed-out, cancelled or failed game (~110 MB in a pod) stayed until the app closed.
+            UndoSupport.closeJournals(made[0]);
+            SandboxSupport.forget(made[0]);
+            Formats.forget(made[0]);
+        }
+    }
+
+    /** made: gets the game as soon as it exists (play() cleans up after it, however this ends). */
+    private static JsonObject playGame(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
+                                       int maxTurns, int maxSeconds, Shortcuts.Options options, AiStyles.Setup setup,
+                                       Formats.Spec spec, Game[] made) throws Exception {
         if (spec != null && !spec.isNew()) spec = null;   // R10 formats: the old path for plain Commander/Constructed
         if (spec != null) format = spec.baseType();
         if (setup == null) setup = AiStyles.Setup.NONE;
@@ -206,6 +222,8 @@ public class LiveGame {
         rules.setAppliedVariants(spec != null ? spec.variants() : EnumSet.of(format));   // R10 formats: + Planechase/Archenemy/2HG
         Match match = new Match(rules, players, "mtg-ar live game");
         Game game = match.createGame();
+        made[0] = game;
+        if (!deciders.isEmpty()) UndoSupport.openJournals(game);   // before anything registers a journal
         if (spec != null) Formats.watch(game);   // R10 formats: planar die / planeswalk / scheme log lines (before the seats)
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
         if (setup.houseRules()) HouseRules.attach(game);   // 2026-12-17: "Allow banned cards": log line, state.houseRules (table chip)

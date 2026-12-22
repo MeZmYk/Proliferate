@@ -77,6 +77,7 @@ import java.util.Map;
  *   drannithHand       hunt batch 1 #6: an opponent's Drannith Magistrate stops only casting from outside your hand
  *   kickerOnlyTargets  hunt batch 1 #7: a spell whose only targets need its kicker is offered; declining the kicker is refused
  *   modalAnswers       hunt batch 1 #5 / #9: modal and enters-the-battlefield counters get a window; redirects only for targeted items
+ *   journalsReleased   channel review: undo journals (and practice games) are dropped however a game ends
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1555,6 +1556,27 @@ final class Reliability033Tests {
                     return id >= 0 ? BoardsQaTests.pick(d, id) : null;
                 }), 3, null);
         System.out.println("  Propaganda payments asked: " + pays[0]);
+        // the same in an ordinary two-player game (stuck in 0.3.2 too): pay for the Flunkies, decline for the Bears
+        int[] q2 = { 0 }, paid = { 0 };
+        String[] why2 = { null };
+        BoardsQaTests.Bot two = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "attack")) {
+                if (++q2[0] == 1) return BoardsQaTests.pick(d, optsAll(d, "attacks Opponent"));
+                if (why2[0] == null) why2[0] = ScriptPolicy.str(d, "prompt");
+                return BoardsQaTests.pick(d);
+            }
+            if ((BoardsQaTests.is(d, "payMana") || BoardsQaTests.is(d, "confirm")) && d.toString().contains("Propaganda")) {
+                boolean flunkies = ScriptPolicy.str(d, "prompt").contains("Flunkies");
+                if (flunkies) paid[0]++;
+                int id = flunkies ? Math.max(BoardsQaTests.opt(d, "Auto"), BoardsQaTests.opt(d, "Yes")) : Math.max(BoardsQaTests.opt(d, "Cancel"), Math.max(BoardsQaTests.opt(d, "Don't"), BoardsQaTests.opt(d, "No")));
+                return id >= 0 ? BoardsQaTests.pick(d, id) : null;
+            }
+            return d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 1 && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null;
+        });
+        JsonObject r2 = BoardsQaTests.play(BoardsQaTests.scenarioFile("propaganda-flunkies.state"), 45, new BoardsQaTests.S("You", two), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  two players, Propaganda: attack questions " + q2[0] + ", paid for Flunkies " + paid[0] + ", reason " + why2[0]);
+        LiveTests.check(!timedOut(r2) && q2[0] == 2 && paid[0] >= 1, "two players: Flunkies paid, Bears declined: asked again once, 'no attacks' accepted: " + q2[0]);
+        LiveTests.check(why2[0] != null && why2[0].contains("Mogg Flunkies can't attack alone"), "and told why: " + why2[0]);
     }
 
     /** The first payment question after casting this card (the seat cancels it). */
@@ -1731,5 +1753,67 @@ final class Reliability033Tests {
                 if ("You".equals(ScriptPolicy.str(p.getAsJsonObject(), "name"))) return p.getAsJsonObject().get("life").getAsInt();
             return -1;
         }
+    }
+
+    private static List<LiveGame.Seat> aiSeats() {
+        return new ArrayList<>(List.of(new LiveGame.Seat("A", "mono-green.dck", null), new LiveGame.Seat("B", "mono-red.dck", null)));
+    }
+
+    static void journalsReleased() throws Exception {
+        LiveTests.check(UndoSupport.openJournalGames() == 0, "nothing left over from earlier games: " + UndoSupport.openJournalGames());
+        // 1. an all-AI game that hits its time limit (1 s; these boards and lives last longer)
+        List<String> slow = new ArrayList<>(java.nio.file.Files.readAllLines(LiveTests.bridge.resolve("scenarios").resolve("table-undo.state")));
+        slow.removeIf(l -> l.matches("p[01](life|library|hand)=.*"));
+        slow.add("p0library=" + String.join(";", java.util.Collections.nCopies(3000, "Forest")));
+        slow.add("p1library=" + String.join(";", java.util.Collections.nCopies(3000, "Mountain")));
+        slow.add("p0life=2000000");
+        slow.add("p1life=2000000");
+        int[] during = { -1 };
+        Thread look = new Thread(() -> { try { Thread.sleep(900); } catch (InterruptedException e) { return; } during[0] = UndoSupport.openJournalGames(); });
+        look.start();
+        JsonObject t = LiveGame.play(LiveTests.decksDir(), aiSeats(), 5, slow, forge.game.GameType.Constructed, 0, 1);
+        look.join();
+        System.out.println("  timed out=" + t.get("timedOut") + ", journals during " + during[0] + ", after " + UndoSupport.openJournalGames());
+        LiveTests.check(timedOut(t), "the all-AI game timed out");
+        LiveTests.check(during[0] == 0 && UndoSupport.openJournalGames() == 0, "an all-AI game keeps no journals, during or after: " + during[0] + " / " + UndoSupport.openJournalGames());
+        // 2. an all-AI game that is cancelled
+        Throwable[] ended = { null };
+        Thread c = new Thread(() -> { try { LiveGame.play(LiveTests.decksDir(), aiSeats(), 5, slow, forge.game.GameType.Constructed, 0, 60); } catch (Throwable e) { ended[0] = e; } });
+        c.start();
+        Thread.sleep(1500);
+        c.interrupt();
+        c.join(70000);
+        System.out.println("  cancelled: " + ended[0] + ", journals after " + UndoSupport.openJournalGames());
+        LiveTests.check(ended[0] instanceof InterruptedException && UndoSupport.openJournalGames() == 0, "a cancelled game leaves no journals: " + ended[0] + " / " + UndoSupport.openJournalGames());
+        // 3. a practice game with a person in it whose engine fails (its stack is taken away)
+        int[] open = { -1 };
+        forge.game.Game[] broken = { null };
+        Channel[] ch = { null };
+        ScriptPolicy you = new ScriptPolicy(List.of()) {
+            @Override
+            protected JsonObject decide(JsonObject d) {
+                if ("priority".equals(str(d, "kind")) && broken[0] == null) {
+                    broken[0] = Decider.forChannel(ch[0]).game();
+                    open[0] = UndoSupport.openJournalGames();
+                    try {
+                        java.lang.reflect.Field f = forge.game.Game.class.getDeclaredField("stack");
+                        f.setAccessible(true);
+                        f.set(broken[0], null);
+                    } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+                }
+                return super.decide(d);
+            }
+        };
+        ch[0] = LiveTests.connect(you);
+        List<LiveGame.Seat> seats = new ArrayList<>();
+        seats.add(new LiveGame.Seat("You", "mono-green.dck", ch[0]));
+        seats.add(new LiveGame.Seat(SandboxSupport.DUMMY_NAME, SandboxSupport.DUMMY_DECK, null, SandboxSupport.dummyDeck(false)));
+        Throwable failed = null;
+        try { LiveGame.play(LiveTests.decksDir(), seats, 42, java.nio.file.Files.readAllLines(LiveTests.bridge.resolve("scenarios").resolve("table-undo.state"))); }
+        catch (Throwable e) { failed = e; }
+        System.out.println("  engine failure: " + failed + ", journals during " + open[0] + ", after " + UndoSupport.openJournalGames() + ", practice kept " + SandboxSupport.isPractice(broken[0]));
+        LiveTests.check(failed instanceof java.util.concurrent.ExecutionException, "the engine failed: " + failed);
+        LiveTests.check(open[0] == 1, "the seated game had its journals: " + open[0]);
+        LiveTests.check(UndoSupport.openJournalGames() == 0 && !SandboxSupport.isPractice(broken[0]), "and nothing is kept after the failure");
     }
 }
