@@ -1,4 +1,4 @@
-// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+// mtg-ar bridge. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
 package mtgar.bridge;
 
 import java.util.ArrayList;
