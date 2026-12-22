@@ -533,6 +533,44 @@ final class AppUpdate {
         Updater.writeProps(dir.resolve(Updater.INFO), p);
     }
 
+    /**
+     * 0.3.3 (IN-3): app.freeBytes for the page's "not enough disk space" before the download. Left out when it can't be read or
+     * is 0 (File.getUsableSpace says 0 on an error too). The zip and the updater's copy go to the data folder, the unpacked
+     * version into the install folder: on two drives, the tighter one counts, with app.needBytes = what goes on that one.
+     */
+    static void space(JsonObject app, Path root, Path updates, long zip) {
+        try {
+            Path a = existing(root), b = existing(updates);
+            boolean same = a != null && b != null && Files.getFileStore(a).equals(Files.getFileStore(b));
+            space(app, a == null ? 0 : a.toFile().getUsableSpace(), b == null ? 0 : b.toFile().getUsableSpace(), same, zip);
+        } catch (IOException | RuntimeException e) {
+            // not known: the page asks nothing
+        }
+    }
+
+    static void space(JsonObject app, long atRoot, long atUpdates, boolean same, long zip) {
+        if (atRoot <= 0 || atUpdates <= 0) return;
+        if (same) {
+            app.addProperty("freeBytes", atRoot);   // needBytes: the page's own rule (everything on one drive)
+            return;
+        }
+        if (zip <= 0) {
+            app.addProperty("freeBytes", Math.min(atRoot, atUpdates));
+            return;
+        }
+        // 0.3.2: zip 119 MB, unpacked about 250, the updater's copy 116; and 50 MB to spare
+        long needRoot = zip * 22 / 10 + (50L << 20), needUpdates = zip * 2 + (50L << 20);
+        boolean rootTighter = atRoot - needRoot <= atUpdates - needUpdates;
+        app.addProperty("freeBytes", rootTighter ? atRoot : atUpdates);
+        app.addProperty("needBytes", rootTighter ? needRoot : needUpdates);
+    }
+
+    /** The folder itself, or the nearest one above it that is there. */
+    private static Path existing(Path p) {
+        for (Path q = p.toAbsolutePath(); q != null; q = q.getParent()) if (Files.isDirectory(q)) return q;
+        return null;
+    }
+
     /** Why this install folder cannot be updated, or null when it can be written. */
     static String cannotUpdateHere(Path root) {
         Path probe = root.resolve(".write-test");
@@ -994,6 +1032,7 @@ final class AppUpdate {
             app.addProperty("total", downloadTotal);
         }
         app.addProperty("canApply", state.equals("ready") && root != null);
+        if (root != null && !Release.storeBuild() && !manualInstall()) space(app, root, Release.updatesDir(), m == null ? 0 : m.size);
         Properties r = Updater.readProps(Release.resultFile());
         if (r.getProperty("id") != null) {
             JsonObject res = new JsonObject();

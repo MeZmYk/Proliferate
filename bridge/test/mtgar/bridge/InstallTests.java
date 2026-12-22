@@ -70,6 +70,7 @@ final class InstallTests {
         m.put("storeLogPath", InstallTests::storeLogPath);
         m.put("settingsNoticeOnlyOnFailedWrite", InstallTests::settingsNoticeOnlyOnFailedWrite);
         m.put("macBrowserNative", InstallTests::macBrowserNative);
+        m.put("updateSpaceReported", InstallTests::updateSpaceReported);
         m.put("clickGoesBackToTheGame", InstallTests::clickGoesBackToTheGame);
         return m;
     }
@@ -100,7 +101,10 @@ final class InstallTests {
                     say.put("/api/decks", "{\\"folder\\":\\"" + esc(o.get("--my-decks")) + "\\"}");
                     say.put("/api/game/status", "{\\"running\\":" + (System.getenv("FAKE_GAME") != null) + "}");
                     for (var e : say.entrySet()) s.createContext(e.getKey(), x -> { byte[] b = e.getValue().getBytes("UTF-8"); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
-                    for (var e : Map.of("/api/app/quit", 0, "/api/app/restart", 75).entrySet()) s.createContext(e.getKey(), x -> { x.sendResponseHeaders(204, -1); x.close(); System.exit(e.getValue()); });
+                    for (var e : Map.of("/api/app/quit", 0, "/api/app/restart", 75).entrySet()) s.createContext(e.getKey(), x -> { x.sendResponseHeaders(204, -1); x.close(); new Thread(() -> {
+                        String slow = System.getenv("FAKE_SLOW_EXIT");   // the real one also closes its port first and ends later
+                        if (slow != null) { s.stop(0); try { Thread.sleep(Long.parseLong(slow)); } catch (InterruptedException i) { } }
+                        System.exit(e.getValue()); }).start(); });
                     s.start();
                     System.out.println("SERVER UP");
                 }
@@ -297,18 +301,36 @@ final class InstallTests {
         }
     }
 
+    /**
+     * Two good ends. Nearly always the first launcher takes the start lock as soon as its server has ended: the click waits, finds
+     * the app and leaves. On a very busy PC the click can be first: it then starts the server and stays, and the first launcher
+     * leaves. Either way: one server, no crash message. (The limit is long because the click alone sits through a second
+     * server start and an 8 s pause: 13 to 18 s on a quiet PC.)
+     */
     static void startClickDuringRestart() throws Exception {
+        clickDuringRestart(false);
+        clickDuringRestart(true);   // the old server ends 15 s after its port is free: the click has started the app by then
+    }
+
+    private static void clickDuringRestart(boolean slowExit) throws Exception {
         try (Fake f = new Fake("Proliferate")) {
-            Click a = f.click("anna", "FAKE_DELAY", "4000");
+            Click a = slowExit ? f.click("anna", "FAKE_DELAY", "1000", "FAKE_SLOW_EXIT", "15000") : f.click("anna", "FAKE_DELAY", "4000");
             String before = f.waitFor(f.port);
             f.get(f.port, "/api/app/restart");
             for (int i = 0; i < 100 && !ProliferateMain.portFree(f.port); i++) Thread.sleep(50);
             Thread.sleep(300);
-            Click b = f.click("anna", "FAKE_DELAY", "4000");
-            check(b.ends(40) == 0, "the click waits and ends well: " + b.text());
+            Click b = f.click("anna", "FAKE_DELAY", slowExit ? "1000" : "4000");
+            for (int i = 0; i < 600 && a.p.isAlive() && b.p.isAlive(); i++) Thread.sleep(200);
+            boolean clickLeft = !b.p.isAlive();
+            Click left = clickLeft ? b : a, stays = clickLeft ? a : b;
+            String both = " | first launcher: " + a.text() + " | click: " + b.text();
+            check(left.ends(1) == 0 && stays.p.isAlive(), "one of the two launchers leaves, and well" + both);
+            check(left.text().contains(clickLeft ? "already starting" : "already started again by another click"), "because it found the other one" + both);
             String after = f.waitFor(f.port);
-            check(!after.equals(before) && a.p.isAlive(), "the restarted server runs, with its launcher");
-            check(b.text().contains("already starting") && !b.text().contains("stopped unexpectedly"), b.text());
+            check(!after.isEmpty() && !after.equals(before), "the restarted server runs: " + after + both);
+            check(!both.contains("stopped unexpectedly"), both);
+            if (!clickLeft) System.out.println("  the click was first this time" + (slowExit ? " (slow end)" : ""));
+            if (slowExit) return;   // the old server still wrote to the log when the new one started
             String log = Files.readString(f.log());
             check(log.indexOf("SERVER UP") == log.lastIndexOf("SERVER UP"), "one server in the log: " + log);
         }
@@ -472,6 +494,30 @@ final class InstallTests {
             if (plat == null) System.clearProperty("proliferate.updatePlatform"); else System.setProperty("proliferate.updatePlatform", plat);
             ProliferateMain.deleteTree(app);
         }
+    }
+
+    /** The free space the page asks for before the download; nothing at all when it is not known. */
+    static void updateSpaceReported() throws Exception {
+        long mb = 1L << 20, zip = 119 * mb;
+        check(said(900 * mb, 900 * mb, true, zip).equals(900 * mb + "/-"), "one drive: free only, the page knows the rest");
+        for (long[] x : new long[][] {{0, 900 * mb}, {900 * mb, 0}, {0, 0}}) for (boolean same : new boolean[] {true, false})
+            check(said(x[0], x[1], same, zip).equals("-/-"), "an unreadable drive: nothing is said");
+        check(said(300 * mb, 9000 * mb, false, zip).startsWith(300 * mb + "/"), "two drives: the full install drive");
+        String c = said(9000 * mb, 400 * mb, false, zip);
+        check(c.equals(400 * mb + "/" + 288 * mb), "400 MB left on C: is enough for the download there: " + c);
+        check(said(9000 * mb, 400 * mb, false, 0).equals(400 * mb + "/-"), "size not known yet: the smaller one");
+        Path dir = Files.createTempDirectory("prolif-space");
+        JsonObject o = new JsonObject();
+        AppUpdate.space(o, dir, dir.resolve("not/made/yet"), zip);
+        long real = dir.toFile().getUsableSpace();
+        check(Math.abs(o.get("freeBytes").getAsLong() - real) < 500 * mb && !o.has("needBytes"), "the real drive: " + o + " " + real);
+        ProliferateMain.deleteTree(dir);
+    }
+
+    private static String said(long root, long updates, boolean same, long zip) {
+        JsonObject o = new JsonObject();
+        AppUpdate.space(o, root, updates, same, zip);
+        return (o.has("freeBytes") ? o.get("freeBytes").getAsString() : "-") + "/" + (o.has("needBytes") ? o.get("needBytes").getAsString() : "-");
     }
 
     /** The daily check while an update waits: only a newer, signed version replaces it. */

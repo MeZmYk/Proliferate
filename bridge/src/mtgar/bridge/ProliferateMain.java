@@ -277,7 +277,10 @@ public final class ProliferateMain {
         while (code == RESTART_EXIT) {   // 2026-12-18: "Restart now" (/api/app/restart): the same server again, same ports
             // 0.3.3: a click on the icon while the server is down waits for this start, as at the first one (it found the port
             // free, started a second server into the same log and said "stopped unexpectedly" although the app was fine)
-            if (takeStartLock(root, START_WAIT_MS) && answers(url) && ownServer(port, root) && sameDecks(port, myDecks)) {
+            // Asked also when this launcher did not have to wait: the old server lets go of the port before it ends, and a click
+            // in between can have started the app and given the lock back already.
+            takeStartLock(root, START_WAIT_MS);
+            if (!portFree(port) && answers(url) && ownServer(port, root) && sameDecks(port, myDecks)) {
                 System.out.println("Proliferate was already started again by another click.");
                 code = 0;
                 break;
