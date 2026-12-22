@@ -78,6 +78,7 @@ import java.util.Map;
  *   kickerOnlyTargets  hunt batch 1 #7: a spell whose only targets need its kicker is offered; declining the kicker is refused
  *   modalAnswers       hunt batch 1 #5 / #9: modal and enters-the-battlefield counters get a window; redirects only for targeted items
  *   journalsReleased   channel review: undo journals (and practice games) are dropped however a game ends
+ *   offeringAffordable payment audit #11: Offering's discount counts as a way to pay
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1815,5 +1816,18 @@ final class Reliability033Tests {
         LiveTests.check(failed instanceof java.util.concurrent.ExecutionException, "the engine failed: " + failed);
         LiveTests.check(open[0] == 1, "the seated game had its journals: " + open[0]);
         LiveTests.check(UndoSupport.openJournalGames() == 0 && !SandboxSupport.isPractice(broken[0]), "and nothing is kept after the failure");
+    }
+
+    static void offeringAffordable() throws Exception {
+        Boolean yes = castable("offering-hellkite.state", "Blast-Furnace Hellkite"), one = castable("offering-short.state", "Blast-Furnace Hellkite"),
+                own = castable("offering-own-mana.state", "Blast-Furnace Hellkite");
+        System.out.println("  Hellkite: Battlesphere and two Mountains " + yes + ", one Mountain " + one + ", Thran Dynamo and four Mountains " + own);
+        LiveTests.check(Boolean.TRUE.equals(yes), "Battlesphere offered, two Mountains: castable: " + yes);
+        LiveTests.check(!Boolean.TRUE.equals(one), "one Mountain: not castable: " + one);
+        LiveTests.check(!Boolean.TRUE.equals(own), "the offered Dynamo can't pay for itself: not castable: " + own);
+        MechanicsQaTests.Recorder r = seat(null, "{'kind':'priority','pick':'Cast Blast-Furnace Hellkite'}", "{'kind':'choose','pick':['Offering']}", "{'kind':'select','pick':'Myr Battlesphere'}",
+                "{'kind':'payMana','pick':'Auto'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("offering-hellkite.state", false, null, null, r, null, 30);
+        LiveTests.check(MechanicsQaTests.count(MechanicsQaTests.last(r), "You", "battlefield", "Blast-Furnace Hellkite") == 1, "and the cast really works");
     }
 }

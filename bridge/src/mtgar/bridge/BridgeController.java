@@ -1583,6 +1583,11 @@ public class BridgeController extends PlayerControllerHuman {
                             // only a hint
                         }
                     }
+                    // 0.3.3 (payment audit #11): Offering's discount (Blast-Furnace Hellkite, the Patrons) wasn't counted either
+                    if (!affordable && !xCost && offeringPays(sa, player, () -> board[0] == null ? (board[0] = ChainPay.board(player)) : board[0])) {
+                        affordable = true;
+                        chain = ChainPay.Verdict.YES;
+                    }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
@@ -1657,6 +1662,30 @@ public class BridgeController extends PlayerControllerHuman {
             // no stop
         }
         return null;
+    }
+
+    /**
+     * 0.3.3 (payment audit #11: Blast-Furnace Hellkite with Myr Battlesphere and two Mountains said "needs 7 more", but the cast
+     * works): can this spell be paid by sacrificing one permanent for its Offering? For each that could be offered: the cost
+     * less that card's mana cost, paid by the other sources (the offered card can't tap for its own payment).
+     */
+    static boolean offeringPays(SpellAbility sa, Player p, java.util.function.Supplier<ChainPay.Board> board) {
+        try {
+            Card host = sa.getHostCard();
+            if (!sa.isSpell() || sa.isOffering() || host == null || sa.getPayCosts() == null) return false;
+            String type = null;
+            for (forge.game.keyword.KeywordInterface k : host.getKeywords(forge.game.keyword.Keyword.OFFERING)) { type = k.getOriginal().split(":")[1]; break; }
+            if (type == null) return false;
+            for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+                if (!c.getType().hasStringType(type) || !c.canBeSacrificedBy(sa, false)) continue;
+                forge.game.mana.ManaCostBeingPaid cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, 0, false);
+                cost.subtractManaCost(c.getManaCost());
+                if (cost.isPaid() || ChainPay.check(ChainPay.without(board.get(), c), sa, p, cost).verdict() == ChainPay.Verdict.YES) return true;
+            }
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        return false;
     }
 
     /** 0.3.3 (new-cards audit #4): generic mana this player can pay by tapping permanents that make no mana: waterbend, harmonize. */

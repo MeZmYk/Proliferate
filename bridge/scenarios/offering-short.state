@@ -1,0 +1,13 @@
+# 0.3.3 (payment audit #11): the same with one Mountain: {R} short, not castable.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Blast-Furnace Hellkite
+p0battlefield=Myr Battlesphere;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

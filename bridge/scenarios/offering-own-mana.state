@@ -1,0 +1,13 @@
+# 0.3.3 (payment audit #11): Hellkite with Thran Dynamo ({4}, makes {C}{C}{C}) and four Mountains: offering the Dynamo leaves {3}{R}{R} and it can't pay for itself: one short, not castable.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Blast-Furnace Hellkite
+p0battlefield=Thran Dynamo;Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

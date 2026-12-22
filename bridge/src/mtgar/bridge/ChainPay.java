@@ -412,6 +412,15 @@ final class ChainPay {
         return check(board, sa, player, cost, false);
     }
 
+    /** The same board without one card's mana (an Offering's sacrifice can't pay for its own spell). */
+    static Board without(Board board, Card gone) {
+        Board b = new Board(board.player);
+        b.complete = board.complete; b.unsureYes = board.unsureYes; b.lifeCosts = board.lifeCosts;
+        b.pool.addAll(board.pool);
+        for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) if (e.getKey() != gone) b.byCard.put(e.getKey(), e.getValue());
+        return b;
+    }
+
     /** Every way this card makes mana sacrifices or exiles the card itself (a Treasure, a Lotus Petal). */
     private static boolean eatsItself(List<Opt> opts) {
         if (opts == null || opts.isEmpty()) return false;
