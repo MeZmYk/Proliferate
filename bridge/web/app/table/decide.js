@@ -935,7 +935,7 @@ export function createDecider(ctx) {
     // 0.3.3 (table audit): a pile of 20 identical Clues listed 20 identical "Activate" rows: one row per distinct action
     const seen = new Set();
     opts = opts.filter(o => {
-      const k = [o.kindOf, o.ability, o.altCost, o.altCostText, o.face, o.affordable, o.mana ? 1 : 0, o.card?.name].join('\u0001');
+      const k = [o.kindOf, o.ability, o.altCost, o.altCostText, o.face, o.cost, o.affordable, o.mana ? 1 : 0, o.card?.name].join('\u0001');
       if (seen.has(k)) return false;
       seen.add(k); return true;
     });
