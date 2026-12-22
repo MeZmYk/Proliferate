@@ -464,7 +464,7 @@ public class LiveTests {
         run("soakFixB12NoLegalMode", only, SoakFixTests::b12NoLegalMode);   // soak B12: a modal spell with no legal mode is not offered
         run("soakFixOneColourMana", only, SoakFixTests::oneColourMana);   // 0.3.1 soak: "three mana of any one color" is one colour (ChainPay)
         run("soakFixPreviewRefresh", only, SoakFixTests::previewRefresh);   // 0.3.1: "Auto-pay will tap" re-planned after a free hand tap
-        System.out.println(failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
+        System.out.println(System.getenv("LIVETESTS_LIST") != null ? "LIST ONLY, NOTHING WAS TESTED" : failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
         suiteDone = true;
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -473,6 +473,7 @@ public class LiveTests {
 
     static void run(String name, List<String> only, Test t) {
         if (!only.isEmpty() && !only.contains(name)) return;
+        if (System.getenv("LIVETESTS_LIST") != null) { System.out.println("TEST " + name); return; }   // only the names a full run would do (to split one over two places)
         long start = System.currentTimeMillis();
         currentTest = name;
         try {
