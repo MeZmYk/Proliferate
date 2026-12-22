@@ -439,7 +439,8 @@ final class CastWhy {
         if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return affordable;
         Card host = sa.getHostCard();
         if (host != null && sa.isSpell() && (host.hasKeyword(forge.game.keyword.Keyword.CONVOKE) || host.hasKeyword(forge.game.keyword.Keyword.DELVE)
-                || host.hasKeyword(forge.game.keyword.Keyword.IMPROVISE))) return true;
+                || host.hasKeyword(forge.game.keyword.Keyword.IMPROVISE))
+                && ChainPay.canHelpPay(host, player)) return true;   // 0.3.3 (hunt batch 1 #10): only with something to convoke, delve or improvise with
         forge.card.mana.ManaCost mc = sa.getPayCosts().getTotalMana();
         int xs = mc == null ? 0 : mc.countX();
         avail += player.getManaPool().totalMana();   // floating mana pays too
