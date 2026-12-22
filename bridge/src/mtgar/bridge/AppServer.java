@@ -125,11 +125,20 @@ public final class AppServer {
             serveGameLog(ex);
         } else if (path.equals("/api/prefs")) {   // Round 9: settings mirror (common/prefsync.js)
             JsonObject out;
+            byte[] body = null;
+            if (method.equals("POST")) {   // 0.3.3: read first: a page closed in the middle of a save is not a failed save
+                try {
+                    body = IoCompat.readUpTo(ex.getRequestBody(), Prefs.MAX_BODY + 1);   // R21 android: IoCompat (Android 8-12)
+                } catch (IOException e) {
+                    json(ex, error(e.getMessage() == null ? e.toString() : e.getMessage()));
+                    return true;
+                }
+            }
             try {
                 Prefs p = prefs;
                 if (p == null) out = error("the settings mirror is off (a --quiet test server without --prefs)");
-                else out = method.equals("POST") ? p.update(IoCompat.readUpTo(ex.getRequestBody(), Prefs.MAX_BODY + 1)) : p.get();   // R21 android: IoCompat (Android 8-12)
-                if (method.equals("POST")) Notices.clear(Notices.SETTINGS);
+                else out = body != null ? p.update(body) : p.get();
+                if (body != null) Notices.clear(Notices.SETTINGS);
             } catch (Exception e) {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
                 Prefs p = prefs;
