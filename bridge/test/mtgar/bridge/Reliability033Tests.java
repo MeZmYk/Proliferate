@@ -1938,7 +1938,7 @@ final class Reliability033Tests {
     }
 
     /** Concede at the first question of one of these kinds after choosing `pick`; {result, gameOver messages, where, ms}. */
-    private static Object[] concedeAt(List<String> board, boolean team, String pick, ScriptPolicy third, String... kinds) throws Exception {
+    private static Object[] concedeAt(List<String> board, int seats, String pick, ScriptPolicy third, String... kinds) throws Exception {
         java.util.Set<Long> before = threadIds();
         boolean[] cast = { pick == null };
         String[] at = { "never asked" };
@@ -1957,7 +1957,8 @@ final class Reliability033Tests {
         Throwable[] err = { null };
         Thread g = new Thread(() -> {
             try {
-                r[0] = team ? team(board, 40, you, null, third, null)
+                r[0] = seats == 0 ? team(board, 40, you, null, third, null)
+                        : seats == 4 ? BoardsQaTests.play(board, 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Ashling", null), new BoardsQaTests.S("Brannoc", null), new BoardsQaTests.S("Corvina", null))
                         : BoardsQaTests.play(board, 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", (BoardsQaTests.Bot) third));
             } catch (Throwable e) { err[0] = e; }
         }, "concede-test");
@@ -2076,6 +2077,9 @@ final class Reliability033Tests {
             else if (!Integer.valueOf(1).equals(c[1])) bad.add(what + ": " + c[1] + " end screens");
             else if (!r.toString().contains("\"player\":\"You\",\"reason\":\"Conceded\"")) bad.add(what + ": not recorded as your concession: " + r.get("eliminated"));
             else if (((String) c[2]).equals("never asked")) bad.add(what + ": never got to the question");
+            // a cancelled cast once went back to before the concession: the game went on, and you even "won" it
+            else if (!r.has("winner") || r.get("winner").isJsonNull() || r.get("winner").getAsString().equals("You") || (what.startsWith("Team") && r.get("winner").getAsString().equals("Ally"))) bad.add(what + ": you conceded, and the winner is " + r.get("winner"));
+            else if (!what.startsWith("four") && r.get("turns").getAsInt() > 1) bad.add(what + ": the game went on to turn " + r.get("turns"));
         };
         // every way to be asked something: what differs is the Forge input behind it, so one kind passing says little about the others
         BoardsQaTests.Bot attacker = new BoardsQaTests.Bot(d -> {
@@ -2096,20 +2100,22 @@ final class Reliability033Tests {
                 { "the block", "", "Grizzly Bears;Mountain", null, new String[] { "block" } },
                 { "priority", "Lightning Bolt", "Mountain", null, new String[] { "priority" } } };
         int hung = 0;
-        for (Object[] a : asks) for (boolean team : new boolean[] { true, false }) {
+        for (Object[] a : asks) for (int seats : new int[] { 0, 4, 2 }) {
+            boolean team = seats == 0;
             if (hung >= 3) { bad.add("stopped after three games that didn't end"); break; }
             boolean block = a[0].equals("the block");
+            if (block && seats == 4) continue;   // whom the attacker goes for isn't scripted there
             List<String> board = teamBoard("activeplayer=" + (block ? team ? "p2" : "p1" : "p0"), "p0hand=" + a[1], "p0battlefield=" + a[2],
-                    "p1battlefield=" + (team ? "Plains" : "Hill Giant"), "p2battlefield=Hill Giant", "p3battlefield=Swamp");
-            if (!team) board.removeIf(l -> l.startsWith("p2") || l.startsWith("p3"));
-            Object[] r = concedeAt(board, team, (String) a[3], block ? attacker : null, (String[]) a[4]);
+                    "p1battlefield=" + (seats == 2 ? "Hill Giant" : "Plains"), "p2battlefield=Hill Giant", "p3battlefield=Swamp");
+            if (seats == 2) board.removeIf(l -> l.startsWith("p2") || l.startsWith("p3"));
+            Object[] r = concedeAt(board, seats, (String) a[3], block ? attacker : null, (String[]) a[4]);
             if (r[0] == null) hung++;
-            see.accept((team ? "Team battle, " : "two players, ") + a[0], r);
+            see.accept((team ? "Team battle, " : seats == 4 ? "four players, " : "two players, ") + a[0], r);
         }
         if (hung == 0) {
             BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") && BoardsQaTests.opt(d, "Cast Hill Giant") >= 0 ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Hill Giant")) : null);
             see.accept("Team battle, Counterspell's target", concedeAt(teamBoard("activeplayer=p2", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1battlefield=Plains", "p2hand=Hill Giant", "p2battlefield=Mountain;Mountain;Mountain;Mountain", "p3battlefield=Swamp"),
-                    true, "Cast Counterspell", rival, "target", "choose", "select"));
+                    0, "Cast Counterspell", rival, "target", "choose", "select"));
         }
         // leaving the table or losing the connection isn't a concession the person typed: the stopped seat ends the game itself
         for (int seats : new int[] { 0, 4, 2 }) for (String way : new String[] { "leave", "race", "gone" }) {

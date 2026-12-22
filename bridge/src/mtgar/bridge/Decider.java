@@ -836,6 +836,8 @@ public class Decider {
         if (shownTurn > 0 && shownTurn <= concededTurn) concededTurn = shownTurn;   // w10: the table's turn (1..now)
         note("concede", why);
         onConcede.run();
+        // 0.3.3 (E-1): nobody's Undo, and no cancelled cast, may go back to when this player was still in the game
+        UndoSupport.barrier(game, "A player left the game");
     }
 
     // ------------------------------------------------------------------ notifications

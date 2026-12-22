@@ -213,6 +213,15 @@ public final class HeadlessGui implements InvocationHandler {
     private PlayerView me() { return controller.getPlayer().getView(); }
     private Game game() { return controller.getGame(); }
 
+    /** 0.3.3 (E-1): questions opened after the game's end. A few are normal; more is an effect that would ask for ever. */
+    private static final int ASKED_AFTER_END = 500;
+    private int askedAfterEnd = 0;
+
+    /** Ends the game's thread: the game is over and its last effect keeps asking. LiveGame takes it as the game's normal end. */
+    static final class GameOverStop extends RuntimeException {
+        GameOverStop() { super("the game is over", null, false, false); }
+    }
+
     // ------------------------------------------------------------------ the one entry point
 
     @Override
@@ -1303,6 +1312,7 @@ public final class HeadlessGui implements InvocationHandler {
         // that (setInput): it comes back here neither answered nor cancelled. So a released latch says nothing; an input that was
         // answered has left the queue.
         boolean over = game().isGameOver();
+        if (over && ++askedAfterEnd > ASKED_AFTER_END) throw new GameOverStop();   // an effect that asks until it is answered
         if (over || (done.getCount() > 0 && decider.hasConceded())) {
             try {
                 Input open = controller.getInputQueue().getInput();

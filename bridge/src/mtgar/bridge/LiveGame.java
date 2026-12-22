@@ -267,6 +267,9 @@ public class LiveGame {
             try {
                 match.startGame(game, fixedStart == null ? null : () -> fixedStart.applyToGame(game));
                 done.complete(null);
+            } catch (HeadlessGui.GameOverStop e) {   // 0.3.3 (E-1)
+                System.err.println("[game] over; stopped an effect that kept asking");
+                done.complete(null);
             } catch (Throwable t) {
                 done.completeExceptionally(t);
             }

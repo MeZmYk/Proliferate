@@ -691,6 +691,7 @@ public class BridgeController extends PlayerControllerHuman {
     public <T extends GameEntity> T chooseSingleEntityForEffect(forge.util.collect.FCollectionView<T> optionList,
                                                                 forge.game.player.DelayedReveal delayedReveal, SpellAbility sa, String title,
                                                                 boolean isOptional, Player targetedPlayer, Map<String, Object> params) {
+        if (!isOptional && gone()) for (T t : optionList) if (!t.getName().startsWith("--")) return t;   // 0.3.3 (E-1): "--ON THE STACK:--" is a heading
         return withSource(sa, () -> super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, targetedPlayer, params));
     }
 
@@ -730,9 +731,23 @@ public class BridgeController extends PlayerControllerHuman {
         return withSource(sa, () -> super.chooseNumber(sa, title, min, max));
     }
 
+    /**
+     * 0.3.3 (E-1): this player conceded, lost or left, or the game is over. Nobody is asked any more, and some of Forge's effects
+     * ask again until they get an answer ("You must choose", "Cancel the search?" No): those get the answer that goes on.
+     */
+    private boolean gone() { return decider.hasConceded() || getGame().isGameOver(); }
+
+    @Override
+    public forge.game.card.CardCollection chooseCardsForEffectMultiple(Map<String, forge.game.card.CardCollection> validMap, SpellAbility sa, String title, boolean isOptional) {
+        forge.game.card.CardCollection picked = super.chooseCardsForEffectMultiple(validMap, sa, title, isOptional);
+        if (picked.isEmpty() && !isOptional && gone()) for (forge.game.card.CardCollection c : validMap.values()) if (!c.isEmpty()) picked.add(c.get(0));
+        return picked;
+    }
+
     @Override
     public boolean confirmAction(SpellAbility sa, forge.game.player.PlayerActionConfirmMode mode, String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
+        if (mode == forge.game.player.PlayerActionConfirmMode.ChangeZoneGeneral && gone()) return true;   // 0.3.3 (E-1): yes, stop searching
         String m = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), message) : message;   // 0.3.3 (staples audit #8)
         return withSource(sa, () -> super.confirmAction(sa, mode, m, options, cardToShow, params));
     }
