@@ -14,6 +14,7 @@ import { createDialogs } from './dialogs.js';
 import { createDecider, capFirst } from './decide.js';
 import { createSfx } from './sfx.js';   // R6 audio: sounds + commander entrance (hooks marked "R6 audio")
 import { marksHtml, setMarks, dayNightHtml, MARKED_COUNTERS } from './marks.js';   // R10: player status markers
+import { parseGameLog, mergeGameLog, claimLine } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
 import { supportNote, bindSupportNote } from './supportnote.js';   // R10: occasional support line after a win
@@ -812,7 +813,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (concedeLater && concedeLater.token !== m.token) dropConcede(true);
         else if (concedeLater) { concedeLater.ok = false; pace.release(); }   // (a held game never asks: the concession would wait for Play)
         if (!concedeLater) gameAt = 0;   // (read again at the next question: it may be another game now)
-        if (m.state) { restoreLog(m.state); applyState(m.state); }
+        if (m.state) { restoreLog(m.state); applyState(m.state); if ((m.state.turn || 0) > 0) completeLog(); }
         // R2-25: plain start-of-game copy
         toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
         if ((m.rejoined || outage) && !ctx.decision) setTimeout(quietResend, 1200);
@@ -1101,7 +1102,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function noteGame() {
     const s = sock, seq = lastSeq;
-    readGameAt().then(v => { if (!gameAt && s === sock && lastSeq >= seq && !gameOver && !ended) gameAt = v; });
+    readGameAt().then(v => { if (!gameAt && s === sock && lastSeq >= seq && !gameOver && !ended) { gameAt = v; if (v && !logData.at) { logData.at = v; recap.setGame(v, ctx.state); } } });
   }
   function checkGame(p) {   // the server could not be asked: again in 2 s, the concession waits
     p.asking = true;
@@ -3675,14 +3676,42 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // ("Phase: ...") are hidden unless "steps" is ticked.
   const logKey = 'tw.log.' + wsUrl;
   let logData = { sig: '', turn: 0, entries: [] }, logDirty = true, logSaveTimer = 0, logSoon = false;
-  const logSig = s => (s?.players || []).map(p => p.name).join('|') + '#' + (s?.you || '');
+  const logSig = s => (s?.players || []).map(p => p.name).join('|') + '#' + (s?.you || '') + '#' + (seatToken || '');   // 0.3.3: the game's token too: two games with the same players shared one log
   function restoreLog(s) {
-    recap.restore(s);   // R10: the life history of this game survives a reload too
+    recap.restore(s, seatToken);   // R10: the life history of this game survives a reload too
     if (logData.entries.length) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(logKey) || 'null');
       if (saved && saved.sig === logSig(s) && (s.turn || 0) >= (saved.turn || 0) && Array.isArray(saved.entries)) { logData = saved; logDirty = true; }
     } catch { /* corrupt: start over */ }
+  }
+  /**
+   * 0.3.3 (hunt: "the log has gaps, or another game's lines, after leaving and coming back"): the table only hears what happens
+   * while it is open. When it (re)joins a game that is under way, the server says which game it is (a saved log of another one
+   * goes) and gives its whole log; the missing lines are put in turn by turn, the life chart's too. A friend's table has no such
+   * server on this computer: it keeps what it saw.
+   */
+  let logAsk = 0;
+  async function completeLog() {
+    if (isRemote || typeof ws !== 'string' || !location.protocol.startsWith('http')) return;
+    const mine = ++logAsk, s = sock, token = seatToken;
+    const stale = () => signal.aborted || mine !== logAsk || s !== sock || token !== seatToken || !ctx.state;
+    try {
+      const v = await readGameAt();
+      if (stale() || !v) return;
+      if (logData.at && logData.at !== v) clearLog();
+      logData.at = v;
+      recap.setGame(v, ctx.state);
+      const r = await fetch('/api/game/log', { cache: 'no-store' });
+      if (!r.ok) return;
+      const lines = parseGameLog(await r.text());
+      if (stale() || !lines || !lines.length) return;
+      logData.entries = mergeGameLog(logData.entries, lines).slice(-900);
+      const last = lines[lines.length - 1];
+      if (last.t && !(logData.lt >= last.t)) { logData.lt = last.t; logData.la = last.a; }
+      recap.fill(lines, ctx.state);
+      logDirty = true; addLog([], ctx.state);
+    } catch { /* the server is away: the log stays as it is */ }
   }
   function clearLog() {
     logData = { sig: '', turn: 0, entries: [] }; logDirty = true;   // R15 final-table: lt / la (the engine log's turn) go too
@@ -3716,6 +3745,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       let t = logData.lt, a = logData.la || '';
       if (typeof l !== 'string' && hint) { t = hint; if (hint !== logData.lt) a = st && st.turn === hint ? st.activePlayer || '' : ''; }
       if (t == null) { t = st?.turn || 0; a = st?.activePlayer || ''; }   // no engine turn seen yet (a reload without the saved log)
+      if (typeof l === 'string' && claimLine(logData.entries, t, x)) continue;   // 0.3.3: completeLog already had it
       logData.entries.push({ t, a, x, ...(l && l.alert ? { al: 1 } : {}), ...(l && l.quiet ? { q: 1 } : {}) });
     }
     if (logData.entries.length > 900) logData.entries.splice(0, logData.entries.length - 900);

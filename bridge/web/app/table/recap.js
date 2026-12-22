@@ -3,6 +3,7 @@
 // Kept per game in sessionStorage (like the log), so a reload or rejoin keeps the history. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { esc } from './util.js';
+import { lifeFromLog, damageFromLog } from './gamelog.js';
 
 // the log's seat colours (table.css .tw-lp0-3), you in the accent colour
 const SEAT = ['#e98b7c', '#7fb7ea', '#9fd58a', '#d7a8ea', '#e6c36a', '#8fd3cf'];
@@ -10,12 +11,14 @@ const SEAT = ['#e98b7c', '#7fb7ea', '#9fd58a', '#d7a8ea', '#e6c36a', '#8fd3cf'];
 export function createRecap(key) {
   let data = fresh();
   function fresh() { return { sig: '', samples: [], hits: [] }; }
-  const sigOf = s => (s?.players || []).map(p => p.name).join('|') + '#' + (s?.you || '');
+  let seat = '';   // 0.3.3: which game this is: the seat's token, and data.at, when it began (the same players' next game had the last one's chart)
+  const sigOf = s => (s?.players || []).map(p => p.name).join('|') + '#' + (s?.you || '') + '#' + seat;
   let saveT = 0;
   const save = () => { if (!saveT) saveT = setTimeout(() => { saveT = 0; try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* full */ } }, 900); };
 
   /** Pick up the saved history of this very game (same players, not ahead of the state). */
-  function restore(s) {
+  function restore(s, token) {
+    if (token) seat = token;
     if (data.samples.length) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
@@ -53,6 +56,29 @@ export function createRecap(key) {
     for (const p of s?.players || []) for (const z of ['battlefield', 'command', 'graveyard', 'exile', 'hand']) if ((p[z] || []).some(c => c.id === id)) return p.name;
     const it = (s?.stack || []).find(x => x.source?.id === id);
     return it ? it.controller : null;
+  }
+  /** 0.3.3: this game began at v: a saved history of another game goes. */
+  function setGame(v, s) {
+    if (!v) return;
+    if (data.at && data.at !== v) { data = fresh(); if (s) record(s); }
+    data.at = v; save();
+  }
+  /** 0.3.3: the server's log has the whole game: fill what this window missed (left and came back, a lost connection). */
+  function fill(lines, s) {
+    if (!s?.players?.length) return;
+    const now = {}; for (const p of s.players) now[p.name] = p.life;
+    const life = lifeFromLog(lines, now);
+    if (life && life.length > data.samples.length) { data.samples = life.slice(-1500); if (!data.sig) data.sig = sigOf(s); }
+    const dmg = damageFromLog(lines);
+    if (dmg.length > data.hits.length) {
+      const left = data.hits.slice(), names = new Set(s.players.map(p => p.name));
+      data.hits = dmg.map(d => {
+        const i = left.findIndex(h => h.t === d.t && h.src === d.src && h.n === d.n && String(h.to) === d.to);
+        if (i >= 0) return left.splice(i, 1)[0];
+        return { t: d.t, src: d.src, owner: d.id != null ? controllerIn(s, d.id) : null, to: d.to, player: names.has(d.to), n: d.n, c: d.c };
+      }).slice(-3000);
+    }
+    save();
   }
   function reset() {
     data = fresh();
@@ -131,5 +157,5 @@ export function createRecap(key) {
     return `<div class="tw-rc-lists"><div><h4>Biggest hits</h4><ol>${hitRows}</ol></div><div><h4>Damage by source</h4><ol>${srcRows}</ol></div></div>`;
   }
 
-  return { restore, record, damage, reset, html, get data() { return data; } };
+  return { restore, setGame, fill, record, damage, reset, html, get data() { return data; } };
 }
