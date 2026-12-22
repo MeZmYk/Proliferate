@@ -1672,12 +1672,12 @@ public class BridgeController extends PlayerControllerHuman {
         // 0.3.3 (combat audit): Forge asks for the attack again until it is legal, so "no attack" with a goaded creature or a
         // Juggernaut froze the game for good. Whoever can't answer (conceded, or refused over and over) gets the legal minimum.
         if (decider.hasConceded() || attackAskedTooOften()) {   // out of the game (QA #7): no question
-            declareLegalMinimum(combat);
+            declareLegalMinimum(combat, player);
             return;
         }
         // QA #18: "End turn" pressed on your own turn means "no attacks": skip the declaration without asking, unless a
         // creature must attack (then the attack is asked: it is not optional, CR 508.1d).
-        if (decider.stops.endTurnSkipsAttack(getGame(), player) && CombatUtil.validateAttackers(combat)) {
+        if (decider.stops.endTurnSkipsAttack(getGame(), player) && attackLegalForMe(combat, List.of())) {
             decider.autoPassCount++;
             return;
         }
@@ -1697,7 +1697,7 @@ public class BridgeController extends PlayerControllerHuman {
                 combat.addAttacker(c, defenders.get(id));
                 added.add(c);
             }
-            if (error == null && !CombatUtil.validateAttackers(combat)) {   // e.g. a creature that must attack
+            if (error == null && !attackLegalForMe(combat, added)) {   // e.g. a creature that must attack
                 // 0.3.3 (combat audit #8: Crawlspace with three attackers only said "a requirement or restriction is broken", and
                 // a goaded creature that WAS attacking was called the problem): an attack limit is named first
                 String limit = attackLimit(combat, added);
@@ -1707,8 +1707,10 @@ public class BridgeController extends PlayerControllerHuman {
             }
             if (error == null) return;
             for (Card c : added) combat.removeFromCombat(c);   // undo and ask again
-            if (decider.hasConceded()) {   // conceded at this very question
-                declareLegalMinimum(combat);
+            // conceded at this very question, or refused over and over (0.3.3, hunt variants #2: the net used to count only on
+            // entry, so it never stopped a loop inside this method)
+            if (decider.hasConceded() || attackAskedTooOften()) {
+                declareLegalMinimum(combat, player);
                 return;
             }
         }
@@ -1727,10 +1729,42 @@ public class BridgeController extends PlayerControllerHuman {
      * 0.3.3: no attack if that is legal, else Forge's own smallest legal attack. The requirements are read again first: after
      * a concession the leaver's creatures may be gone already.
      */
-    static void declareLegalMinimum(Combat combat) {
+    static void declareLegalMinimum(Combat combat) { declareLegalMinimum(combat, null); }
+
+    /** who != null: in a team game only who's own creatures are declared (an ally declares its own). */
+    static void declareLegalMinimum(Combat combat, Player who) {
         combat.initConstraints();
         if (CombatUtil.validateAttackers(combat)) return;
-        combat.getAttackConstraints().getLegalAttackers().getLeft().forEach(combat::addAttacker);
+        combat.getAttackConstraints().getLegalAttackers().getLeft().forEach((c, d) -> {
+            if (who == null || who.getAllies().isEmpty() || c.getController() == who) combat.addAttacker(c, d);
+        });
+    }
+
+    /**
+     * 0.3.3 (hunt variants #2: in Team battle an ally's Juggernaut, or an ally's goaded creature, made every attack of yours
+     * refused, End turn and "no attacks" included): validateAttackers counts the whole team's creatures before the ally has
+     * declared. In a team game only this player's part is held here: their own creatures that must attack, and the attack
+     * limits (Crawlspace). Forge's PhaseHandler still checks the finished team attack.
+     */
+    private boolean attackLegalForMe(Combat combat, List<Card> added) {
+        if (CombatUtil.validateAttackers(combat)) return true;
+        if (player.getAllies().isEmpty()) return false;
+        try {
+            List<Card> mine = new ArrayList<>();
+            for (Card c : combat.getAttackers()) if (c.getController() == player) mine.add(c);
+            if (attackLimit(combat, mine) != null) return false;
+            Map<Card, forge.game.combat.AttackRequirement> reqs = combat.getAttackConstraints().getRequirements();
+            for (Card c : player.getCreaturesInPlay()) {
+                if (combat.isAttacking(c)) continue;
+                forge.game.combat.AttackRequirement rq = reqs.get(c);
+                if (rq == null || !rq.hasRequirement()) continue;
+                for (GameEntity d : combat.getDefenders())
+                    if (CombatUtil.canAttack(c, d) && CombatUtil.getAttackCost(getGame(), c, d) == null) return false;   // could and must attack
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** R18 attack: why a creature must attack, in plain words ("Goaded by Corvina", "Attacks each combat if able"). */
@@ -1753,6 +1787,21 @@ public class BridgeController extends PlayerControllerHuman {
     /** Forge asks: "which of your creatures block which attackers?" */
     @Override
     public void declareBlockers(Player defender, Combat combat) {
+        // 0.3.3 (hunt variants #1: in Team battle one Grizzly Bears blocking a menace attacker froze the game): Forge asks the
+        // team again when the team's block is illegal. This player's earlier blocks are taken back first (the creature that
+        // already blocked was offered nothing, so the same illegal block came back for ever), and the reason is shown.
+        String teamRefused = null;
+        try {
+            boolean had = false;
+            for (Card b : defender.getCreaturesInPlay()) if (combat.isBlocking(b)) { had = true; break; }
+            if (had) {
+                teamRefused = CombatUtil.validateTeamBlock(combat, defender);
+                for (Card b : defender.getCreaturesInPlay())
+                    for (Card a : new ArrayList<>(combat.getAttackersBlockedBy(b))) combat.removeBlockAssignment(a, b);
+            }
+        } catch (RuntimeException e) {
+            // only a repair
+        }
         List<Card> blockers = new ArrayList<>();
         List<Card> attackers = new ArrayList<>();
         Decider.Options options = new Decider.Options();
@@ -1786,7 +1835,7 @@ public class BridgeController extends PlayerControllerHuman {
         if (options.size() == 0) return;
         if (decider.hasConceded()) return;  // out of the game (QA #7)
 
-        String error = null;
+        String error = teamRefused;
         while (true) {
             String prompt = "Declare blockers (choose none to not block)." + (error == null ? "" : " Last try was invalid: " + error)
                     + (mustBlock.isEmpty() ? "" : " Must block if able: " + String.join(", ", mustBlock.stream().map(Card::getName).toList()) + ".");   // R15 boards-c
@@ -1804,9 +1853,30 @@ public class BridgeController extends PlayerControllerHuman {
             if (error == null) {
                 error = CombatUtil.validateBlocks(combat, defender);   // null = legal
             }
-            if (error == null || decider.hasConceded()) return;
+            // 0.3.3 (hunt variants #1): the team's block as a whole (menace: one blocker isn't enough) when no teammate can
+            // still add a blocker to complete it
+            if (error == null && !teammateCanBlock(combat, defender)) {
+                try { error = CombatUtil.validateTeamBlock(combat, defender); } catch (RuntimeException e) { /* Forge checks it */ }
+            }
+            if (error == null) return;
+            if (decider.hasConceded()) {   // conceded at this very question: no blocks of theirs are left behind
+                for (int id : added) combat.removeBlockAssignment(attackers.get(id), blockers.get(id));
+                return;
+            }
             for (int id : added) combat.removeBlockAssignment(attackers.get(id), blockers.get(id));
         }
+    }
+
+    /** A teammate of defender (not defender) has a creature that could still block one of the attackers. */
+    private static boolean teammateCanBlock(Combat combat, Player defender) {
+        try {
+            for (Player p : defender.getAllies())
+                for (Card c : p.getCreaturesInPlay())
+                    if (!combat.isBlocking(c)) for (Card a : combat.getAttackers()) if (CombatUtil.canBlock(a, c, combat)) return true;
+        } catch (RuntimeException e) {
+            return true;   // unsure: leave it to Forge's team check
+        }
+        return false;
     }
 
     /**

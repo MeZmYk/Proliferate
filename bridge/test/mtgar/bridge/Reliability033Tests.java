@@ -64,6 +64,9 @@ import java.util.List;
  *   attackLimitSaid    combat audit #8: three attackers into Crawlspace are refused with "At most 2 creatures can attack ..."
  *   theirStepTicked    formats audit #9: a step ticked for opponents' turns stops even when nothing looks affordable
  *   titheNoMana        staples audit #8: Smothering Tithe's "Pay {2}?" with nothing to pay with is declined with a note
+ *   teamCombat         hunt variants #1-2 (Team battle freezes): one creature blocking a menace attacker is refused with a reason
+ *                      and "no blocks" then works (also: two creatures, conceding at the block, two players); an ally's
+ *                      Juggernaut or goaded creature doesn't trap your attack (no attack, End turn), your own Juggernaut still must
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -395,6 +398,11 @@ final class Reliability033Tests {
         LiveTests.check(sf == null || !sf.getName().equals("Start // Finish"), "'Start / Fire' is not quietly Start // Finish: " + (sf == null ? null : sf.getName()));
         PaperCard sf2 = DeckImport.find("Start / Sprint", null);
         LiveTests.check(sf2 == null, "'Start / Sprint' (no such second face) is unknown, not Start // ...: " + (sf2 == null ? null : sf2.getName()));
+        // meld cards: either half with the melded name (Brisela is on Gisela's card)
+        for (String half : new String[] { "Bruna, the Fading Light", "Gisela, the Broken Blade" }) {
+            PaperCard m = DeckImport.find(half + " // Brisela, Voice of Nightmares", null);
+            LiveTests.check(m != null && m.getName().startsWith(half), half + " // Brisela, Voice of Nightmares is found: " + (m == null ? null : m.getName()));
+        }
         PaperCard gob = DeckImport.find("Goblin", null);
         LiveTests.check(gob == null || !gob.getName().contains("_"), "a bare 'Goblin' is not '_____ Goblin': " + (gob == null ? null : gob.getName()));
         DeckImport.Result tabbed = DeckImport.parse("tab", "Forest\t10\nIsland\t3\n", false);
@@ -1144,5 +1152,99 @@ final class Reliability033Tests {
         }
         if (notes < 2) dump("tithe", you, 8);
         LiveTests.check(asked == 0 && notes == 2, "two Tithe triggers, no question, two notes: asked=" + asked + " notes=" + notes);
+    }
+
+    private static boolean timedOut(JsonObject r) {
+        return r.has("timedOut") && !r.get("timedOut").isJsonNull() && r.get("timedOut").getAsBoolean();
+    }
+
+    private static final Formats.Spec TEAM = new Formats.Spec("constructed", "team", 0, "random", "random");
+
+    /** A Team battle (You + Ally vs Rival1 + Rival2) on this board; null seats are AIs. */
+    private static JsonObject team(List<String> board, int sec, ScriptPolicy... seats) throws Exception {
+        String[] names = { "You", "Ally", "Rival1", "Rival2" }, decks = { "mono-green.dck", "mono-green.dck", "mono-red.dck", "mono-red.dck" };
+        List<LiveGame.Seat> ss = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            forge.deck.Deck d = forge.deck.io.DeckSerializer.fromFile(LiveGame.deckFile(LiveTests.decksDir(), decks[i]));
+            ss.add(new LiveGame.Seat(names[i], d.getName(), i < seats.length && seats[i] != null ? LiveTests.connect(seats[i]) : null, d));
+        }
+        JsonObject r = LiveGame.play(".", ss, 7, board, forge.game.GameType.Constructed, 0, sec, Shortcuts.Options.OFF, AiStyles.Setup.NONE, TEAM);
+        System.out.println("  result: winner=" + r.get("winner") + " timedOut=" + r.get("timedOut") + " stoppedBy=" + r.get("stoppedBy") + " turns=" + r.get("turns"));
+        return r;
+    }
+
+    private static List<String> teamBoard(String... lines) {
+        List<String> b = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true",
+                "p0life=30", "p1life=30", "p2life=30", "p3life=30", "p0hand=", "p1hand=", "p2hand=", "p3hand=",
+                "p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest", "p1library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest",
+                "p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain", "p3library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain"));
+        for (String l : lines) { String k = l.substring(0, l.indexOf('=') + 1); b.removeIf(x -> x.startsWith(k)); b.add(l); }
+        return b;
+    }
+
+    /** A Bot that has End turn on (sent with every answer). */
+    private static BoardsQaTests.Bot endTurnBot(java.util.function.Function<JsonObject, JsonObject> brain) {
+        return new BoardsQaTests.Bot(brain) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject msg) {
+                JsonObject r = super.onMessage(msg);
+                if (r != null && !r.has("concede")) {
+                    JsonObject st = new JsonObject();
+                    st.addProperty("enabled", true);
+                    st.addProperty("endTurn", true);
+                    r.add("smartStops", st);
+                }
+                return r;
+            }
+        };
+    }
+
+    static void teamCombat() throws Exception {
+        // 1. Rival1 attacks you with Boggart Brute (menace); your Grizzly Bears blocks it alone, then "no blocks"
+        List<String> menace = teamBoard("activeplayer=p2", "p0battlefield=Grizzly Bears;Forest", "p1battlefield=Plains", "p2battlefield=Boggart Brute;Mountain", "p3battlefield=Swamp");
+        String[] said = { null };
+        int[] n = { 0 };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "block")) {
+                if (++n[0] == 1) return BoardsQaTests.pick(d, 0);
+                if (said[0] == null) said[0] = ScriptPolicy.str(d, "prompt");
+                return BoardsQaTests.pick(d);
+            }
+            return d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 2 && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null;
+        });
+        BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "attack") ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "attacks You")) : null);
+        JsonObject r = team(menace, 40, you, null, rival, null);
+        System.out.println("  menace: block questions " + n[0] + ", reason: " + said[0]);
+        LiveTests.check(n[0] >= 2 && n[0] <= 4 && !timedOut(r), "one blocker on a menace attacker: refused and asked again, no freeze: " + n[0]);
+        LiveTests.check(said[0] != null && said[0].contains("Last try was invalid"), "and the reason is shown: " + said[0]);
+        // 1b. conceding at that block question ends your part (no freeze for the others)
+        BoardsQaTests.Bot quitter = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "block") ? (n[0]++ % 2 == 0 ? BoardsQaTests.pick(d, 0) : BoardsQaTests.concede()) : null);
+        BoardsQaTests.Bot rival2 = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "attack") ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "attacks You")) : null);
+        JsonObject rq = team(menace, 40, quitter, null, rival2, null);
+        LiveTests.check(!timedOut(rq), "conceding during the refused block doesn't freeze the game");
+        // 2. your ally has Juggernaut (attacks each combat): "no attacks" from you is accepted; with End turn too
+        for (boolean endTurn : new boolean[] { false, true }) {
+            int[] a = { 0 };
+            java.util.function.Function<JsonObject, JsonObject> brain = d -> {
+                if (BoardsQaTests.is(d, "attack")) { a[0]++; return BoardsQaTests.pick(d); }
+                return d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 1 && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null;
+            };
+            BoardsQaTests.Bot me = endTurn ? endTurnBot(brain) : new BoardsQaTests.Bot(brain);
+            JsonObject ra = team(teamBoard("p0battlefield=Grizzly Bears;Forest", "p1battlefield=Juggernaut;Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"), 40, me, null, null, null);
+            LiveTests.check(a[0] <= 1 && !timedOut(ra), "ally's Juggernaut" + (endTurn ? " with End turn" : "") + ": your attack question is answered once: " + a[0]);
+        }
+        // 3. your OWN Juggernaut must still attack: "no attacks" is refused once, then attacking is accepted
+        int[] o = { 0 };
+        String[] ownSaid = { null };
+        BoardsQaTests.Bot own = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "attack")) {
+                if (++o[0] == 1) return BoardsQaTests.pick(d);
+                ownSaid[0] = ScriptPolicy.str(d, "prompt");
+                return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Juggernaut"));
+            }
+            return d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 1 && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null;
+        });
+        team(teamBoard("p0battlefield=Juggernaut;Forest", "p1battlefield=Grizzly Bears;Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"), 40, own, null, null, null);
+        LiveTests.check(o[0] == 2 && ownSaid[0] != null && ownSaid[0].contains("Last try was invalid"), "your own Juggernaut must still attack: " + o[0] + " / " + ownSaid[0]);
     }
 }
