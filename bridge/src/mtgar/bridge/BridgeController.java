@@ -1572,6 +1572,23 @@ public class BridgeController extends PlayerControllerHuman {
 
     // ------------------------------------------------------------------ combat
 
+    /**
+     * 0.3.3 (combat audit #6: Bob and Cara both have Elspeth, Knight-Errant; one "All -> Elspeth" button, and a click on
+     * Cara's Elspeth attacked Bob's): the table keys the chosen defender by this name, so two card defenders with the same
+     * name get their controller's name added ("Elspeth, Knight-Errant (Cara)"), and the id if that is still the same.
+     */
+    private static String defenderName(Combat combat, GameEntity d) {
+        if (!(d instanceof Card dc)) return d.getName();
+        int same = 0, sameOwner = 0;
+        for (GameEntity o : combat.getDefenders()) {
+            if (!(o instanceof Card oc) || !oc.getName().equals(dc.getName())) continue;
+            same++;
+            if (oc.getController() == dc.getController()) sameOwner++;
+        }
+        if (same <= 1) return d.getName();
+        return dc.getName() + " (" + dc.getController().getName() + (sameOwner > 1 ? ", #" + dc.getId() : "") + ")";
+    }
+
     /** Forge asks: "which creatures attack, and whom?" */
     @Override
     public void declareAttackers(Player attacker, Combat combat) {
@@ -1603,7 +1620,7 @@ public class BridgeController extends PlayerControllerHuman {
                 if (CombatUtil.canAttack(c, d)) {           // Forge decides who may attack whom
                     JsonObject extra = new JsonObject();
                     extra.add("card", ViewJson.card(c, me()));
-                    extra.addProperty("defender", d.getName());
+                    extra.addProperty("defender", defenderName(combat, d));
                     // 0.3.3 (audit: two planeswalkers with the same name, only one could be attacked): which one, by id (the
                     // table already reads defenderId), and the label names it like any card ("... (Opponent, #123)")
                     if (d instanceof Card dc) extra.addProperty("defenderId", dc.getId());

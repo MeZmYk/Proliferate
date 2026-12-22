@@ -1880,22 +1880,45 @@ export function createDecider(ctx) {
     };
     const attackerPool = [...new Map(d.options.map(o => [o.attacker.id, o.attacker])).values()];
     const blockerPool = [...new Map(d.options.map(o => [o.card.id, o.card])).values()];
-    // N15: who dies in each block (simple maths from the board: power vs toughness left, deathtouch, first strike ignored)
+    // N15: who dies in each block (simple maths from the board: power vs toughness left, deathtouch). 0.3.3 (combat audit #7):
+    // first strike and double strike in two damage steps: a creature killed by first-strike damage deals no regular damage
+    // (Hill Giant blocking a 3/3 first striker: only the Giant dies). Damage in one step is simultaneous.
     const kwOf = c => (c?.keywords || []).map(k => String(k).toLowerCase());
     const left = c => Math.max(0, (c?.toughness ?? 0) - (c?.damage || 0));
+    const strikesFirst = c => { const k = kwOf(c); return k.includes('first strike') || k.includes('double strike'); };
+    const strikesRegular = c => { const k = kwOf(c); return !k.includes('first strike') || k.includes('double strike'); };
     const dies = new Set();
     for (const [aid, bl] of blockersOf) {
       const a = ctx.findCard(aid); if (!a) continue;
-      const aPow = Math.max(0, a.power ?? 0), aDt = kwOf(a).includes('deathtouch');
-      let rest = aPow;                                       // the attacker's damage goes to its blockers in order
-      for (const bid of bl) {
-        const b = ctx.findCard(bid); if (!b || kwOf(b).includes('indestructible')) continue;
-        const need = aDt ? 1 : left(b);
-        if (rest >= need && rest > 0) { dies.add(bid); rest -= need; }
-      }
-      const hit = bl.reduce((s, bid) => s + Math.max(0, ctx.findCard(bid)?.power ?? 0), 0);
-      const dt = bl.some(bid => kwOf(ctx.findCard(bid)).includes('deathtouch') && (ctx.findCard(bid)?.power ?? 0) > 0);
-      if (!kwOf(a).includes('indestructible') && (hit >= left(a) && hit > 0 || dt)) dies.add(aid);
+      const aPow = Math.max(0, a.power ?? 0), aDt = kwOf(a).includes('deathtouch'), aInd = kwOf(a).includes('indestructible');
+      const bLeft = new Map(bl.map(bid => [bid, left(ctx.findCard(bid))]));
+      let aTaken = 0, aDt2 = false, aDead = false;
+      const step = first => {
+        const deadBefore = new Set(dies);
+        const aHits = !aDead && (first ? strikesFirst(a) : strikesRegular(a));
+        // the blockers alive at the start of the step deal their damage (simultaneously with the attacker's)
+        for (const bid of bl) {
+          const b = ctx.findCard(bid); if (!b || deadBefore.has(bid)) continue;
+          if (!(first ? strikesFirst(b) : strikesRegular(b))) continue;
+          const pw = Math.max(0, b.power ?? 0);
+          aTaken += pw;
+          if (pw > 0 && kwOf(b).includes('deathtouch')) aDt2 = true;
+        }
+        if (aHits) {
+          let rest = aPow;                                     // the attacker's damage goes to its blockers in order
+          for (const bid of bl) {
+            const b = ctx.findCard(bid); if (!b || deadBefore.has(bid) || rest <= 0) continue;
+            if (kwOf(b).includes('indestructible')) continue;
+            const need = aDt ? 1 : bLeft.get(bid);
+            if (rest >= need) { dies.add(bid); rest -= need; } else { bLeft.set(bid, bLeft.get(bid) - rest); rest = 0; }
+          }
+        }
+        if (!aInd && ((aTaken >= left(a) && aTaken > 0) || aDt2)) aDead = true;
+      };
+      const anyFirst = strikesFirst(a) || bl.some(bid => strikesFirst(ctx.findCard(bid)));
+      if (anyFirst) step(true);
+      step(false);
+      if (aDead) dies.add(aid);
     }
     for (const id of dies) { const e = cardEl(id); if (e) mark(e, 'tw-willdie'); }
     // R18 attack: blockers from one stack on the same attacker share a chip ("Slug Token ×3 → Craw Wurm ☠ all 3 die")

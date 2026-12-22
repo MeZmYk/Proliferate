@@ -58,6 +58,8 @@ import java.util.List;
  *                      rounds run on the server and stop by themselves
  *   comboOpponents     review of CycleRepeat: with opponents named Opponent 1, 2 and 3, pinging them in no set order is no combo; pinging
  *                      Opponent 2 every time is, and the repeat keeps hitting only Opponent 2
+ *   samePlaneswalker   combat audit #6: Opponent 1 and Opponent 2 both have Elspeth, Knight-Errant: two defenders with their own names,
+ *                      and attacking Opponent 2's hits hers only
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -1020,5 +1022,45 @@ final class Reliability033Tests {
                 LiveTests.check(life[2] == 14 && life[1] == 20 && life[3] == 20, "3 by hand + 3 repeated, all at Opponent 2: " + life[1] + "/" + life[2] + "/" + life[3]);
             }
         }
+    }
+
+    static void samePlaneswalker() throws Exception {
+        List<String> sc = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true",
+                "p0life=20", "p0hand=", "p0battlefield=Hill Giant;Mountain",
+                "p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain"));
+        for (int i = 1; i <= 2; i++) {
+            sc.add("p" + i + "life=20"); sc.add("p" + i + "hand="); sc.add("p" + i + "battlefield=Elspeth, Knight-Errant|Counters:LOYALTY=4;Plains");
+            sc.add("p" + i + "library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains");
+        }
+        List<String> defs = new ArrayList<>();
+        JsonObject[] after = { null };
+        BoardsQaTests.Bot me = new BoardsQaTests.Bot(d -> {
+            if (d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 1 && after[0] == null) after[0] = d.getAsJsonObject("state");   // the first board after your attack
+            if (BoardsQaTests.is(d, "priority") && d.getAsJsonObject("state").get("turn").getAsInt() > 1) return BoardsQaTests.concede();
+            if (BoardsQaTests.is(d, "attack")) {
+                for (var e : d.getAsJsonArray("options")) {
+                    String def = ScriptPolicy.str(e.getAsJsonObject(), "defender");
+                    if (!defs.contains(def)) defs.add(def);
+                }
+                for (var e : d.getAsJsonArray("options"))
+                    if (ScriptPolicy.str(e.getAsJsonObject(), "defender").equals("Elspeth, Knight-Errant (Opponent 2)")) return BoardsQaTests.pick(d, e.getAsJsonObject().get("id").getAsInt());
+            }
+            return null;
+        });
+        BoardsQaTests.play(sc, 40, new BoardsQaTests.S("You", me), new BoardsQaTests.S("Opponent 1", null), new BoardsQaTests.S("Opponent 2", null));
+        System.out.println("  defenders: " + defs);
+        LiveTests.check(defs.contains("Elspeth, Knight-Errant (Opponent 1)") && defs.contains("Elspeth, Knight-Errant (Opponent 2)"), "two Elspeths, two defenders: " + defs);
+        int[] loyalty = new int[3];
+        for (int i = 1; i <= 2; i++) {
+            JsonObject pl = BoardsQaTests.player(after[0] != null ? after[0] : me.lastState, "Opponent " + i);
+            loyalty[i] = -1;
+            if (pl != null) for (var c : pl.getAsJsonArray("battlefield")) {
+                JsonObject co = c.getAsJsonObject();
+                if (ScriptPolicy.str(co, "name").startsWith("Elspeth")) loyalty[i] = co.has("loyalty") ? co.get("loyalty").getAsInt() : co.has("counters") && co.getAsJsonObject("counters").has("LOYALTY") ? co.getAsJsonObject("counters").get("LOYALTY").getAsInt() : -2;
+            }
+        }
+        System.out.println("  loyalty: Opponent 1 " + loyalty[1] + ", Opponent 2 " + loyalty[2]);
+        // the AIs may use their Elspeth (+1) on their own turns: compare the two (Opponent 2's took the Hill Giant's 3)
+        LiveTests.check(loyalty[1] >= 4 && loyalty[2] >= 0 && loyalty[2] <= loyalty[1] - 2, "the attack hit Opponent 2's Elspeth only: " + loyalty[1] + " / " + loyalty[2]);
     }
 }
