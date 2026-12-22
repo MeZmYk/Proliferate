@@ -238,7 +238,7 @@ export function makeDeckEditor(root, opts = {}) {
 // textarea. Every change is made to the TEXT of the list (the textarea stays the one source of truth) and is announced
 // with an "input" event, so the live check, the Deck Lab's draft and Save work exactly as when typing. Hidden on every
 // layout but a phone (mobile.css .m-ed).
-const HEADER = /^\s*(\/\/\s*)?(commander|commanders|deck|main ?deck|mainboard|main|sideboard|side|companion|maybeboard|maybe|considering|tokens?)\s*:?\s*(\(\d+\))?\s*$/i;
+const HEADER = /^\s*(\/\/\s*)?(commander|commanders|oathbreakers?|signature\s+spells?|deck|main ?deck|mainboard|main|sideboard|side|companion|maybeboard|maybe|considering|tokens?)\s*:?\s*(\(\d+\))?\s*$/i;
 const LINE = /^\s*(\d+)\s*[xX]?\s+(.+?)\s*$/;
 /** One text line: {count, name} for a card line, {header} for a section heading, null for blanks and comments. */
 function parseLine(s) {
@@ -284,7 +284,7 @@ export function markCommanders(text, names, serverLines = null) {
   const explicit = cur.length > 0;
   if (!explicit) cur = implicitCommanders(ents, byLine.size > 0);
   if (cur.length === want.length && cur.every(e => isPick(e.name)) && want.every(w => cur.some(e => same(w, e.name)))) return text;
-  const cmdHead = bare.findIndex(l => /^commanders?$/.test(headerOf(l) || ''));
+  const cmdHead = bare.findIndex(l => /^(commanders?|oathbreakers?)$/.test(headerOf(l) || ''));
   const style = (explicit && (cur.find(e => e.mark) || {}).mark) || 'cmdr';
   const out = bare.slice(), drop = new Set(), before = new Map(), after = new Map(), toMain = [], toCmd = [];
   const add = (m, i, l) => { if (!m.has(i)) m.set(i, []); m.get(i).push(l); };
@@ -354,10 +354,12 @@ const sameCard = (a, b) => { const [x, y] = [a, b].map(s => String(s).trim().toL
 export const pickLost = names => `The list does not name ${(names || []).filter(Boolean).join(' and ')} as commander. Put it under a "Commander" line in the list, then save again.`;
 
 // The importer's own reading of a list (DeckImport.parse): its patterns, in the same order.
+// 0.3.3: an Oathbreaker list's own headings ("Oathbreaker", "Signature Spell") are its Commander section
 // 0.2.4 import audit: kept in step with DeckImport.HEADER (Main Deck, Partner / Background, Unfinity sections)
-const IMP_HEADER = /^(?:\/\/\s*)?\[?(commanders?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\]?\s*:?\s*(?:\(\d+\))?$/i;   // 0.3.3: "[Commander]" too (DeckImport)
+const IMP_HEADER = /^(?:\/\/\s*)?\[?(commanders?|oathbreakers?|signature\s+spells?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\]?\s*:?\s*(?:\(\d+\))?$/i;   // 0.3.3: "[Commander]" too (DeckImport)
 const IMP_CATEGORY = /^(?:\/\/\s*)?(creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|spells?|other|nonland|non-land)\s*:?\s*(?:\(\d+\))?$/i;
 const IMP_GROUP = /^([A-Za-z][A-Za-z0-9 &/,'+-]{0,40}?)\s*\((\d{1,3})\)$/;
+const IMP_COUNT = /^(?:[xX]\s?)?(\d+)\s*[xX]?\s+(.+)$/;
 const IMP_BULLET = /^[-*•·▪●–]\s+/;
 const IMP_DIVIDER = /^[-=_*~—─]{2,}$/;
 const IMP_URL = /^(?:https?:\/\/|www\.)\S*$/i;
@@ -369,8 +371,10 @@ function cmdMark(s) { return /\*CMDR\*/.test(s) ? 'cmdr' : /\[(?:[^\]]*,)?\s*[Cc
 function scanList(lines) {
   const out = [];
   let sawHeader = false, sec = 'main', companion = false, block = 0, blockHasCards = false, cmdCards = false;
+  // as DeckImport: "Signature Spells" is also a card, so in a list without counts the bare name is that card
+  const clean = lines.map(impClean), counts = clean.filter(l => IMP_COUNT.test(l)).length > clean.filter(l => IMP_GROUP.test(l)).length;
   lines.forEach((raw, i) => {
-    let line = impClean(raw);
+    let line = clean[i];
     if (!line) {
       if (!sawHeader && blockHasCards) { block++; blockHasCards = false; }
       else if (sec === 'commander' && cmdCards) sec = 'main';
@@ -385,12 +389,12 @@ function scanList(lines) {
     if (IMP_DIVIDER.test(line) || IMP_URL.test(line) || line.startsWith('<')) return;   // (an MTGO .dek XML line is left alone)
     if (!category) category = IMP_GROUP.test(line) && !IMP_HEADER.test(line);
     if (category) { sawHeader = true; if (sec === 'commander') sec = 'main'; return; }
-    const h = IMP_HEADER.exec(line);
+    const h = counts || !/^signature spells$/i.test(line) ? IMP_HEADER.exec(line) : null;
     if (h) {
       sawHeader = true;
       const w = h[1].toLowerCase();
       companion = w.startsWith('companion');
-      sec = /^(commander|partner|background)/.test(w) ? 'commander' : w.startsWith('side') || companion ? 'side' : /^(maybe|consider|token|attraction|sticker|contraption)/.test(w) ? null : 'main';
+      sec = /^(commander|partner|background|oathbreaker|signature)/.test(w) ? 'commander' : w.startsWith('side') || companion ? 'side' : /^(maybe|consider|token|attraction|sticker|contraption)/.test(w) ? null : 'main';
       return;
     }
     if (sec == null) return;
@@ -398,7 +402,7 @@ function scanList(lines) {
     if (/^SB:/i.test(line)) { sb = true; line = line.slice(3).trim(); if (!line) return; }
     if (line.includes('{noDeck}')) return;
     let count = 1, rest = line;
-    const c = /^(?:[xX]\s?)?(\d+)\s*[xX]?\s+(.+)$/.exec(line);   // 0.3.3: "x1 Omnath" too (DeckImport reads it)
+    const c = IMP_COUNT.exec(line);   // 0.3.3: "x1 Omnath" too (DeckImport reads it)
     if (c) { if (c[1].length > 3) return; count = +c[1]; rest = c[2]; }
     else { const t = /^(.+?)\s+\(?[xX]\s?(\d{1,3})\)?$/.exec(line); if (t) { count = +t[2]; rest = t[1]; } }
     if (rest.indexOf('\t') > 0) { const cols = rest.split(/\t+/); rest = cols[0].trim() + (cols.length > 1 && /^[A-Za-z0-9]{2,6}$/.test(cols[1].trim()) ? ' (' + cols[1].trim() + ')' : ''); }
