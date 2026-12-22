@@ -176,7 +176,7 @@ final class LeaveTests {
                     @com.google.common.eventbus.Subscribe public void on(forge.game.event.GameEventTurnPhase e) { moves.incrementAndGet(); }
                     @com.google.common.eventbus.Subscribe public void on(forge.game.event.GameEventSpellResolved e) { moves.incrementAndGet(); }
                 });
-                int now = watched == null ? -1 : watched.getPhaseHandler().getTurn();
+                int now = watched == null || watched.getPhaseHandler() == null ? -1 : watched.getPhaseHandler().getTurn();   // seen from outside while it is still being made: no turn yet
                 if (now != turn) pace.append(pace.length() == 0 ? "" : ", ").append(turn = now).append(" at ").append((System.currentTimeMillis() - t0) / 100 / 10.0).append(" s");
                 if (moves.get() != last) { last = moves.get(); since = System.currentTimeMillis(); }
             }
