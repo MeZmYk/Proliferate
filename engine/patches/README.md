@@ -103,3 +103,6 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   same order. `ChangeZoneAllAi` (mass bounce and exile) has the same gap and is unchanged. Tests: `LiveTests huntAllyWrath
   huntWipeNoTeams` (bridge/test/mtgar/bridge/HuntCardsTests.java). Plain Java; the desktop jar and the Android build need
   the class `forge/ai/ability/DestroyAllAi.class`.
+- `forge-game/.../ability/effects/DiscoverEffect.java` (0.3.3, bug hunt batch 2 #19): a discovered card you chose to cast
+  but that can't be cast (Counterspell with an empty stack) goes to your hand instead of staying in exile (CR 701.57a).
+  Test: `LiveTests huntDiscover` (HuntCardsTests.java). Plain Java; class `forge/game/ability/effects/DiscoverEffect.class`.
