@@ -194,7 +194,7 @@ export function renderTest(body, ctx) {
     let r;
     try { r = await api.testHistory(); } catch (e) { list.innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; return; }
     if (!alive) return;
-    const runs = (r && r.runs) || [];
+    const runs = ((r && r.runs) || []).filter(run => !(run.kind === 'tournament' && !run.games && run.status !== 'running'));   // 0.3.3 (hunt): a tournament stopped before any game ended has nothing to show
     if (!runs.length) { list.innerHTML = '<p class="small dim">No runs yet.</p>'; return; }
     list.innerHTML = '';
     for (const run of runs) {

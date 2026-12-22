@@ -135,8 +135,8 @@ export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true
   });
 }
 
-export async function confirmDialog(title, text, okLabel = 'OK', kind = 'primary') {
-  const r = await dialog({ title, body: `<p>${esc(text)}</p>`, buttons: [{ label: 'Cancel', value: false }, { label: okLabel, value: true, kind }] });
+export async function confirmDialog(title, text, okLabel = 'OK', kind = 'primary', noLabel = 'Cancel') {
+  const r = await dialog({ title, body: `<p>${esc(text)}</p>`, buttons: [{ label: noLabel, value: false }, { label: okLabel, value: true, kind }] });
   return !!(r && r.value);
 }
 
