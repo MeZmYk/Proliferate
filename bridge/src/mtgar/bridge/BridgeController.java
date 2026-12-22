@@ -468,10 +468,16 @@ public class BridgeController extends PlayerControllerHuman {
         try { if (max == 1 && cost != null && !cost.canPay(sa, player, false)) return 0; } catch (RuntimeException e) { /* ask */ }
         // 0.3.3 (channel review): Harmonize's "Tap creature?" comes after our own question (chooseNumber), which already
         // offered only creatures that can tap: "Don't tap" (power 0) is no, a creature picked there is yes
+        // Only Harmonize's own cost ("tapXType<1/Creature.powerEQn>"): a Casualty or Conspire on the same spell is still asked.
         if (max == 1 && sa != null && sa.isHarmonize() && cost != null) {
             try {
-                for (forge.game.cost.CostPart part : cost.getCostParts()) if (String.valueOf(part.getType()).contains("powerEQ0")) return 0;
-                return cost.canPay(sa, player, false) ? 1 : 0;
+                String harmonize = null;
+                for (forge.game.cost.CostPart part : cost.getCostParts())
+                    if (String.valueOf(part.getType()).contains("powerEQ")) harmonize = String.valueOf(part.getType());
+                if (harmonize != null) {
+                    if (harmonize.contains("powerEQ0")) return 0;
+                    return cost.canPay(sa, player, false) ? 1 : 0;
+                }
             }
             catch (RuntimeException e) { /* ask */ }
         }

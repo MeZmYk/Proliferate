@@ -997,6 +997,14 @@ final class Reliability033Tests {
         LiveTests.check(CycleRepeat.lifeCostOf(new int[] { 20, 17, 19, 19, 16, 18, 18, 15, 17 }, 3) == 3, "a -3 +2 round costs 3 at its lowest: "
                 + CycleRepeat.lifeCostOf(new int[] { 20, 17, 19, 19, 16, 18, 18, 15, 17 }, 3));
         LiveTests.check(CycleRepeat.lifeCostOf(new int[] { 20, 20, 20, 20, 20, 20 }, 2) == 0, "no life lost: 0");
+        // review of 1a93dda: a carried life cost (0, from a combo that cost nothing) doesn't hide a different combo played by
+        // hand after it: three rounds of 2 steps that lose 2 each cost 2
+        String[][] other = new String[6][];
+        int[] lives = new int[6];
+        for (int i = 0; i < 6; i++) { other[i] = new String[] { "x" + (i % 2), "y" + (i % 2), i % 2 == 0 ? "act" : "" }; lives[i] = 20 - 2 * (i / 2) - (i % 2 == 1 ? 2 : 0); }
+        int cost = CycleRepeat.lifeCostAfter(0, 9, 3, other, lives);
+        LiveTests.check(cost == 2, "after the rebuilt rounds of a free combo, a combo that loses 2 a round costs 2: " + cost);
+        LiveTests.check(CycleRepeat.lifeCostAfter(0, 9, 3, new String[0][], new int[0]) == 0, "the rebuilt rounds alone keep their carried cost (0)");
         // review #5: typed numbers compared exactly
         JsonObject n5 = new JsonObject(), n6 = new JsonObject();
         n5.addProperty("number", 5); n6.addProperty("number", 6);

@@ -151,15 +151,7 @@ final class CycleRepeat {
         if (c != null && c.has("decline")) declined = true;
         Step s = stepOf(kind, q, reply, me);
         if (s == null) { reset(); return; }
-        if (steps.size() >= MAX_STEPS) steps.remove(0);
-        steps.add(s);
-        int lenBefore = cycleLen;
-        cycleLen = detect();
-        if (c != null && c.has("n") && lenBefore > 0 && cycleLen == 0 && plan == null) {
-            // the reply was the first answer of the next round: the cycle is the one offered, now shifted by one answer
-            cycleLen = lenBefore;
-        }
-        if (c == null || !c.has("n") || plan != null || cycleLen == 0) return;
+        if (record(s, c != null && c.has("n"))) return;
         int n = Math.max(1, Math.min(CAP, intOf(c.get("n"), 10)));
         // the offered cycle starts with the answer just given: the plan goes on from its second answer
         List<Step> rec = steps.subList(steps.size() - 1 - cycleLen, steps.size() - 1);
@@ -174,6 +166,46 @@ final class CycleRepeat {
         stopRequested = false;
         plan = p;
         decider.send(progress(p, true, null));
+    }
+
+    /**
+     * Add one answer to the record and look for a cycle. accept: the reply accepted the offer. Returns true when no plan
+     * starts here (a plain answer). 0.3.3 (review): the rounds rebuilt after "Repeated N times" (and their carried life
+     * cost) only stand for that offer: an answer by hand instead drops them, so a different combo (or the same one played
+     * on by hand) is judged on its own real rounds.
+     */
+    private boolean record(Step s, boolean accept) {
+        if (rebuilt > 0 && !accept) {
+            steps.subList(0, Math.min(rebuilt, steps.size())).clear();
+            rebuilt = 0;
+            carriedLifeCost = -1;
+            cycleLen = 0;
+        }
+        if (steps.size() >= MAX_STEPS) { steps.remove(0); if (rebuilt > 0) rebuilt--; }
+        steps.add(s);
+        int lenBefore = cycleLen;
+        cycleLen = detect();
+        if (accept && lenBefore > 0 && cycleLen == 0 && plan == null) {
+            // the reply was the first answer of the next round: the cycle is the one offered, now shifted by one answer
+            cycleLen = lenBefore;
+        }
+        return !accept || plan != null || cycleLen == 0;
+    }
+
+    private int rebuilt = 0;   // how many steps at the front of `steps` are rebuilt rounds (see end())
+
+    /** Tests: a fresh record of these answers (q, a, act, life), each one a resolved step; returns lifeCost() after them. */
+    static int lifeCostAfter(int carried, int rebuiltSteps, int cycle, String[][] answers, int[] lives) {
+        CycleRepeat r = new CycleRepeat(null);
+        for (int i = 0; i < rebuiltSteps; i++) r.steps.add(new Step("q" + (i % cycle), "a" + (i % cycle), new JsonObject(), List.of(), List.of(), List.of(), i % cycle == 0, i, 20));
+        r.rebuilt = rebuiltSteps;
+        r.cycleLen = rebuiltSteps > 0 ? cycle : 0;
+        r.carriedLifeCost = carried;
+        for (int i = 0; i < answers.length; i++) {
+            r.resolvedTick = 1000 + i;
+            r.record(new Step(answers[i][0], answers[i][1], new JsonObject(), List.of(), List.of(), List.of(), "act".equals(answers[i][2]), r.resolvedTick, lives[i]), false);
+        }
+        return r.lifeCost();
     }
 
     // ---------------------------------------------------------------- detection
@@ -237,7 +269,7 @@ final class CycleRepeat {
 
     private int carriedLifeCost = -1;   // >= 0: the rebuilt rounds' life cost (see lifeCost)
 
-    private void reset() { steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; }
+    private void reset() { steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; rebuilt = 0; }
 
     private void end(String reason) {
         Plan p = plan;
@@ -246,12 +278,14 @@ final class CycleRepeat {
         stopRequested = false;
         steps.clear();
         cycleLen = 0;
+        rebuilt = 0;
         // N rounds done at a round's start: the same combo is offered again at once ("Repeat 10 more"); after any other stop
         // the player answers by hand and three new rounds are needed
         carriedLifeCost = -1;
         if (p.pos == 0 && p.rounds >= p.limit && p.limit < CAP) {
             for (int r = 0; r < ROUNDS; r++) steps.addAll(p.cycle);
             cycleLen = p.cycle.size();
+            rebuilt = steps.size();
             carriedLifeCost = p.lifeCost;   // 0.3.3 (review): the next "Repeat" keeps the real figure
         }
         decider.send(progress(p, false, reason));
