@@ -5,6 +5,8 @@
 #   smoke  (macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
 #          the app starts, serves its pages (checked in headless Chrome), the Deck Lab bracket check, a game against
 #          1 AI, the app window opened like a user opens the app, and Quit.
+# Short run (2026-12-22): started by hand with names of tests in "only", it builds what they need, runs just those (once, no
+#   second try) and is red when one fails or does not exist. It makes no .dmg, so release.yml can't take it for a full run.
 # Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
 # (docs/MAC.md "Signing later"); without them the app is ad-hoc signed and macOS asks once to allow it.
 name: Mac app
@@ -14,12 +16,18 @@ on:
     branches: ['app/macos']
     paths-ignore: ['site/**', 'docs/**', '**.md']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Short run: names of tests, with spaces between them. Only those run: no package, no smoke test. Empty = everything'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.ref }}
+  group: mac-${{ github.ref }}${{ inputs.only != '' && '-only' || '' }}   # a short run never stops a full one
   cancel-in-progress: true
 
 jobs:
@@ -42,6 +50,7 @@ jobs:
 
       - name: Java 17 for Intel (only its jmods, for the x64 runtime; same version)
         id: jdk-x64
+        if: ${{ inputs.only == '' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -100,6 +109,7 @@ jobs:
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
 
       - name: Build the bridge, pack the cards, run the rules test suite (on macOS)
+        if: ${{ inputs.only == '' }}
         run: |
           set +e
           java bridge/Launcher.java test 2>&1 | tee live-tests.txt
@@ -118,13 +128,34 @@ jobs:
           jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
           java -cp "bridge/build:$jar" mtgar.bridge.UpdateTests
 
+      - name: Short run, only the named tests
+        if: ${{ inputs.only != '' }}
+        env:
+          ONLY: ${{ inputs.only }}   # typed by a person: only ever read as a variable, never part of the script
+        run: |
+          bad="$(printf '%s' "$ONLY" | LC_ALL=C tr -d 'A-Za-z0-9_ '; echo x)"
+          if [ "$bad" != x ]; then echo "Only letters, digits, _ and spaces are allowed in the names"; exit 1; fi
+          set -- $ONLY
+          if [ $# = 0 ]; then echo "No test was named"; exit 1; fi
+          echo "Only these $# tests: $*"
+          set +e
+          java bridge/Launcher.java test "$@" 2>&1 | tee live-tests.txt
+          code=${PIPESTATUS[0]}
+          # a name that does not exist runs nothing and "passes": every name must have its own PASS line
+          for t in "$@"; do
+            if ! grep -qE "^PASS $t( |$)" live-tests.txt; then echo "NOT PASSED: $t"; code=1; fi
+          done
+          exit $code
+
       - name: Package the Mac app (tools/package-mac.sh)
+        if: ${{ inputs.only == '' }}
         env:
           JDK_ARM64: ${{ steps.jdk.outputs.path }}
           JDK_X64: ${{ steps.jdk-x64.outputs.path }}
         run: bash tools/package-mac.sh
 
       - name: Upload the disk image
+        if: ${{ inputs.only == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Proliferate-${{ env.VERSION }}-mac
@@ -144,6 +175,7 @@ jobs:
 
   smoke:
     needs: build
+    if: ${{ inputs.only == '' }}
     strategy:
       fail-fast: false
       matrix:
