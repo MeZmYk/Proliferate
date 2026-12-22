@@ -841,7 +841,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         ctx.decision = m;
         ctx.decisionAt = performance.now();   // 0.3.3: see decide.js primary() (one press never answers two questions)
         if (!decide.autoAnswer(m)) {
-          ctx.metrics.asked++; awayReport(); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision();
+          ctx.metrics.asked++; awayReport(); clearTheView(m); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision();
           sfx.decision(m);   // R6 audio: soft cue when the table stops for you
           if (ctx.decision === m) decide.replayQueued();      // R2-14: a click or Space from the gap before it
         }
@@ -877,6 +877,19 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // R26 loops: a loop repeating for you on the server (counter + Stop in the dock), or why it stopped (a quiet log line)
       case 'loop': decide.onLoop(m); if (!m.running && m.reason) addLog([{ text: `${m.source}: repeated ${m.done}× (${m.reason})`, quiet: true }], ctx.state); break;
     }
+  }
+
+  /**
+   * 0.3.3 (split B #67): a question that arrived while a graveyard, exile or a whole board was open stayed hidden behind it
+   * and the game looked frozen: the viewer closes, and so does the settings drawer, which covered the right third of a
+   * question window. (A plain "your priority" stop leaves both: nothing waits behind them that needs reading.) The hover
+   * preview goes too: the card under a still mouse kept covering what you aim at.
+   */
+  function clearTheView(d) {
+    if (d.kind === 'priority') return;
+    inspect.hide();
+    if (inspect.viewing) closeBoard();
+    if (!['target', 'attack', 'block', 'payMana'].includes(d.kind)) $('.tw-settings').hidden = true;
   }
 
   /** A new game at the same table (Rematch): forget every per-game thing (QA #3, #8). */
