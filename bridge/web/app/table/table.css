@@ -406,6 +406,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-stat-cdmg .tw-ic { color: var(--t-attack); }
 /* R19 rules (#11): "Next draw: Timely Ward" by your library while you know its top card (only in your own view) */
 .tw-stat.tw-nextdraw { order: 99; flex: 1 1 100%; max-width: 100%; min-width: 0; height: 22px; gap: 5px; font-size: 12px; font-weight: 600; border-style: dashed; border-color: color-mix(in srgb, var(--t-accent) 45%, var(--t-line)); cursor: help; }
+.tw-stat.tw-topcard { max-width: 170px; min-width: 0; gap: 4px; border-style: dashed; }
+.tw-stat.tw-topcard b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
 .tw-stat.tw-nextdraw b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--t-accent); }
 
 /* command zone */

@@ -2079,18 +2079,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // the combat damage your commander(s) dealt this player, on their panel (it was only on the game log)
       const dmgFromMe = (p.commanderDamage || []).filter(d => d.owner === ctx.me && d.damage);
       const stats = panel.querySelector('.tw-opp-stats');
-      const sig = [p.handSize, p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(dmgToMe), JSON.stringify(dmgFromMe), JSON.stringify(p.counters || {}), Array.isArray(p.hand)].join('|');
+      const sig = [p.handSize, p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(dmgToMe), JSON.stringify(dmgFromMe), JSON.stringify(p.counters || {}), Array.isArray(p.hand), p.topCard ? `${p.topCard.id}/${p.topCard.name}` : ''].join('|');
       if (stats._sig !== sig) {
         stats._sig = sig;
         // R15 table-polish (boards-c C-8): while you control this player's turn (Mindslaver) their hand is yours to see
         stats.innerHTML = (Array.isArray(p.hand) ? `<button class="tw-stat tw-zone" data-zone="hand" data-tip="${p.handRevealed ? 'Show all hands is on' : p.handSeen ? 'Revealed to you by a card' : 'You control this turn'}: click to see ${esc(p.name)}'s hand">${icon('hand')}${p.handSize ?? p.hand.length}</button>` : `<span class="tw-stat" data-tip="Cards in ${esc(p.name)}'s hand: ${p.handSize ?? 0}">${icon('hand')}${p.handSize ?? 0}</span>`)
           + `<span class="tw-stat" data-zone="library" data-tip="${esc(p.name)}'s library: ${nCards(p.librarySize ?? 0)} left to draw">${icon('library')}${p.librarySize ?? 0}</span>`
+          // 0.3.3: the top card of their library, only while you may see it (the server sends it only then)
+          + (p.topCard?.name ? `<span class="tw-stat tw-topcard" title="${esc(`The top card of ${p.name}'s library: ${p.topCard.name}`)}"><small>Top:</small> <b>${esc(p.topCard.name)}</b></span>` : '')
           + `<button class="tw-stat tw-zone" data-zone="graveyard" data-tip="${esc(p.name)}'s graveyard: ${nCards(p.graveyard?.length ?? 0)}. Click to see them.">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
           + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" data-tip="${esc(p.name)}'s exile: ${nCards(p.exile?.length ?? 0)}. Click to see them.">${icon('exile')}${p.exile?.length ?? 0}</button>`
           + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on ${esc(p.name)}: ${p.poison}. ${ctx.poisonMax() === 15 ? 'Fifteen or more and their team loses.' : 'Ten or more and they lose.'}">${icon('poison')}${p.poison}</span>` : '')
           + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" data-tip="${esc(k)} counters on ${esc(p.name)}: ${v}">${esc(k)} ${v}</span>`).join('')
           + dmgFromMe.map(d => `<span class="tw-stat tw-stat-cdmg tw-stat-cdmg-out ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Your commander ${esc(d.commander)} has dealt ${esc(p.name)} ${d.damage} commander damage. 21 from one commander and they lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('')
           + dmgToMe.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Commander damage: ${esc(d.commander)} (${esc(p.name)}'s commander) has dealt you ${d.damage}. 21 from one commander and you lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
+        { const tc = stats.querySelector('.tw-topcard'); if (tc) { tc._card = p.topCard; ctx.bindInspect(tc); } }
         stats.querySelectorAll('.tw-zone').forEach(b => b.onclick = ev => { ev.stopPropagation(); const pl = ctx.player(p.name); inspect.openZone(`${p.name}'s ${b.dataset.zone}`, pl?.[b.dataset.zone] || []); });
       }
       { const zc = zoomChip(panel, p.name); if (stats.lastChild !== zc) stats.append(zc); }   // R23 table2: board overview (phones, crowded boards)
@@ -2185,7 +2188,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return roles.m.get(id) || '';
   }
   // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
-  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
+  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
   function pileKey(c, paying) {
     if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}`;
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others

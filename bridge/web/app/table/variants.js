@@ -41,8 +41,11 @@ export function createVariants(ctx, root) {
     const d = ctx.decision;
     if (!d || d.kind !== 'priority') return null;
     // every player has a "Planar Dice" effect in the command zone (Forge lets any of them be used); prefer your own
-    const dice = (d.options || []).filter(o => (o.card && o.card.name === 'Planar Dice') || /Planar Dice/i.test(o.label || ''));
-    return dice.find(o => (o.label || '').includes(`(${ctx.me},`)) || dice[0] || null;
+    const dice = (d.options || []).filter(o => (o.card && o.card.name === 'Planar Dice') || /Planar Dice|^Roll the planar die\b/i.test(o.label || ''));
+    // 0.3.3: the label was "Activate Planar Dice (You, #598): ..." and is now "Roll the planar die ({1})", without a name: the
+    // server lists only your own, so what is left once another player's named die is out is yours
+    const others = (ctx.state?.players || []).filter(p => p.name !== ctx.me).map(p => `(${p.name},`);
+    return dice.find(o => (o.label || '').includes(`(${ctx.me},`)) || dice.find(o => !others.some(n => (o.label || '').includes(n))) || null;
   }
 
   function roll() {

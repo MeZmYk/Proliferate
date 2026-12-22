@@ -22,6 +22,9 @@ const SVG = {
 };
 // 0.3.3 (split B #15): Storied's enduring story: an open book
 SVG.story = '<path d="M12 6.6C10 5 7.2 4.4 3.6 4.6v13.2c3.6-.2 6.4.4 8.4 2 2-1.6 4.8-2.2 8.4-2V4.6C16.8 4.4 14 5 12 6.6z"/><path d="M12 6.6v13.2"/>';
+// 0.3.3: a shield (damage prevented, protection) and a heart held in place (life can't change)
+SVG.guard = '<path d="M12 3.2l7 2.6v5.4c0 4.4-2.8 7.6-7 9.6-4.2-2-7-5.2-7-9.6V5.8z"/>';
+SVG.lifelock = '<path d="M12 20C6.4 15.8 3.6 12.8 3.6 9.3A4.3 4.3 0 0 1 12 7.8a4.3 4.3 0 0 1 8.4 1.5c0 3.5-2.8 6.5-8.4 10.7z"/><path d="M4 20.4 20 3.6"/>';
 const svg = k => `<svg class="tw-ic tw-mark-ic" viewBox="0 0 24 24" aria-hidden="true">${SVG[k] || ''}</svg>`;
 
 /** The Ring's abilities by level (one line each, shortened), for the tooltip. */
@@ -66,6 +69,12 @@ export function marksOf(p) {
   if (s.experience) out.push({ key: 'experience', badge: s.experience, title: `${n(s.experience, 'experience counter', 'experience counters')}: some cards grow stronger with them.` });
   if (s.rad) out.push({ key: 'rad', badge: s.rad, cls: 'tw-mark-bad', title: `${n(s.rad, 'rad counter', 'rad counters')}: at the start of their main phase they mill that many; each nonland milled costs 1 life and 1 rad counter.` });
   if (s.tickets) out.push({ key: 'tickets', badge: s.tickets, title: `${n(s.tickets, 'ticket counter', 'ticket counters')}: spent on Attractions and similar effects.` });
+  // 0.3.3: prevention, protection and life that can't change (server fields on the player, absent on older servers)
+  const kw = Array.isArray(p?.keywords) ? p.keywords.filter(k => typeof k === 'string' && k) : [];
+  const guard = [...(p?.preventNext > 0 ? [`The next ${p.preventNext} damage to them is prevented`] : []), ...kw];
+  if (guard.length) out.push({ key: 'guard', badge: p.preventNext > 0 ? p.preventNext : null, title: guard.join('. ') + '.' });
+  const cant = Array.isArray(p?.lifeCant) ? ['lose', 'gain'].filter(x => p.lifeCant.includes(x)) : [];
+  if (cant.length) out.push({ key: 'lifelock', title: `They can't ${cant.join(' or ')} life.` });
   return out;
 }
 
