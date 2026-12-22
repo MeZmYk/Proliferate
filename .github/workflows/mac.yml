@@ -50,11 +50,17 @@ on:
         default: ''
         type: string
 
+      waits:
+        description: 'Mac, with only = leaveStuck: its waits and how often, for measuring (1x5, 2x5, realx5)'
+        required: false
+        default: ''
+        type: string
+
 permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.ref }}${{ inputs.only != '' && '-only' || '' }}${{ inputs.where == 'windows' && '-windows' || '' }}   # a short run, or one on Windows alone, never stops a full one
+  group: mac-${{ github.ref }}${{ inputs.only != '' && '-only' || '' }}${{ inputs.where == 'windows' && '-windows' || '' }}${{ inputs.waits != '' && format('-waits-{0}', inputs.waits) || '' }}   # a short run, or one on Windows alone, never stops a full one
   cancel-in-progress: true
 
 jobs:
@@ -183,6 +189,7 @@ jobs:
         if: ${{ inputs.only != '' }}
         env:
           ONLY: ${{ inputs.only }}   # typed by a person: only ever read as a variable, never part of the script
+          WAITS: ${{ inputs.waits }}
         run: |
           bad="$(printf '%s' "$ONLY" | LC_ALL=C tr -d 'A-Za-z0-9_ '; echo x)"
           if [ "$bad" != x ]; then echo "Only letters, digits, _ and spaces are allowed in the names"; exit 1; fi
@@ -190,6 +197,15 @@ jobs:
           if [ $# = 0 ]; then echo "No test was named"; exit 1; fi
           echo "Only these $# tests: $*"
           set +e
+          if [ -n "$WAITS" ]; then
+            export LEAVE_WAITS=${WAITS%x*}; code=0
+            for i in $(seq 1 "${WAITS#*x}"); do
+              java bridge/Launcher.java test "$@" > one.txt 2>&1; tee -a live-tests.txt < one.txt
+              echo "TIME $i of ${WAITS#*x}, waits $LEAVE_WAITS: $(grep -E "^(PASS|FAIL) " one.txt | cut -c1-260 | tr '\n' ' ')"
+              if ! grep -q "^PASS $1" one.txt; then code=1; fi
+            done
+            exit $code
+          fi
           java bridge/Launcher.java test "$@" 2>&1 | tee live-tests.txt
           code=${PIPESTATUS[0]}
           # a name that does not exist runs nothing and "passes": every name must have its own PASS line

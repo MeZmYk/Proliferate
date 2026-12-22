@@ -41,7 +41,11 @@ import forge.game.spellability.SpellAbility;
 final class LeaveTests {
     private LeaveTests() {}
 
-    private static final long LIMIT_MS = 20000, MAX_MS = 90000;
+    /** Measuring leaveStuck: LEAVE_WAITS = 1 (as it is), 2 (its times doubled) or real (the app's own 120 and 180 s). */
+    private static final String WAITS = System.getenv("LEAVE_WAITS") == null ? "1" : System.getenv("LEAVE_WAITS");
+    private static final boolean REAL_WAITS = "real".equals(WAITS);
+    private static final int WAIT_X = REAL_WAITS ? 1 : Integer.parseInt(WAITS);
+    private static final long LIMIT_MS = REAL_WAITS ? 400000 : 20000, MAX_MS = REAL_WAITS ? 400000 : 90000;
     private static final Formats.Spec TEAM = new Formats.Spec("constructed", "team", 0, "random", "random");
 
     /** One game. seats: 4, 2, or 0 = Team battle. */
@@ -1595,22 +1599,51 @@ final class LeaveTests {
         all(cs);
     }
 
+    /**
+     * Beside the watchdog, with its own pauses: how long a pause and a look at the game's thread really take, how many looks there
+     * are before the notice about an AI may come (it needs 10), and when a notice comes.
+     */
+    private static void lookLikeTheWatchdog(Case c, Thread game) {
+        long notice = Long.getLong("mtgar.watchdog.noticeMs"), stuck = Long.getLong("mtgar.watchdog.stuckMs"), pause = Math.min(2000, stuck / 10 / 4);
+        Thread t = new Thread(() -> {
+            long t0 = System.nanoTime(), sleepMax = 0, sleepSum = 0, lookMax = 0, lookSum = 0;
+            int all = 0, inTime = 0, seen = c.notices.size();
+            while (c.result == null && c.error == null && (System.nanoTime() - t0) / 1_000_000 < stuck * 2) {
+                long a = System.nanoTime();
+                try { Thread.sleep(pause); } catch (InterruptedException e) { return; }
+                long b = System.nanoTime();
+                game.getStackTrace();
+                long d = System.nanoTime(), at = (d - t0) / 1_000_000;
+                all++;
+                sleepSum += b - a; sleepMax = Math.max(sleepMax, b - a); lookSum += d - b; lookMax = Math.max(lookMax, d - b);
+                if (at > Math.min(notice, stuck) / 2 && at <= notice) inTime++;
+                for (; seen < c.notices.size(); seen++) System.out.println("  MEASURED notice after " + at + " ms, looks so far " + inTime + ": " + c.notices.get(seen));
+            }
+            System.out.printf(java.util.Locale.ROOT, "  MEASURED waits %s: notice %d ms, stuck %d ms; a pause of %d ms took %.1f on average, %.1f at most; a look %.2f on average, %.2f at most; looks before the notice: %d (10 needed)%n",
+                    WAITS, notice, stuck, pause, sleepSum / 1e6 / Math.max(1, all), sleepMax / 1e6, lookSum / 1e6 / Math.max(1, all), lookMax / 1e6, inTime);
+        }, "measure-leave");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** A loop that asks nothing and that nobody knows, while others play on: stopped, and nobody blames an AI or calls it your draw. */
     static void leaveStuck() throws Exception {
         LiveTests.check(!GameWatchdog.inAi(new Throwable().getStackTrace()) && GameWatchdog.inAi(new StackTraceElement[] {
                 new StackTraceElement("java.util.HashMap", "get", null, 1), new StackTraceElement("forge.ai.AiController", "chooseSpellAbilityToPlay", null, 1) }), "an AI's thinking is told from a loop");
-        System.setProperty("mtgar.watchdog.stuckMs", "4000");
-        System.setProperty("mtgar.watchdog.noticeMs", "3000");
+        System.setProperty("mtgar.watchdog.stuckMs", REAL_WAITS ? "180000" : "" + 4000 * WAIT_X);
+        System.setProperty("mtgar.watchdog.noticeMs", REAL_WAITS ? "120000" : "" + 3000 * WAIT_X);
         try {
             for (int i = 0; i < 3; i++) {
                 boolean honest = i > 0, slept = i == 2;
                 Case c = new Case(slept ? "the PC sleeps for 20 minutes during a long effect" : honest ? "a long effect that ends by itself" : "a loop without a question", 4);
                 c.expect = "once?";
                 boolean[] enough = { false };
+                if (honest && REAL_WAITS) break;
                 onStack(c, (sa, p) -> {
                     ask(sa, p, "Heads or tails, once?");
+                    if (!honest) lookLikeTheWatchdog(c, Thread.currentThread());
                     long t0 = System.currentTimeMillis(), last = t0;
-                    for (int n = 0; !enough[0] && System.currentTimeMillis() - t0 < (honest ? 9000 : 15000); ) {
+                    for (int n = 0; !enough[0] && System.currentTimeMillis() - t0 < (REAL_WAITS ? 380000 : (honest ? 9000 : 15000) * WAIT_X); ) {
                         if (!honest || System.currentTimeMillis() - last < 1000) continue;
                         last = System.currentTimeMillis();   // an honest one shows what it does
                         p.getGame().fireEvent(new forge.game.event.GameEventAddLog(forge.game.GameLogEntryType.INFORMATION, "still working"));
@@ -1632,7 +1665,7 @@ final class LeaveTests {
                 free.setDaemon(true);
                 free.start();
                 c.run();
-                LiveTests.check(c.at != null && c.result != null && c.ms < 14000, "stopped before it ended by itself (" + c.ms + " ms), " + c.error);
+                LiveTests.check(c.at != null && c.result != null && c.ms < (REAL_WAITS ? 370000 : 14000 * WAIT_X), "stopped before it ended by itself (" + c.ms + " ms), " + c.error);
                 LiveTests.check(c.result.has("stuck") && c.result.get("winner").isJsonNull() && c.result.get("eliminated").toString().contains("\"player\":\"You\",\"reason\":\"Conceded\""), "you conceded, nobody won: " + c.result.get("eliminated") + c.result.get("stoppedBy"));
                 LiveTests.check(!c.notices.toString().contains("AI"), "no AI player is blamed: " + c.notices);
                 JsonObject rec = ValuePack.buildRecord(List.of("You", "Ashling", "Brannoc", "Corvina"), List.of("a", "b", "c", "d"), null, false, c.result, 7, null, false, 0);
