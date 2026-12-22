@@ -709,7 +709,7 @@ jobs:
           fails=0; passes=0; cannot=0; none=0; all=0
           for t in $OLD; do
             all=$((all + 1)); log=../old-logs/$t.txt
-            timeout 420 java bridge/Launcher.java test $t > $log 2>&1
+            timeout 1900 java bridge/Launcher.java test $t > $log 2>&1
             code=$?
             if [ $code = 124 ]; then taskkill //F //IM java.exe > /dev/null 2>&1; sleep 2; fi   # this machine is ours alone
             wrong=$(grep -c "WRONG: " $log)

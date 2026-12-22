@@ -243,6 +243,7 @@ public class LiveTests {
         run("sandboxNotInNormalGames", only, SandboxTests::sandboxNotInNormalGames);
         run("onlineHiddenInfo", only, OnlineTests::hiddenInfo);   // play with friends: see OnlineTests, docs/MULTIPLAYER.md
         run("onlineRelay", only, OnlineTests::relay);
+        if (!only.isEmpty()) for (String[] t : StopsPerTurnTests.TESTS) run(t[0], only, () -> StopsPerTurnTests.run(t[0]));   // measures how often you are asked
         run("onlineHostAndGuests", only, OnlineTests::hostAndGuests);
         run("onlineRelayLimits", only, OnlineTests::relayLimits);   // R15 live-friends: relay traffic budget, addresses
         run("lanDiscovery", only, DiscoveryTests::lanDiscovery);    // R22 p2p: "Games on your Wi-Fi" answers only while hosting (DiscoveryTests.java)
