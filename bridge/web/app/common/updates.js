@@ -3,6 +3,7 @@
 import { get, post } from './api.js';
 import { esc, icon, toast, dialog, confirmDialog } from './ui.js';
 import { gameMounted } from './game.js';
+import { allowLeave } from './leaveguard.js';
 import { sessionCount, YOUTUBE_CHANNEL_URL } from './store.js';   // 2026-12-20: + the channel (What's new)   // R15 shell-polish: no card reminder in a stranger's first minutes
 
 const SEEN_KEY = 'updates.dismissed';   // notice keys the player closed ("Later"): shown again only for something newer
@@ -92,6 +93,7 @@ export async function applyUpdate(version) {
   if (!ok) return;
   const r = await post('/api/update/apply', {});
   if (r.ok === false) { toast(r.error, 'bad'); return; }
+  allowLeave();   // 0.3.3: this window closes itself: no "Leave?" question
   document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(8,10,16,.88)">
     <div class="panel" style="max-width:440px;text-align:center"><h2>Updating to ${esc(version)}…</h2>
     <p class="dim">Proliferate is installing the update and will open again in a new window. You can close this one.</p></div></div>`);
@@ -108,6 +110,7 @@ export async function restartApp() {
   if (!ok) return;
   const r = await post('/api/app/restart', {});
   if (r.ok === false) { toast(r.error, 'warn', 8000); return; }
+  allowLeave();
   document.body.insertAdjacentHTML('beforeend', `<div id="restartVeil" style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(8,10,16,.88)">
     <div class="panel" style="max-width:440px;text-align:center"><h2>Restarting Proliferate…</h2>
     <p class="dim">Installing the new cards. This window reloads by itself when it's ready.</p></div></div>`);

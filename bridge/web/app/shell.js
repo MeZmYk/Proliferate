@@ -2,6 +2,7 @@
 import { api } from './common/api.js';
 import { loadAppSettings, countSession } from './common/store.js';
 import { installCardPreview, toast, esc, icon, dialog } from './common/ui.js';
+import { startLeaveGuard, allowLeave } from './common/leaveguard.js';
 import { gameMounted, unmountGame, gameState, mountGame, lastWs } from './common/game.js';
 import { scene as musicScene } from './common/audio.js';   // R6 audio: menu music (starts after the first click/key)
 import { startUpdateNotices } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
@@ -130,7 +131,7 @@ async function route() {
     // R24 final: a friendly state with Retry (the same screen again, fresh URLs) instead of a dead end until a reload
     main.innerHTML = `<div class="view"><div class="notice warn" role="alert">${icon('warn')}<div><b>Couldn't load this screen.</b> The app was busy for a moment; try again.<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm primary" id="viewRetry" data-retry>Retry</button><button type="button" class="btn sm" data-reload>Reload the app</button></div><div class="small dim" style="margin-top:8px">${esc(e && e.message || String(e))}</div></div></div></div>`;
     main.querySelector('[data-retry]').addEventListener('click', () => { if (token === navToken) route(); });
-    main.querySelector('[data-reload]').addEventListener('click', () => location.reload());
+    main.querySelector('[data-reload]').addEventListener('click', () => { allowLeave(); location.reload(); });
     return;
   }
   if (token !== navToken) return;
@@ -253,7 +254,7 @@ async function pollServer() {
     pollFails = 0;
     // 0.3.1 (owner: a dead end saying "server has stopped"): it answers again (Proliferate was started again, or it
     // restarted): reload, so every screen reconnects to it
-    if (wasOffline) { location.reload(); return; }
+    if (wasOffline) { allowLeave(); location.reload(); return; }
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
     markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
@@ -337,6 +338,7 @@ window.addEventListener('pagehide', e => {
   try { navigator.sendBeacon('/api/app/closed', ''); } catch { /* the server may already be gone */ }
 });
 startUpdateNotices();
+startLeaveGuard();
 // 2026-12-18 QA m4: outside links (Ko-fi, GitHub, Scryfall, EDHREC, stores...) open in the default browser. They opened
 // inside the app window's own browser profile, and a window left open that way also kept the server running after the
 // app closed. The server opens only https links to the sites the app links to (TesterServer.outsideUrl); anything else,
