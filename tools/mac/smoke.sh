@@ -69,15 +69,30 @@ save_logs() {
 window_diag() {   # what the launcher did about the app window (printed when no window page shows)
   echo "  --- launcher.log:"; grep -i "window\|browser" "$DATA/logs/launcher.log" 2>/dev/null | tail -5 | sed 's/^/    /'
   echo "  --- browser processes:"; ps -axo pid,etime,stat,command | grep -i "chrome\|edge\|safari" | grep -v grep | cut -c1-160 | head -8 | sed 's/^/    /'
+  # 0.3.3: why a window hangs: flags with 20000 = runs translated (Rosetta); what macOS's checkers were busy with; where it waits
+  echo "  --- pid, flags, CPU time:"; ps -axo pid,flags,time,command | grep -E "[-]-app=http|oahd|syspolicyd|trustd|XprotectService" | grep -v grep | cut -c1-120 | head -12 | sed 's/^/    /'
+  local hung; hung="$(pgrep -f -- '--app=http://127.0.0.1:7778' | head -1)"
+  if [ -n "$hung" ]; then
+    lim 30 sample "$hung" 2 -file "$OUT/window-sample-$(date +%H%M%S).txt" >/dev/null 2>&1
+    echo "  --- where it waits:"; grep -h -A25 "Call graph" "$OUT"/window-sample-*.txt 2>/dev/null | tail -25 | cut -c1-160 | sed 's/^/    /'
+  fi
   echo "  --- window.log:"; tail -15 "$DATA/logs/window.log" 2>/dev/null | cut -c1-200 | sed 's/^/    /'
   shot "window-diag-$(date +%H%M%S)"
 }
 window_kind() {   # PASS when the Chromium app window came up, a FAIL naming the default-browser fallback otherwise
   local L="$DATA/logs/launcher.log" n
+  # 0.3.3: wait for the launcher's own word (it gives the window 60 s): asked at once, a late fallback was never seen
+  for _ in $(seq 1 75); do
+    n=$(grep -n "App window:" "$L" 2>/dev/null | tail -1 | cut -d: -f1)
+    [ -n "$n" ] && tail -n +"$n" "$L" | grep -q "App window is up\|default browser" && break
+    sleep 1
+  done
+  tail -n +"${n:-1}" "$L" 2>/dev/null | grep "App window is up" | tail -1 | sed 's/^/  /'
   n=$(grep -n "App window:" "$L" 2>/dev/null | tail -1 | cut -d: -f1)
   if [ -n "$n" ] && tail -n +"$n" "$L" | grep -q "default browser"; then
     bad "$1: the Chrome app window failed, the app fell back to the default browser"; window_diag
-  else ok "$1: the app window is Chrome's own app window"; fi
+  elif [ -n "$n" ] && tail -n +"$n" "$L" | grep -q "App window is up"; then ok "$1: the app window is Chrome's own app window"
+  else bad "$1: the launcher never saw its app window"; window_diag; fi
 }
 open_app() {   # open_app <path to Proliferate.app> [open(1) options]: like a double-click in Finder
   local app="$1"; shift
@@ -161,7 +176,11 @@ open_app "$APP"
 wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
 if page_connected 120; then ok "A: the app window opened and its page reached the app"; window_kind "A"; else bad "A: no app window page"; window_diag; fi
 sleep 6; shot "A3-first-launch-window"
-echo "  Rosetta: $(grep 'launcher: ' "$DATA/logs/launcher.log" 2>/dev/null | tail -1)"   # 0.3.3: "translated 1" on Apple silicon = a Mac without Rosetta is asked to install it
+# 0.3.3: an app that macOS runs through Rosetta on Apple silicon asks a Mac without Rosetta to install it first
+L1="$(grep 'launcher: ' "$DATA/logs/launcher.log" 2>/dev/null | tail -1)"; echo "  ${L1:-no launcher line in launcher.log}"
+if [ "$(uname -m)" = arm64 ]; then
+  echo "$L1" | grep -q "translated 0" && ok "A: macOS runs the app natively, not through Rosetta" || bad "A: macOS runs the app through Rosetta (docs/MAC.md, Rosetta)"
+fi
 [ -d "$DATA/window-profile" ] && ok "A: window profile created in Application Support" || bad "A: no window profile"
 [ -f "$DATA/logs/server.log" ] && [ -f "$DATA/logs/launcher.log" ] && ok "A: logs in ~/Library/Application Support/Proliferate/logs" || bad "A: logs not in Application Support"
 [ -z "$(find "$APP" -newer "$WORK/launch-marker" -type f | head -1)" ] && ok "A: nothing written inside the app while it runs" || bad "A: files written inside the app: $(find "$APP" -newer "$WORK/launch-marker" -type f | head -3)"
@@ -173,6 +192,7 @@ quit_check "A"
 codesign --verify --deep --strict "$APP" 2>/dev/null && ok "A: the app is unchanged after running" || bad "A: running changed the app bundle"
 save_logs A1
 
+pkill -x Safari 2>/dev/null   # 0.3.3: a tab left from the fallback reconnects by itself and would pass for the app window
 step "A. second launch (with a test latest.json: the updater must read the Mac entry)"
 if command -v java >/dev/null; then
   K="$WORK/key"; java "$HERE/../release/ReleaseTool.java" keygen --dir "$K" >/dev/null
@@ -205,6 +225,21 @@ if [ -n "${UPD:-}" ]; then
   r=$(curl -s -X POST "$BASE/api/update/download"); echo "$r" | grep -q '"ok": *false' && ok "A: updater: never downloads the Windows zip on a Mac" || bad "A: update download was not refused: $r"
   kill $UPD 2>/dev/null
 fi
+# 0.3.3 (a player: "when I click on the icon ... always take me home? I was just viewing my AI match"): with the window on
+# another screen, a click on the Dock icon opens one at the running game: only then does Chrome join the game's own port
+curl -s -m 60 -X POST -H 'Content-Type: application/json' -d '{"format":"commander","you":{"name":"You","deck":{"file":"example-mutant-menace.txt"}},"opponents":[{"name":"Alice","deck":{"random":true}}],"seed":7}' "$BASE/api/game/start" >/dev/null
+game_joined() { lsof -nP -iTCP:7779 -sTCP:ESTABLISHED 2>/dev/null | awk 'NR>1 && $1 ~ /^Google/ {f=1} END {exit !f}'; }
+sleep 5; game_joined && bad "A: Dock click: the window was at the game already, so this check says nothing"
+open_app "$APP"
+joined=0; for _ in $(seq 1 60); do game_joined && { joined=1; break; }; sleep 1; done
+[ $joined = 1 ] && ok "A: a click on the Dock icon goes back to the running game" || { bad "A: a click on the Dock icon did not go back to the running game"; window_diag; }
+shot "A5-dock-click-game"
+curl -s -m 20 -X POST -d '{}' "$BASE/api/game/stop" >/dev/null
+# Only a trial, no check: can the open window be brought forward without a new one? NSRunningApplication sends no Apple
+# events, so macOS should not ask for permission. true + no dialog on the screenshot = it works here
+W="$(pgrep -f -- "--user-data-dir=.*window-profile" | head -1)"
+[ -n "$W" ] && echo "  trial, bring the window forward: active = $(lim 20 osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($W); a.activateWithOptions(3); delay(2); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($W).active" 2>&1 | head -2)"
+shot "A6-bring-forward-trial"
 quit_check "A second launch"
 save_logs A2
 

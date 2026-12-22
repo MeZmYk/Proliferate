@@ -1062,6 +1062,7 @@ public final class ProliferateMain {
                 if (new File(b).exists()) {
                     try {
                         List<String> cmd = new ArrayList<>();
+                        if (isMac()) cmd.addAll(macNative(System.getProperty("os.arch"), new File("/usr/bin/arch").canExecute()));
                         cmd.add(b);
                         cmd.addAll(flags);
                         // its output is not read: discard it, so a chatty browser can never block on a full pipe
@@ -1100,6 +1101,17 @@ public final class ProliferateMain {
                 System.err.println("Open " + url + " in your browser.");
             }
             return null;
+        }
+
+        /**
+         * 0.3.3 (Mac CI on Apple silicon: Chrome started by the test shows up in 5-7 s; the first one started by our app sat
+         * silent for over 60 s, so Safari opened instead; later starts were quick). The app's main program is a script, which
+         * macOS may run as an Intel program, and what it starts then prefers its Intel half too: all of Chrome is translated
+         * first. arch asks for the Apple half, and takes the Intel one when a browser has no other. It turns into the
+         * browser (same process), so watching and closing the window work as before. Intel Macs: nothing.
+         */
+        static List<String> macNative(String javaArch, boolean archThere) {
+            return "aarch64".equals(javaArch) && archThere ? List.of("/usr/bin/arch", "-arm64", "-x86_64") : List.of();
         }
 
         /** 2026-12-20 Mac app: set when the app window's browser failed and the default browser was opened instead
