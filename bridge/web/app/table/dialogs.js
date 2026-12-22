@@ -112,9 +112,9 @@ function titleFor(d) {
  */
 export function commanderWarning(d, ifNot) {
   const t = String(ifNot || '');
-  const taker = (/\bunder (.+?)['\u2019]s? control\b/i.exec(t) || [])[1];
   const never = d.important ? ' This question is never answered for you.' : '';
-  if (taker && !/^(its|the|their) owner$/i.test(taker)) return `No gives your commander to ${taker}. Choose Yes to keep it.${never}`;
+  // the end of the sentence only (a player's name comes before it and can hold any words); the server doesn't mark this one important
+  if (/\bunder their control\.?\s*$/i.test(t)) return `Careful: if you say No, an opponent can take your commander.${never}`;
   if (!d.important) return '';
   if (/\bcast it\b|goes to your hand\.?$/i.test(t)) return `Choose carefully: it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}.${never}`;
   if (/comes? back|returns it/i.test(t)) return `Choose carefully: No leaves it where it can still come back.${never}`;
