@@ -2798,22 +2798,35 @@ public final class HeadlessGui implements InvocationHandler {
     /**
      * 0.3.3 (hunt batch 1 #3): the life Auto would pay for the cost itself (Phyrexian pips, K'rrik's {B}) by ChainPay's plan;
      * marks the payment "autoPaysLife" (never pressed for the player) and adds it to the chip's text. 0 when none.
+     * 0.3.3 (Dismember with City of Brass at 5 life against Damping Sphere: Auto was offered, and killed you): not known counts as
+     * the most it can be, 2 life for each symbol that what Auto taps leaves open, as far as you can pay it.
+     * 0.3.3 (Dismember with two City of Brass at 5 life: 2 life was said, 4 were paid, and you died): what counts is what Auto really
+     * taps. Forge's plan pays every one of those symbols with life once your lands can't pay them all.
      */
     private int autoLife(InputPayMana pay, JsonObject extra) {
+        int most = 0;
         try {
             if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid owed) || !(field(pay, "player") instanceof Player me)) return 0;
             if (!ChainPay.lifePays(owed, me)) return 0;
+            int byHand = field(pay, "phyLifeToLose") instanceof Integer n ? n : 0;
+            most = 2 * PayHelp.lifePips(owed, me.hasKeyword("PayLifeInsteadOf:B"));
+            most = Math.min(most, 2 * Math.max(0, owed.getConvertedManaCost() - AutoPlans.leastMana(extra, me)));
+            while (most > 0 && !me.canPayLife(byHand + most, false, null)) most -= 2;
             ChainPay.Result r = ChainPay.forPromptUnchecked(pay);
             int life = r.plan() == null ? -1 : 2 * r.plan().life;
+            if (life >= 0) {
+                int tapped = AutoPlans.lifeWith(pay, me, extra);   // the lands Auto taps, not every land you have
+                life = Math.max(life, tapped < 0 ? most : 2 * tapped);
+            }
             if (life == 0) return 0;   // the lands pay every pip (K'rrik with two Swamps): no life, no extra click
             extra.addProperty("autoPaysLife", true);
             if (life > 0) extra.addProperty("autoLife", life);
             String text = extra.has("autoPayText") ? extra.get("autoPayText").getAsString() : null;
             if (text != null && text.trim().endsWith(":")) text = null;   // "Auto-pay will tap: " with nothing to tap
             extra.addProperty("autoPayText", PayHelp.withLife(text, life));
-            return Math.max(life, 0);
+            return life > 0 ? life : most;
         } catch (RuntimeException e) {
-            return 0;
+            return most;
         }
     }
 

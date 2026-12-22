@@ -635,7 +635,7 @@ final class AutoPlans {
                     List<Card> t = new ArrayList<>(keep);
                     t.remove(c);
                     ChainPay.Result r = on(pay, p, o -> t.contains(o.card));
-                    if (r != null) { keep = t; best = r; }
+                    if (r != null && r.plan() != null && r.plan().life == 0) { keep = t; best = r; }   // never life (Dismember) instead of a land
                 }
             }
             return keep.size() < all ? best : null;
@@ -660,6 +660,24 @@ final class AutoPlans {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** How many symbols life pays when only the cards the question says Auto taps are used. -1 when that can't be told. */
+    static int lifeWith(InputPayMana pay, Player p, com.google.gson.JsonObject said) {
+        Set<Integer> ids = new java.util.HashSet<>();   // none: what floats, and life
+        if (said.has("plannedTaps")) for (var e : said.getAsJsonArray("plannedTaps")) if (e.getAsJsonObject().has("id")) ids.add(e.getAsJsonObject().get("id").getAsInt());
+        ChainPay.Result r = on(pay, p, o -> ids.contains(o.card.getId()));
+        return r == null ? -1 : r.plan().life;
+    }
+
+    /** The least mana the cards Auto taps make: one each; none for a card with a way that costs mana (Prismatic Lens gives back only what it takes). */
+    static int leastMana(com.google.gson.JsonObject said, Player p) {
+        int n = 0;
+        if (said.has("plannedTaps")) for (var e : said.getAsJsonArray("plannedTaps")) {
+            Card c = e.getAsJsonObject().has("id") ? p.getGame().findById(e.getAsJsonObject().get("id").getAsInt()) : null;
+            if (c != null && c.getManaAbilities().stream().noneMatch(m -> m.getPayCosts() != null && m.getPayCosts().hasManaCost())) n++;
+        }
+        return n;
     }
 
     /** ChainPay's plan for the rest of this payment with only the options that pass, or null when there is none. */

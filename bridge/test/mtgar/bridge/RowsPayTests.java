@@ -14,7 +14,7 @@ final class RowsPayTests {
     private RowsPayTests() {}
 
     static final String[][] TESTS = {
-        {"rowsPayWords", "always"}, {"rowsPayConversions", "always"}, {"rowsPayPain", "always"}, {"rowsPayGone", "always"}, {"rowsPayLife", "always"},
+        {"rowsPayWords", "always"}, {"rowsPayConversions", "always"}, {"rowsPayPain", "always"}, {"rowsPayGone", "always"}, {"rowsPayLife", "always"}, {"rowsPayUnknownLife", "always"}, {"rowsPayFewerLife", "always"},
         {"rowsPayKept", "always"}, {"rowsPayColours", "always"}, {"rowsPayAuras", "always"}, {"rowsPayCancel", "always"},
         {"rowsPayHelpers", "always"}, {"rowsPayBack", "always"}, {"rowsPayLeave", "always"},
         {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"}, {"rowsPayEmergeAi", "always"},
@@ -46,6 +46,8 @@ final class RowsPayTests {
             case "rowsPayPain" -> pain();
             case "rowsPayGone" -> gone();
             case "rowsPayLife" -> life();
+            case "rowsPayUnknownLife" -> unknownLife();
+            case "rowsPayFewerLife" -> fewerLife();
             case "rowsPayKept" -> kept();
             case "rowsPayColours" -> colours();
             case "rowsPayAuras" -> auras();
@@ -574,6 +576,89 @@ final class RowsPayTests {
     }
 
     // ------------------------------------------------------------------ PC-4, PC-12, PC-13, PC-14
+
+    /**
+     * Damping Sphere changes what lands make and what spells cost, so how much life Auto pays isn't known. Dismember {1}{B/P}{B/P}:
+     * 4 life at most. City of Brass: 1 damage. 5 life are gone (704.5a).
+     */
+    static void unknownLife() throws Exception {
+        String hand = "p0hand=Dismember", city = "p0battlefield=City of Brass", sphere = "p1battlefield=Wall of Stone;Damping Sphere", none = "p1battlefield=Wall of Stone", cast = "Dismember>Wall of Stone";
+        for (int life : new int[] { 3, 5 }) {   // (at 3 the City and life can't pay it at all)
+            Play p = play("Dismember, City of Brass, Damping Sphere at " + life + " life", board("p0life=" + life, hand, city, sphere), new Play(cast));
+            check(!p.pays.isEmpty() && !auto(p.pay(0)) && (life == 3 || ScriptPolicy.str(p.pay(0), "reason").contains("lethal")) && p.life() == life, "no Auto that could kill you: life " + p.life() + ", " + p.pay(0).get("reason"));
+            check(option(p.pay(0), "Pay 2 life") != null && option(p.pay(0), "City of Brass") != null, "both are still there to click: " + p.pay(0).get("options"));
+        }
+        Play hand5 = play("the same at 5 life, all by hand", board("p0life=5", hand, city, sphere), new Play(cast, "Pay 2 life", "Pay 2 life", "City of Brass"));
+        check(hand5.pays.size() == 3 && hand5.pays.stream().noneMatch(RowsPayTests::auto), "by hand it can be paid, and no Auto on the way: " + hand5.pays.size());
+        for (int life : new int[] { 6, 20 }) {
+            Play p = play("the same at " + life + " life", board("p0life=" + life, hand, city, sphere), new Play(cast));
+            check(auto(p.pay(0)) && p.pay(0).has("autoPaysLife") && p.life() == life - 5 && p.mine("graveyard", "Dismember") == 1, "at " + life + " life you live, and Auto stays: life " + p.life() + ", " + p.pay(0).get("reason"));
+        }
+        // no land that hurts: 2 life promised by hand, and Auto would pay the last 2 of your 4
+        Play second = play("Dismember, a Mountain, Damping Sphere at 4 life, life once by hand", board("p0life=4", hand, "p0battlefield=Mountain", sphere), new Play(cast, "Pay 2 life", "Cancel"));
+        check(second.pays.size() > 1 && !auto(second.pay(1)) && second.life() == 4, "the life promised by hand counts too: " + second.pay(1).get("reason"));
+        // without the Sphere the life is known: as before
+        Play known = play("Dismember, City of Brass at 5 life, no Sphere", board("p0life=5", hand, city, none), new Play(cast));
+        check(!known.pays.isEmpty() && !auto(known.pay(0)) && ScriptPolicy.str(known.pay(0), "reason").contains("lethal") && known.life() == 5, "known, lethal: no Auto, as before: " + known.pay(0).get("reason"));
+        Play swamps = play("Dismember, three Swamps at 1 life, no Sphere", board("p0life=1", hand, "p0battlefield=Swamp;Swamp;Swamp", none), new Play(cast));
+        check(auto(swamps.pay(0)) && !swamps.pay(0).has("autoPaysLife") && swamps.life() == 1 && swamps.mine("graveyard", "Dismember") == 1, "the lands pay it all: Auto as before: " + swamps.pay(0).get("reason"));
+        Play plain = play("Mind Stone, two Forests, Damping Sphere at 1 life", board("p0life=1", "p0hand=Mind Stone", "p0battlefield=Forest;Forest", sphere), new Play("Mind Stone"));
+        check(auto(plain.pay(0)) && plain.life() == 1 && plain.mine("battlefield", "Mind Stone") == 1, "no symbol life can pay: Auto stays: " + plain.pay(0).get("reason"));
+        // enough lands: no life is needed, also where it can't be worked out (the Sphere, a sacrifice in the cost)
+        Play three = play("Dismember, three Swamps, Damping Sphere at 4 life", board("p0life=4", hand, "p0battlefield=Swamp;Swamp;Swamp", sphere), new Play(cast));
+        check(auto(three.pay(0)) && three.life() == 4 && three.mine("graveyard", "Dismember") == 1, "three lands under the Sphere: Auto stays: life " + three.life() + ", " + three.pay(0).get("reason"));
+        // Birthing Pod: "{1}{G/P}, {T}, Sacrifice a creature: Search your library ..." Village Rites {B}: "As an additional cost ..., sacrifice a creature."
+        Play pod = play("Birthing Pod, two Forests at 2 life", board("p0life=2", "p0hand=", "p0battlefield=Birthing Pod;Grizzly Bears;Forest;Forest", none), new Play("*Birthing Pod>Grizzly Bears"));
+        check(auto(pod.pay(0)) && pod.life() == 2 && pod.untapped("Forest") == 0 && pod.untapped("Birthing Pod") == 0, "the Forests pay it: Auto stays: life " + pod.life() + ", " + pod.pay(0).get("reason"));
+        Play rites = play("K'rrik, Village Rites, a Swamp at 2 life", board("p0life=2", "p0hand=Village Rites", "p0battlefield=K'rrik, Son of Yawgmoth;Grizzly Bears;Swamp", none), new Play("Village Rites>Grizzly Bears"));
+        check(auto(rites.pay(0)) && rites.life() == 2 && rites.mine("graveyard", "Village Rites") == 1, "the Swamp pays it: Auto stays: life " + rites.life() + ", " + rites.pay(0).get("reason"));
+        // K'rrik: "For each {B} in a cost, you may pay 2 life rather than pay that mana." Sign in Blood {B}{B}, no lands
+        Play sign = play("K'rrik, Sign in Blood, Damping Sphere at 4 life", board("p0life=4", "p0hand=Sign in Blood", "p0battlefield=K'rrik, Son of Yawgmoth", sphere), new Play("Sign in Blood>Opponent"));
+        check(!sign.pays.isEmpty() && !auto(sign.pay(0)) && option(sign.pay(0), "Pay 2 life") != null && sign.life() == 4, "K'rrik's {B} count too: no Auto: " + sign.pay(0).get("reason"));
+    }
+
+    /**
+     * Fewer lands with an enchanted one among them, but never life instead of a land. Wild Growth and Utopia Sprawl: "... adds an additional ..."
+     * one mana, Overgrowth: {G}{G}. Dismember {1}{B/P}{B/P}, Act of Aggression {3}{R/P}{R/P}, Gitaxian Probe {U/P}.
+     */
+    static void fewerLife() throws Exception {
+        String wild = "Forest|Id:901;Wild Growth|AttachedTo:901", stone = "p1battlefield=Wall of Stone", dismember = "Dismember>Wall of Stone";
+        for (int life : new int[] { 4, 5, 20 }) landsPay("Dismember, Forest with Wild Growth, two Swamps", life, "Dismember", wild + ";Swamp;Swamp", dismember, stone);
+        landsPay("Dismember, Forest with Utopia Sprawl, two Swamps", 4, "Dismember", "Forest|Id:901;Utopia Sprawl|AttachedTo:901|ChosenColor:white;Swamp;Swamp", dismember, stone);
+        landsPay("Act of Aggression, Forest with Overgrowth, two Mountains", 4, "Act of Aggression", "Forest|Id:901;Overgrowth|AttachedTo:901;Mountain;Mountain", "Act of Aggression>Hill Giant", "p1battlefield=Hill Giant");
+        landsPay("Gitaxian Probe, Forest with Wild Growth, an Island", 2, "Gitaxian Probe", wild + ";Island", "Gitaxian Probe>Opponent", stone);
+        landsPay("K'rrik, Sign in Blood and a land for it", 4, "Sign in Blood", "K'rrik, Son of Yawgmoth;Swamp|Id:901;Wild Growth|AttachedTo:901;Swamp", "Sign in Blood>Opponent", stone);
+        // one Swamp too few: 2 life are needed, so it is said, and the table never presses it
+        Play need = play("Dismember, Forest with Wild Growth, one Swamp at 20 life", board("p0life=20", "p0hand=Dismember", "p0battlefield=" + wild + ";Swamp", stone), new Play(dismember));
+        saidIsLost(need, 20, "one Swamp short");
+        // the Auto button runs Forge's plan: once the lands can't pay everything, every such symbol costs life
+        Play five = play("Dismember, two City of Brass at 5 life", board("p0life=5", "p0hand=Dismember", "p0battlefield=City of Brass;City of Brass", stone), new Play(dismember));
+        check(!five.pays.isEmpty() && !auto(five.pay(0)) && five.life() == 5, "4 life and the City's damage are your 5: no Auto: life " + five.life() + ", " + five.pay(0).get("reason"));
+        for (String two : new String[] { "City of Brass;City of Brass", "Swamp;Swamp", "Mountain", "Swamp;Sol Ring" })
+            saidIsLost(play("Dismember, " + two + " at 20 life", board("p0life=20", "p0hand=Dismember", "p0battlefield=" + two, stone), new Play(dismember)), 20, "Dismember, " + two);
+        saidIsLost(play("K'rrik, Sign in Blood, one Swamp at 20 life", board("p0life=20", "p0hand=Sign in Blood", "p0battlefield=K'rrik, Son of Yawgmoth;Swamp", stone), new Play("Sign in Blood>Opponent")), 20, "K'rrik, one Swamp");
+        saidIsLost(play("K'rrik, Nekrataal, two Swamps at 20 life", board("p0life=20", "p0hand=Nekrataal", "p0battlefield=K'rrik, Son of Yawgmoth;Swamp;Swamp", "p1battlefield=Plains"), new Play("Nekrataal")), 20, "K'rrik, Nekrataal, two Swamps");
+        for (int life : new int[] { 1, 3 }) landsPay("Dismember, three Swamps", life, "Dismember", "Swamp;Swamp;Swamp", dismember, stone);
+        landsPay("Act of Aggression, Sol Ring, three Mountains", 2, "Act of Aggression", "Sol Ring;Mountain;Mountain;Mountain", "Act of Aggression>Hill Giant", "p1battlefield=Hill Giant");
+        Play less = play("Sakura-Tribe Elder, Forest with Wild Growth, a Forest", board("p0life=4", "p0hand=Sakura-Tribe Elder", "p0battlefield=" + wild + ";Forest", stone), new Play("Sakura-Tribe Elder"));
+        check(auto(less.pay(0)) && !less.pay(0).has("autoPaysLife") && less.untapped("Forest") == 1 && less.life() == 4 && less.mine("battlefield", "Sakura-Tribe Elder") == 1,
+                "fewer lands where that is right, and the table may press it: Forests untapped " + less.untapped("Forest"));
+    }
+
+    /** Auto is there, waits for you, and takes exactly the life its text says (the cost's, and what the lands do). */
+    private static void saidIsLost(Play p, int from, String what) {
+        JsonObject d = p.pay(0);
+        int cost = d.has("autoLife") ? d.get("autoLife").getAsInt() : 0, hurts = d.has("autoHurts") ? d.get("autoHurts").getAsInt() : 0;
+        String says = ScriptPolicy.str(d, "autoPayText");
+        check(p.pays.size() == 1 && auto(d) && d.has("autoPaysLife") && cost + hurts > 0 && from - p.life() == cost + hurts && (cost == 0 || says.contains("pay " + cost + " life")) && (hurts == 0 || says.contains("lose " + hurts + " life")),
+                what + ": the life it says is the life it takes: " + (from - p.life()) + " of " + from + ", said " + cost + " and " + hurts + ": " + says + " " + d.get("reason"));
+    }
+
+    private static void landsPay(String title, int life, String card, String lands, String cast, String theirs) throws Exception {
+        Play p = play(title + " at " + life + " life", board("p0life=" + life, "p0hand=" + card, "p0battlefield=" + lands, theirs), new Play(cast));
+        check(p.pays.size() == 1 && auto(p.pay(0)) && !p.pay(0).has("autoPaysLife") && p.life() == life && p.mine("graveyard", card) == 1,
+                title + " at " + life + ": the lands pay all of it, no life: life " + p.life() + ", " + p.pay(0).get("autoPayText") + " " + p.pay(0).get("reason"));
+    }
 
     static void life() throws Exception {
         // reading: K'rrik ("for each {B} in a cost, you may pay 2 life"), a sacrifice in the cost, and a land that can't make {B}

@@ -13,6 +13,8 @@
 #   win-build builds Forge once and splits the names of the tests; win-tests runs each part on a machine of its own, so no test has another
 #   one beside it. Extra proof, not a replacement for the run on a real PC: a red Windows part is shown as failed, but doesn't turn the Mac
 #   run red. Free machines only (windows-latest, a public repository).
+# Website (2026-12-22): where = site only opens the public website and its download links from outside and says what it sees; where =
+#   site-download, after a release, also downloads both files once and compares them with latest.json. Nothing else runs then.
 # Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
 # (docs/MAC.md "Signing later"); without them the app is ad-hoc signed and macOS asks once to allow it.
 name: Mac app
@@ -33,7 +35,7 @@ on:
         required: false
         default: both
         type: choice
-        options: [both, mac, windows]
+        options: [both, mac, windows, site, site-download]
       also:
         description: 'Full run on Windows: the names of its tests, with spaces between them (empty = all that run without being named)'
         required: false
@@ -70,12 +72,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.ref }}${{ inputs.only != '' && '-only' || '' }}${{ inputs.where == 'windows' && '-windows' || '' }}${{ inputs.slot != '' && format('-{0}', inputs.slot) || '' }}   # a short run, or one on Windows alone, never stops a full one
+  group: mac-${{ github.ref }}${{ inputs.only != '' && '-only' || '' }}${{ inputs.where == 'windows' && '-windows' || '' }}${{ startsWith(inputs.where, 'site') && '-site' || '' }}${{ inputs.slot != '' && format('-{0}', inputs.slot) || '' }}   # a short run, or one on Windows alone, never stops a full one
   cancel-in-progress: true
 
 jobs:
   build:
-    if: ${{ inputs.where != 'windows' }}
+    if: ${{ inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
     runs-on: ${{ inputs.intel && inputs.only != '' && 'macos-15-intel' || 'macos-15' }}   # a full run is always on Apple silicon
     timeout-minutes: 150
     outputs:
@@ -259,7 +261,7 @@ jobs:
 
   smoke:
     needs: build
-    if: ${{ inputs.only == '' && inputs.where != 'windows' }}
+    if: ${{ inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
     strategy:
       fail-fast: false
       matrix:
@@ -322,7 +324,7 @@ jobs:
 
   result:
     needs: [build, smoke]
-    if: ${{ !cancelled() && inputs.only == '' && inputs.where != 'windows' }}
+    if: ${{ !cancelled() && inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -732,3 +734,40 @@ jobs:
             old-code.txt
             old-logs
           retention-days: 14
+
+  site:
+    if: ${{ startsWith(inputs.where, 'site') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: The website, seen from outside
+        env:
+          WHERE: ${{ inputs.where }}
+        run: |
+          set +e -u; site=https://proliferatemtg.com; gh=https://github.com/cmiles7888/Proliferate/releases; bad=0
+          say() { echo "$*"; echo "$*" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; }
+          no() { say "NOT OK: $*"; bad=1; }
+          get() { curl -sS -L --proto =https --proto-redir =https --connect-timeout 20 --max-time 60 "$@"; }   # https only, no keys, no cookies
+          say "Certificate: $(echo | timeout 30 openssl s_client -connect proliferatemtg.com:443 -servername proliferatemtg.com 2>/dev/null | openssl x509 -noout -issuer -enddate 2>&1 | paste -sd' ')"
+          for p in / /download/; do
+            f=page$(echo $p | tr / _).html; r=$(get -o "$f" -w '%{http_code} %{url_effective}' "$site$p") || no "$site$p can't be opened"
+            say "$site$p: ${r:-no answer}; title: $(tr '\n' ' ' < "$f" 2>/dev/null | grep -oE '<title>[^<]*' | head -1 | cut -c8-)"
+            case "${r:-}" in "200 $site/"*) ;; *) no "$site$p doesn't end on our own page with 200" ;; esac
+          done
+          v=$(grep -oE 'data-version="[0-9.]+"' page_download_.html | cut -d'"' -f2 | sort -u | paste -sd' '); say "Version on the download page: ${v:-none found}"
+          for kind in windows.zip mac.dmg; do
+            l=$(grep -oE 'href="[^"]*'"$kind"'"' page_download_.html | cut -d'"' -f2 | sort -u); [ "$(echo "$l" | grep -c .)" = 1 ] || no "not exactly one link to the $kind: $(echo "$l" | paste -sd' ')"
+            for u in $l; do case "$u" in "$gh"/*) c=$(get -I -o /dev/null -w '%{http_code}' "$u"); say "$u: $c"; [ "$c" = 200 ] || no "$u answers with $c" ;; *) no "a link to somewhere else, not opened: $u" ;; esac; done
+          done
+          [ "$WHERE" = site-download ] || exit 0
+          get -o latest.json "$gh/latest/download/latest.json" && jq -e .version latest.json > /dev/null || { no "latest.json can't be read"; exit 1; }
+          lv=$(jq -r .version latest.json); say "latest.json: version $lv"; [ "$v" = "$lv" ] || no "the download page says ${v:-nothing}, latest.json says $lv"
+          for k in . .mac; do
+            u=$(jq -r "$k.url" latest.json); size=$(jq -r "$k.size" latest.json); sha=$(jq -r "$k.sha256" latest.json)
+            case "$u" in "$gh"/*) ;; *) no "latest.json names another place: $u"; continue ;; esac
+            grep -qF "href=\"$u\"" page_download_.html || no "the download page doesn't link to $u"
+            get --max-time 900 -o file "$u" || no "$u can't be downloaded"
+            s=$(sha256sum file | cut -d' ' -f1); n=$(stat -c %s file)
+            say "$u: $n bytes, SHA-256 $s"; [ "$s" = "$sha" ] && [ "$n" = "$size" ] && say "the same as in latest.json" || no "latest.json says $size bytes, SHA-256 $sha"
+          done
+          [ $bad = 0 ] && say "ALL OK"; exit $bad
