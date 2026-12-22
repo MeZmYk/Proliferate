@@ -59,6 +59,7 @@ public class Launcher {
         int code = switch (command) {
             case "check" -> check();
             case "setup" -> setup();
+            case "patches-fingerprint" -> { System.out.println(patchesFingerprint(root)); yield 0; }   // 0.3.3: tools/package-app.ps1
             case "build" -> buildBridge() ? 0 : 1;
             case "test" -> test(rest);
             case "live" -> live(rest);
@@ -164,7 +165,12 @@ public class Launcher {
         if (patched == null) return 1;
         if (patched[1] > 0) Files.deleteIfExists(forge.resolve("forge-run/PACKED_FROM.txt"));   // a card script changed: pack again
         // 3. Build Forge (first time takes several minutes: Maven downloads Forge's libraries)
-        if (forgeJar() == null || patched[0] > 0) {
+        // 0.3.3 (hunt: the packages would ship a Forge jar from before the engine patches): the jar's fingerprint of the patch
+        // sources (written at each build, checked by tools/package-app.ps1) must match today's; otherwise build again
+        String fingerprint = patchesFingerprint(root);
+        Path stored = forge.resolve("forge-gui-desktop/target/proliferate-patches.sha256");
+        boolean stale = !Files.isRegularFile(stored) || !fingerprint.equals(Files.readString(stored).trim());
+        if (forgeJar() == null || patched[0] > 0 || stale) {
             System.out.println("\n== Building Forge (first time: 3-15 minutes) ...");
             List<String> mvn = new ArrayList<>();
             if (WINDOWS) mvn.addAll(List.of("cmd", "/c"));
@@ -173,6 +179,7 @@ public class Launcher {
                 System.out.println("The Forge build failed (see the messages above).");
                 return 1;
             }
+            Files.writeString(stored, fingerprint + "\n");
         }
         System.out.println("\n== Building the bridge ...");
         if (!buildBridge()) return 1;
@@ -180,6 +187,28 @@ public class Launcher {
         if (packCards() == null) return 1;
         System.out.println("\nSETUP DONE. Next: java bridge/Launcher.java test");
         return 0;
+    }
+
+    /**
+     * 0.3.3: a fingerprint of the Java patch sources (engine/patches/**\/*.java): SHA-256 over "relative/path\n<sha-256 of the
+     * file>\n" for each file in path order. tools/package-app.ps1 computes the same and refuses a jar built without them.
+     */
+    static String patchesFingerprint(Path root) throws IOException {
+        Path patches = root.resolve("engine/patches");
+        List<Path> files;
+        try (Stream<Path> s = Files.walk(patches)) {
+            files = s.filter(f -> Files.isRegularFile(f) && f.toString().endsWith(".java")).sorted(
+                    java.util.Comparator.comparing(f -> patches.relativize(f).toString().replace('\\', '/'))).toList();
+        }
+        StringBuilder all = new StringBuilder();
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (Path f : files) all.append(patches.relativize(f).toString().replace('\\', '/')).append('\n')
+                    .append(java.util.HexFormat.of().formatHex(md.digest(Files.readAllBytes(f)))).append('\n');
+            return java.util.HexFormat.of().formatHex(md.digest(all.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
     }
 
     /**

@@ -31,6 +31,21 @@ New-Item -ItemType Directory -Force "$stage\lib", "$stage\classes" | Out-Null
 $forgeJar = Get-ChildItem "$root\engine\forge\forge-gui-desktop\target\*-jar-with-dependencies.jar" | Select-Object -First 1
 # R14 release: say what is missing on a clean checkout instead of failing later with an odd error
 if (-not $forgeJar) { throw "Forge is not built (no engine\forge\forge-gui-desktop\target\*-jar-with-dependencies.jar). Run setup.bat first." }
+# 0.3.3 (hunt: a Forge jar built before the current engine\patches would ship without the engine fixes; the bridge's own test
+# builds hide it, because they put the patched classes in front): the jar must carry today's patch fingerprint (written by
+# "java bridge/Launcher.java setup" when it builds Forge). CI builds Forge from the patched sources every time (its cache key
+# is the patches' hash), so a missing file there is only a warning.
+$fpFile = Join-Path $forgeJar.DirectoryName "proliferate-patches.sha256"
+$fpNow = (& "$jdk\bin\java.exe" "$root\bridge\Launcher.java" patches-fingerprint | Select-Object -Last 1).Trim()
+if (-not $fpNow) { throw "Could not compute the engine\patches fingerprint (java bridge/Launcher.java patches-fingerprint)." }
+if (Test-Path $fpFile) {
+    $fpJar = (Get-Content $fpFile -Raw).Trim()
+    if ($fpJar -ne $fpNow) { throw "The Forge jar was built from older engine\patches (fingerprint $fpJar, now $fpNow). Run: java bridge/Launcher.java setup (it rebuilds Forge), then package again." }
+} elseif ($env:GITHUB_ACTIONS) {
+    Write-Warning "No patch fingerprint next to the Forge jar (CI builds it from the patched sources)."
+} else {
+    throw "The Forge jar has no engine\patches fingerprint, so it may be missing Proliferate's engine fixes. Run: java bridge/Launcher.java setup (it rebuilds Forge), then package again."
+}
 if (-not (Test-Path "$root\engine\forge\forge-run\res\cardsfolder\cardsfolder.zip")) { throw "No packed card database in engine\forge\forge-run. Run: java bridge/Launcher.java test (it packs the cards)." }
 $sources = Get-ChildItem "$root\bridge\src" -Recurse -Filter "*.java" | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
 Set-Content "$stage\sources.txt" $sources -Encoding ascii
