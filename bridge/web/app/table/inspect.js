@@ -20,7 +20,9 @@ export function createInspector(ctx) {
 
   /** Rules text: card.text, then a cached lookup, then the decision options' ability text. */
   function textFor(c) {
-    if (c.text) return c.text;
+    // 0.3.3 (hunt batch 2 #25: Ancient Tomb under Harbinger of the Seas kept its printed text): a permanent that lost its
+    // abilities has only what the server sends, never the printed text looked up by name
+    if (c.text || c.lostAbilities) return c.text || '';
     const o = c.token ? null : oracle.get(c.name);   // R8: a token's text comes only from the engine, never a name lookup
     if (o && o.oracleText) return o.oracleText;
     const opts = (ctx.decision?.options || []).filter(x => x.card?.id === c.id && x.ability && x.ability !== c.name && !/^Play land$/.test(x.ability));
@@ -28,7 +30,7 @@ export function createInspector(ctx) {
   }
   function costFor(c) { return c.manaCost || oracle.get(c.name)?.manaCost || ''; }
   function fetchOracle(c, then) {
-    if (!c.name || c.text || c.token || oracle.has(c.name)) return;
+    if (!c.name || c.text || c.lostAbilities || c.token || oracle.has(c.name)) return;
     oracle.set(c.name, null);
     ctx.lookup(c.name).then(ans => { oracle.set(c.name, ans && ans.found ? ans : false); then && then(); });
   }
@@ -42,7 +44,8 @@ export function createInspector(ctx) {
     if (text) parts.push(`<div class="tw-ins-text">${richText(text)}</div>`);
     // R15 live-modes: this "else" had come to hang on "if (full)" (the keyword line went in between), so every hover
     // preview read "No rules text." under the card's own rules text
-    else parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
+    else if (!c.lostAbilities) parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
+    if (c.lostAbilities) parts.push(`<div class="tw-ins-text tw-dim">${text ? 'Lost its printed abilities.' : 'No abilities: it lost its printed ones.'}</div>`);
     if (full) { const kw = keywordHtml(c, text); if (kw) parts.push(kw); }
     // 0.3.3 (new-cards audit #9): the other side of a double-faced / modal / adventure / meld card
     if (c.otherFace?.name) {
