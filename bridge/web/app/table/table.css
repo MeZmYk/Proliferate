@@ -1577,6 +1577,19 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* bigger tap targets (about 40 px) where a finger has to hit */
 .tw-table.tw-touch .tw-actions .tw-btn, .tw-table.tw-touch .tw-dlg footer button, .tw-table.tw-touch .tw-ask-btns .tw-btn, .tw-table.tw-touch .tw-over-btns .tw-btn { min-height: 40px; }
 .tw-table.tw-touch .tw-dyn:has(.tw-btn-atk) > .tw-btn { height: 36px; }
+/* 0.3.3 (D-193): on a touch tablet the buttons were 28 to 30 px high for a finger. The panel's grow; the top bar has no room for
+   that at 1024 px, so there the place that takes the tap reaches over the bar's whole height (and the gaps beside it) */
+.tw-table.tw-touch:not(.tw-p2) :is(.tw-actions, .tw-ask-btns, .tw-over-btns, .tw-dlg footer) .tw-btn, .tw-table.tw-touch:not(.tw-p2) .tw-dlg footer button { min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-dyn:has(.tw-btn-atk) > .tw-btn { height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-x { min-width: 44px; min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-ibtn, .tw-viewsel button, .tw-playgrp button) { position: relative; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) { overflow: visible; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) button:first-child { border-radius: 7px 0 0 7px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) button:last-child { border-radius: 0 7px 7px 0; }
+.tw-table.tw-touch:not(.tw-p2) .tw-dlg .tw-min { min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-ibtn, .tw-viewsel button, .tw-playgrp button)::after { content: ""; position: absolute; inset: -8px 0; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top .tw-ibtn::after { inset: -8px -3px; }
+@media (min-width: 1180px) { .tw-table.tw-touch:not(.tw-p2) .tw-top .tw-ibtn { min-width: 44px; justify-content: center; } }
 .tw-table.tw-touch .tw-stepper button, .tw-table.tw-touch .tw-numgrid button { min-height: 40px; min-width: 40px; }
 .tw-table.tw-touch .tw-menu button { min-height: 44px; }
 .tw-table.tw-touch .tw-x { min-width: 40px; min-height: 40px; }
