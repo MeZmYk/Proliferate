@@ -1096,6 +1096,33 @@ public class BridgeController extends PlayerControllerHuman {
         }
     }
 
+    /**
+     * 0.3.3 (hunt batch 2 #18: Smuggler's Copter asked "If you don't: you discard a card"): is this the ability's own cost
+     * ("you may draw a card. If you do, discard a card")? Forge pays those through CostPayment, which keeps the part being
+     * paid on the game's costPaymentStack; an "unless" cost (Furycalm Snarl, Deep Spawn) is asked without it.
+     */
+    private boolean ownCost(forge.game.cost.CostPart part, SpellAbility sa) {
+        if (part == null || sa == null || player.getGame() == null) return false;
+        var paying = player.getGame().costPaymentStack.peek();
+        return paying != null && paying.cost() == part;
+    }
+
+    /**
+     * Forge writes what happens after either kind of cost as "(or: X)", which only fits an "unless". For an own cost:
+     * "Do you want to draw 1 card(s)? (or: Riddlesmith - You discard a card. )" -> "Do you want to draw a card? If you do:
+     * You discard a card."
+     */
+    static String ifYouDo(String question, SpellAbility sa) {
+        int k = question == null ? -1 : question.indexOf("(or: ");
+        if (k < 0 || !question.trim().endsWith(")")) return question;
+        String then = question.substring(k + 5, question.lastIndexOf(')')).replaceAll("\\s+", " ").trim();
+        // Forge starts it with the card's name, with or without its id: "Riddlesmith (123) - "
+        if (sa.getHostCard() != null) then = then.replaceFirst("^" + java.util.regex.Pattern.quote(sa.getHostCard().getDisplayName()) + "(?: \\(\\d+\\))? - ", "");
+        if (then.isEmpty()) return question.substring(0, k).trim();
+        String ask = question.substring(0, k).trim().replaceAll("\\b1 card\\(s\\)", "a card").replace("card(s)", "cards");
+        return ask + " If you do: " + then + (then.matches("(?s).*[.!?)]") ? "" : ".");
+    }
+
     /** 0.3.3 (hunt batch 2 #23): the simultaneous triggers being ordered right now (for OrderLife), else empty. */
     private List<SpellAbility> ordering = List.of();
     List<SpellAbility> ordering() { return ordering; }
@@ -1124,7 +1151,8 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public boolean confirmPayment(forge.game.cost.CostPart costPart, String question0, SpellAbility sa) {
         // 0.3.3 (staples audit #8): a question by card in plainer words (Sylvan Library's "draw two extra cards?")
-        String question = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), question0) : question0;
+        String plain = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), question0) : question0;
+        String question = ownCost(costPart, sa) ? ifYouDo(plain, sa) : plain;
         try {
             if ((costPart instanceof forge.game.cost.CostPayLife || costPart instanceof forge.game.cost.CostPayEnergy
                     || costPart instanceof forge.game.cost.CostMill) && sa != null && costPart.getAbilityAmount(sa) == 0) return true;

@@ -22,7 +22,7 @@ final class HuntPromptTests {
     private HuntPromptTests() {}
 
     static final String[][] TESTS = {
-        {"huntOrderLife", "always"},
+        {"huntOrderLife", "always"}, {"huntIfYouDo", "always"},
     };
 
     static void run(String name) throws Exception {
