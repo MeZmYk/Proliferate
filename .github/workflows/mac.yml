@@ -467,15 +467,30 @@ jobs:
           say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
           mb=2560; case "$BOARD" in *-*) mb=${BOARD#*-};; esac
           export TOKENS_BIG=${BOARD%%-*} _JAVA_OPTIONS=-Xmx${mb}m
+          (   # how far the game is: a board that is stopped at the time limit says nothing about that itself
+            unset _JAVA_OPTIONS; last=""
+            while sleep 20; do
+              pid=$(jps -l 2> /dev/null | tr -d '\r' | awk '/LiveTests/ { print $1; exit }'); if [ -z "$pid" ]; then continue; fi
+              timeout 15 jstack "$pid" > stack.txt 2> /dev/null
+              at=other
+              for w in DestroyAllEffect:wipe assignCombatDamage:combat-damage dealAssignedDamage:combat-damage declareBlockers:blocks declareAttackers:declaring-attackers TokenEffect:making-tokens; do
+                if grep -q "\.${w%%:*}\|${w%%:*}\." stack.txt; then at=${w#*:}; break; fi
+              done
+              echo "$SECONDS s: $at, heap $(timeout 15 jcmd "$pid" GC.heap_info 2> /dev/null | grep -oE 'used [0-9]+K' | head -1)" >> progress.txt
+            done
+          ) & watch=$!
           timeout 720 java bridge/Launcher.java test tokensBig > live-tests.txt 2>&1; code=$?
+          kill $watch
           taskkill //F //IM java.exe > /dev/null 2>&1   # what a stopped run leaves behind
           sed -i 's/\r$//' live-tests.txt; cat live-tests.txt
           p=0; f=1; how=FAILED
-          if [ $code = 124 ]; then how="STOPPED after 12 minutes"; elif grep -q "^PASS tokensBig" live-tests.txt; then p=1; f=0; how=passed; fi
+          if [ $code = 124 ]; then how="STOPPED after 12 minutes"; elif grep -q "^PASS tokensBig" live-tests.txt; then p=1; f=0; how=passed; elif grep -q "^FAIL tokensBig:.*no time-out" live-tests.txt; then how="STOPPED at the test's own time limit"; fi
           if grep -qs "OutOfMemoryError" live-tests.txt bridge/out/test-live-forge.log; then how="$how, OutOfMemoryError"; fi
           echo "1 $p $f 0 0" > counts.txt
           say "Large board $TOKENS_BIG, $mb MB: $how"
           grep -E "Mondraks, |MB live|^FAIL tokensBig" live-tests.txt | cut -c1-500 | while IFS= read -r l; do say "Large board $TOKENS_BIG, $mb MB: $l"; done
+          echo "how far it was:"; cat progress.txt
+          say "Large board $TOKENS_BIG, $mb MB, how far: $(awk '{ sub(/,/, "", $3); if ($3 != l) { printf "%s%s from %s s", (l == "" ? "" : ", "), $3, $1; l = $3 } t = $1; h = $0; sub(/.*heap /, "", h) } END { print "; last seen " t " s, " h }' progress.txt)"
           [ $p = 1 ]
       - name: Run them
         if: inputs.big == ''
