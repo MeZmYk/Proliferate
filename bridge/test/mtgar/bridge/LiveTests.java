@@ -271,6 +271,7 @@ public class LiveTests {
         run("otherInstallBusy", only, ReleaseTests::otherInstallBusy);   // 0.3.3
         run("userFolderMessages", only, ReleaseTests::userFolderMessages);   // 0.3.3
         run("deckSaveKeepsOldOnFailure", only, ReleaseTests::deckSaveKeepsOldOnFailure);   // 0.3.3
+        for (var t : InstallTests.all().entrySet()) run(t.getKey(), only, () -> t.getValue().run());   // 0.3.3: starting, updating, saving (InstallTests)
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)
