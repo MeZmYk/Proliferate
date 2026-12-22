@@ -190,7 +190,7 @@ function drawNotices() {
   for (const n of show) if (!spoken.has(n.id)) { spoken.add(n.id); announce(`${n.title}. ${n.text}`); }
 }
 let pagesVersion = null;   // version.json, read from the disk through the server (never from a cache)
-function takeNotices(st) { notices = [...(st && Array.isArray(st.notices) ? st.notices : []), ...mixedVersion(pagesVersion, st && st.version)];
+function takeNotices(st) { notices = [...(st && Array.isArray(st.notices) ? st.notices : []), ...mixedVersion(pagesVersion, st)];
   if (notices.some(n => n.id === 'files-replaced')) notices = notices.filter(n => n.id !== 'mixed-version');   // the same thing, said better
   drawNotices();
 }

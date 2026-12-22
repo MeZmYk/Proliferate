@@ -629,7 +629,7 @@ export async function render(view, params = {}) {
     // R30b: Commander (e.g. Home's Duel) with one of your decks that has no commander: the bar says so and offers the
     // same game as Constructed (Forge would otherwise ask at Start whether to play it anyway)
     const m = st.format === 'commander' && st.youMode === 'mine' && st.file && !(practice && practice.on && practice.on()) ? deckMeta(st.file) : null;
-    if (m && (m.cards != null || m.top) && !m.commander && !(m.commanders || []).length) {
+    if (m && (m.cards > 0 || m.top) && !m.commander && !(m.commanders || []).length) {
       // 2026-12-18 owner: first offer to pick the commander (Start is blocked without one); Constructed stays a choice
       // for this game only (Play setup opens on Commander again next time)
       $('#summary').insertAdjacentHTML('beforeend', `<br><span class="sb-nocmd" style="color:var(--warn)">${esc(deckTitle(st.file))} has no commander.</span>

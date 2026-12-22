@@ -381,6 +381,29 @@ if (process.env.OLD) cases['back-to-0.3.2'] = async (b, eq) => {
   eq('(there was something to miss)', [mine.recent, mine.lab[1], mine.play], [[KRENKO], ATRAXA + '\n1 Opt', ALPHA + '\n1 Opt']);
 };
 
+// ---- a deck file the server cannot read: said long enough to read, whole, and not called a deck without a commander
+cases['unreadable'] = async (b, eq) => {
+  const why = "Bare.dck: this .dck file has no [metadata] section, so Forge can't read it. Put the lines [metadata] and Name=My deck at its top, or change its ending to .txt";
+  const s = fakeServer({ decks: { 'Alpha.txt': ALPHA, 'Bare.dck': 'x', 'Leaderless.txt': '1 Krenko, Mob Boss\n99 Mountain', 'Empty.txt': '' } }), real = s.answer;
+  s.answer = r => { const u = new URL(r.request().url()); return u.pathname === '/api/deckfile' && /^(Bare\.dck|Empty\.txt)$/.test(u.searchParams.get('name')) ? r.fulfill({ status: 200, json: u.searchParams.get('name') === 'Bare.dck' ? { error: why } : { name: 'Empty', text: '' } }) : real(r); };
+  const { page: p, close } = await b.open(s, { web: WEB }); await p.setViewportSize({ width: 1366, height: 768 });
+  await go(p, '#/decks', 1500); await p.locator('.dtile[data-file="Bare.dck"] .dtile-main').first().click(); await sleep(8000);
+  eq('Deck Library: 8 seconds later the notice is still there, no editor opened', [await toasts(p), await p.evaluate(() => location.hash), await read(p, 'stackwise.labDraft')], [[why], '#/decks', null]);
+  await go(p, '#/play', 1500); await p.locator('[data-you="mine"]').click();
+  const pick = async f => { await p.locator(`[data-pane="mine"] .dtile[data-file="${f}"] .dtile-main`).first().click(); await sleep(500); return p.locator('.sb-nocmd').allTextContents(); };
+  eq('a list without a commander: the bar says so', await pick('Leaderless.txt'), ['Leaderless has no commander.']);
+  eq('a deck with one: nothing', await pick('Alpha.txt'), []);
+  eq('a file nobody could read: nothing about a commander', await pick('Bare.dck'), []);
+  const top = () => p.evaluate(() => Math.round(document.querySelector('#start').getBoundingClientRect().top)), y = await top();   // (under the mouse it lifts by 1 px)
+  await p.locator('#start').click(); await sleep(1200);
+  const e = await p.evaluate(() => { const x = document.querySelector('#startErr'); return [x.textContent, x.scrollHeight <= x.clientHeight + 1]; });
+  eq('Start says why, whole, starts nothing and stays where it is', [...e, s.started || null, Math.abs(await top() - y) <= 2], [why, true, null, true]);
+  eq('a readable empty list: nothing until Start ...', await pick('Empty.txt'), []);
+  await p.locator('#start').click(); await sleep(1200);
+  eq('... then what is true: it has no commander', [await p.locator('#startErr').textContent(), s.started || null], ['Empty has no commander. Pick it in the Commander box under the list, then start again.', null]);
+  await close();
+};
+
 //CASES
 let passed = 0, failed = 0;
 const b = await browser();

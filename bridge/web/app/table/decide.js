@@ -41,6 +41,9 @@ export function unlessSkippable(d, src) {
   return /\bmay draw (?:a|one) card|\bdraws? (?:a|one) card|\bcreates? (?:a|an|one) [A-Za-z ]+? token/i.test(text);
 }
 
+/** 0.3.3 (R-1): something was paid by hand and the server names no plan for the rest: Auto is never pressed for the player. */
+export const paidWithoutPlan = d => (d.paidWith || []).length > 0 && !(d.plannedTaps || []).length;
+
 export function createDecider(ctx) {
   const { root } = ctx;
   // R15 table-polish: the player's "don't pay for <card> for the rest of this game" rules (card names), kept for this
@@ -464,7 +467,7 @@ export function createDecider(ctx) {
       // R26 mana: a payment that would leave a card you pinned uncastable ("holdWarning") always waits for you
       // 0.3.3 (payment audit #10): never auto-accept a plan that sacrifices for a Phyrexian Altar ("autoSacrifices")
       // 0.3.3 (hunt batch 1 #3): never pressed for the player when Auto pays life (K'rrik, Phyrexian mana: "autoPaysLife")
-      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices && !d.autoPaysLife) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
+      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices && !d.autoPaysLife && !paidWithoutPlan(d)) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
     }
     if (d.kind === 'confirm') {
       // R30 (m3): on a phone, "Sacrifice Terramorphic Expanse?" right after you tapped Activate on that very card (its

@@ -1463,13 +1463,20 @@ html:not(.phone) .main:has(#startErr:not(:empty)) { scroll-padding-bottom: 260px
 html[data-text-size]:not(.in-game):not(.phone):has(.start-bar:not([hidden])) .back-hint { bottom: 250px; }
 html[data-text-size]:not(.in-game):not(.phone):has(.start-bar:not([hidden])) .toasts { bottom: 195px; }   /* (enlarged with the text) */
 html.phone #startErr:not(:empty) { max-height: calc(6 * 1.35em); overflow-y: auto; line-height: 1.35; }
-/* ... in a wide window it takes the room that is left: Start stays in its row (at the normal text size) */
+/* ... in a wide window (at the normal text size) Start and the summary keep their row and width under it; from 1600 px on it fits beside them */
 @media (min-width: 1240px) {
-  html:not(.phone):not([data-text-size]) .start-bar:has(#startErr:not(:empty)) { flex-wrap: nowrap; }
+  html:not(.phone):not([data-text-size]) .start-bar:has(#startErr:not(:empty)) { row-gap: 6px; }
   html:not(.phone):not([data-text-size]) .start-bar:has(#startErr:not(:empty)) > :is(.sb-group, .btn) { flex: none; }
   html:not(.phone):not([data-text-size]) .start-bar:has(#startErr:not(:empty)) .summary { min-width: 0; flex: 1 1 200px; }
-  html:not(.phone):not([data-text-size]) #startErr:not(:empty) { order: 0; flex: 1 1 200px; max-width: 360px !important; }
+  /* the bar is taller then: notices stay above it */
+  html:not(.phone):not([data-text-size]):not(.in-game):has(.start-bar #startErr:not(:empty)) .toasts { bottom: 240px; }
 }
+@media (min-width: 1600px) {
+  html:not(.phone):not([data-text-size]) .start-bar:has(#startErr:not(:empty)) { flex-wrap: nowrap; }
+  html:not(.phone):not([data-text-size]) #startErr:not(:empty) { order: 0; flex: 1 1 200px; max-width: 560px !important; max-height: calc(6 * 1.35em); }
+}
+/* the "right-click" tip never lies on the message */
+html:has(.start-bar #startErr:not(:empty)) .back-hint { display: none; }
 
 /* 0.3.3: what the server must tell the player (common/updates.js): lines above the screen, in the page's flow */
 #appNotices { max-width: 1840px; margin: 0 auto; padding: 14px clamp(18px, 2.2vw, 44px) 0; display: grid; gap: 8px; }

@@ -231,7 +231,7 @@ public final class TesterServer {
         try {
             handle(ex);
         } catch (LinkageError e) {   // 0.3.3: a class could not be read. The page got no answer at all and waited for a minute
-            if (!FilesReplaced.look()) throw e;
+            if (!FilesReplaced.lookNow()) throw e;
             try {
                 send(ex, 200, "application/json", REPLACED);
             } catch (Exception ignored) {

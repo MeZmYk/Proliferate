@@ -359,7 +359,7 @@ final class InstallTests {
         }
     }
 
-    private static boolean replacedNow() { FilesReplaced.lookNow(); return FilesReplaced.look(); }
+    private static boolean replacedNow() { return FilesReplaced.lookNow(); }
 
     private static boolean noticeUp() {
         for (var e : Notices.json()) if (e.getAsJsonObject().get("id").getAsString().equals(FilesReplaced.ID)) return true;

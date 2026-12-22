@@ -85,6 +85,9 @@ final class FilesReplaced {
         }
     }
 
-    /** For tests: the next look() looks. */
-    static synchronized void lookNow() { next = 0; }
+    /** The same without the 5 seconds: a request has just failed, and its answer needs to know. */
+    static synchronized boolean lookNow() {
+        next = 0;
+        return look();
+    }
 }

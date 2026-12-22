@@ -680,6 +680,9 @@
 .tw-table.tw-p2 :is(.tw-dlg, .tw-actions, .tw-settings, .tw-sandbox) label.tw-check { min-height: 44px; display: flex; align-items: center; }
 /* 0.3.3: a set least height lets a column squeeze the line to it: three lines of text (text size 130 %) ran into the next check box */
 .tw-table.tw-p2 .tw-drawer-body > label.tw-check { flex-shrink: 0; }
+/* 0.3.3: a choice with a long text ("Automatic (Focus for 3+, Split for 2)") pushed the whole list sideways: it goes under its name, no wider than the list */
+.tw-table.tw-p2 .tw-drawer-body > .tw-field-l { flex-wrap: wrap; flex-shrink: 0; }
+.tw-table.tw-p2 .tw-drawer-body :is(select, .sw-line > label) { min-width: 0; max-width: 100%; }
 .tw-table.tw-p2.tw-m-port .tw-btnrow > :is(.tw-primary-btn, .tw-p2-more) { height: 44px !important; }
 .tw-table.tw-p2 .tw-playgrp .tw-pp { min-height: 44px; }
 /* m13: the stops grid keeps its Mine / Theirs headers in view while it scrolls */

@@ -1346,7 +1346,7 @@ public final class HeadlessGui implements InvocationHandler {
                 }
                 // 0.3.3 (R-1): ChainPay can't tell with a sacrifice outlet or a land that could kill you on the table, so Forge's own
                 // planner is asked again for the rest: when it finds no way, its Auto would pay a part of it (a creature sacrificed) and stop
-                if (auto && input instanceof InputPayMana hp && untap.paidSince(hp)) {
+                if (auto && input instanceof InputPayMana hp && (untap.paidSince(hp) || AutoPay.planGone(hp))) {
                     boolean pays = AutoPay.stillPays(hp);
                     if (field(hp, "saPaidFor") instanceof SpellAbility hsa) controller.restoreCostSacrifice(hsa);   // the planning cleared it (G-13)
                     if (!pays) {
@@ -1392,6 +1392,7 @@ public final class HeadlessGui implements InvocationHandler {
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
                     } else {
                         AutoPay.describe(AutoPay.previewPlan(pay, forgePlan), me(), extra, pay);   // 0.3.1: not a stale plan
+                        if (field(pay, "saPaidFor") instanceof SpellAbility psa2) controller.restoreCostSacrifice(psa2);   // previewPlan's planning cleared it (G-13)
                     }
                     SmartPay.report(payment, used, forgePlan, extra);   // R26 mana: "Keeps open: ...", "holdWarning"
                 }

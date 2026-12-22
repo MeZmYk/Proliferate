@@ -361,7 +361,7 @@ export async function openInLab(d) {
     }
     location.hash = '#/lab';
   } catch (e) {
-    toast(e.message, 'bad');
+    toast(e.message, 'bad', 10000);
   }
 }
 

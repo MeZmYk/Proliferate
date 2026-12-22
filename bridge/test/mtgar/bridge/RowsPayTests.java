@@ -17,7 +17,7 @@ final class RowsPayTests {
         {"rowsPayWords", "always"}, {"rowsPayConversions", "always"}, {"rowsPayPain", "always"}, {"rowsPayGone", "always"}, {"rowsPayLife", "always"},
         {"rowsPayKept", "always"}, {"rowsPayColours", "always"}, {"rowsPayAuras", "always"}, {"rowsPayCancel", "always"},
         {"rowsPayHelpers", "always"}, {"rowsPayBack", "always"}, {"rowsPayLeave", "always"},
-        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"},
+        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"}, {"rowsPayEmergeAi", "always"},
     };
 
     /** Failed checks of this test: every board is played and printed, and a test with a wrong one fails at its end. */
@@ -58,11 +58,36 @@ final class RowsPayTests {
             case "rowsPayInner" -> inner();
             case "rowsPayTapOther" -> tapOther();
             case "rowsPayHidden" -> hidden();
+            case "rowsPayEmergeAi" -> emergeAi();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
 
     // ------------------------------------------------------------------ harness
+
+    /**
+     * An AI casts Wretched Gryff for its emerge cost {5}{U} less the 2 of a Grizzly Bears: four Islands, never seven lands for the full
+     * price. One creature goes, not two. An AI that doesn't cast it proves nothing: that is a failure, and says so.
+     */
+    static void emergeAi() throws Exception {
+        int[] most = { 0, 0, 0 };   // Gryff on the battlefield, Bears in the graveyard, turn it came
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> BoardsQaTests.turn(d) >= 4 ? BoardsQaTests.concede() : null) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if (m.has("state")) {
+                    JsonObject s = m.getAsJsonObject("state");
+                    if (BoardsQaTests.count(s, "Opponent", "battlefield", "Wretched Gryff") > 0 && most[0]++ == 0 && "decision".equals(ScriptPolicy.str(m, "type"))) most[2] = BoardsQaTests.turn(m);
+                    most[1] = Math.max(most[1], BoardsQaTests.count(s, "Opponent", "graveyard", "Grizzly Bears"));
+                }
+                return super.onMessage(m);
+            }
+        };
+        LiveGame.play(LiveTests.decksDir(), List.of(new LiveGame.Seat("You", "mono-green.dck", LiveTests.connect(you)), new LiveGame.Seat("Opponent", "mono-red.dck", null)), 7,
+                board("activeplayer=p1", "p1hand=Wretched Gryff", "p1battlefield=Island;Island;Island;Island;Grizzly Bears;Grizzly Bears"), forge.game.GameType.Constructed, 1, 60, Shortcuts.Options.OFF, AiStyles.Setup.NONE, null);
+        System.out.println("  an AI with Wretched Gryff, four Islands and two Grizzly Bears: Gryff " + (most[0] > 0 ? "came, turn " + most[2] : "didn't come") + ", Bears in the graveyard " + most[1]);
+        if (most[0] == 0) check(false, "NOT REACHED: the AI didn't cast Wretched Gryff, so this board shows nothing about its payment");
+        else check(most[1] == 1, "the AI gave up exactly one Grizzly Bears for it: " + most[1]);
+    }
 
     private static List<String> board(String... lines) {
         List<String> b = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true"));
@@ -628,6 +653,40 @@ final class RowsPayTests {
         // and after a tap by hand Auto stays when it can pay the rest
         Back armodon = back("Trained Armodon, one Forest by hand, then Auto", board("p0hand=Trained Armodon", altar + ";Forest"), "^Cast Trained Armodon", "^Forest", "^Auto");
         check(armodon.zone("battlefield", "Trained Armodon") == 1 && armodon.zone("battlefield", "Grizzly Bears") == 1, "Trained Armodon: after one Forest by hand Auto pays the rest, and sacrifices nothing");
+        // the same old plan another way: Mana Confluence pays a part of Cabal Coffers' own {2}, and that payment is cancelled: the life can't come back, so it stays tapped. Nothing is paid for
+        // Goblin Chieftain {1}{R}{R} yet, its {G} floats, and the Altar can make only one {R}
+        Back coffers = back("Goblin Chieftain, Mana Confluence spent on Cabal Coffers' {2}, that one cancelled", board("p0hand=Goblin Chieftain", "p0battlefield=Mana Confluence;Swamp;Cabal Coffers;Phyrexian Altar;Grizzly Bears"),
+                "^Cast Goblin Chieftain", "^Cabal Coffers", "^Mana Confluence", "?green", "?^Yes", "^Cancel", "?^Auto", "^Cancel");
+        JsonObject again = new JsonObject();
+        int asked = 0;
+        for (JsonObject d : coffers.pays) if (ScriptPolicy.str(d, "prompt").startsWith("Goblin Chieftain") && ++asked == 2) again = d;
+        check(asked >= 2 && option(again, "Mana Confluence") == null && option(again, "Phyrexian Altar") != null, "Goblin Chieftain: asked again, with Mana Confluence tapped: " + ScriptPolicy.str(again, "prompt"));
+        check(again.has("options") && !auto(again), "Goblin Chieftain: no Auto from the plan with Mana Confluence: " + again.get("reason"));
+        check(coffers.zone("battlefield", "Grizzly Bears") == 1 && coffers.zone("hand", "Goblin Chieftain") == 1, "Goblin Chieftain: nothing was sacrificed: Bears " + coffers.zone("battlefield", "Grizzly Bears"));
+        // Emerge: the creature chosen for it stays chosen when the rest is planned again after a tap by hand. Wretched Gryff {5}{U} less 2
+        Back gryff = back("Wretched Gryff for its emerge cost, the Island by hand, then Auto", board("p0hand=Wretched Gryff", "p0battlefield=Island;Darksteel Ingot;Darksteel Ingot;Darksteel Ingot;Grizzly Bears"),
+                "emerge", "Grizzly Bears", "?^OK", "^Island", "^Auto");
+        check(gryff.zone("battlefield", "Wretched Gryff") == 1 && gryff.zone("graveyard", "Grizzly Bears") == 1 && gryff.pays.size() == 2, "Wretched Gryff: Auto pays the rest at once: " + gryff.pays.size() + " payment questions");
+        gryff = back("Wretched Gryff for its emerge cost, Auto at once", board("p0hand=Wretched Gryff", "p0battlefield=Island;Darksteel Ingot;Darksteel Ingot;Darksteel Ingot;Grizzly Bears"), "emerge", "Grizzly Bears", "?^OK", "^Auto");
+        check(gryff.zone("battlefield", "Wretched Gryff") == 1 && gryff.zone("graveyard", "Grizzly Bears") == 1 && gryff.pays.size() == 1, "Wretched Gryff: Auto pays all of it at once: " + gryff.pays.size() + " payment questions");
+        // how long asking Forge's planner again takes with 1,000 Treasures: printed only
+        long[] took = { -1 };
+        Back rich = new Back("^Cast Trained Armodon", "^Forest", "^Auto") {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if ("decision".equals(ScriptPolicy.str(m, "type")) && BoardsQaTests.is(m, "payMana") && pays.size() == 1
+                        && ((BridgeController) Decider.forChannel(server).player().getController()).getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputPayMana pay) {
+                    long t = System.nanoTime();   // the game waits for this answer
+                    boolean pays = AutoPay.stillPays(pay);
+                    took[0] = pays ? (System.nanoTime() - t) / 1_000_000 : -2;
+                }
+                return super.onMessage(m);
+            }
+        };
+        rich.server = LiveTests.connect(rich);
+        LiveGame.play(LiveTests.decksDir(), List.of(new LiveGame.Seat("You", "mono-green.dck", rich.server), new LiveGame.Seat("Opponent", "mono-red.dck", null)), 7,
+                board("p0hand=Trained Armodon", "p0battlefield=Forest;Forest;Forest;" + BoardsQaTests.many("T:c_a_treasure_sac", 1000)), forge.game.GameType.Constructed, 1, 120, Shortcuts.Options.OFF, AiStyles.Setup.NONE, null);
+        System.out.println("  TIME stillPays with 1,000 Treasures: " + took[0] + " ms (-1: not measured, -2: it said no)");
         Play lands = play("Trained Armodon, three Forests, Ashnod's Altar, Grizzly Bears", board("p0hand=Trained Armodon", altar + ";Forest"), new Play("Trained Armodon"));
         check(auto(lands.pay(0)) && lands.mine("battlefield", "Trained Armodon") == 1 && lands.mine("battlefield", "Grizzly Bears") == 1, "with enough lands Auto stays, and sacrifices nothing");
         // the same for a card from your hand. Skirge Familiar: "Discard a card: Add {B}." Typhoid Rats {B}

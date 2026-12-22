@@ -87,6 +87,13 @@ final class AutoPay {
         }
     }
 
+    /** 0.3.3: Forge's plan names a card that is tapped or gone: made before something else was paid (a source's own cost, cancelled halfway). */
+    static boolean planGone(InputPayMana input) {
+        List<Card> plan = forgePlan(input);
+        return plan != null && field(input, "player") instanceof forge.game.player.Player p && plan.stream().anyMatch(c -> c.isTapped()
+                || !p.getCardsIn(List.of(forge.game.zone.ZoneType.Battlefield, forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Command)).contains(c));
+    }
+
     /** Adds "plannedTaps" and "autoPayText" for these sources (nothing if the list is empty). */
     static void describe(List<Card> plan, PlayerView me, JsonObject extra) { describe(plan, me, extra, null); }
 
