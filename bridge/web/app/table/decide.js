@@ -825,7 +825,7 @@ export function createDecider(ctx) {
     primary(label, pass ? () => choose(pass.id) : null);
     if (label === 'End turn') els.endTurn.style.visibility = 'hidden';   // R15 table-polish (N6): one "End turn" button, not two (E still works)
     const why = capFirst(d.stop || '');
-    const can = playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
+    const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
     setPrompt(why, `${can}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here

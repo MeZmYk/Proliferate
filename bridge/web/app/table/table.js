@@ -583,7 +583,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       // R2-12: the game is over (or the server said it ended it): no point reconnecting
       if (ended) return;
-      if (gameOver) { serverGone('The game server closed this game.'); return; }
+      if (gameOver) { overLost(); return; }   // 0.3.3 (hunt): a short network drop on the result screen ended Rematch for good
       if (welcomedAt && Date.now() - welcomedAt > 20000) retry = 0;   // it was a healthy connection: start the backoff over
       welcomedAt = 0;
       scheduleReconnect();
@@ -601,12 +601,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, 350);
       return;
     }
-    const delay = Math.min(15000, 1000 * 2 ** retry);
+    const delay = Math.min(gameOver ? 4000 : 15000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 6);
-    if (!outage) toast('Connection lost, reconnecting…', 'bad');
+    if (!outage && !gameOver) toast('Connection lost, reconnecting…', 'bad');
     outage = true;
     failedTries++;
-    $('.tw-turn-who').textContent = 'Reconnecting…';
+    if (!gameOver) { $('.tw-turn-who').textContent = 'Reconnecting…'; root.classList.add('tw-offline'); decide.render(); }   // 0.3.3: the board looked live and still counted what you can play
     // R2-12: after a couple of failed tries ask the app server whether the game still exists
     if (failedTries >= 2) checkStopped();
     reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, delay);
@@ -617,7 +617,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const r = await fetch('/api/game/status', { cache: 'no-store' });
       if (!r.ok) return;
       const st = await r.json();
-      if (signal.aborted || ended || gameOver) return;
+      if (signal.aborted || ended) return;
+      if (gameOver) { if (st && (st.session === false || st.session == null && st.running === false && st.status !== 'over')) serverGone('The game server closed this game.'); return; }
       // R22 gamestart: a game that failed says why (status "failed" + "error"), never just "The game was stopped."
       if (st && st.running === false) showEnded({ text: st.lastResult?.winner ? `${st.lastResult.winner === ctx.me ? 'You' : st.lastResult.winner} won on turn ${st.lastResult.turns}.`
         : st.errorText || (st.error ? `This game stopped because of an error (${st.error}). Please start a new game.` : 'The game was stopped.') });
@@ -652,15 +653,53 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
   }
 
+  const againBtn = () => $('.tw-over .tw-over-again') || $('.tw-over .tw-wagain');
+  let lostAt = 0;
+  /** 0.3.3: the connection dropped on the result screen: Rematch waits while the table reconnects (up to two minutes). */
+  function overLost() {
+    lostAt ||= Date.now();
+    if (Date.now() - lostAt > 120000) { serverGone('The game server closed this game.'); return; }
+    const again = againBtn(), note = $('.tw-over .tw-over-note');
+    if (again && !isRemote) { again.disabled = true; again.textContent = 'Reconnecting…'; }
+    if (note) note.textContent = 'Connection lost. Reconnecting…';
+    scheduleReconnect();
+  }
+  /** 0.3.3: connected again with the result on the screen. A Rematch pressed as the connection dropped may not have arrived. */
+  async function overBack() {
+    lostAt = 0; retry = 0;
+    const note = $('.tw-over .tw-over-note'); if (note) note.textContent = '';
+    const again = againBtn();
+    if (!again || isRemote) return;
+    let st = null;
+    try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch { /* no app server */ }
+    if (!gameOver || ended || !again.isConnected) return;
+    if (st && st.status && st.status !== 'over') { again.textContent = 'Starting…'; return; }   // the rematch is on its way
+    again.disabled = false; again.textContent = 'Rematch';
+  }
+  /**
+   * 0.3.3 (hunt): the page was reloaded (or opened again) on a finished game whose table is still there: the server only says
+   * who you are and the last state, so the table looked like a game that never goes on. Show the result, Rematch included.
+   */
+  async function overOnArrival() {
+    if (isRemote || typeof ws !== 'string' || !location.protocol.startsWith('http')) return;
+    const s = sock;
+    let st = null;
+    try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch { return; }
+    if (!st || !st.over || !st.lastResult || signal.aborted || s !== sock || gameOver || ended || ctx.decision || !ctx.state) return;
+    onMessage({ ...st.lastResult, type: 'gameOver', state: st.lastResult.state || ctx.state });
+  }
+
   /** After game over the socket closed: the result stays, but Rematch cannot work any more. */
   function serverGone(text) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
-    const again = $('.tw-over .tw-over-again');
+    const again = againBtn();
     if (again) { again.disabled = true; again.textContent = 'Game closed'; again.title = text; }
     const note = $('.tw-over .tw-over-note');
     if (note) note.textContent = text + ' Start a new game from Home.';
   }
+  /** The setup of the game started last from this window (common/game.js keeps it), or null. */
+  const lastStart = () => { if (isRemote) return null; try { const b = JSON.parse(sessionStorage.getItem('stackwise.lastStart') || 'null'); return b && typeof b === 'object' ? b : null; } catch { return null; } };
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
@@ -677,10 +716,18 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       <div class="tw-over-icon">${icon('flag')}</div>
       <h2>This game has ended</h2>
       <p class="tw-dim">${esc(why)}</p>
-      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Home</button><button class="tw-primary-btn tw-ready tw-over-new">New game</button></div>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Home</button>${lastStart() ? '<button class="tw-btn tw-over-same" title="Start a new game with the same decks and settings">Rematch</button>' : ''}<button class="tw-primary-btn tw-ready tw-over-new">New game</button></div>
     </div>`;
     over.hidden = false;
     over.querySelector('.tw-over-exit').onclick = () => exit();
+    // 0.3.3: a game that stopped by an error has no table to rematch at: the same setup starts a new one
+    const sameB = over.querySelector('.tw-over-same');
+    if (sameB) sameB.onclick = async () => {
+      const body = lastStart(); if (!body) return;
+      sameB.disabled = true; sameB.textContent = 'Starting…';
+      try { const g = await import('../common/game.js'); if (await g.startGame(body)) return; } catch (e) { toast(e && e.message || 'Could not start a new game.', 'bad'); }
+      if (sameB.isConnected) { sameB.disabled = false; sameB.textContent = 'Rematch'; }
+    };
     over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
@@ -813,7 +860,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (concedeLater && concedeLater.token !== m.token) dropConcede(true);
         else if (concedeLater) { concedeLater.ok = false; pace.release(); }   // (a held game never asks: the concession would wait for Play)
         if (!concedeLater) gameAt = 0;   // (read again at the next question: it may be another game now)
-        if (m.state) { restoreLog(m.state); applyState(m.state); if ((m.state.turn || 0) > 0) completeLog(); }
+        root.classList.remove('tw-offline');
+        if (gameOver) { outage = false; overBack(); break; }   // 0.3.3: the result stays on the screen; the next game's first message starts it
+        if (m.state) { restoreLog(m.state); applyState(m.state); if ((m.state.turn || 0) > 0) completeLog().then(overOnArrival); }
         // R2-25: plain start-of-game copy
         toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
         if ((m.rejoined || outage) && !ctx.decision) setTimeout(quietResend, 1200);
@@ -4134,10 +4183,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     over.querySelector('.tw-over-exit').onclick = () => exit();
     const saveLog = over.querySelector('.tw-over-log');
     if (saveLog) saveLog.onclick = () => downloadGameLog();
+    focusOver();
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show result` : `${icon('eye')} View board`;
     };
+  }
+  /** 0.3.3: the result takes the keyboard (Tab started behind it): Rematch has the focus after a moment (so the Space that ended
+   *  the game does not start the next one), Esc leaves. */
+  function focusOver() {
+    setTimeout(() => { const b = againBtn(), o = $('.tw-over'); if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) (b.disabled ? o.querySelector('.tw-over-exit, .tw-wback') : b)?.focus(); }, 900);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {
@@ -4229,7 +4284,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const k = e.key;
     // overlays that own the keyboard: Enter presses the focused button, Esc closes the question
     if (!$('.tw-replaced').hidden) return;
-    if (!$('.tw-ask').hidden) { if (k === 'Escape') { e.preventDefault(); $('.tw-ask').hidden = true; } return; }
+    if (!$('.tw-ask').hidden) {
+      if (k === 'Escape') { e.preventDefault(); $('.tw-ask').hidden = true; }
+      else if (k === 'Tab') trapTab(e, $('.tw-ask'));   // 0.3.3: Tab left the Concede question for the table behind it
+      return;
+    }
+    // 0.3.3: the result screen: its own buttons take Enter and Space, Tab stays in it, Esc leaves the table
+    if (!$('.tw-over').hidden && !$('.tw-over').classList.contains('tw-peek')) {
+      if (k === 'Tab') { trapTab(e, $('.tw-over')); return; }
+      if ((k === 'Enter' || k === ' ') && $('.tw-over').contains(e.target)) { if (e.repeat) e.preventDefault(); return; }
+      if (k === 'Escape' && $('.tw-settings').hidden && $('.tw-log').hidden && !inspect.pinned && !inspect.viewing) { e.preventDefault(); ($('.tw-over .tw-wback') || $('.tw-over .tw-over-exit'))?.click(); return; }
+    }
     // 0.3.3 (hunt): a button reached with Tab gets its own Enter / Space (they pressed the big gold button instead). One
     // that was clicked does not (the browser shows its focus ring from the next key on): the gold button, as before.
     // Question windows: confirmDefault
@@ -4281,6 +4346,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (spacePinned) { spacePinned = false; inspect.closePin(); } else if (!typing(e)) pressPrimary();
     }
   }, { signal });
+  function trapTab(e, box) {
+    const f = [...box.querySelectorAll('button, a[href], input, select, textarea')].filter(x => !x.disabled && x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    else if (e.shiftKey ? i === 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  }
   function pressPrimary() {
     if (inspect.viewing) return;   // 0.3.3 (hunt): reading a graveyard or exile: Space / Enter passed priority behind it
     // R8 (owner: "Space doing nothing"): Space presses a question window's main button, like Enter

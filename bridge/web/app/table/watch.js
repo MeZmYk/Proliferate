@@ -41,7 +41,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     bar.innerHTML = `
       <div class="tw-wrow">
         <label class="tw-check tw-whands" title="Show every player's hand (normally only the watched seat's hand is face up)"><input type="checkbox"> Show all hands</label>
-        <button class="tw-btn tw-wleave" title="Stop watching: this game ends">${icon('exit')}<span>Leave</span></button>
+        <button class="tw-btn tw-wleave" title="Leave the table: the game goes on, and Resume game on Home opens it again">${icon('exit')}<span>Leave</span></button>
       </div>`;
     actions.append(capBox, bar);
     if (typeof ResizeObserver === 'function') { capRO?.disconnect(); capRO = new ResizeObserver(() => fitCaps()); capRO.observe(capBox); }   // R18 finish
@@ -142,9 +142,11 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
   }
   // 2026-12-18 (QA F18): Leave and the result's Back both go back to where the watch started (Deck Lab or Play), Home
   // when that is not known (Leave went Home, Back to Play)
-  async function leave() { await back(); }
-  async function back() {
-    await stopGame();
+  // 0.3.3 (owner): leaving keeps the game running, like the browser's Back; Resume game opens it again. Back on the results
+  // closes the finished game.
+  async function leave() { goBack(); }
+  async function back() { await stopGame(); goBack(); }
+  function goBack() {
     let to = null;
     try { to = sessionStorage.getItem(BACK_KEY) || null; } catch { /* blocked */ }
     exit();
@@ -192,6 +194,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     if (!on) {
       on = true; ctx.watching = true;
       root.classList.add('tw-watching');
+      paused = !!s.watch.paused;   // 0.3.3: a reload sent "not paused" before the server's word was read
       build();
       push();   // this window's speed and Show all hands apply to the game (also after a rematch or reload)
     }
@@ -211,7 +214,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     if (e.key === ' ' && $('.tw-over').hidden) { e.preventDefault(); e.stopPropagation(); setPaused(!paused); return; }
     if (/^[ehrzmc0-9]$/i.test(e.key) || e.key === 'Enter') { e.stopPropagation(); }   // the decision keys of a normal game
   }, { capture: true, signal });
-  // the top bar's Leave: in a watch game it ends the game (there is no seat to come back to)
+  // the top bar's Leave: back to where the watching started; the game goes on
   root.addEventListener('click', e => {
     if (!on || !e.target.closest?.('.tw-b-exit')) return;
     e.stopPropagation(); e.preventDefault();

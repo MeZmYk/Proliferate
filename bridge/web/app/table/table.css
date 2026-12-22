@@ -806,6 +806,10 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-phasedlab { position: absolute; z-index: 4; left: 50%; top: 8%; translate: -50% 0; max-width: 100%; padding: 1px 6px; border-radius: 6px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: clamp(10px, calc(var(--cw, 80px) * .14), 13px); font-weight: 700; color: var(--t-ink); background: rgba(8, 10, 14, .9); border: 1px dashed rgba(255, 255, 255, .45); pointer-events: none; }
 
+/* 0.3.3: the connection is lost: the board is not live (table.js scheduleReconnect) */
+.tw-table.tw-offline .tw-stage > :not(:first-child) { opacity: .5; transition: opacity var(--t-med); }
+.tw-table.tw-offline .tw-card.tw-playable > .tw-face > .tw-ring { opacity: 0; }
+
 /* context menu */
 /* 0.3.3 (split B #63): a long play menu scrolls instead of running off the screen */
 .tw-menu { position: absolute; left: 0; top: 0; z-index: 80; min-width: 260px; max-width: 440px; max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 12px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); animation: tw-zoomin var(--t-fast) var(--t-ease); }
