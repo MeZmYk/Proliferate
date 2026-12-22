@@ -2045,7 +2045,7 @@ export function createDecider(ctx) {
         if (shown.has(same[0])) continue;
         shown.add(same[0]);
         const nDie = same.filter(b2 => dies.has(b2)).length;
-        const fate = [nDie ? (nDie === same.length ? (nDie > 1 ? `all ${nDie} die` : 'it dies') : `${nDie} of them die${nDie > 1 ? '' : 's'}`) : '', dies.has(o.attacker.id) ? `${esc(label(o.attacker.id, o.attacker.name, attackerPool))} dies` : ''].filter(Boolean);
+        const fate = [nDie ? (nDie === same.length ? (nDie > 2 ? `all ${nDie} die` : nDie === 2 ? 'both die' : 'it dies') : `${nDie} of them die${nDie > 1 ? '' : 's'}`) : '', dies.has(o.attacker.id) ? `${esc(label(o.attacker.id, o.attacker.name, attackerPool))} dies` : ''].filter(Boolean);
         const c = chip(`${icon('shield')} ${esc(o.card.name)} ×${same.length} → ${esc(label(o.attacker.id, o.attacker.name, attackerPool))}${fate.length ? ` <span class="tw-chip-dies">☠ ${fate.join(', ')}</span>` : ''}`, 'tw-chip-blk tw-chip-hover');
         const pair = () => [rep, cardEl(o.attacker.id)].filter(Boolean);
         c.onmouseenter = () => pair().forEach(x => x.classList.add('tw-snap'));
