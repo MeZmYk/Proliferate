@@ -49,9 +49,17 @@ Nothing is published by this workflow.
 
 1. Run the "Mac app" workflow on the release commit (Actions > Mac app > Run workflow), or let a push run it.
 2. Download the `Proliferate-<version>-mac` artifact (a zip holding the `.dmg`) after both smoke jobs are green.
-3. Upload `Proliferate-<version>-mac.dmg` to the GitHub release next to the Windows zip.
+3. Put the `.dmg` in `dist\` before `tools\release\make-release.ps1` (it stops without it), then upload it to the GitHub
+   release with the Windows zip, `latest.json` and `install.sh`.
 4. Site: deploy with `RELEASE_ONLINE=1` so `scripts/sync-release.mjs` picks up the `.dmg` (its size and SHA-256);
    the Mac panel, "Windows and Mac" wording and Mac-first ordering for Mac visitors appear only then.
+
+## Rosetta
+
+The main program is a script, and macOS may run a script as an Intel program on Apple silicon. Then a Mac without Rosetta is
+asked to install it, and the first Chrome window is slow. `LSArchitecturePriority` in Info.plist asks for the Apple half, the
+app starts its browser with `arch -arm64 -x86_64`, and `launcher.log` says `translated 0` (native) or `translated 1`
+(Rosetta); `smoke.sh` checks it. If it ever says 1: a tiny compiled launcher for both processors is the sure cure.
 
 ## Terminal install (tools/mac/install.sh)
 

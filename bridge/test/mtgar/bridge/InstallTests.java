@@ -68,6 +68,9 @@ final class InstallTests {
         m.put("recordsDamaged", InstallTests::recordsDamaged);
         m.put("binaryDeckFile", InstallTests::binaryDeckFile);
         m.put("storeLogPath", InstallTests::storeLogPath);
+        m.put("settingsNoticeOnlyOnFailedWrite", InstallTests::settingsNoticeOnlyOnFailedWrite);
+        m.put("macBrowserNative", InstallTests::macBrowserNative);
+        m.put("clickGoesBackToTheGame", InstallTests::clickGoesBackToTheGame);
         return m;
     }
 
@@ -599,6 +602,97 @@ final class InstallTests {
         check(o.get("error").getAsString().equals("photo.txt: " + Notices.NOT_A_DECK) && !o.has("text"), o.toString());
         check("text".equals(Notices.missing(new JsonObject(), "text")), "/api/check names the missing field");
         ProliferateMain.deleteTree(dir);
+    }
+
+    /** A page closed in the middle of a save is not "Your settings were not saved"; a failed write is. */
+    static void settingsNoticeOnlyOnFailedWrite() throws Exception {
+        Path dir = Files.createTempDirectory("prolif-prefs");
+        AppServer s = new AppServer(dir.toFile(), dir);
+        Path file = dir.resolve("prefs.json");
+        s.prefs = new AppServer.Prefs(file);
+        String good = "{\"set\":{\"app.test\":\"1\"}}";
+        Notices.clear(Notices.SETTINGS);
+        String cut = post(s, new InputStream() {
+            @Override public int read() throws IOException { throw new IOException("connection reset"); }
+        });
+        check(cut.contains("connection reset") && notice(Notices.SETTINGS) == null && !Files.exists(file), "a cut-off request: no notice: " + cut);
+        Files.createDirectories(file.resolve("x"));   // a folder where the file should be: the write fails
+        String failed = post(s, new java.io.ByteArrayInputStream(good.getBytes(StandardCharsets.UTF_8)));
+        check(failed.contains("error") && notice(Notices.SETTINGS) != null, "a failed write is told: " + failed);
+        post(s, new InputStream() {
+            @Override public int read() throws IOException { throw new IOException("connection reset"); }
+        });
+        check(notice(Notices.SETTINGS) != null, "a cut-off request does not take it away");
+        ProliferateMain.deleteTree(file);
+        String saved = post(s, new java.io.ByteArrayInputStream(good.getBytes(StandardCharsets.UTF_8)));
+        check(Files.isRegularFile(file) && notice(Notices.SETTINGS) == null, "the next good save does: " + saved);
+        ProliferateMain.deleteTree(dir);
+    }
+
+    private static String post(AppServer s, InputStream body) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        HttpCall.Headers h = new HttpCall.Headers() {
+            @Override public String getFirst(String name) { return null; }
+            @Override public void set(String name, String value) { }
+        };
+        s.handle(new HttpCall() {
+            @Override public URI getRequestURI() { return URI.create("/api/prefs"); }
+            @Override public String getRequestMethod() { return "POST"; }
+            @Override public Headers getRequestHeaders() { return h; }
+            @Override public Headers getResponseHeaders() { return h; }
+            @Override public InputStream getRequestBody() { return body; }
+            @Override public java.io.OutputStream getResponseBody() { return out; }
+            @Override public void sendResponseHeaders(int code, long length) { }
+            @Override public void setStreams(InputStream in, java.io.OutputStream o) { }
+            @Override public void close() { }
+        });
+        return out.toString(StandardCharsets.UTF_8);
+    }
+
+    /** Another click on the icon: the running game, tournament or deck test, else Home (a Mac player's report). */
+    static void clickGoesBackToTheGame() throws Exception {
+        Map<String, String> say = new java.util.concurrent.ConcurrentHashMap<>();
+        var s = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 10);
+        s.createContext("/", x -> {
+            byte[] b = say.getOrDefault(x.getRequestURI().getPath(), "").getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(b.length == 0 ? 404 : 200, b.length == 0 ? -1 : b.length);
+            if (b.length > 0) x.getResponseBody().write(b);
+            x.close();
+        });
+        s.start();
+        int port = s.getAddress().getPort();
+        try {
+            check(ProliferateMain.placeToOpen(port).isEmpty(), "a server that says nothing: Home");
+            say.put("/api/game/status", "{\n  \"ready\": true,\n  \"running\": false,\n  \"over\": true,\n  \"status\": \"over\"\n}");
+            say.put("/api/tournament/status", "{\"status\": \"idle\"}");
+            say.put("/api/status", "{\"status\": \"done\"}");
+            check(ProliferateMain.placeToOpen(port).isEmpty(), "everything finished: Home");
+            say.put("/api/status", "{\"status\": \"running\"}");
+            check(ProliferateMain.placeToOpen(port).equals("#/lab?tab=test&pick=1"), "a deck test");
+            say.put("/api/tournament/status", "{\"status\": \"paused\"}");
+            check(ProliferateMain.placeToOpen(port).equals("#/tournament"), "a tournament");
+            say.put("/api/game/status", "{\n  \"running\": true,\n  \"watch\": true\n}");
+            check(ProliferateMain.placeToOpen(port).equals("#/game"), "a watched game comes first");
+        } finally {
+            s.stop(0);
+        }
+        check(ProliferateMain.placeToOpen(port).isEmpty(), "no server: Home");
+        Process alive = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "jshell").toString()).start();   // waits for its input
+        try {
+            check(ProliferateMain.stillOpening(alive, false, true, false), "the first window is still coming up: no second one");
+            check(!ProliferateMain.stillOpening(alive, true, true, false) && !ProliferateMain.stillOpening(alive, false, true, true)
+                    && !ProliferateMain.stillOpening(alive, false, false, false) && !ProliferateMain.stillOpening(null, false, true, false), "else a click opens one");
+        } finally {
+            alive.descendants().forEach(ProcessHandle::destroy);
+            alive.destroy();
+            alive.waitFor();
+        }
+        check(!ProliferateMain.stillOpening(alive, false, true, false), "a window that was closed: a click opens one");
+    }
+
+    static void macBrowserNative() {
+        check(ProliferateMain.Launcherless.macNative("aarch64", true).equals(List.of("/usr/bin/arch", "-arm64", "-x86_64")), "Apple silicon: the browser's Apple half first");
+        check(ProliferateMain.Launcherless.macNative("x86_64", true).isEmpty() && ProliferateMain.Launcherless.macNative("aarch64", false).isEmpty(), "Intel, or no arch: as before");
     }
 
     static void storeLogPath() {

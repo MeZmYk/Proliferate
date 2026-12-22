@@ -78,7 +78,7 @@ The app installs an update only if it is signed with your key, so nobody else ca
   copied by anyone.)
 - **Automatic builds (GitHub Actions):** private repositories get **2,000 free minutes a month**, and Windows
   machines count **double**. One release build takes roughly 25-45 minutes, so about 60-90 counted minutes. The
-  release workflow runs **only when you push a version tag** (or press **Run workflow**). The weekly engine-refresh
+  release workflow runs **only when you press Run workflow**; pushing a version tag starts nothing. The weekly engine-refresh
   workflow stays **off** until you switch it on (Part 6). Public repositories have no minute limit.
 - **The GPL (the licence of Forge and Proliferate):** while the repository is private and you share the app with
   nobody, you owe nobody the source. If you **give the app to friends before going public**, offer them the source
@@ -97,12 +97,15 @@ The app installs an update only if it is signed with your key, so nobody else ca
    powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 -Zip
    ```
    This makes `dist\Proliferate-<version>-windows.zip`.
-4. Sign it:
+4. Get the Mac app: **Actions → Mac app → Run workflow** on the same commit. When it is green, download its
+   `Proliferate-<version>-mac` file and put the `.dmg` inside it in `dist\`.
+5. Sign it:
    ```
    powershell -ExecutionPolicy Bypass -File tools\release\make-release.ps1
    ```
-   This adds `dist\latest.json` (version, notes, download link, size, SHA-256, signature) and
-   `dist\release-notes-<version>.md`. It refuses if your private key does not match the publicKey in
+   This adds `dist\latest.json` (version, notes, download links, sizes, SHA-256, signatures; Windows and Mac),
+   `dist\install.sh` and `dist\release-notes-<version>.md`. Without the `.dmg` it stops and writes nothing, because Mac
+   players would be told they are up to date. It also refuses if your private key does not match the publicKey in
    release.properties.
 
 ## Part 3: Publish a release
@@ -112,17 +115,18 @@ Do Part 1 step 4 first (sync, commit, push), so the source on GitHub matches the
 1. On github.com open the repository and click **Releases** (right column), then **Draft a new release**.
 2. **Choose a tag** → type `v0.2.0` (a `v` plus the version.txt number) → **Create new tag: v0.2.0 on publish**.
 3. **Release title:** `Proliferate 0.2.0`. Paste the text of `dist\release-notes-0.2.0.md` into the description.
-4. Drag **both** files from `dist\` into **Attach binaries**: `Proliferate-0.2.0-windows.zip` **and** `latest.json`.
-   (Without latest.json the apps cannot see the release.)
+4. Drag all **four** files from `dist\` into **Attach binaries**: `Proliferate-0.2.0-windows.zip`,
+   `Proliferate-0.2.0-mac.dmg`, `latest.json` and `install.sh`. (Without latest.json the apps cannot see the release;
+   without install.sh the site's Terminal line for the Mac fails.)
 5. Leave **Set as a pre-release** unticked and **Set as the latest release** ticked. Click **Publish release**.
 
 **Option B: automatic (GitHub builds, tests, signs and publishes)** *(untested until its first run)*
 1. Needs Part 1 step 5 (the secret), and version.txt must already be pushed with the new number.
-2. In GitHub Desktop open the **History** tab, right-click your newest commit, choose **Create Tag…**, type `v0.2.0`,
-   then click **Create tag**.
-3. Click **Push origin** (it pushes the tag as well).
-4. On github.com, the **Actions** tab shows the **Release** run. If it turns green, the release appears under
-   **Releases** with the zip and latest.json. If a step turns red, click it to read the reason.
+2. **Actions → Mac app → Run workflow**. When it is green, copy the number at the end of the run's address.
+3. **Actions → Release → Run workflow**, paste that number in **mac_run**, then **Run workflow**. (Pushing a tag starts
+   nothing.)
+4. If it turns green, the release appears under **Releases** with all four files. If a step turns red, click it to read
+   the reason. It stops before building when that version already has a release, and never changes an existing one.
 
 ## Part 4: How players get updates
 - Players download the zip once from the **Releases** page, unzip it anywhere and start `Proliferate.exe`.
@@ -139,7 +143,7 @@ Do Part 1 step 4 first (sync, commit, push), so the source on GitHub matches the
 1. Work and test in MTGsimV2 as usual.
 2. Raise **version.txt** (0.2.0 → 0.3.0). Write **docs\release-notes\0.3.0.md**.
 3. Part 1 step 4 (sync → review in GitHub Desktop → **Commit to main** → **Push origin**).
-4. Part 2 steps 3-4 (build + sign) and Part 3 option A, or Part 3 option B (tag `v0.3.0`).
+4. Part 2 steps 3-5 (build, Mac app, sign) and Part 3 option A, or Part 3 option B.
 
 ## Part 6: Newer Forge engine (new mechanics)
 `engine\FORGE_COMMIT` pins the exact Forge version every build uses. The **Engine refresh** workflow moves it to
