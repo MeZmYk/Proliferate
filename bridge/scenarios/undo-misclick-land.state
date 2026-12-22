@@ -1,0 +1,14 @@
+# 0.3.3 (undo audit #1): turn 1, hand Forest, Island, Llanowar Elves, no lands: Island played by mistake; the turn
+# doesn't pass by itself while another land could have been played (Z can take the Island back).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Forest;Island;Llanowar Elves
+p0battlefield=
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

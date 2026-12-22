@@ -1,0 +1,13 @@
+# 0.3.3 (undo audit #2): Kalonian Tusker ({G}{G}), {G} from Karplusan Forest (1 damage to you), then Cancel: Z can take that back.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Kalonian Tusker
+p0battlefield=Forest;Karplusan Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

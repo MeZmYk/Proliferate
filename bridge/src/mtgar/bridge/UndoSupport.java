@@ -171,11 +171,49 @@ final class UndoSupport {
     void chose(SpellAbility sa) {
         pendingLabel = sa == null ? "Pass priority" : describe(sa);
         pendingNoop = false;
+        landPlayed = sa != null && sa.isLandAbility() && sa.getHostCard() != null ? sa.getHostCard().getName() : null;
+        before = sa == null || sa.isLandAbility() ? null : fingerprint();
     }
 
-    /** Forge played (true) or cancelled (false: Cancel while targeting / paying; Forge put everything back) the action. */
+    private String landPlayed = null;   // 0.3.3 (undo audit #1): the land just played (until the next choice)
+    private String before = null;       // 0.3.3 (undo audit #2): the board before this cast
+
+    /** 0.3.3 (undo audit #1): the name of the land the player's last choice played, or null. */
+    String landJustPlayed() { return ENABLED && landPlayed != null && pendingLabel != null && !pendingNoop ? landPlayed : null; }
+
+    /**
+     * 0.3.3 (undo audit #2): what a cancelled cast can leave behind: discarded, sacrificed or exiled cards, tapped sources,
+     * life, counters, floating mana. Hand and library contents only by card id (nothing hidden is recorded or shown).
+     */
+    private String fingerprint() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (Player p : game.getPlayers()) {
+                sb.append(p.getLife()).append(p.getCounters()).append('p').append(p.getManaPool().totalMana());
+                for (forge.game.zone.ZoneType z : new forge.game.zone.ZoneType[] { forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Battlefield,
+                        forge.game.zone.ZoneType.Graveyard, forge.game.zone.ZoneType.Exile, forge.game.zone.ZoneType.Command }) {
+                    sb.append(z);
+                    for (Card c : p.getCardsIn(z)) sb.append(c.getId()).append(c.isTapped() ? "T" : "").append(c.getCounters().isEmpty() ? "" : c.getCounters().toString()).append(',');
+                }
+            }
+            return sb.toString();
+        } catch (RuntimeException e) {
+            return null;   // unknown: as before, a cancelled cast counts as no change
+        }
+    }
+
+    /**
+     * Forge played (true) or cancelled (false: Cancel while targeting / paying) the action. 0.3.3 (undo audit #2): a cancel
+     * that left something behind (Insolent Neonate's discard, a sacrificed Treasure, a pain land's life) is a real step Z
+     * takes back ("... (cancelled)"); only a cancel that changed nothing is skipped. Forge's checkpoint from before the cast
+     * is what Z restores; draws, mills and random results stay barriers as before.
+     */
     void played(SpellAbility sa, boolean ok) {
-        if (!ok && pendingLabel != null) pendingNoop = true;
+        if (!ok && pendingLabel != null) {
+            String now = fingerprint();
+            pendingNoop = before == null || now == null || before.equals(now);
+            if (!pendingNoop) pendingLabel = pendingLabel + " (cancelled)";
+        }
     }
 
     /** "Cast Lightning Bolt", "Tap Forest for mana", "Play Forest", "Activate Sol Ring". */

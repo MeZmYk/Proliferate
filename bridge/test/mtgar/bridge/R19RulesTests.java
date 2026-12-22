@@ -59,7 +59,14 @@ final class R19RulesTests {
         game("r19-autoadvance-owner.state", you, policy("{'concede':true,'if':{'turn':4}}"));
         List<String> stops = mainStops(you, 1, "Plains");
         System.out.println("  turn 1 main stops=" + stops + " caption=" + idleCaption(you, 1));
-        check(stops.equals(List.of("MAIN1+land")), "only the land drop was asked on turn 1: " + stops);
+        // 0.3.3 (undo audit #1, on purpose): Command Tower is still in hand, so the Plains could be a misclick: one more question
+        // ("You played Plains. Pass, or press Z to take it back") before the turn passes by itself
+        check(stops.equals(List.of("MAIN1+land", "MAIN1")), "the land drop, then one 'take it back?' question on turn 1: " + stops);
+        boolean misclickAsk = false;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) if (isDecision(m, "priority") && ScriptPolicy.str(m, "stop").startsWith("You played Plains")) misclickAsk = true;
+        }
+        check(misclickAsk, "that question says the Plains can be taken back");
         check(idleCaption(you, 1), "a calm 'Nothing to play: turn passed' caption was sent");
         // the "?" marker: none of these can be paid with one Plains, so none is "maybe"; the reasons name red
         JsonObject first = firstPriority(you, 1);

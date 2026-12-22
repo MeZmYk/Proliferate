@@ -131,6 +131,12 @@ public final class SmartStops {
 
     public boolean enabled() { return enabled; }
 
+    /** 0.3.3 (undo audit #3): Hold is armed (the next stop is yours). */
+    public synchronized boolean holding() { return hold; }
+
+    /** 0.3.3 (undo audit #3, H2): a held cast was cancelled: arm Hold again for the recast. */
+    public synchronized void rearmHold() { hold = true; }
+
     /** Read settings sent by the client: {"enabled":true,"myStops":["MAIN1"],"hold":true,"endTurn":true,...}. */
     public synchronized void apply(JsonObject s, Game game) {
         if (s.has("enabled")) enabled = s.get("enabled").getAsBoolean();

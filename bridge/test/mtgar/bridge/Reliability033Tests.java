@@ -51,6 +51,8 @@ import java.util.List;
  *   newCardCosts       new-cards audit #3/#4/#6/#7: Firebending mana is asked about once in combat; Harmonize and Waterbend count
  *                      the creatures they tap; an optional cost you can't pay (behold a Dragon) isn't offered
  *   unsureSources      staples audit #6-7: Nykthos, Urza, Relic of Legends and Green Sun's Zenith for 0 don't let the turn pass
+ *   undoCancel         undo audit #1-3: a misclicked land doesn't pass the turn while another land was possible; a cancel that
+ *                      cost life (pain land) can be undone; cancelling a response keeps your priority
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -765,5 +767,66 @@ final class Reliability033Tests {
             if (myMain(r) == null) { skipped.add(b); dump(b, r, 4); }
         }
         LiveTests.check(skipped.isEmpty(), "the main phase is asked on every board: skipped on " + skipped);
+    }
+
+    static void undoCancel() throws Exception {
+        JsonObject auto = new JsonObject();
+        auto.addProperty("autoEndTurn", true);
+        // #1: Island played by mistake while Forest was in hand
+        MechanicsQaTests.Recorder a = seat(auto, "{'kind':'priority','pick':'Play Island'}");
+        MechanicsQaTests.play("undo-misclick-land.state", false, null, null, a, MechanicsQaTests.rec(), 30);
+        JsonObject asked = stopIn(a, "MAIN1", "You played Island");
+        if (asked == null) dump("misclick", a, 6);
+        LiveTests.check(asked != null && asked.has("undo") && asked.getAsJsonObject("undo").get("can").getAsBoolean(),
+                "after a misclicked land the turn waits and Z can take it back: " + (asked == null ? null : asked.get("undo")));
+        MechanicsQaTests.Recorder one = seat(auto, "{'kind':'priority','pick':'Play Forest'}");
+        MechanicsQaTests.play("undo-one-land.state", false, null, null, one, MechanicsQaTests.rec(), 30);
+        LiveTests.check(stopIn(one, "MAIN1", "You played") == null, "with no other land in hand, no extra question");
+        // #2: {G} from a pain land for the Bears (1 life), then Cancel: Z can take it back. (A Treasure's "any colour" choice is
+        // Forge's own reveal barrier, the known any-colour limit, so it isn't used here.)
+        MechanicsQaTests.Recorder t = seat(null, "{'kind':'priority','pick':'Cast Kalonian Tusker'}", "{'kind':'payMana','pick':'Karplusan Forest'}",
+                "{'kind':'chooseAbility','pick':'Karplusan Forest: {T}: Add {R} or {G}'}", "{'kind':'payMana','pick':'Cancel'}");
+        // an AI opponent: a scripted second seat counts as another human, and Forge's colour announcement to a human ("R or G")
+        // is a reveal barrier there (undo audit #5, an engine patch for the online release)
+        MechanicsQaTests.play("undo-cancel-painland.state", false, null, null, t, null, 30);
+        JsonObject after = null;
+        synchronized (t.received()) {
+            boolean cancelled = false;
+            for (JsonObject m : t.received()) {
+                if ("payMana".equals(ScriptPolicy.str(m, "kind"))) cancelled = true;
+                else if (cancelled && "priority".equals(ScriptPolicy.str(m, "kind"))) { after = m; break; }
+            }
+        }
+        if (after == null || !after.has("undo") || !after.getAsJsonObject("undo").get("can").getAsBoolean()) dump("painland", t, 8);
+        JsonObject u = after == null || !after.has("undo") ? null : after.getAsJsonObject("undo");
+        LiveTests.check(u != null && u.get("can").getAsBoolean() && ScriptPolicy.str(u, "label").contains("cancelled"),
+                "after cancelling a cast that cost life (pain land), Z can take it back: " + u);
+        // #3: your Bears on the stack (held), Bolt started and cancelled: asked again
+        boolean[] first = { true };
+        MechanicsQaTests.Recorder h = new MechanicsQaTests.Recorder(List.of(
+                com.google.gson.JsonParser.parseString("{\"kind\":\"priority\",\"pick\":\"Cast Lightning Bolt\"}").getAsJsonObject(),
+                com.google.gson.JsonParser.parseString("{\"kind\":\"target\",\"pick\":\"Cancel\"}").getAsJsonObject())) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject msg) {
+                JsonObject r = super.onMessage(msg);
+                if (r != null && "decision".equals(ScriptPolicy.str(msg, "type"))) {
+                    JsonObject stops = new JsonObject();
+                    stops.addProperty("enabled", true);
+                    stops.addProperty("oppPace", "off");
+                    stops.addProperty("autoEndTurn", false);
+                    if (first[0]) { stops.addProperty("hold", true); first[0] = false; }   // Hold once, like the button
+                    r.add("smartStops", stops);
+                }
+                return r;
+            }
+        };
+        MechanicsQaTests.play("undo-cancel-hold.state", false, null, null, h, MechanicsQaTests.rec(), 30);
+        JsonObject again = null;
+        synchronized (h.received()) {
+            for (JsonObject m : h.received()) if (ScriptPolicy.str(m, "stop").startsWith("Cancelled")) { again = m; break; }
+        }
+        if (again == null) dump("hold-cancel", h, 8);
+        LiveTests.check(again != null && again.has("state") && again.getAsJsonObject("state").get("stack").toString().contains("Grizzly Bears"),
+                "cancelling a response keeps your priority (the Bears still on the stack)");
     }
 }

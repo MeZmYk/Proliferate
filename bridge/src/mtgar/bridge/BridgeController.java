@@ -68,6 +68,8 @@ public class BridgeController extends PlayerControllerHuman {
     /** R18 undo: a way back from every question asked while casting at priority (see CastBack). */
     final CastBack castBack;
     private boolean askAfterUndo = false;
+    private boolean askAfterCancel = false;   // 0.3.3 (undo audit #3): a cancelled cast never gives up your priority
+    private boolean holdAfterCancel = false;  // 0.3.3 (undo audit #3, H2): a cancelled held cast keeps Hold for the recast
     private boolean askAfterSandbox = false;   // R10 goldfish: a Practice sandbox tool changed the game: ask again
 
     /**
@@ -400,12 +402,14 @@ public class BridgeController extends PlayerControllerHuman {
     public boolean playChosenSpellAbility(SpellAbility chosenSa) {
         boolean ok;
         castBack.begin(chosenSa);   // R18 undo: the questions of this cast may offer the way back
+        boolean held = decider.stops.holding();
         try {
             ok = withSource(chosenSa, () -> super.playChosenSpellAbility(chosenSa));
         } finally {
             castBack.end();
         }
         undo.played(chosenSa, ok);   // Round 10: a cancelled cast changed nothing (Undo skips it)
+        if (!ok && !chosenSa.isManaAbility()) { askAfterCancel = true; holdAfterCancel = held; }
         if (ok) decider.rememberTargets(chosenSa);   // R14 engine: tell the player if it later fizzles / had no targets
         return ok;
     }
@@ -730,6 +734,22 @@ public class BridgeController extends PlayerControllerHuman {
         if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
             askAfterUndo = false;
             if (!v.ask()) v = new SmartStops.Verdict(true, "Undone: it is your move again");
+        }
+        // 0.3.3 (undo audit #3): backing out of a cast (Cancel at the target or the payment) returns you to the same moment:
+        // with your own spell on the stack it used to resolve at once, silently, though you held priority
+        if (askAfterCancel) {
+            askAfterCancel = false;
+            if (!v.ask()) v = new SmartStops.Verdict(true, "Cancelled: it is still your move");
+            if (holdAfterCancel) decider.stops.rearmHold();   // the held cast was taken back: the next one is held too
+            holdAfterCancel = false;
+        }
+        // 0.3.3 (undo audit #1, the channel's narrow rule): right after a land drop, while you still hold a land with another
+        // name (the moment a misclick is possible), the turn doesn't pass by itself: Z can still take the land back
+        String land = undo.landJustPlayed();
+        if (!v.ask() && land != null && game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player)) {
+            boolean other = false;
+            for (Card c : player.getCardsIn(ZoneType.Hand)) if (c.isLand() && !c.getName().equals(land)) { other = true; break; }
+            if (other) v = new SmartStops.Verdict(true, "You played " + land + ". Pass, or press Z to take it back");
         }
         if (!v.ask()) {   // R10 goldfish: Practice games stop after a sandbox tool and at your main phase every turn
             String why = askAfterSandbox ? "Practice: your move" : SandboxSupport.mustStop(game, player, decider.stops.passingEverything(game));
