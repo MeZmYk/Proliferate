@@ -1184,6 +1184,8 @@ public class BridgeController extends PlayerControllerHuman {
             if (game.getStack().isEmpty()) return null;
             SpellAbility top = game.getStack().peekAbility();
             if (top == null) return null;
+            // 0.3.3 (hunt batch 1 #12: Counterspell in hand stopped you for each creature your ally cast): answers are for opponents
+            if (SmartStops.ally(top.getActivatingPlayer(), player)) return null;
             boolean mine = top.getActivatingPlayer() == player;
             // 0.3.3 (priority audit #9: no window for graveyard hate against Reanimate): the graveyard cards an opponent's
             // item targets; an affordable way to target that card or to exile graveyards answers it
