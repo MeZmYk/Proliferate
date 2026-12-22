@@ -1834,18 +1834,21 @@ export function createDecider(ctx) {
       const infect = kw.includes('infect');
       const toxic = kw.reduce((n, k) => { const m = /^toxic\D*(\d+)/.exec(k); return m ? n + Number(m[1]) : n; }, 0);
       const bl = blockersOf.get(c.id);
-      let dealt;
-      if (!bl) dealt = twice ? 2 * power : power;
+      let dealt, hits;   // damage that reaches you, and how many combat damage steps it reaches you in (for toxic)
+      if (!bl) { dealt = twice ? 2 * power : power; hits = power > 0 ? (twice ? 2 : 1) : 0; }
       else {
         if (!kw.includes('trample')) continue;
         const deathtouch = kw.includes('deathtouch');
         const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
-        dealt = Math.max(0, power - soak) + (twice ? power : 0);
+        // the blockers must be assigned lethal damage once in all, over both hits (a 3/3 double strike trample into a 0/5
+        // deals 0 then 1, not 3)
+        dealt = Math.max(0, (twice ? 2 * power : power) - soak);
+        hits = !twice ? (dealt > 0 ? 1 : 0) : (power > soak ? 2 : dealt > 0 ? 1 : 0);
       }
       if (dealt <= 0) continue;
       if (infect) poison += dealt;
       else if (bl) trample += dealt; else unblocked += dealt;
-      if (toxic) poison += toxic;
+      if (toxic) poison += toxic * hits;   // each hit that damages you gives the poison
       if (card?.commander) cmdHits.set(c.id, (cmdHits.get(c.id) || 0) + dealt);
     }
     const incoming = unblocked + trample;
