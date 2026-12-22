@@ -1589,6 +1589,22 @@ final class Reliability033Tests {
         LiveTests.check(k20 != null && hasOpt(k20, "Auto") && k20.has("autoPaysLife") && k20.has("autoLife") && k20.get("autoLife").getAsInt() == 4
                 && ScriptPolicy.str(k20, "autoPayText").contains("4 life"), "K'rrik at 20: Auto says it pays 4 life and is marked never to be pressed for you");
 
+        // enough mana for every pip: Auto pays no life (checked by pressing it), so nothing is marked and no extra click is asked
+        for (String[] c : new String[][] {{"pay-krrik-swamps.state", "Cast Sign in Blood", "Opponent"}, {"pay-dismember-lands.state", "Cast Dismember", "Grizzly Bears"}}) {
+            MechanicsQaTests.Recorder m = seat(null, "{'kind':'priority','pick':'" + c[1] + "'}", "{'kind':'target','pick':'" + c[2] + "'}", "{'kind':'payMana','pick':'Auto'}", "{'concede':true,'if':{'turn':2}}");
+            MechanicsQaTests.play(c[0], false, null, null, m, null, 30);
+            JsonObject pay = null;
+            int life = -1;
+            synchronized (m.received()) {
+                for (JsonObject x : m.received()) {
+                    if ("payMana".equals(ScriptPolicy.str(x, "kind"))) pay = x;
+                    else if (pay != null && "priority".equals(ScriptPolicy.str(x, "kind"))) { life = MyLife.of(x); break; }
+                }
+            }
+            System.out.println("  " + c[0] + ": life after Auto " + life + ", autoPaysLife=" + (pay == null ? null : pay.get("autoPaysLife")) + ", text " + (pay == null ? null : pay.get("autoPayText")));
+            LiveTests.check(pay != null && life == 20, c[1] + " with enough lands: Auto pays no life: " + life);
+            LiveTests.check(pay != null && !pay.has("autoPaysLife"), c[1] + " with enough lands isn't marked as paying life");
+        }
         JsonObject tg = firstPay("pay-tower-generic.state", "Cast Sol Ring");
         System.out.println("  Tower for {1}: " + (tg == null ? null : tg.get("autoPayText")) + " autoSacrifices=" + (tg == null ? null : tg.get("autoSacrifices")));
         LiveTests.check(tg != null && hasOpt(tg, "Auto") && !tg.has("autoSacrifices"), "Phyrexian Tower paying {1}: no sacrifice warning: " + (tg == null ? null : tg.get("autoPayText")));
@@ -1707,5 +1723,13 @@ final class Reliability033Tests {
         System.out.println("  redirect: Memnite " + (memnite == null ? null : ScriptPolicy.str(memnite, "stop")) + " / Giant Growth " + (growth == null ? null : ScriptPolicy.str(growth, "stop")));
         LiveTests.check(memnite == null, "Memnite (no targets): no stop for Deflecting Swat or Spellskite: " + (memnite == null ? null : ScriptPolicy.str(memnite, "stop")));
         LiveTests.check(growth != null, "Giant Growth on a creature: a window to redirect it");
+    }
+
+    private static final class MyLife {
+        static int of(JsonObject d) {
+            for (JsonElement p : d.getAsJsonObject("state").getAsJsonArray("players"))
+                if ("You".equals(ScriptPolicy.str(p.getAsJsonObject(), "name"))) return p.getAsJsonObject().get("life").getAsInt();
+            return -1;
+        }
     }
 }

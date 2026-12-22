@@ -1988,6 +1988,7 @@ public final class HeadlessGui implements InvocationHandler {
             if (!ChainPay.lifePays(owed, me)) return 0;
             ChainPay.Result r = ChainPay.forPromptUnchecked(pay);
             int life = r.plan() == null ? -1 : 2 * r.plan().life;
+            if (life == 0) return 0;   // the lands pay every pip (K'rrik with two Swamps): no life, no extra click
             extra.addProperty("autoPaysLife", true);
             if (life > 0) extra.addProperty("autoLife", life);
             String text = extra.has("autoPayText") ? extra.get("autoPayText").getAsString() : null;
