@@ -398,7 +398,7 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
 **Since 2026-12-10 (Round 10, table pack):**
 - **Player status markers (`PlayerStatus.java`):** every player in `state.players` has `status`, an object with only the
   designations that apply right now (`{}` = none; all public information):
-  `monarch: true`, `initiative: true`, `blessing: true` (the city's blessing), `speed: 1-4` (Start your engines!) plus
+  `monarch: true`, `initiative: true`, `blessing: true` (the city's blessing), `enduringStory: true` (0.3.3: an enduring story, from a Storied card), `speed: 1-4` (Start your engines!) plus
   `maxSpeed: true` at 4, `ring: {"level":1-4,"tempted":n,"bearer":{"id":12,"name":"Frodo"}}` (`level` = min(4, times the
   Ring tempted you); `bearer` only while the ring-bearer is on the battlefield), `dungeon: {"name":"Undercity","room":"Forge"}`
   (the dungeon card in the command zone and its current room), `dungeonsCompleted: n`, and the player counters `energy`,
