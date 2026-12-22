@@ -42,7 +42,7 @@ export function render(view, params = {}) {
     + Object.keys(play.rememberedTargets || {}).length + ((play.stops && play.stops.yieldTo) || []).length;
 
   view.innerHTML = `
-    <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1><p>Changes save instantly and apply to the next game (the table also reads them live).</p></div>
+    <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1><p>Changes are saved and apply at once.</p></div>
       <div class="actions"><button type="button" class="btn" data-tour-replay title="A one-minute tour of the app's screens">${icon('info', 'sm')} Take the tour</button></div></div><!-- R19 tutorial: common/tour.js -->
     <div class="settings">
       <nav aria-label="Settings sections">
@@ -60,8 +60,8 @@ export function render(view, params = {}) {
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
-          <button type="button" class="btn sm m-adv-btn ph-only" aria-expanded="false" aria-controls="stepGrid">Advanced: steps where the game always stops</button><!-- R29 screens: folded on a phone -->
-          <div class="set-row m-adv" style="align-items:flex-start"><div class="lbl"><b>Steps where the game always stops</b><span>On your turn and on opponents' turns.</span></div></div>
+          <button type="button" class="btn sm m-adv-btn ph-only" aria-expanded="false" aria-controls="stepGrid">Advanced: steps where the game stops</button><!-- R29 screens: folded on a phone -->
+          <div class="set-row m-adv" style="align-items:flex-start"><div class="lbl"><b>Steps where the game stops for you</b><span>When you have something to play then. On your turn and on opponents' turns.</span></div></div>
           <div class="grid c2 m-adv" id="stepGrid" style="gap:14px;margin-bottom:6px">
             <div><div class="small dim" style="margin-bottom:6px">My turn</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="myStops" ${play.stops.myStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
             <div><div class="small dim" style="margin-bottom:6px">Opponents' turns</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="theirStops" ${play.stops.theirStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
