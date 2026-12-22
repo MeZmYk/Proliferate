@@ -21,7 +21,7 @@ final class RowsChoiceTests {
         {"rowsNamedChoices", "always"}, {"rowsThievery", "always"}, {"rowsDungeon", "always"}, {"rowsDamage", "always"},
         {"rowsSiege", "always"}, {"rowsBlockWhy", "always"}, {"rowsAttackAgain", "always"}, {"rowsOathbreaker", "always"},
         {"rowsRepeatCaps", "always"}, {"rowsOwnEndlessLoop", "always"}, {"rowsOwnLoopNotice", "always"}, {"rowsCoinFlips", "always"}, {"rowsSticker", "always"},
-        {"rowsRepeatLibrary", "always"}, {"rowsRepeatStackDraws", "always"}, {"rowsLifeFirst", "always"}, {"rowsLifeSetOff", "always"}, {"rowsLifeSaid", "always"}, {"rowsStackPack", "always"}, {"rowsConfirmText", "always"},
+        {"rowsRepeatLibrary", "always"}, {"rowsRepeatStackDraws", "always"}, {"rowsNoOfferDredge", "always"}, {"rowsNoOfferUntapFirst", "always"}, {"rowsLifeFirst", "always"}, {"rowsLifeSetOff", "always"}, {"rowsLifeSaid", "always"}, {"rowsStackPack", "always"}, {"rowsConfirmText", "always"},
         {"rowsSmallWords", "always"}, {"rowsOpponentChose", "always"}, {"rowsOffers", "always"}, {"rowsPatchedScripts", "always"}, {"rowsTeamWords", "always"}, {"rowsRepeatSameCards", "always"}, {"rowsPackRejoin", "always"}, {"rowsOrderAbout", "always"}, {"rowsKeptOrder", "always"}, {"rowsManaRounds", "always"}, {"rowsEndlessCombat", "always"},
     };
 
@@ -65,6 +65,8 @@ final class RowsChoiceTests {
             case "rowsSticker" -> sticker();
             case "rowsRepeatLibrary" -> repeatLibrary();
             case "rowsRepeatStackDraws" -> repeatStackDraws();
+            case "rowsNoOfferDredge" -> noOfferDredge();
+            case "rowsNoOfferUntapFirst" -> noOfferUntapFirst();
             case "rowsLifeFirst" -> lifeFirst();
             case "rowsLifeSetOff" -> lifeSetOff();
             case "rowsLifeSaid" -> lifeSaid();
@@ -773,11 +775,11 @@ final class RowsChoiceTests {
                 r.add("loop", d.getAsJsonObject("loopOffer").has("players") ? j("{'mode':'untilOut','order':['Bob']}") : j("{'mode':'same'}"));
             }
             return r;
-        }, "Opt");
+        }, "Elvish Visionary");
         niv.smartStops = true;
-        JsonObject res = play(board(2, "p0hand=Opt", "p0battlefield=Niv-Mizzet, Parun|Id:700;Curiosity|AttachedTo:700;Island;Island", "p0library=" + many("Island", 14), "p1life=40"), 60,
+        JsonObject res = play(board(2, "p0hand=Elvish Visionary", "p0battlefield=Niv-Mizzet, Parun|Id:700;Curiosity|AttachedTo:700;Forest;Forest", "p0library=" + many("Island", 14), "p1life=40"), 60,
                 new S("You", niv), new S("Bob", idle(1)));
-        check(offer[0] != null && "stops before your library runs out".equals(ScriptPolicy.str(offer[0].getAsJsonObject("loopOffer"), "note")), "the offer says so: " + (offer[0] == null ? niv.prompts() : offer[0].get("loopOffer")));
+        check(offer[0] != null && !offer[0].getAsJsonObject("loopOffer").has("note"), "offered, without a word about the library: " + (offer[0] == null ? niv.prompts() : offer[0].get("loopOffer")));
         check(niv.told("Stopped before your library runs out"), "it stopped with a reason: " + niv.kept.stream().filter(m -> "loop".equals(ScriptPolicy.str(m, "type"))).toList());
         int left = after[0] == null ? -1 : zone(after[0].getAsJsonObject("state"), "You", "librarySize"), bob = after[0] == null ? -1 : zone(after[0].getAsJsonObject("state"), "Bob", "life");
         check(left == 2, "two cards are left (one more round and your next draw): " + left);
@@ -785,7 +787,7 @@ final class RowsChoiceTests {
         // Kiki-Jiki + Zealous Conscripts + Elemental Bond, a typed 20 with 15 cards
         List<JsonObject> offers = new ArrayList<>();
         Seat bond = kiki(kikiWith("Elemental Bond", 15, 10), new int[] { 20 }, 3, offers);
-        check(offers.size() == 1 && ScriptPolicy.str(offers.get(0).getAsJsonObject("cycleOffer"), "summary").contains("stops before your library runs out"), "one offer, and it says so: " + offers.size() + " " + (offers.isEmpty() ? "" : offers.get(0).get("cycleOffer")));
+        check(offers.size() == 1 && !ScriptPolicy.str(offers.get(0).getAsJsonObject("cycleOffer"), "summary").contains("library"), "one offer, without a word about the library: " + offers.size() + " " + (offers.isEmpty() ? "" : offers.get(0).get("cycleOffer")));
         JsonObject stop = null;
         for (JsonObject m : bond.kept) if ("loop".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "reason").contains("library")) stop = m;
         check(stop != null && ScriptPolicy.str(stop, "reason").contains("(2 cards left, a round takes up to 1)") && stop.get("done").getAsInt() == 10, "stopped with 2 cards left after 10 of 20 rounds: " + stop);
@@ -803,13 +805,13 @@ final class RowsChoiceTests {
     }
 
     /**
-     * J-20: a loop that leaves more triggers on the stack each round. Niv-Mizzet, Parun + Helm of the Ghastlord ("draw a card", no
+     * J-20: Niv-Mizzet, Parun + Helm of the Ghastlord, begun by Elvish Visionary's draw, so nothing lies under the loop ("draw a card", no
      * "may") points at Bob until the repeat stops, then at yourself, so only what waits on the stack still draws.
      * Gives { the offer, the first priority with an empty stack after it }, either may be null.
      */
-    private static JsonObject[] nivHelm(Seat[] seat, String more, int library) throws Exception { return nivHelm(seat, more, library, "Opt"); }
+    private static JsonObject[] nivHelm(Seat[] seat, String more, int library) throws Exception { return nivHelm(seat, more, library, "Elvish Visionary"); }
 
-    private static JsonObject[] nivHelm(Seat[] seat, String more, int library, String spell) throws Exception {
+    private static JsonObject[] nivHelm(Seat[] seat, String more, int library, String spell, String... lines) throws Exception {
         JsonObject[] got = new JsonObject[2];
         int[] byHand = { 0 };
         seat[0] = new Seat(1, d -> {
@@ -822,16 +824,67 @@ final class RowsChoiceTests {
                 }
                 return r;
             }
+            if (is(d, "confirm") && dredge(d)) return pick(d, opt(d, "No"));
             if (got[0] != null && is(d, "priority") && stackEmpty(d)) { got[1] = d; return concede(); }
             return null;
         }, spell);
         seat[0].smartStops = true;
-        play(board(2, "p0life=100", "p0hand=" + spell, "p0battlefield=Niv-Mizzet, Parun|Id:700;Helm of the Ghastlord|AttachedTo:700;Island;Island" + more,
-                "p0library=" + many("Mountain", library), "p1life=200"), 60, new S("You", seat[0]), new S("Bob", idle(1)));
+        List<String> all = new ArrayList<>(List.of("p0life=100", "p0hand=" + spell, "p0battlefield=Niv-Mizzet, Parun|Id:700;Helm of the Ghastlord|AttachedTo:700;Island;Plains;Forest;Forest" + more,
+                "p0library=" + many("Mountain", library), "p1life=200"));
+        all.addAll(List.of(lines));
+        play(board(2, all.toArray(new String[0])), 60, new S("You", seat[0]), new S("Bob", idle(1)));
         return got;
     }
 
+    private static boolean dredge(JsonObject d) { return (d.get("source") + prompt(d)).contains("Golgari Grave-Troll"); }
+
     private static List<JsonObject> loopEnds(Seat s) { return s.kept.stream().filter(m -> "loop".equals(ScriptPolicy.str(m, "type")) && m.has("reason")).toList(); }
+
+    /** Two Helms, so one more draw waits each round, and a dredge card that asks at every draw: no repeat is offered. */
+    static void noOfferDredge() throws Exception {
+        Seat[] niv = new Seat[1];
+        JsonObject[] got = nivHelm(niv, ";Helm of the Ghastlord|AttachedTo:700", 40, "Elvish Visionary", "p0graveyard=Golgari Grave-Troll");
+        check(niv[0].asked.stream().filter(d -> dredge(d)).count() >= 3, "dredge was asked: " + niv[0].prompts());
+        check(got[0] == null && niv[0].asked.stream().noneMatch(d -> d.has("loopOffer")) && niv[0].count("Niv-Mizzet, Parun deals 1 damage") >= 12, "12 by hand and no offer: " + niv[0].prompts());
+    }
+
+    /**
+     * Kiki-Jiki + Zealous Conscripts, Smart stops off, the untap before the other trigger, so those pile up, whatever they do (Tribute to the World
+     * Tree's draw is inside a condition): eight rounds by hand and no offer, then all resolves and nobody loses. With nothing that waits it is offered.
+     */
+    static void noOfferUntapFirst() throws Exception {
+        for (String more : new String[] { "Elemental Bond", "Tribute to the World Tree", "Altar of the Brood", "Forest" }) {
+            int[] i = { 0 };
+            boolean[] offered = { false };
+            JsonObject[] end = { null };
+            Seat you = new Seat(1, d -> {
+                if (d.has("cycleOffer")) { offered[0] = true; return concede(); }
+                if (is(d, "attack")) return concede();
+                if (i[0] >= 3 * 8) {
+                    if (!is(d, "priority") || !stackEmpty(d)) return null;
+                    end[0] = d;
+                    return concede();
+                }
+                if (is(d, "order")) {
+                    int n = d.getAsJsonArray("options").size(), first = Math.max(0, opt(d, "Zealous Conscripts"));
+                    int[] ids = new int[n];
+                    ids[0] = first;
+                    for (int k = 0, at = 1; k < n; k++) if (k != first) ids[at++] = k;
+                    return pick(d, ids);
+                }
+                int o = is(d, i[0] % 3 == 0 ? "priority" : "target") ? opt(d, i[0] % 3 == 1 ? "Zealous Conscripts" : "Kiki-Jiki") : -1;
+                if (o < 0) return null;
+                i[0]++;
+                return pick(d, o);
+            });
+            play(kikiWith(more, 40, 40), 120, new S("You", you), new S("Bob", null));
+            boolean free = more.equals("Forest");
+            check(offered[0] == free && (free || i[0] == 24), more + ": offered " + offered[0] + " after " + i[0] + " answers: " + you.prompts());
+            if (free) continue;
+            int left = end[0] == null ? -1 : zone(end[0].getAsJsonObject("state"), "You", "librarySize");
+            check(left == (more.startsWith("Altar") ? 40 : 32), more + ": all resolved and nobody lost: " + (end[0] == null ? you.gameOver : left + " cards left"));
+        }
+    }
 
     static void repeatStackDraws() throws Exception {
         // each round takes two cards and leaves one more trigger: 9 rounds from 38 cards, 10 things wait, 20 of the 22 cards are theirs
@@ -842,38 +895,13 @@ final class RowsChoiceTests {
         check(!noDraw.owed(5, 50), "a growing stack that doesn't draw");
         Seat[] niv = new Seat[1];
         JsonObject[] got = nivHelm(niv, ";Alhammarret's Archive", 40);
-        check(got[0] != null, "with 40 cards the repeat is offered: " + (got[0] == null ? niv[0].prompts() : got[0].get("loopOffer")));
-        check(niv[0].told("Stopped before your library runs out (22 cards left, what waits on the stack can still take 20). Aim the next ones at something other than an opponent."), "it stopped in time, with the reason: " + loopEnds(niv[0]));
-        check(got[1] != null, "the stack ran empty and nobody lost: " + (got[1] == null ? niv[0].gameOver : "yes"));
-        if (got[1] != null) {
-            JsonObject st = got[1].getAsJsonObject("state");
-            check(zone(st, "You", "librarySize") == 2, "2 cards are left: " + zone(st, "You", "librarySize"));
-            check(zone(st, "Bob", "life") < 190, "Bob was hit all the while: " + zone(st, "Bob", "life"));
+        check(got[0] == null && niv[0].count("Niv-Mizzet, Parun deals 1 damage") >= 12, "one more trigger waits each round: 12 by hand and no offer: " + (got[0] == null ? niv[0].prompts() : got[0].get("loopOffer")));
+        // a spell at the bottom of the stack, whatever it does: no repeat is offered
+        for (String draw : new String[] { "Opt", "Brainstorm", "Chaplain's Blessing" }) {
+            got = nivHelm(niv, "", 40, draw);
+            check(got[0] == null && niv[0].count("Niv-Mizzet, Parun deals 1 damage") >= 12, draw + " waits: 12 by hand and no offer: " + (got[0] == null ? niv[0].prompts() : got[0].get("loopOffer")));
         }
-        // Brainstorm at the bottom of the stack: six cards with the Archive, then two go back
-        got = nivHelm(niv, ";Alhammarret's Archive", 40, "Brainstorm");
-        check(niv[0].told("Stopped before your library runs out (24 cards left, what waits on the stack can still take 22)"), "Brainstorm: it stopped in time: " + loopEnds(niv[0]));
-        check(got[1] != null && zone(got[1].getAsJsonObject("state"), "You", "librarySize") == 4, "Brainstorm: nobody lost, 2 cards left and 2 put back: " + (got[1] == null ? niv[0].gameOver : zone(got[1].getAsJsonObject("state"), "You", "librarySize")));
-        // the same loop with "target opponent": there is nothing else to aim at, so the reason doesn't say so
-        withScript(List.of("Name:Grizzly Bears", "ManaCost:1 G", "Types:Creature Bear", "PT:2/2",
-                "T:Mode$ Drawn | ValidCard$ Card.YouOwn | TriggerZones$ Battlefield | Execute$ TrigDmg | TriggerDescription$ Whenever you draw a card, CARDNAME deals 1 damage to target opponent.",
-                "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Opponent | TriggerZones$ Battlefield | Execute$ TrigDraw | TriggerDescription$ Whenever CARDNAME deals damage to an opponent, draw a card.",
-                "T:Mode$ SpellCast | ValidCard$ Instant,Sorcery | TriggerZones$ Battlefield | Execute$ TrigDraw | TriggerDescription$ Whenever a player casts an instant or sorcery spell, you draw a card.",
-                "SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Opponent | NumDmg$ 1", "SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1", "Oracle:Draw and hit."), "Grizzly Bears", () -> {
-            boolean[] on = { false };
-            Seat only = new Seat(1, d -> {
-                if (!is(d, "target")) return null;
-                if (on[0]) return concede();
-                JsonObject r = pick(d, LoopTests.playerOpt(d, "Bob"));
-                if (d.has("loopOffer")) { on[0] = true; r.add("loop", j("{'mode':'untilOut','order':['Bob']}")); }
-                return r;
-            }, "Opt");
-            only.smartStops = true;
-            play(board(3, "p0hand=Opt", "p0battlefield=Grizzly Bears;Alhammarret's Archive;Island;Island", "p0library=" + many("Mountain", 40), "p1life=200", "p2life=200"), 60,
-                    new S("You", only), new S("Bob", idle(1)), new S("Carl", idle(1)));
-            check(only.told("what waits on the stack can still take 20)") && !only.told("Aim the next ones"), "target opponent: stopped, without advice that isn't possible: " + loopEnds(only));
-        });
-        // "repeat 20" of a loop that takes one card a round: the next offer says one card, not twenty
+        // "repeat 20" of a loop that takes one card a round: offered again after it (one card a round was taken, not twenty)
         List<JsonObject> twice = new ArrayList<>();
         Seat again = new Seat(1, d -> {
             if (!is(d, "target")) return null;
@@ -882,32 +910,33 @@ final class RowsChoiceTests {
             JsonObject r = pick(d, LoopTests.playerOpt(d, "Bob"));
             if (d.has("loopOffer")) r.add("loop", j("{'mode':'count','n':20}"));
             return r;
-        }, "Opt");
+        }, "Elvish Visionary");
         again.smartStops = true;
-        play(board(2, "p0hand=Opt", "p0battlefield=Niv-Mizzet, Parun|Id:700;Helm of the Ghastlord|AttachedTo:700;Island;Island", "p0library=" + many("Mountain", 60), "p1life=200"), 60, new S("You", again), new S("Bob", idle(1)));
+        play(board(2, "p0hand=Elvish Visionary", "p0battlefield=Niv-Mizzet, Parun|Id:700;Helm of the Ghastlord|AttachedTo:700;Forest;Forest", "p0library=" + many("Mountain", 60), "p1life=200"), 60, new S("You", again), new S("Bob", idle(1)));
         check(again.told("Repeated 20 times") && twice.size() == 2, "offered again after 20: " + twice.size() + " " + loopEnds(again));
-        for (JsonObject d : twice) check(d.getAsJsonObject("loopOffer").has("libraryCost") && d.getAsJsonObject("loopOffer").get("libraryCost").getAsInt() == 1, "a round takes one card: " + d.get("loopOffer"));
         // the first rounds: with 14 cards the 4th question comes with 6 left and 4 things waiting, too late for an offer
         got = nivHelm(niv, ";Alhammarret's Archive", 14);
         check(got[0] == null && niv[0].count("Niv-Mizzet, Parun deals 1 damage") >= 7, "with 14 cards no repeat is offered: " + (got[0] == null ? niv[0].count("Niv-Mizzet, Parun deals 1 damage") + " questions" : got[0].get("loopOffer")));
         // without the Archive the stack stays as high as it was: on to the last two cards, as before
         got = nivHelm(niv, "", 14);
         check(niv[0].told("Stopped before your library runs out (2 cards left, a round takes up to 1)"), "a steady stack goes on as before: " + loopEnds(niv[0]));
-        check(got[1] != null && zone(got[1].getAsJsonObject("state"), "You", "librarySize") == 1, "Opt drew one of the two: " + (got[1] == null ? null : zone(got[1].getAsJsonObject("state"), "You", "librarySize")));
-        // Vito + two Exquisite Bloods: one more trigger waits each round, nothing is drawn; a library of 3 cards doesn't matter
-        boolean[] offered = { false };
-        Seat vito = new Seat(1, d -> {
-            if (!is(d, "target")) return null;
-            JsonObject r = pick(d, LoopTests.playerOpt(d, LoopTests.playerOpt(d, "Bob") >= 0 ? "Bob" : "Carl"));
-            if (d.has("loopOffer")) { offered[0] = true; r.add("loop", j("{'mode':'untilOut','order':['Bob','Carl']}")); }
-            return r;
-        }, "Chaplain's Blessing");
-        vito.smartStops = true;
-        JsonObject res = play(board(3, "p0hand=Chaplain's Blessing", "p0battlefield=Vito, Thorn of the Dusk Rose;Exquisite Blood;Exquisite Blood;Plains", "p0library=" + many("Plains", 3), "p1life=100", "p2life=100"), 90,
-                new S("You", vito), new S("Bob", idle(1)), new S("Carl", idle(1)));
-        check(offered[0], "the drain is offered: " + (offered[0] ? "yes" : vito.prompts()));
-        check("You".equals(ScriptPolicy.str(res, "winner")), "it ran until both were out: winner " + res.get("winner"));
-        check(!vito.told("library runs out") && loopEnds(vito).size() == 1, "in one go, no word about the library: " + loopEnds(vito));
+        check(got[1] != null && zone(got[1].getAsJsonObject("state"), "You", "librarySize") == 2, "and both stay: " + (got[1] == null ? null : zone(got[1].getAsJsonObject("state"), "You", "librarySize")));
+        // Vito + Exquisite Blood in one go; with a second Blood one more trigger waits each round, so it isn't offered. Nothing is drawn: a library of 3 cards doesn't matter
+        for (String more : new String[] { "", ";Exquisite Blood" }) {
+            boolean[] offered = { false };
+            Seat vito = new Seat(1, d -> {
+                if (!is(d, "target")) return null;
+                JsonObject r = pick(d, LoopTests.playerOpt(d, LoopTests.playerOpt(d, "Bob") >= 0 ? "Bob" : "Carl"));
+                if (d.has("loopOffer")) { offered[0] = true; r.add("loop", j("{'mode':'untilOut','order':['Bob','Carl']}")); }
+                return r;
+            }, "Chaplain's Blessing");
+            vito.smartStops = true;
+            JsonObject res = play(board(3, "p0hand=Chaplain's Blessing", "p0battlefield=Vito, Thorn of the Dusk Rose;Exquisite Blood;Plains" + more, "p0library=" + many("Plains", 3), "p1life=100", "p2life=100"), 90,
+                    new S("You", vito), new S("Bob", idle(1)), new S("Carl", idle(1)));
+            check(offered[0] == more.isEmpty(), "Vito + Exquisite Blood" + more + ": offered " + offered[0] + ": " + vito.prompts());
+            check("You".equals(ScriptPolicy.str(res, "winner")), "it ran until both were out: winner " + res.get("winner"));
+            check(loopEnds(vito).size() == (more.isEmpty() ? 1 : 0), "in one go: " + loopEnds(vito));
+        }
     }
 
     /** J-23: your upkeep of turn 3 with these cards; auto: the order Auto sends, else the other way round. Gives { the order question, your main phase or null, the result }. */

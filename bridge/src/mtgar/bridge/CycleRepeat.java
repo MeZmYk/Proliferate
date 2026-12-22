@@ -98,7 +98,7 @@ final class CycleRepeat {
     /** 0.3.3 (A129): this combo has been offered a repeat and the player hasn't turned it down (they know about it). */
     boolean offered() { return !declined && plan == null && cycleLen > 0 && !heldBack; }
 
-    private boolean heldBack = false;   // too few cards in the library for an offer: the loop notice still has to come
+    private boolean heldBack = true;   // no offer yet, or too few cards in the library for one: the loop notice still has to come
 
     /** How many spells and abilities have resolved so far. */
     int resolved() { return resolvedTick; }
@@ -138,6 +138,7 @@ final class CycleRepeat {
         int cards = LibraryGuard.size(me);
         if (p.pos == 0) p.library.round(cards); else p.library.seen(cards);
         if (p.pos == 0 ? !LibraryGuard.room(cards, p.library.cost()) : p.library.lastCard(cards)) { end(LibraryGuard.stopped(cards, p.library.cost())); return null; }
+        if (p.pos == 0 && LibraryGuard.beneath(game) > 0) { declined = true; end(LibraryGuard.BENEATH); return null; }   // none waited at the offer, so each round leaves more: not offered again
         String lifePay = lifePayment(want.raw);   // 0.3.3 (review): the shown label ("Pay 2 life"), not the blanked one
         if (lifePay != null && me != null && me.getLife() <= Integer.parseInt(lifePay)) { end("Paying " + lifePay + " life now could cost your last life"); return null; }
         if (OrderLife.lethal(q)) { end("The wrong order could kill a player now, so this one is yours"); return null; }   // 0.3.3 (J-23)
@@ -161,17 +162,17 @@ final class CycleRepeat {
         if (!first.q.equals(questionSig(kind, q))) return q;
         JsonObject r = replay(first, q);
         if (r == null || !r.has("choose")) return q;
-        int cards = LibraryGuard.size(decider.player()), libraryCost = libraryCost(cards);
-        heldBack = !LibraryGuard.room(cards, libraryCost);
-        if (heldBack) return q;   // 0.3.3 (E-2): too few cards for a repeat
+        int cards = LibraryGuard.size(decider.player());
+        if (!LibraryGuard.room(cards, libraryCost(cards))) { heldBack = true; return q; }   // 0.3.3 (E-2): too few cards for a repeat
+        if (LibraryGuard.beneath(game) > 0) return q;   // (maybe at another question of the round)
+        heldBack = false;
         JsonObject offer = new JsonObject();
         offer.addProperty("source", sourceOf(cycle));
         offer.addProperty("steps", cycleLen);
         offer.addProperty("rounds", roundsSoFar());
         offer.addProperty("cap", capFor(growth()));   // 0.3.3 (A135)
         offer.add("answer", r.get("choose"));
-        offer.addProperty("summary", summary(cycle) + (libraryCost > 0 ? "; it " + LibraryGuard.NOTE : ""));
-        LibraryGuard.describe(offer, libraryCost);
+        offer.addProperty("summary", summary(cycle));
         int cost = lifeCost();
         if (cost > 0) offer.addProperty("lifeCost", cost);
         q = q.deepCopy();
@@ -350,7 +351,7 @@ final class CycleRepeat {
         return a > 0 && b > 0 ? Math.max(a, b) : 0;
     }
 
-    private void reset() { heldBack = false; steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; carriedGrowth = -1; carriedLibraryCost = -1; rebuilt = 0; }
+    private void reset() { heldBack = true; steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; carriedGrowth = -1; carriedLibraryCost = -1; rebuilt = 0; }
 
     private void end(String reason) {
         Plan p = plan;

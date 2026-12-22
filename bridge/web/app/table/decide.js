@@ -3,7 +3,7 @@
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
 import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, PHASES } from './util.js';
-import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, loopNote, cantPay, autoCosts, handPay } from './casting.js';
+import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -1527,7 +1527,7 @@ export function createDecider(ctx) {
     // what was done instead
     const again = loopAfter && loopAfter.source === lo.source && loopAfter.done > 0;
     box.append(el('span', 'tw-loop-what', (again ? `<b>${esc(src)}</b> ${lo.kind === 'target' ? 'is still triggering' : 'is still asking'} (repeated ${loopAfter.done}×). Keep repeating?`
-      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating?`) + esc(loopNote(lo))));   // 0.3.3 (E-2, J-21): why it may stop early, and what it takes from your library
+      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating?`)));
     box.title = `${lo.source}: answered for you on the server, with no clicks. It stops by itself when a target can't be chosen, an opponent acts, a new question comes, or after ${lo.cap} times. Stop is in the dock while it runs.`;
     const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
     const ps = lo.players || null;
@@ -1567,7 +1567,7 @@ export function createDecider(ctx) {
       if (p) { mark(p, 'tw-targetable'); const i = order.indexOf(name); if (i >= 0) (p.querySelector('.tw-opp-head') || p).append(el('span', 'tw-loop-n', String(i + 1))); }
     }
     setPrompt('Drain order', (order.length ? `${order.map(who).join(', then ')}${order.length < lo.players.length ? ', then the others' : ''}. Click more opponents, or Start.`
-      : `Click the opponents in the order ${firstWord(lo.source)} should drain them.`) + loopNote(lo), 'tw-aim-prompt');
+      : `Click the opponents in the order ${firstWord(lo.source)} should drain them.`), 'tw-aim-prompt');
     primary(order.length ? `Start: ${who(order[0])} first` : 'Click an opponent', order.length ? () => startLoop(d, 'untilOut', order) : null, { quiet: !order.length });
     dyn(`${icon('close')} Back <kbd>Esc</kbd>`, () => { loopPick = null; render(); }, 'tw-btn-cancel');
   }

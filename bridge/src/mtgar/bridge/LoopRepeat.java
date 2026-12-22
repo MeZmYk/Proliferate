@@ -152,6 +152,7 @@ final class LoopRepeat {
         int waiting = LibraryGuard.waiting(game, me);
         if (main) p.library.round(cards, waiting); else p.library.seen(cards);
         if (main ? !LibraryGuard.room(cards, p.library.cost()) : p.library.lastCard(cards)) { end(LibraryGuard.stopped(cards, p.library.cost())); return null; }
+        if (main && LibraryGuard.beneath(game) > 0) { end(LibraryGuard.BENEATH); return null; }
         if (main && !mayDecline() && p.library.owed(cards, waiting)) {   // 0.3.3 (J-20)
             end("Stopped before your library runs out (" + cards + " cards left, what waits on the stack can still take " + waiting * p.library.cost() + ")"
                     + (want.has("player") && optionWhere(q, o -> !o.has("button") && (o.has("card") || o.has("player") && me != null && me.getOpponents().stream().noneMatch(x -> x.getName().equals(str(o, "player"))))) >= 0 ? ". Aim the next ones at something other than an opponent." : ""));
@@ -213,6 +214,7 @@ final class LoopRepeat {
         if (!LibraryGuard.room(cards, e.library.cost())) return q;   // 0.3.3 (E-2): too few cards for a repeat
         if (!mayDecline() && e.library.owed(cards, LibraryGuard.waiting(game, decider.player()))) return q;   // 0.3.3 (J-20): what waits on the stack needs them
         if (declined || e.count < OFFER_AT || e.mixed || e.answer == null) return q;
+        if (LibraryGuard.beneath(game) > 0) return q;
         int answerId = e.answer.has("player") ? -1 : matching(q, e.answer);
         if (!e.answer.has("player") && answerId < 0) return q;
         JsonObject offer = new JsonObject();
@@ -236,7 +238,6 @@ final class LoopRepeat {
             offer.addProperty("answer", answerId);
             offer.addProperty("answerLabel", str(q.getAsJsonArray("options").get(answerId).getAsJsonObject(), "label"));
         }
-        LibraryGuard.describe(offer, e.library.cost());   // 0.3.3 (E-2)
         q = q == null ? null : q.deepCopy();
         q.add("loopOffer", offer);
         return q;

@@ -1,8 +1,6 @@
 // mtg-ar bridge. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
 package mtgar.bridge;
 
-import com.google.gson.JsonObject;
-
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
@@ -14,7 +12,7 @@ import forge.game.zone.ZoneType;
  * at: running them out on purpose works as before.
  */
 final class LibraryGuard {
-    static final String NOTE = "stops before your library runs out";
+    static final String BENEATH = "Other spells or abilities are waiting on the stack";
 
     private int start = -1, low = -1;   // the library at the round's start, and its lowest since
     private int cost = 0;               // the most cards one round has taken
@@ -83,11 +81,12 @@ final class LibraryGuard {
         return "Stopped before your library runs out (" + cards + (cards == 1 ? " card" : " cards") + " left, a round takes up to " + Math.max(1, cost) + ")";
     }
 
-    static void describe(JsonObject offer, int cost) {
-        if (cost <= 0) return;
-        offer.addProperty("libraryCost", cost);
-        offer.addProperty("note", NOTE);
-    }
+    /**
+     * 0.3.3 (Kiki-Jiki + Zealous Conscripts + Tribute to the World Tree with the untap first, Niv-Mizzet + two Helms of the Ghastlord: the
+     * draws piled up on the stack behind a repeat, and the game was lost): how much waits on the stack beside what is resolving
+     * now, whoever's it is and whatever it does. Nothing is repeated over it.
+     */
+    static int beneath(forge.game.Game game) { return game.getStack().size() - (game.getStack().isResolving() ? 1 : 0); }
 
     LibraryGuard copy() {
         LibraryGuard g = new LibraryGuard();

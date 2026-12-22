@@ -360,7 +360,7 @@ final class LoopTests {
 
     /**
      * 0.3.3 (combos audit #3): Bloodchief Ascension + Mindcrank in 1v1 with a real library. Every "lose 2 life?" answer is the
-     * same loop; the repeat offer must come by the 5th question (it came at answer 46 of 48 in a pod, and never in 1v1).
+     * same loop, but each one mills two cards, so one more Bloodchief trigger waits on the stack each round: no repeat is offered over it.
      */
     static void bloodchief() throws Exception {
         List<JsonObject> asked = new ArrayList<>();
@@ -385,7 +385,7 @@ final class LoopTests {
                 + "; question kinds after Shock: " + new java.util.LinkedHashSet<>(kinds));
         check(cast[0], "Shock was cast");
         check(asked.size() >= 6, "the loop ran (6+ Bloodchief questions): " + asked.size());
-        check(first > 0 && first <= 5, "the repeat offer comes by the 5th Bloodchief question: " + first + " of " + asked.size());
+        check(first < 0, "more triggers wait each round, so no repeat is offered: " + first + " of " + asked.size());
     }
 
     /**

@@ -112,9 +112,6 @@ export default async ({ eq, page, root }) => {
     const lone = selected => { const t = table(); t.ctx.phone = { active: true }; return t.ask({ type: 'decision', kind: 'target', seq: ++seq, min: 0, max: 2, prompt: 'Select target card', source: t.src,
       options: [{ id: 0, label: 'OK', button: 'ok' }, { id: 90, label: 'Shock', card: { id: 90, name: 'Shock' }, ...(selected ? { selected } : {}) }] }).join(' '); };
     eq('phone, a lone card', [lone(false).includes('Choose: Shock'), lone(true).includes('Take back: Shock')], [true, false]);
-    // J-21: "Repeat: Alice until out" says why it may stop, and what each time takes from your library
-    const says = more => { const t = table(); t.feed(ask(t, [], { loopOffer: { source: 'Niv-Mizzet, Parun', kind: 'target', count: 4, answer: 2, players: ['Alice', 'Bob'], cap: 500, ...more } })); return t.text(); };
-    eq('until out: the library', [says({ note: 'stops before your library runs out', libraryCost: 2 }).includes('It stops before your library runs out (it takes up to 2 cards each time).'), /library runs/.test(says())], [true, false]);
     // "Pay {1} for Rhystic Study?": what Auto costs beside mana is said before you press Pay, and why it can't be paid in full
     const study = { id: 70, name: 'Rhystic Study', types: ['Enchantment'], text: 'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.' };
     const pay = more => ({ type: 'decision', kind: 'payMana', seq: ++seq, min: 1, max: 1, unless: true, unlessCard: 'Rhystic Study', source: study, prompt: 'Pay {1}?', canPay: true, plannedTaps: [{ id: 57, name: 'City of Brass' }],

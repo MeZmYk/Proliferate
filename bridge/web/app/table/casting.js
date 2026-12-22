@@ -81,9 +81,6 @@ export function autoLimit(max = 2) {
   return { ok: (d, st) => key(d, st) !== last || n < max, did(d, st) { const k = key(d, st); n = k === last ? n + 1 : 1; last = k; } };
 }
 
-/** What a trigger loop does to your library, in the combo repeat's words: "It stops before your library runs out (it takes up to 3 cards each time)." */
-export const loopNote = lo => !lo?.note ? '' : ` It ${lo.note}${lo.libraryCost > 0 ? ` (it takes up to ${lo.libraryCost} card${lo.libraryCost === 1 ? '' : 's'} each time)` : ''}.`;
-
 /**
  * Why Auto is off at a payment (canPay false): {hand, text}. hand: you can still pay it yourself, only Auto won't (it would kill
  * you, use up the spell's own target...). Three of the server's reasons say you can't: "Not enough mana...", "Only X could

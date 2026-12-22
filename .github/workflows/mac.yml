@@ -177,6 +177,7 @@ jobs:
           if [ -n "$failed" ]; then
             # networkVsAi and friends can clash over ports on a busy machine: run the failed ones once more, alone
             echo "Retrying: $failed"
+            cp bridge/out/test-live-forge.log first-forge.log || true   # the repeat writes that file anew
             java bridge/Launcher.java test $failed 2>&1 | tee retry-tests.txt
             for t in $failed; do
               if grep -qE "^PASS $t( |$)" retry-tests.txt; then continue; fi
@@ -251,6 +252,8 @@ jobs:
           path: |
             live-tests.txt
             retry-tests.txt
+            first-forge.log
+            bridge/out/test-live-forge.log
             update-tests.txt
           retention-days: 14
 
@@ -549,11 +552,13 @@ jobs:
             still=$n
             if [ $n -gt 10 ]; then say "More than ten: not repeated"; else
               still=0
+              cp bridge/out/test-live-forge.log first-forge.log || true   # every start writes that file anew: the failure's own log stays
               for t in $failed; do   # twice, alone. Whether a repeat may count is for a person to say: only for a stuck connection
                 ok=0
                 for i in 1 2; do
                   java bridge/Launcher.java test $t 2>&1 | sed -u 's/\r$//' > one.txt
                   cat one.txt >> retry-tests.txt
+                  cp bridge/out/test-live-forge.log "repeat-$t-$i.log" || true
                   if grep -qE "^PASS $t( |$)" one.txt; then ok=$((ok + 1)); fi
                 done
                 say "$t alone: passed $ok of 2"
@@ -582,6 +587,8 @@ jobs:
             retry-tests.txt
             update-tests.txt
             bridge/out/test-live-forge.log
+            first-forge.log
+            repeat-*.log
           retention-days: 14
 
   win-result:
