@@ -14,6 +14,17 @@ export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unle
   || /\bpay|\blife\b|\{[^}]*\}|\d/i.test(String(d.prompt || '').replace(/\(\s*#?\d+\s*\)|#\d+/g, ''))));
 
 /**
+ * The key a remembered answer is saved under: the card the question is about (else its source), what the asking ability does,
+ * and the question. 0.3.3 (split B #65: Dire Undercurrents has two "you may" triggers that Forge asks with the same words, and
+ * "Always give this answer" for one answered the other too): the ability's own text (server "abilityText") is part of it.
+ */
+export function rememberKey(d) {
+  const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
+  const what = String(d.abilityTrigger || d.abilityText || '').replace(/\s+/g, ' ').trim();
+  return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '|' + promptKey(what) : '');
+}
+
+/**
  * R15 table-polish (table-prompts2 "still risky": a Rhystic Study window for every spell): may this pay-or-else question
  * offer "Don't pay for <card> for the rest of this game"? Only when declining costs the player nothing and only gives the
  * opponent a benefit (they draw a card, create a token): never ward, a counterspell (Mana Leak) or anything that hurts the
@@ -469,7 +480,7 @@ export function createDecider(ctx) {
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
       // the question is about, else its source; an old answer saved without a card name only applies when there is neither
       const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
-      const saved = noRemember(d) ? null : s.remembered[d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt)]
+      const saved = noRemember(d) ? null : s.remembered[rememberKey(d)]
         ?? (who ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
       const o = saved && d.options.find(x => x.label === saved);
       if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); ctx.toast(`Remembered answer: ${o.label}`); return true; }

@@ -3,7 +3,7 @@
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
 import { el, esc, icon, shortLabel, promptKey, isLand, cleanForge, saveOrder, offerVerb, manaPips } from './util.js';
-import { capFirst, noRemember, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
+import { capFirst, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
 const TITLES = {
   mulligan: 'Keep this hand?', mulliganBottom: 'Put cards on the bottom', confirm: 'Question', order: 'Put these in order',
@@ -175,7 +175,9 @@ export function createDialogs(ctx) {
     const md = !(over && 'src' in over) && manaDivider(d);
     if (md) return d.source && d.source.name && d.source.id !== md.id ? `<div class="tw-dlg-what">Paying for ${esc(d.source.name)}</div>` : '';
     const t = String(d.abilityText || '').replace(/\s+/g, ' ').trim();
-    if (!t || (over && 'src' in over) || !['target', 'select', 'choose', 'number', 'divide'].includes(d.kind)) return '';
+    // 0.3.3 (split B #65): "Use this triggered ability?" says nothing when the card has two: its text goes above the question
+    const bareTrigger = d.kind === 'confirm' && /\b(?:triggered|optional) ability\b/i.test(d.prompt || '');
+    if (!t || (over && 'src' in over) || !(bareTrigger || ['target', 'select', 'choose', 'number', 'divide'].includes(d.kind))) return '';
     if (d.kind === 'choose' && (/\bmodes?\b/i.test(d.prompt || '') || /^choose (?:one|two|three|four|one or more|one or both|any number)\b|\u2022/i.test(t))) return '';
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (norm(d.prompt).includes(norm(t))) return '';
@@ -661,8 +663,7 @@ export function createDialogs(ctx) {
     // R15 live-practice: a question about a card other than its source (the server's "card": surveil 1's top card) shows it
     else if (d.card && d.card.name && d.card.name !== '(hidden)' && d.source && d.card.id !== d.source.id) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(d.card)); row.append(t); f.body.append(row); }
     // remembered answers are per card when the question names one (paying life for one land is not a rule for all)
-    const memWho = (d.card && d.card.name) || (d.source && d.source.name) || '';   // 0.3.3: per card, else per source (decide.js)
-    const memKey = d.kind + ':' + (memWho ? memWho + ':' : '') + promptKey(d.prompt);
+    const memKey = rememberKey(d);   // 0.3.3: per card, else per source, and per ability (decide.js)
     // R14 table (trap sweep, same class as the Chandra report): a plain Yes / No about an optional action ("Use the
     // optional ability of Sunspeaker? (pay {1})", "Do you want to pay {2}?", "Use triggered ability?") had Yes as the
     // default, so a Space pressed to pass priority said Yes (and paid). It now has NO default: click, or Y / N.
