@@ -80,7 +80,7 @@ export function deckInfo(d) {
       if (mine.some(f => f !== o.file && deckTitle(f).toLowerCase() === low)) o.name += ` (.${String(o.file).split('.').pop().toLowerCase()})`;
     } catch { /* plain name */ }
     const m = deckMeta(o.file) || {};
-    for (const k of ['commander', 'commanders', 'colors', 'cards', 'top']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
+    for (const k of ['commander', 'commanders', 'colors', 'cards', 'top', 'sixty']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
   }
   return o;
 }
@@ -100,7 +100,8 @@ export function deckTile(input, opts = {}) {
   const recentOnly = !manage && !!opts.recent;
   // 2026-12-18 owner: a deck file known to have no commander says so plainly (it showed a bare letter and looked
   // broken); on Home and in the Library a click opens it in the Deck Lab, where the Commander box picks one
-  const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top);
+  // 0.3.3 (hunt): not on a 60-card Constructed list (several copies of its most-played card): it needs no commander
+  const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top) && !d.sixty;
   // 2026-12-18 final QA (6, P-4): such a tile shows the neutral letter placeholder (no card art: it was some random card,
   // e.g. a sorcery) and says "No commander set" once, in the placeholder (a second chip used to sit on top of it)
   // 2026-12-18 final QA (w10): ... and its line under the name shows the card count (it said "No commander set" again)
