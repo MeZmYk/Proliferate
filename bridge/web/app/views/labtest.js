@@ -49,6 +49,7 @@ export function renderTestChooser(body, { openName = '', onPick }) {
   return () => { alive = false; };
 }
 
+const MAX_GAMES = 10000;   // the most the server runs in one test (TesterServer)
 const OPTS_KEY = 'stackwise.testOpts';
 const QUICK_GAMES = [1, 5, 10, 25];   // 0.3.2 (Savon): quick game counts next to "Games to run"
 // QA3 N5: a round cap this low stops nearly every game as a draw before anyone can win (a saved cap of 2 gave 4
@@ -109,7 +110,7 @@ export function renderTest(body, ctx) {
       <p class="dim" style="margin-top:-4px">Forge's AI plays your deck and every opponent, many times over. You get a win rate with an honest range, how games ended, and how your mana developed.</p>
       <div class="grid c2" style="margin-top:14px">
         <div class="stack">
-          <label class="field">Games to run<input type="number" id="games" min="1" max="10000" value="${o.games}"></label>
+          <label class="field">Games to run<input type="number" id="games" min="1" max="10000" value="${Math.min(MAX_GAMES, o.games)}"></label>
           <div class="seg tgames" role="group" aria-label="Quick game counts" style="align-self:flex-start;margin-top:-4px">${QUICK_GAMES.map(n => `<button type="button" data-games="${n}" aria-pressed="${+o.games === n}">${n}</button>`).join('')}</div><!-- 0.3.2 -->
           <label class="field">Threads <span class="tiny dim" style="font-weight:400">Games at the same time; 2 is fastest on most PCs</span><input type="number" id="threads" min="1" max="${maxThreads}" value="${Math.min(o.threads, maxThreads)}"></label>
           <div class="test-ai" style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:13px;color:var(--ink-dim);font-weight:550"><span>AI difficulty</span><!-- R19 screens: the same Standard / Strong control as Play setup and Play with friends (was a "Strong AI (slower)" switch) -->
@@ -147,7 +148,7 @@ export function renderTest(body, ctx) {
   const $ = s => body.querySelector(s);
   if (ctx.deck && ctx.onChangeDeck) $('#changeDeck').onclick = () => ctx.onChangeDeck();   // R14 final
 
-  let precons = [], mine = [];   // 0.3.2: mine = your deck files, offered for every seat
+  let precons = [], mine = [], loaded = false;   // 0.3.2: mine = your deck files, offered for every seat
   function drawOpps() {
     const n = o.oppCount || (ctx.format() === 'commander' ? 3 : 1);
     body.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
@@ -159,13 +160,16 @@ export function renderTest(body, ctx) {
         ${mine.length ? `<optgroup label="My decks">${mine.map(f => `<option value="${esc(f)}">${esc(deckTitle(f))}</option>`).join('')}</optgroup>` : ''}
         <optgroup label="Precons">${precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`).join('')}</optgroup></select>`);
       sel.value = o.opps[i] || 'random';
+      // 0.3.3 (hunt): a deck that is gone showed "Random precon" while the test still asked for the old file
+      const gone = sel.value || !(String(o.opps[i]).startsWith('precon:') ? precons.length : loaded) ? '' : deckTitle(String(o.opps[i]).replace(/^precon:/, ''));
       if (!sel.value) sel.value = 'random';
+      if (gone) { sel.value = 'random'; o.opps[i] = 'random'; save(); }
       // 0.2.4 import audit: under a chosen precon, the cards Forge's AI never plays (AI:RemoveDeck:All), as Play setup shows
       const skipNote = document.createElement('div');
       skipNote.className = 'small dim ai-skips';
       const showSkips = () => {
         const v = sel.value;
-        skipNote.textContent = ''; skipNote.hidden = true;
+        skipNote.textContent = gone && v === 'random' ? `${gone} is not here any more, so this seat plays a random precon.` : ''; skipNote.hidden = !skipNote.textContent;
         if (!v.startsWith('precon:')) return;
         api.deckFile(v).then(f => {
           if (!alive || sel.value !== v || !f || !Array.isArray(f.aiSkips) || !f.aiSkips.length) return;
@@ -224,10 +228,16 @@ export function renderTest(body, ctx) {
     }
   }
   $('#pastRuns').addEventListener('toggle', () => { if ($('#pastRuns').open) drawPast(); });
-  decks().then(d => { precons = d.precons || []; mine = (d.mine || []).filter(isDeckFile); if (alive) drawOpps(); }).catch(e => { if (alive) $('#opps').innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; });
+  decks().then(d => { loaded = true; precons = d.precons || []; mine = (d.mine || []).filter(isDeckFile); if (alive) drawOpps(); }).catch(e => { if (alive) $('#opps').innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; });
 
   const markGames = () => body.querySelectorAll('[data-games]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.games === +o.games)));
-  for (const id of ['games', 'threads', 'maxRounds', 'maxMinutes', 'seed', 'aiThinkSeconds']) $('#' + id).oninput = () => { o[id] = +$('#' + id).value; save(); checkCaps(); if (id === 'games') markGames(); };
+  for (const id of ['games', 'threads', 'maxRounds', 'maxMinutes', 'seed', 'aiThinkSeconds']) $('#' + id).oninput = () => {
+    o[id] = +$('#' + id).value;
+    if (id === 'games') o.games = Math.min(MAX_GAMES, Math.max(1, Math.round(o.games) || 1));   // 0.3.3 (hunt): the box took 100000 while the server runs 10000
+    if (id === 'games' && +$('#games').value > MAX_GAMES) $('#games').value = MAX_GAMES;
+    save(); checkCaps(); if (id === 'games') markGames();
+  };
+  $('#games').onchange = () => { $('#games').value = o.games; };   // an empty box, 0 or 2.5 shows what will run
   body.querySelectorAll('[data-games]').forEach(b => b.onclick = () => { o.games = +b.dataset.games; $('#games').value = o.games; save(); checkCaps(); markGames(); });
   for (const id of ['strongAi', 'earlyEnd', 'concede']) $('#' + id).onchange = () => { o[id] = $('#' + id).checked; save(); checkCaps(); };
   body.querySelectorAll('.test-ai [data-ai]').forEach(b => b.onclick = () => {   // R19 screens: the Standard / Strong control drives #strongAi
