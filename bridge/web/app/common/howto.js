@@ -30,11 +30,12 @@ export const BUTTONS_HTML = `
   <dt>Resolve all</dt><dd>Lets the whole stack resolve; stops if an opponent's spell targets you.</dd>
   <dt>Undo</dt><dd>Takes back a land, a tap or a spell you just started, as long as nobody else has acted since.</dd>
   <dt>Pause · Slow / Normal / Fast</dt><dd>Top right: Pause stops the game, AIs included, until you press Play (P). The speed sets how long each opponent's action stays on screen and how fast the table animates.</dd>
-  <dt>Concede / Leave</dt><dd>Top right: the flag gives up this game; the door leaves the table (an unfinished game can be resumed from Home).</dd>
+  <dt>Concede / Leave</dt><dd>Top right: the flag gives up this game; the door leaves the table (an unfinished game can be resumed from Home). Closing the Proliferate window ends the game.</dd>
 </dl>`;
 
 /** Every table shortcut and mouse action. */
 export const TABLE_KEYS_HTML = `
+<p>You need a mouse or a finger to play a card, attack and block. The keys below do the rest.</p>
 <div class="howto-keys">
   <span><kbd>Space</kbd></span><span>Press the big button (or the main button of a question window)</span>
   <span><kbd>Enter</kbd></span><span>Confirm a question, or pick the target the arrow points at</span>

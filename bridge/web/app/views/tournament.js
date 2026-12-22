@@ -1,7 +1,7 @@
 // Proliferate: Deck Lab "Simulate a tournament" (0.3.2). Its own screen, opened only from the quiet link under Test vs AI's
 // Run buttons (owner: "available, but not forced"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { decks, get, post } from '../common/api.js';
-import { esc, icon, toast, isDeckFile, deckTitle } from '../common/ui.js';
+import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';
 import { makePicker } from '../common/picker.js';
 import { readJson, writeJson } from '../common/store.js';
 
@@ -207,6 +207,7 @@ export async function render(view) {
     const left = st.gamesDone > 0 ? Math.max(0, elapsed / st.gamesDone * (st.gamesTotal - st.gamesDone)) : 0;
     const where = st.phase === 'final' ? 'Final table' : `Round ${st.round || 1} of ${st.rounds} · pod ${Math.min((st.podsDone || 0) + 1, st.podsInRound || 1)} of ${st.podsInRound || 1}`;
     const champ = st.final && st.final.champion;
+    const empty = !active && !(st.gamesCounted ?? st.gamesDone);   // 0.3.3 (hunt): no game counted: decks ranked 1 to 4 meant nothing
     body.innerHTML = `
       ${active ? `
       <div class="row between"><b>${st.status === 'paused' ? 'Paused · ' : ''}${esc(where)}</b>
@@ -221,15 +222,23 @@ export async function render(view) {
       <div class="row between"><b>${st.status === 'cancelled' ? 'Cancelled' : st.status === 'error' ? 'Stopped by an error' : 'Finished'} · ${st.decks} decks · ${st.status === 'done' ? gamesWord(st.gamesCounted ?? st.gamesDone) : `${st.gamesCounted ?? st.gamesDone} of ${gamesWord(st.gamesTotal)}`}</b>
         <button type="button" class="btn sm primary" data-new>New tournament</button></div>
       ${st.error ? `<p class="small" style="color:var(--bad)">${esc(st.error)}</p>` : ''}
-      ${st.warning ? '' : '<p class="small dim" style="margin:6px 0 0">Kept in Past runs (Test vs AI).</p>'}`}
+      ${st.warning ? '' : empty ? '<p class="small dim" style="margin:6px 0 0">No game finished, so there are no standings.</p>' : '<p class="small dim" style="margin:6px 0 0">Kept in Past runs (Test vs AI).</p>'}`}
       ${st.gamesFailed ? `<p class="small" style="color:var(--warn);margin:6px 0 0">${gamesWord(st.gamesFailed)} failed (engine error) and ${st.gamesFailed === 1 ? 'is' : 'are'} not counted: no deck got points for ${st.gamesFailed === 1 ? 'it' : 'them'}. The pod is named below.</p>` : ''}
       ${st.warning ? `<p class="small" style="color:var(--bad);margin:6px 0 0">${esc(st.warning)}</p>` : ''}
-      <h2 style="margin:20px 0 8px">Standings${st.finalTable ? ' <span class="dim small" style="font-weight:400">(points from the rounds; Won/Lost include the final table)</span>' : ''}</h2>
+      ${empty ? '' : `<h2 style="margin:20px 0 8px">Standings${st.finalTable ? ' <span class="dim small" style="font-weight:400">(points from the rounds; Won/Lost include the final table)</span>' : ''}</h2>
       ${tourTable(st.standings || [], { champion: champ || '' })}
-      <details style="margin-top:14px"${active ? '' : ' open'}><summary class="small dim" style="cursor:pointer">Rounds and pods (who played whom, each deck's wins)</summary>${podsHtml(st)}</details>`;
+      <details style="margin-top:14px"${active ? '' : ' open'}><summary class="small dim" style="cursor:pointer">Rounds and pods (who played whom, each deck's wins)</summary>${podsHtml(st)}</details>`}`;
     body.querySelector('[data-pause]')?.addEventListener('click', async () => { await post('/api/tournament/pause', {}); poll(); });
     body.querySelector('[data-resume]')?.addEventListener('click', async () => { await post('/api/tournament/resume', {}); poll(); });
-    body.querySelector('[data-cancel]')?.addEventListener('click', async () => { await post('/api/tournament/cancel', {}); toast('Tournament cancelled; the games played so far are kept.'); poll(); });
+    body.querySelector('[data-cancel]')?.addEventListener('click', async () => {
+      // 0.3.3 (hunt): one stray click ended hours of play
+      const n = st.gamesDone || 0;
+      if (!await confirmDialog('Cancel this tournament?', `It stops for good and cannot be continued. ${n ? `The ${n === 1 ? 'one game' : n + ' games'} played so far ${n === 1 ? 'is' : 'are'} kept in Past runs.` : 'No game has finished yet, so nothing is kept.'} Pause keeps your place instead.`, 'Cancel the tournament', 'danger', 'Keep it going')) return;
+      let last = null;
+      try { await post('/api/tournament/cancel', {}); last = await get('/api/tournament/status').catch(() => null); } catch (e) { toast(e.message, 'bad'); return; }
+      toast(((last && last.gamesDone) ?? n) ? 'Tournament cancelled. The games played so far are kept.' : 'Tournament cancelled.');
+      poll();
+    });
     body.querySelector('[data-new]')?.addEventListener('click', () => { o.seen = st.startedMs; save(); drawSetup(); });
   }
 

@@ -9,10 +9,11 @@ import { WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL } from '../common/store.js';   // 
 
 export function render(view) {
   const droid = androidApp || document.documentElement.classList.contains('android');   // R29 screens (m05): no PC words in the phone app
+  const phone = droid || document.documentElement.classList.contains('phone');   // 0.3.3: a phone's browser is no desktop either
   const pc = document.documentElement.classList.contains('mac') ? 'Mac' : 'PC';   // 2026-12-20 Mac app
   view.innerHTML = `
     <div class="page-head about-brand"><img src="assets/brand/proliferate-bloom-lockup-stacked-color.svg" alt="Proliferate"><div><div class="eyebrow">About &amp; Help</div><h1>How Proliferate works</h1>
-      <p>Proliferate is ${droid ? 'a card table' : 'a desktop table'} for playing your decks against Forge's AI and testing them over many games. Forge runs every rule; Proliferate shows the game and asks you only when it matters.</p>
+      <p>Proliferate is ${phone ? 'a card table' : 'a desktop table'} for playing your decks against Forge's AI and testing them over many games. Forge runs every rule; Proliferate shows the game and asks you only when it matters.</p>
       <p class="dim small">Unofficial fan project, free to play.</p>
       <p style="margin-top:10px"><button type="button" class="btn sm" data-tour-replay title="A one-minute tour of the app's screens">${icon('info', 'sm')} Take the tour</button>
         <a class="btn sm" href="${WALKTHROUGH_URL}" target="_blank" rel="noopener" data-walkthrough title="A short video on YouTube">${icon('play', 'sm')} Watch the walkthrough</a></p><!-- R19 tutorial: common/tour.js; 2026-12-20: the video -->
