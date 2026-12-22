@@ -391,7 +391,7 @@ export function mountAppUpdates(el) {
       <div class="set-row"><div class="lbl"><b>Version</b><span>Proliferate ${esc(st.version)} · ${esc(st.channel)} channel${st.packaged ? '' : ' · running from the project'}</span></div></div>
       <div class="set-row"><div class="lbl"><b>Updates</b><span>${esc(state)}${app.lastCheck ? ` <span class="dim">Last checked ${esc(day(app.lastCheck))}.</span>` : ''}${room}
         ${notSetUp && st.notConfiguredReason ? `<br><span class="dim small">${esc(st.notConfiguredReason)}</span>` : ''}
-        ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet (or the project is still private).${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
+        ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet.${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
       ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
