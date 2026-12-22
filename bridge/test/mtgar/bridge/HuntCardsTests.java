@@ -41,7 +41,7 @@ final class HuntCardsTests {
         { "huntFreeCastCancel", "always" },
         { "huntFreeCastOthers", "always" },
         { "huntCommanderReturns", "always" },
-        { "huntCommanderStays", "always" },
+        { "huntCommanderStays", "always" }, { "huntCommanderTaken", "always" },
         { "huntDisturbAura", "always" },
         { "huntAllyMassMove", "always" },
         { "huntFreeCastKicker", "always" },
@@ -56,6 +56,7 @@ final class HuntCardsTests {
             case "huntFreeCastOthers" -> freeCastOthers();
             case "huntCommanderReturns" -> commanderReturns();
             case "huntCommanderStays" -> commanderStays();
+            case "huntCommanderTaken" -> commanderTaken();
             case "huntDisturbAura" -> disturbAura();
             case "huntAllyMassMove" -> allyMassMove();
             case "huntFreeCastKicker" -> freeCastKicker();
@@ -484,6 +485,35 @@ final class HuntCardsTests {
             }
             if (!offered) bad.add(c[0] + " isn't offered from the graveyard on your turn");
         }
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
+    }
+
+    /** An opponent's trigger would return your commander under THEIR control: never a reason to keep it, and the question says who gets it. */
+    private static void commanderTaken() throws Exception {
+        String swamps = "p1battlefield=Swamp;Swamp;Swamp;Mountain;Mountain;";
+        String[][] cases = {
+            { "Isamaru, Hound of Konda", "Murder", swamps + "Grave Betrayal", "taken" },
+            { "Kalonian Tusker|Counters:M1M1=1", "Murder", swamps + "Necroskitter", "taken" },
+            { "Squee, the Immortal", "Murder", swamps + "Grave Betrayal", "taken" },          // castable from there, but they get it first
+            { "Isamaru, Hound of Konda", "Murder", swamps + "Hill Giant", "home" },
+            { "Marchesa, the Black Rose|Counters:P1P1=1", "Murder", swamps + "Hill Giant", "back" },
+        };
+        List<String> bad = new ArrayList<>();
+        for (String[] c : cases) {
+            MechanicsQaTests.Recorder you = dies(c[0], c[1], true, 2, c[2]);
+            JsonObject d = Reliability033Tests.decisionWith(you, "into the command zone");
+            String no = d == null ? "not asked" : ScriptPolicy.str(d, "ifNot"), what = c[0].replaceAll("\\|.*", "") + " / " + c[2].replaceAll(".*;", "");
+            System.out.println("  " + what + ": important=" + (d != null && d.has("important")) + " ifNot=" + no);
+            boolean ok = d != null && switch (c[3]) {
+                case "taken" -> !d.has("important") && no.contains("Opponent can return it to the battlefield under their control") && !no.matches("(?s).*(comes? back|returns it|cast it).*");
+                case "back" -> d.has("important") && no.contains("comes back to the battlefield");
+                default -> !d.has("important") && no.equals("It stays in your graveyard.");
+            };
+            if (!ok) bad.add(what + ": " + no);
+        }
+        // answering No really gives it to them: the warning is true
+        MechanicsQaTests.Recorder n = dies("Isamaru, Hound of Konda", "Murder", false, 2, swamps + "Grave Betrayal");
+        if (count(n, "Opponent", "battlefield", "Isamaru, Hound of Konda") != 1) bad.add("after No, Grave Betrayal returns Isamaru to the opponent");
         LiveTests.check(bad.isEmpty(), String.join("; ", bad));
     }
 
