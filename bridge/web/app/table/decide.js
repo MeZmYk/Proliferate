@@ -718,7 +718,7 @@ export function createDecider(ctx) {
     } else if (!passing && et.dataset.stopTxt != null) {
       et.textContent = et.dataset.stopTxt; et.title = et.dataset.stopTitle || ''; delete et.dataset.stopTxt; delete et.dataset.stopTitle;
     }
-    els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold && !aiActs;   // an armed hold can always be switched off
+    els.hold.disabled = !(d && ['priority', 'attack', 'block'].includes(d.kind)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     // 0.3.3 (combos audit #6): also when the same opponent trigger stopped you again (a drain loop: one item at a time)
     els.resolveAll.hidden = !(d && d.kind === 'priority' && ((st?.stack?.length || 0) >= 2 || (d.repeatStop >= 2 && st?.stack?.length)));
@@ -1395,17 +1395,18 @@ export function createDecider(ctx) {
     ctx.send({ type: 'settings', smartStops: { loopStop: true } });
     ctx.toast('Stopping the loop…');
   }
-  function startLoop(d, mode, order) {
+  function startLoop(d, mode, order, times = 10) {
     const lo = d.loopOffer;
     if (!lo || ctx.decision !== d) return;
     let id = lo.answer;
     if (lo.players && order && order.length) id = d.options.find(o => o.player === order[0] && !o.button)?.id ?? -1;
     if (id == null || id < 0) return;
-    const loop = mode === 'count' ? { mode, n: 10 } : mode === 'untilOut' ? { mode, order: [...order] } : { mode };
+    const loop = mode === 'count' ? { mode, n: times } : mode === 'untilOut' ? { mode, order: [...order] } : { mode };
     loopPick = null;
-    loopRun = { source: lo.source, mode, done: 1, limit: mode === 'count' ? 10 : lo.cap, target: lo.players ? order?.[0] : null };
+    loopRun = { source: lo.source, mode, done: 1, limit: mode === 'count' ? times : lo.cap, target: lo.players ? order?.[0] : null };
     reply({ choose: [id], loop });
   }
+  let lastLoopN = 10, loopDraft = null;   // the number in the trigger loop's box; what is being typed (a redraw keeps it)
   function renderLoopOffer(d) {
     const lo = d.loopOffer;
     if (!lo || loopHide === offerKey(d) || (ctx.isOut && ctx.isOut())) return;
@@ -1427,7 +1428,23 @@ export function createDecider(ctx) {
     } else {
       add(`Repeat “${esc(shortLabel(lo.answerLabel || ''))}”`, () => startLoop(d, 'same'), 'tw-loop-go', 'The same answer every time, until something changes');
     }
-    add('Repeat 10×', () => startLoop(d, 'count', ps ? [ps[0]] : null), 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} 10 times, then ask again`);
+    // 0.3.3 (split A #131): a number to type, as in the combo offer (it was always 10)
+    const cap = Number(lo.cap) || 500, n = el('input', 'tw-cycle-n');
+    const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
+    n.type = 'number'; n.min = '1'; n.max = String(cap); n.step = '1'; n.value = loopDraft ?? String(lastLoopN);
+    n.setAttribute('aria-label', 'How many times');
+    n.addEventListener('input', () => { loopDraft = n.value; });
+    for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) n.addEventListener(ev, e => e.stopPropagation());
+    const go = () => {
+      const v = Math.floor(Number(n.value));
+      if (!(v >= 1)) { ctx.toast('Type how many times (1 or more).'); n.focus(); return; }
+      lastLoopN = Math.min(cap, v); loopDraft = null;
+      startLoop(d, 'count', ps ? [ps[0]] : null, lastLoopN);
+    };
+    n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    box.append(n);
+    if (typing) setTimeout(() => { try { n.focus(); } catch { /* gone */ } }, 0);
+    add('times', go, 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} this many times, then ask again`);
     add('Keep choosing', () => { loopHide = offerKey(d); render(); }, 'tw-loop-no', 'Answer each one yourself (not asked again for this loop)');
     (els.optrow || els.dyn).append(box);
   }

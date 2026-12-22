@@ -898,7 +898,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         ctx.decision = m;
         ctx.decisionAt = performance.now();   // 0.3.3: see decide.js primary() (one press never answers two questions)
         if (!decide.autoAnswer(m)) {
-          ctx.metrics.asked++; awayReport(); clearTheView(m); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision();
+          ctx.metrics.asked++; awayReport(); clearTheView(m); decide.render(); updateDock(); inspect.refreshPin(); captionOnDecision(); sayQuestion(m);
           sfx.decision(m);   // R6 audio: soft cue when the table stops for you
           if (ctx.decision === m) decide.replayQueued();      // R2-14: a click or Space from the gap before it
         }
@@ -1620,7 +1620,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const rail = $('.tw-rail');
     if (!rail.children.length) {
       for (const [key, label, short] of PHASES) {
-        const li = el('li', '', `<span class="tw-rail-l" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
+        const li = el('li', '', `<span class="tw-rail-l" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn" aria-label="Stop in ${label} on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
         li.dataset.step = key;
         li.title = `${label} — click to add or remove a stop here (upper mark: your turn, lower: opponents')`;   // R2-19
         rail.append(li);
@@ -3164,7 +3164,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const txt = el('div', 'tw-sitem-txt', `<b>${esc(it.spell ? (it.controller === ctx.me && !ctx.watching ? 'You' : it.controller) : (it.controller === ctx.me && !ctx.watching ? 'Your' : it.controller + '’s'))}</b>${it.spell ? ' <span class="tw-chip">Spell</span>' : ' <span class="tw-chip">Ability</span>'}<p>${esc(cleanStackText(it.text, src.name).replace(/\s*\[Added once:[^\]]*\]/gi, ''))}</p>`);   // R19 table: every item names its kind (Spell / Ability / Casting); no Forge "[Added once: The Eldest Reborn]" tag
         if (it.controller !== ctx.me && src.name && !ctx.isOut()) {      // N21: no stop buttons while watching
           // R19 table: one short label (720p cut the card's name to "Always let Austere C…"); the tooltip names the card
-          const y = el('button', 'tw-yieldbtn' + (yielded ? ' tw-on' : ''), yielded ? `${icon('check')} Always resolves` : 'Always let it resolve');
+          const y = el('button', 'tw-yieldbtn' + (yielded ? ' tw-on' : ''), yielded ? `${icon('check')} Always resolves` : 'Always resolve');
           y.title = yielded ? `${src.name} always resolves. Click to stop for it again` : `Always let ${src.name} resolve: it resolves now and the game never stops for this card again (unless it targets you). Undo in settings.`;
           y.setAttribute('aria-label', yielded ? `${src.name} always resolves. Click to stop for it again` : `Always let ${src.name} resolve`);
           y.onclick = ev => { ev.stopPropagation(); ctx.setYield(src.name, !yielded); };
@@ -4013,7 +4013,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     for (const b of fresh) for (const n of b.nodes) for (const sp of n.querySelectorAll('.tw-logcard')) ctx.bindInspect(sp);
   }
   let logBlocks = [];   // what renderLog drew, oldest turn first: {sig, nodes}
-  function say(text) { $('.tw-sr').textContent = text; }
+  let saidAt = 0, said = '';
+  function say(text) { said = text; saidAt = Date.now(); $('.tw-sr').textContent = text; }
+  /** 0.3.3: a screen reader hears the question when one opens (with "Your turn" or the cast that came a moment before). */
+  function sayQuestion(d) {
+    const open = dialogs.current === d && $('.tw-modal .tw-dlg h3, .tw-dlg h3, .tw-dlg h2')?.textContent;
+    const p = [...root.querySelectorAll('.tw-actions .tw-prompt > *')].map(x => x.textContent.trim()).filter(Boolean).map(t => t.replace(/[.:]?$/, '.')).join(' ');
+    const t = (open ? `${open}. ${cleanForge(d.prompt || '')}` : p).replace(/\s+/g, ' ').trim();
+    if (t) $('.tw-sr').textContent = (Date.now() - saidAt < 1500 && said ? said.replace(/[.]?$/, '. ') : '') + t.slice(0, 400);
+  }
   function toast(text, cls = '', ms = 2600) {
     const box = $('.tw-toasts');
     text = ctx.touchText ? ctx.touchText(text) : text;   // R21 mtable
@@ -4050,14 +4058,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('stopWhenAttacked', 'I am attacked')}
       ${chk('stopOnMassEffects', 'An opponent casts something that hits everyone', 'Board wipes, "each player sacrifices"…')}
       ${chk('stopBeforeMyTurn', 'End step of the player before me', 'The usual moment for instant-speed plays')}
-      ${chk('stopOnEveryOpponentSpell', 'Every opponent spell and ability', 'Full control: many more stops')}
+      ${chk('stopOnEveryOpponentSpell', 'Every opponent spell', 'Full control: many more stops')}
       ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked, or for a spell that hits everyone')}
       ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
       <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. The top bar's Slow / Normal / Fast sets this with the animation speed.">Opponent pace <select class="tw-pace">${[['fast', 'Fast'], ['normal', 'Normal'], ['relaxed', 'Relaxed']].map(([v, l]) => `<option value="${v}" ${(s.oppPace || 'normal') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <h4>Extra stops</h4>
       <p class="tw-dim">Or click the small markers under the step names in the top bar (upper = your turn, lower = opponents').</p>
       <div class="tw-stopgrid"><b>Step</b><b>Mine</b><b>Theirs</b>
-      ${PHASES.filter(p => !['UNTAP', 'CLEANUP'].includes(p[0])).map(([k, l]) => `<span>${l}</span><input type="checkbox" data-step="${k}" data-which="myStops" ${s.myStops.includes(k) ? 'checked' : ''}><input type="checkbox" data-step="${k}" data-which="theirStops" ${s.theirStops.includes(k) ? 'checked' : ''}>`).join('')}
+      ${PHASES.filter(p => !['UNTAP', 'CLEANUP'].includes(p[0])).map(([k, l]) => `<span>${l}</span><input type="checkbox" aria-label="Stop in ${esc(l)}, mine" data-step="${k}" data-which="myStops" ${s.myStops.includes(k) ? 'checked' : ''}><input type="checkbox" aria-label="Stop in ${esc(l)}, theirs" data-step="${k}" data-which="theirStops" ${s.theirStops.includes(k) ? 'checked' : ''}>`).join('')}
       </div>
       <h4>Always let these resolve</h4>
       <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>

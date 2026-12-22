@@ -143,20 +143,23 @@ export function createPhone(ctx, { root, signal }) {
   }
 
   // ------------------------------------------------------------------ long press on a chip: that board (or sheet)
-  let lpTimer = 0, lpDone = 0, lpStart = null;
+  let lpTimer = 0, lpDone = 0, lpHeld = false, lpStart = null;   // lpHeld: the finger that pressed long has not started a new press (held longer than 0.8 s, its click still targeted the player)
   root.addEventListener('pointerdown', ev => {
     if (!on() || ev.pointerType === 'mouse') return;
-    const chip = ev.target.closest?.('.tw-otab[data-name], .tw-me-chip');
+    const chip = ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head');   // 0.3.3: + a lone opponent's chip, which has no tab
+    lpHeld = false;
     if (!chip || chip.closest('.tw-p2-sheeted')) return;
-    const name = chip.classList.contains('tw-me-chip') ? ctx.me : chip.dataset.name;
+    const name = chip.classList.contains('tw-me-chip') ? ctx.me : chip.dataset.name || chip.closest('.tw-opp')?.dataset.name;
+    if (!name) return;
     lpStart = { x: ev.clientX, y: ev.clientY };
     clearTimeout(lpTimer);
-    lpTimer = setTimeout(() => { lpTimer = 0; lpDone = Date.now(); chipTap(name, true); try { navigator.vibrate?.(10); } catch { /* not allowed */ } }, 480);
+    lpTimer = setTimeout(() => { lpTimer = 0; lpDone = Date.now(); lpHeld = true; chipTap(name, true); try { navigator.vibrate?.(10); } catch { /* not allowed */ } }, 480);
   }, { capture: true, signal });
   // R30 (B2): the click that ends a long press on a chip does nothing more (the arrow's own click handler on the table
   // would pick the player: on window, capture, so it runs first)
   addEventListener('click', ev => {
-    if (!on() || Date.now() - lpDone > 800 || !ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head')) return;
+    if (!on() || !lpHeld && Date.now() - lpDone > 800 || !ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head')) return;
+    lpHeld = false;
     ev.stopImmediatePropagation(); ev.preventDefault();
   }, { capture: true, signal });
   addEventListener('contextmenu', ev => { if (on() && ev.target.closest?.('.tw-otab[data-name], .tw-me-chip, .tw-opp-head')) ev.preventDefault(); }, { capture: true, signal });

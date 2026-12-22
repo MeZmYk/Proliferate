@@ -87,8 +87,10 @@
 .tw-table:not(.tw-myturn) .tw-rail li.tw-now { background: var(--t-ink); box-shadow: none; }
 .tw-rail-l { font-size: 11.5px; }
 .tw-stops { display: flex; gap: 3px; height: 6px; }
-.tw-stopm { width: 13px; height: 5px; padding: 0; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 3px; background: none; }
-.tw-stopm.tw-on { background: currentColor; border-color: currentColor; }
+/* 0.3.3: the mark is 13 x 5 px to look at, 16 x 17 px to click */
+.tw-stopm { position: relative; box-sizing: content-box; width: 13px; height: 5px; padding: 6px 1.5px; margin: -6px -1.5px; border: 0; background: none; }
+.tw-stopm::before { content: ""; display: block; box-sizing: border-box; height: 5px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 3px; }
+.tw-stopm.tw-on::before { background: currentColor; border-color: currentColor; }
 .tw-stop-me.tw-on { color: var(--t-accent); }
 .tw-stop-them.tw-on { color: var(--t-info); }
 .tw-rail li.tw-now .tw-stopm.tw-on { color: var(--t-accent-ink); }
@@ -440,7 +442,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-stack-list { gap: 4px; }
   /* R15 table-visual: 1366x768 / 2000x790: the two-line "Always let … resolve" button made the top item ~135 px tall, so
      the stack showed one item; one line, ellipsis (the full name stays in its aria-label and the item text) */
-  .tw-sitem .tw-yieldbtn { display: inline-block; max-width: 100%; margin-top: 3px; min-height: 22px; padding: 2px 7px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tw-sitem .tw-yieldbtn { display: inline-block; max-width: 100%; margin-top: 3px; min-height: 24px; padding: 3px 7px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .tw-yieldbtn { margin-top: 5px; min-height: 28px; font-size: 11.5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--t-line); background: var(--t-bg2); color: var(--t-ink); text-align: left; display: inline-flex; align-items: center; gap: 4px; }
 .tw-yieldbtn:hover, .tw-yieldbtn.tw-on { color: var(--t-ink); border-color: var(--t-dim); }
@@ -1012,7 +1014,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-rail li.tw-now { flex-shrink: 0; }
 }
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
-  .tw-rail li { overflow: hidden; padding: 4px 1px 3px; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
+  .tw-rail li { overflow: hidden; padding: 4px 1px 3px; flex: 0 1 auto; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
+  .tw-rail li.tw-now .tw-rail-l::before { content: attr(data-short); }   /* 0.3.3: the full name of the step now cut its neighbours down to a letter or two */
   .tw-rail-l::before { font-size: 10px; }
   .tw-stopm { width: 11px; }
 }
