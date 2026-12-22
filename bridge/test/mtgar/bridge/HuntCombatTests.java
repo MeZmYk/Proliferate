@@ -14,6 +14,7 @@ import com.google.gson.JsonObject;
  *   damageForecast   batch 2 #15: what the block screen and the stop after blocks are told about each attacker's damage is what Forge then
  *                    deals (doublers, triplers, +2, prevention, Fog, Pariah's Shield, trample, double strike), and the forecast uses nothing up
  *   damageNotLethal  batch 2 #15, the other way: prevented damage, infect and a life total that can't change are never called lethal
+ *   siegeProtector   batch 2 #21: an attack on a Siege you protect stops you like one on you; one on your own Siege doesn't
  */
 final class HuntCombatTests {
     private HuntCombatTests() {}
@@ -21,12 +22,14 @@ final class HuntCombatTests {
     static final String[][] TESTS = {
         { "damageForecast", "always" },
         { "damageNotLethal", "always" },
+        { "siegeProtector", "always" },
     };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "damageForecast" -> damageForecast();
             case "damageNotLethal" -> damageNotLethal();
+            case "siegeProtector" -> siegeProtector();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -172,5 +175,24 @@ final class HuntCombatTests {
             Seen s = attack(lines(1, new String[] { mine, "Craw Wurm" }, 5), ALL_AT_YOU, null, false);
             check(s.stopWith("unblocked damage at you is lethal") != null, "Craw Wurm at 5 life with " + mine + ": lethal: " + s.stops);
         }
+    }
+
+    static void siegeProtector() throws Exception {
+        String siege = "Invasion of Zendikar|Counters:DEFENSE=3";
+        // the opponent's Siege, protected by you
+        Seen s = attack(lines(1, new String[] { "Plains", "Craw Wurm;" + siege }, 20), "Craw Wurm.*attacks Invasion.*", null, false);
+        check(s.siegeGone, "Craw Wurm attacked and defeated the Siege: " + s.attackOptions);
+        check(s.stopWith("COMBAT_DECLARE_ATTACKERS: Bob attacks you with 1 creature") != null, "the attack on the Siege you protect stops you: " + s.stops);
+        check(s.stopWith("Blocks are set (you are attacked)") != null, "and so do the blocks: " + s.stops);
+        // your Siege, protected by Bob, attacked by Cara
+        Seen m = attack(lines(2, new String[] { siege, "Plains", "Craw Wurm" }, 20), "Craw Wurm.*attacks Invasion.*", null, false);
+        check(m.siegeGone, "Craw Wurm attacked and defeated your Siege: " + m.attackOptions);
+        check(m.stopWith("attack") == null, "nobody attacks you: no stop: " + m.stops);
+        // a mixed attack counts both; you are still asked when Cara attacks you
+        Seen x = attack(lines(1, new String[] { "Plains", "Craw Wurm;Hill Giant;" + siege }, 20), "(Craw Wurm.*attacks Invasion.*|Hill Giant.*attacks You)", null, false);
+        check(x.stopWith("Bob attacks you with 2 creatures") != null, "the Siege and you: 2 creatures: " + x.stops);
+        Seen y = attack(lines(2, new String[] { siege, "Plains", "Craw Wurm" }, 20), ALL_AT_YOU, null, false);
+        check(!y.siegeGone, "the Siege was not attacked this time");
+        check(y.stopWith("Cara attacks you with 1 creature") != null, "an attack on you still stops you: " + y.stops);
     }
 }

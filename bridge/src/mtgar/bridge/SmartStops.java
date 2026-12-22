@@ -495,9 +495,19 @@ public final class SmartStops {
         return next == player;
     }
 
+    /**
+     * 0.3.3 (hunt batch 2 #21: an attack on a Siege you protect skipped your instants, one on your own Siege stopped you): who
+     * is attacked: the player, a planeswalker's controller, a battle's protector (CR 310.8).
+     */
+    static Player attackedPlayer(GameEntity d) {
+        if (d instanceof Player p) return p;
+        if (!(d instanceof Card c)) return null;
+        return c.isBattle() && c.getProtectingPlayer() != null ? c.getProtectingPlayer() : c.getController();
+    }
+
     /** 0.3.3 (formats audit, Team battle): you, or a teammate who shares your life total and fate. */
     static boolean mineOrTeam(GameEntity d, Player player) {
-        Player owner = d instanceof Player p ? p : d instanceof Card c ? c.getController() : null;
+        Player owner = attackedPlayer(d);
         return owner != null && (owner == player || owner.sharesTeamWith(player));
     }
 
@@ -516,7 +526,7 @@ public final class SmartStops {
         CombatDamage damage = blockers ? new CombatDamage(game) : null;
         for (GameEntity d : combat.getDefenders()) {
             if (!mineOrTeam(d, player)) continue;
-            boolean me = d == player || (d instanceof Card c && c.getController() == player);
+            boolean me = attackedPlayer(d) == player;
             for (Card a : combat.getAttackersOf(d)) {
                 if (me) n++; else ally++;
                 // 0.3.3 (table audit): a double striker deals its damage twice
