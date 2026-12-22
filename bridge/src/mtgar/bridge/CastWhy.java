@@ -215,6 +215,12 @@ final class CastWhy {
 
     /** "Rule of Law stops you casting this right now" (a "can't be cast" static ability), or null. */
     private static String stoppedBy(Game game, Player player, Card card, SpellAbility spell) {
+        String[] why = { null };
+        BridgeController.castFromHere(card, spell, () -> { why[0] = stoppedByNow(game, player, card, spell); return true; });   // 0.3.3 (hunt batch 1 #6)
+        return why[0];
+    }
+
+    private static String stoppedByNow(Game game, Player player, Card card, SpellAbility spell) {
         if (spell.checkRestrictions(card, player)) return null;
         for (Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (StaticAbility st : ca.getStaticAbilities()) {

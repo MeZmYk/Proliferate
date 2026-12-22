@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import forge.item.PaperCard;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 0.3.3 reliability release: player reports. Registered in LiveTests.
@@ -73,6 +74,7 @@ import java.util.List;
  *   teamCombat2        hunt variants A/B: refused team blocks and attacks come back with a reason and can be changed
  *   autoPaysLife       hunt batch 1 #3: Auto's life payment is said, counted as lethal, never pressed for you; Phyrexian Tower
  *   sacrificeMakesMana hunt batch 1 #4: a sacrifice that also makes mana first is castable (Natural Order, Crop Rotation)
+ *   drannithHand       hunt batch 1 #6: an opponent's Drannith Magistrate stops only casting from outside your hand
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1621,5 +1623,35 @@ final class Reliability033Tests {
         LiveTests.check(Boolean.TRUE.equals(cr), "Crop Rotation with one Forest is castable: " + cr);
         LiveTests.check(Boolean.TRUE.equals(vr), "Village Rites with only Elves of Deep Shadow is castable: " + vr);
         LiveTests.check(!Boolean.TRUE.equals(dd), "Deadly Dispute with a Swamp and one Treasure is still refused: " + dd);
+    }
+
+    /** For each card: "yes" (offered and affordable), "no" (offered, not affordable) or "-" (not offered), at the first priority. */
+    private static Map<String, String> offered(String board, boolean commander, String... cards) throws Exception {
+        MechanicsQaTests.Recorder r = seat(null, "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play(board, commander, null, null, r, null, 60);
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (String c : cards) out.put(c, "-");
+        synchronized (r.received()) {
+            for (JsonObject m : r.received()) {
+                if (!"priority".equals(ScriptPolicy.str(m, "kind"))) continue;
+                for (JsonElement e : m.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    for (String c : cards)
+                        if (ScriptPolicy.str(o, "label").startsWith("Cast " + c) && !"yes".equals(out.get(c)))
+                            out.put(c, o.has("affordable") && !o.get("affordable").getAsBoolean() ? "no" : "yes");
+                }
+                break;
+            }
+        }
+        return out;
+    }
+
+    static void drannithHand() throws Exception {
+        Map<String, String> on = offered("drannith-on.state", true, "Grizzly Bears", "Think Twice", "Krenko");
+        Map<String, String> off = offered("drannith-off.state", true, "Grizzly Bears", "Think Twice", "Krenko");
+        System.out.println("  with Drannith " + on + ", without " + off);
+        LiveTests.check("yes".equals(on.get("Grizzly Bears")), "with the opponent's Drannith, a spell in your hand can be cast: " + on);
+        LiveTests.check(!"yes".equals(on.get("Think Twice")) && !"yes".equals(on.get("Krenko")), "but not from the graveyard or the command zone: " + on);
+        LiveTests.check(!off.containsValue("-") && !off.containsValue("no"), "without Drannith all three can be cast: " + off);
     }
 }

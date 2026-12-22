@@ -1468,7 +1468,7 @@ public class BridgeController extends PlayerControllerHuman {
                     // checked when the spell is played (PlaySpellAbility: checkRestrictions), so the option was listed and a click did
                     // nothing at all. Skipped for X costs (a restriction on the mana value can depend on the X chosen later).
                     boolean xCost = sa.getPayCosts() != null && sa.getPayCosts().hasManaCost() && sa.getPayCosts().getTotalMana().countX() > 0;
-                    if (!xCost && !sa.checkRestrictions(player)) continue;
+                    if (!xCost && !castFromHere(card, sa, () -> sa.checkRestrictions(player))) continue;
                     if (sa.isManaAbility()) {   // only our own permanents' mana abilities, never mid-payment ones
                         if (card.isInZone(ZoneType.Battlefield) && card.getController() == player) result.add(new Playable(sa, true));
                         continue;
@@ -2026,6 +2026,23 @@ public class BridgeController extends PlayerControllerHuman {
             // not ours: Forge's own message
         }
         return false;
+    }
+
+    /**
+     * 0.3.3 (hunt batch 1 #6: with an opponent's Drannith Magistrate every spell in your hand was dark): Forge's restriction
+     * checks read where a spell is cast from (castFrom), which is set only when it is cast, so "not cast from their hand"
+     * held for every card. For a spell the card's current zone is set around the check (as Forge's AI does), and put back
+     * whatever happens.
+     */
+    static boolean castFromHere(Card card, SpellAbility sa, java.util.function.BooleanSupplier check) {
+        if (card == null || sa == null || !sa.isSpell() || card.getZone() == null) return check.getAsBoolean();
+        forge.game.zone.Zone was = card.getCastFrom();
+        try {
+            card.setCastFrom(card.getZone());
+            return check.getAsBoolean();
+        } finally {
+            card.setCastFrom(was);
+        }
     }
 
     /** A teammate of defender (not defender) has a creature that could still block one of the attackers. */
