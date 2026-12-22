@@ -153,6 +153,7 @@ public class LiveTests {
         run("decksSaveSoFar", only, Decks033Tests::saveSoFar);
         run("decksSaveLive", only, Decks033Tests::saveLive);
         run("decksOldGames", only, Decks033Tests::oldGames);
+        run("missingSetFile", only, PlayerReportTests::missingSetFile);   // reports after 0.3.3 (PlayerReportTests)
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
