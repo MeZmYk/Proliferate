@@ -525,6 +525,9 @@ export function createDecider(ctx) {
     const srcs = new Set(items.map(srcOf));
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
+    // 0.3.3 (hunt batch 2 #23: at 1 life Phyrexian Arena was put ahead of Fountain of Renewal, and you died): the server says
+    // when these triggers' life changes make the order matter: life loss and gain mixed, or a loss that could kill you
+    if (d.lifeOrder) return null;
     // 0.3.3 (audit): "all from one card" is gone: Hero of Bladehold's battle cry and tokens come from one card and their
     // order decides the damage (srcs stays for the identical-text case above)
     void srcs;
@@ -541,6 +544,7 @@ export function createDecider(ctx) {
   function noChoiceOrder(d) {
     const items = d.options.filter(o => !o.button);
     if (items.length < 2) return null;
+    if (d.lifeOrder === 'lethal') return null;   // 0.3.3 (hunt batch 2 #23): the wrong order could kill you: always yours
     const p = String(d.prompt || '');
     if (!(/simultaneous|trigger|abilit/i.test(p) || items.every(o => /:/.test(o.label || '')))) return null;
     const ctl = id => {

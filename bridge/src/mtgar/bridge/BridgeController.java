@@ -1096,6 +1096,20 @@ public class BridgeController extends PlayerControllerHuman {
         }
     }
 
+    /** 0.3.3 (hunt batch 2 #23): the simultaneous triggers being ordered right now (for OrderLife), else empty. */
+    private List<SpellAbility> ordering = List.of();
+    List<SpellAbility> ordering() { return ordering; }
+
+    @Override
+    public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> sas) {
+        ordering = sas;
+        try {
+            return super.orderSimultaneousSa(sas);
+        } finally {
+            ordering = List.of();
+        }
+    }
+
     private static JsonObject button(String which) {
         JsonObject o = new JsonObject();
         o.addProperty("button", which);
