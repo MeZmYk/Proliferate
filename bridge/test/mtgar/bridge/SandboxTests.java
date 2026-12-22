@@ -32,7 +32,7 @@ final class SandboxTests {
     private static JsonObject j(String s) { return JsonParser.parseString(s.replace('\'', '"')).getAsJsonObject(); }
 
     /** You (bridge seat) against the practice dummy; returns the result. */
-    private static JsonObject practiceGame(ScriptPolicy you, String yourDeck, boolean commander, int maxTurns, long seed) throws Exception {
+    static JsonObject practiceGame(ScriptPolicy you, String yourDeck, boolean commander, int maxTurns, long seed) throws Exception {
         List<LiveGame.Seat> seats = new ArrayList<>();
         seats.add(new LiveGame.Seat("You", yourDeck, connect(you)));
         seats.add(new LiveGame.Seat(SandboxSupport.DUMMY_NAME, SandboxSupport.DUMMY_DECK, null, SandboxSupport.dummyDeck(commander)));

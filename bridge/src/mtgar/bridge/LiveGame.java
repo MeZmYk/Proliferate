@@ -438,6 +438,16 @@ public class LiveGame {
         Map<String, Decider> seats = Map.of();   // 2026-12-18 final QA (8): bridge seats by player name
 
         Watcher(Game game, int maxTurns) {
+            // 0.3.3 (undo audit #6): a spell cast and undone is not listed (its recast is)
+            UndoSupport.journal(game, new UndoSupport.Journal() {
+                public Object save() { synchronized (cast) { return cast.deepCopy(); } }
+                public void restore(Object saved) {
+                    synchronized (cast) {
+                        for (String k : new java.util.ArrayList<>(cast.keySet())) cast.remove(k);
+                        for (var e : ((com.google.gson.JsonObject) saved).entrySet()) cast.add(e.getKey(), e.getValue().deepCopy());
+                    }
+                }
+            });
             this.game = game;
             this.maxTurns = maxTurns;
         }

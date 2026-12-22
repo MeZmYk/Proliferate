@@ -4073,7 +4073,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 's': $('.tw-b-settings').click(); break;
       case 'm': $('.tw-b-metrics').click(); break;
       case 'w': toggleFeed(); break;
-      case 'z': decide.undo(); break;   // R10: Undo for misclicks (same as the Undo button)
+      case 'z': if (!e.repeat) decide.undo(); break;   // R10: Undo for misclicks (same as the Undo button); 0.3.3 (undo audit #6): holding Z undid several steps
       case 'v': dialogs.toggleMin(); break;
     }
   }, { signal });

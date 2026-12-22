@@ -83,6 +83,7 @@ public class LiveTests {
         run("payLeftovers", only, Reliability033Tests::payLeftovers);
         run("plainWords", only, Reliability033Tests::plainWords);
         run("otherFaceShown", only, Reliability033Tests::otherFaceShown);
+        run("undoLeftovers", only, Reliability033Tests::undoLeftovers);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);

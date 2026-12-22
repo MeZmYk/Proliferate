@@ -35,11 +35,49 @@ final class UndoSupport {
     private final Player player;
 
     /** One undoable action: what the player chose at a priority prompt; noop = a cast that was cancelled (nothing changed). */
-    private record Step(String label, boolean noop) {}
+    private record Step(String label, boolean noop, int cardId, Object[] saved) {}   // cardId: 0.3.3 (undo audit #6), the card it was done with (-1: none); saved: the journals before it
+
+    /**
+     * 0.3.3 (undo audit #6: Practice totals and the game's cast list counted an undone and recast spell twice): counters
+     * kept outside Forge's game state (LiveGame's cast list, Practice's per-turn numbers, the curve tracker) are saved when
+     * the player acts at a priority prompt and put back when that action is undone. Game thread only.
+     */
+    interface Journal {
+        Object save();
+        void restore(Object saved);
+    }
+
+    private static final java.util.Map<Game, java.util.List<Journal>> JOURNALS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    static void journal(Game g, Journal j) {
+        if (g == null || j == null || !ENABLED) return;
+        JOURNALS.computeIfAbsent(g, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(j);
+    }
+
+    private static Object[] saveJournals(Game g) {
+        java.util.List<Journal> js = g == null ? null : JOURNALS.get(g);
+        if (js == null || js.isEmpty()) return null;
+        Object[] out = new Object[js.size()];
+        for (int i = 0; i < out.length; i++) {
+            try { out[i] = js.get(i).save(); } catch (RuntimeException e) { out[i] = null; }
+        }
+        return out;
+    }
+
+    private static void restoreJournals(Game g, Object[] saved) {
+        java.util.List<Journal> js = g == null || saved == null ? null : JOURNALS.get(g);
+        if (js == null) return;
+        for (int i = 0; i < Math.min(saved.length, js.size()); i++) {
+            if (saved[i] == null) continue;
+            try { js.get(i).restore(saved[i]); } catch (RuntimeException e) { System.err.println("[undo] a counter could not be put back: " + e); }
+        }
+    }
 
     /** Newest first; always as long as Forge's undo depth (trimmed at each checkpoint). */
     private final Deque<Step> steps = new ArrayDeque<>();
     private String pendingLabel = null;
+    private int pendingCard = -1;
+    private Object[] pendingSaved = null;
     private boolean pendingNoop = false;
 
     UndoSupport(Game game, Player player) {
@@ -99,7 +137,7 @@ final class UndoSupport {
                         + (Memory.undoCapBytes() >> 20) + " MB), " + inPlay + " cards on the battlefield");
                 return;
             }
-            if (pendingLabel != null) steps.push(new Step(pendingLabel, pendingNoop));
+            if (pendingLabel != null) steps.push(new Step(pendingLabel, pendingNoop, pendingCard, pendingSaved));
             pendingLabel = null;
             pendingNoop = false;
             int depth = um.depth();
@@ -170,6 +208,8 @@ final class UndoSupport {
     /** The player chose this at the priority prompt (it becomes undoable at the next checkpoint, if no barrier comes). */
     void chose(SpellAbility sa) {
         pendingLabel = sa == null ? "Pass priority" : describe(sa);
+        pendingCard = sa == null || sa.getHostCard() == null ? -1 : sa.getHostCard().getId();
+        pendingSaved = sa == null ? null : saveJournals(game);
         pendingNoop = false;
         landPlayed = sa != null && sa.isLandAbility() && sa.getHostCard() != null ? sa.getHostCard().getName() : null;
         before = sa == null || sa.isLandAbility() ? null : fingerprint();
@@ -249,8 +289,11 @@ final class UndoSupport {
         if (can) {
             int n = 0;
             String label = null;
-            for (Step s : steps) if (!s.noop()) { if (label == null) label = s.label(); n++; }
+            int card = -1;
+            for (Step s : steps) if (!s.noop()) { if (label == null) { label = s.label(); card = s.cardId(); } n++; }
             o.addProperty("label", label);
+            // 0.3.3 (undo audit #6: with two Forests tapped, clicking the first untapped the last one): which card it was
+            if (card >= 0) o.addProperty("cardId", card);
             o.addProperty("steps", n);
         } else {
             o.addProperty("why", whyNot());
@@ -304,6 +347,7 @@ final class UndoSupport {
             while (!steps.isEmpty() && um.canUndo(player)) {
                 Step s = steps.pop();
                 if (!um.undo(game)) { steps.clear(); return undone; }
+                restoreJournals(game, s.saved());   // newest first: the oldest step undone sets them last
                 if (!s.noop()) { undone = s.label(); break; }
             }
         } catch (RuntimeException e) {
@@ -323,6 +367,7 @@ final class UndoSupport {
      */
     static void release(Game game) {
         if (game == null) return;
+        JOURNALS.remove(game);
         try {
             UndoManager um = game.getUndoManager();
             um.setMode(UndoManager.Mode.OFF);

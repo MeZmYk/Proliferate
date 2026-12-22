@@ -1,6 +1,7 @@
 // mtg-ar bridge tests. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
 package mtgar.bridge;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import forge.item.PaperCard;
@@ -68,6 +69,7 @@ import java.util.List;
  *                      and "no blocks" then works (also: two creatures, conceding at the block, two players); an ally's
  *                      Juggernaut or goaded creature doesn't trap your attack (no attack, End turn), your own Juggernaut still must
  *   plainWords         staples audit #8: Sylvan Library and Mox Diamond questions say what they mean
+ *   undoLeftovers      undo audit #6: undo names the land it untaps; an undone and recast spell is counted once
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1325,5 +1327,119 @@ final class Reliability033Tests {
         }
         LiveTests.check("Insectile Aberration".equals(delver), "Delver of Secrets says its other side: " + delver);
         LiveTests.check(hidden == null, "a face-down card's other side is not sent: " + hidden);
+    }
+
+    /** A priority reply with smart stops on (hold: keep priority after casting). */
+    private static JsonObject prio(JsonObject d, boolean hold) {
+        JsonObject r = new JsonObject();
+        r.addProperty("seq", d.get("seq").getAsInt());
+        JsonObject stops = new JsonObject();
+        stops.addProperty("enabled", true);
+        stops.addProperty("oppPace", "off");
+        if (hold) stops.addProperty("hold", true);
+        r.add("smartStops", stops);
+        return r;
+    }
+
+    private static int optCard(JsonObject d, String labelStart, int notId) {
+        for (JsonElement e : d.getAsJsonArray("options")) {
+            JsonObject o = e.getAsJsonObject();
+            if (ScriptPolicy.str(o, "label").startsWith(labelStart) && o.has("card") && o.getAsJsonObject("card").get("id").getAsInt() != notId) return o.get("id").getAsInt() * 100000 + o.getAsJsonObject("card").get("id").getAsInt();
+        }
+        return -1;
+    }
+
+    static void undoLeftovers() throws Exception {
+        // 1. two Forests tapped: the undo names the second one (the table untaps only the land you clicked)
+        //    and Grizzly Bears cast, undone and cast again: the game's cast list has it once
+        List<String> notes = new ArrayList<>();
+        int[] forests = {-1, -1};
+        ScriptPolicy you = new ScriptPolicy(List.of()) {
+            int step = 0;
+            @Override
+            protected JsonObject decide(JsonObject d) {
+                String kind = str(d, "kind");
+                if (kind.equals("payMana")) { JsonObject r = prio(d, false); r.add("choose", TablePackTests.ids(d, "Auto")); return r; }
+                if (!kind.equals("priority")) return choose(d, List.of(0));
+                JsonObject r = prio(d, step == 4 || step == 6);
+                JsonObject undo = d.getAsJsonObject("undo");
+                switch (step++) {
+                    case 0, 1 -> {
+                        int oc = optCard(d, "Tap for mana: Forest", forests[0]);
+                        forests[step - 1] = oc % 100000;
+                        JsonArray a = new JsonArray(); a.add(oc / 100000); r.add("choose", a);
+                    }
+                    case 2, 3 -> { notes.add("undo=" + undo); r.addProperty("undo", true); }
+                    case 4, 6 -> r.add("choose", TablePackTests.ids(d, "Cast Grizzly Bears"));
+                    case 5 -> { notes.add("bears undo=" + undo); r.addProperty("undo", true); }
+                    case 7 -> r.add("choose", TablePackTests.ids(d, "Pass"));
+                    default -> r.addProperty("concede", true);
+                }
+                return r;
+            }
+        };
+        JsonObject result = LiveTests.game("table-undo.state", you, MechanicsQaTests.rec());
+        for (String n : notes) System.out.println("  " + n);
+        LiveTests.check(notes.size() >= 3 && notes.get(0).contains("\"cardId\":" + forests[1]) && notes.get(1).contains("\"cardId\":" + forests[0]),
+                "undo names the Forest it untaps (second " + forests[1] + ", then first " + forests[0] + "): " + notes);
+        JsonArray cast = result.getAsJsonObject("cast").has("You") ? result.getAsJsonObject("cast").getAsJsonArray("You") : new JsonArray();
+        int bears = 0;
+        for (JsonElement e : cast) if (e.getAsString().equals("Grizzly Bears")) bears++;
+        LiveTests.check(notes.size() >= 3 && notes.get(2).contains("Cast Grizzly Bears") && bears == 1,
+                "Grizzly Bears cast, undone and cast again is listed once: " + cast + " " + notes);
+
+        // 2. Practice (the same board against the practice dummy): Bears cast and undone don't stay in this turn's mana spent
+        int[] mana = {-1, -1, -1};
+        ScriptPolicy pr = new ScriptPolicy(List.of()) {
+            int step = 0;
+            int turnMana(JsonObject d) {
+                JsonObject p = d.getAsJsonObject("state").getAsJsonObject("practice");
+                if (p == null || p.getAsJsonArray("perTurn").isEmpty()) return 0;
+                JsonArray per = p.getAsJsonArray("perTurn");
+                return per.get(per.size() - 1).getAsJsonObject().get("mana").getAsInt();
+            }
+            @Override
+            protected JsonObject decide(JsonObject d) {
+                String kind = str(d, "kind");
+                if (kind.equals("payMana")) { JsonObject r = prio(d, false); r.add("choose", TablePackTests.ids(d, "Auto")); return r; }
+                if (!kind.equals("priority")) return choose(d, List.of(0));
+                JsonObject r = prio(d, step == 0);
+                switch (step++) {
+                    case 0 -> { mana[0] = turnMana(d); r.add("choose", TablePackTests.ids(d, "Cast Grizzly Bears")); }
+                    case 1 -> { mana[1] = turnMana(d); notes.add("practice undo=" + d.get("undo")); r.addProperty("undo", true); }
+                    case 2 -> { mana[2] = turnMana(d); r.addProperty("concede", true); }
+                    default -> r.addProperty("concede", true);
+                }
+                return r;
+            }
+        };
+        List<LiveGame.Seat> seats = new ArrayList<>();
+        seats.add(new LiveGame.Seat("You", "mono-green.dck", LiveTests.connect(pr)));
+        seats.add(new LiveGame.Seat(SandboxSupport.DUMMY_NAME, SandboxSupport.DUMMY_DECK, null, SandboxSupport.dummyDeck(false)));
+        LiveGame.play(LiveTests.decksDir(), seats, 42, java.nio.file.Files.readAllLines(LiveTests.bridge.resolve("scenarios").resolve("table-undo.state")));
+        System.out.println("  practice mana before/after cast/after undo: " + java.util.Arrays.toString(mana) + "  " + notes.get(notes.size() - 1));
+        LiveTests.check(mana[1] > mana[0] && mana[2] == mana[0], "Practice: an undone spell's mana comes off the turn's total: " + java.util.Arrays.toString(mana));
+
+        // 3. the cost questions while casting (a sacrifice, a discard) carry the way back (castBack) Undo uses
+        for (String[] c : new String[][] {{"Cast Village Rites", "Village Rites"}, {"Cast Lightning Axe", "Lightning Axe"}}) {
+            MechanicsQaTests.Recorder q = seat(null, "{'kind':'priority','pick':'" + c[0] + "'}", "{'kind':'chooseAbility','pick':'Discard a card'}", "{'kind':'target','pick':'Savannah Lions'}");
+            MechanicsQaTests.play("undo-cost-question.state", false, null, null, q, null, 30);
+            JsonObject cost = null;
+            synchronized (q.received()) {
+                boolean started = false;
+                for (JsonObject m : q.received()) {
+                    if (!"decision".equals(ScriptPolicy.str(m, "type"))) continue;
+                    String k = ScriptPolicy.str(m, "kind");
+                    if ("priority".equals(k) && started) break;
+                    if ("priority".equals(k)) { for (JsonElement e : m.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").startsWith(c[0])) started = true; continue; }
+                    if (started && !"payMana".equals(k) && !"target".equals(k) && !"chooseAbility".equals(k)) { cost = m; break; }
+                }
+            }
+            if (cost == null) dump(c[1], q, 6);
+            boolean back = false;
+            if (cost != null) for (JsonElement e : cost.getAsJsonArray("options")) if (e.getAsJsonObject().has("castBack")) back = true;
+            System.out.println("  " + c[1] + " cost question: " + (cost == null ? null : ScriptPolicy.str(cost, "kind") + " / " + ScriptPolicy.str(cost, "prompt") + " / " + cost.get("options")));
+            LiveTests.check(back, c[1] + ": the cost question has a way back for Undo: " + (cost == null ? null : cost.get("options")));
+        }
     }
 }

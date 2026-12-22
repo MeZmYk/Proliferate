@@ -76,6 +76,28 @@ final class CurveStats {
         Tracker(Game game, Player only) {
             this.game = game;
             this.only = only;
+            // 0.3.3 (undo audit #6): an undone and recast spell counts once (the records are kept in place: callers hold them)
+            UndoSupport.journal(game, new UndoSupport.Journal() {
+                public Object save() {
+                    Map<Player, Object[]> m = new HashMap<>();
+                    for (Map.Entry<Player, PS> e : players.entrySet()) {
+                        PS s = e.getValue();
+                        m.put(e.getKey(), new Object[] {s.o.deepCopy(), s.own, s.mainSeen, s.fp});
+                    }
+                    return new Object[] {m, opened};
+                }
+                @SuppressWarnings("unchecked")
+                public void restore(Object saved) {
+                    Object[] all = (Object[]) saved;
+                    Map<Player, Object[]> m = (Map<Player, Object[]>) all[0];
+                    opened = (Boolean) all[1];
+                    for (Map.Entry<Player, PS> e : players.entrySet()) {
+                        Object[] v = m.get(e.getKey());
+                        e.getValue().restore(v == null ? new PS().o : (JsonObject) v[0], v == null ? 0 : (Integer) v[1],
+                                v != null && (Boolean) v[2], v != null && (Boolean) v[3]);
+                    }
+                }
+            });
         }
 
         private static final class PS {
@@ -96,6 +118,23 @@ final class CurveStats {
             }
 
             void add(JsonArray a, int i, int n) { a.set(i, new com.google.gson.JsonPrimitive(a.get(i).getAsInt() + n)); }
+
+            /** 0.3.3 (undo audit #6): back to a saved copy, in place (o, avail, spent and held stay the same objects). */
+            void restore(JsonObject from, int own, boolean mainSeen, boolean fp) {
+                JsonArray fa = from.getAsJsonArray("avail"), fs = from.getAsJsonArray("spent");
+                for (int i = 0; i < TURNS; i++) {
+                    avail.set(i, fa.get(i).deepCopy());
+                    spent.set(i, fs.get(i).deepCopy());
+                }
+                for (String k : new java.util.ArrayList<>(held.keySet())) held.remove(k);
+                for (Map.Entry<String, com.google.gson.JsonElement> e : from.getAsJsonObject("held").entrySet()) held.add(e.getKey(), e.getValue().deepCopy());
+                for (String k : new java.util.ArrayList<>(o.keySet())) if (!k.equals("avail") && !k.equals("spent") && !k.equals("held") && !from.has(k)) o.remove(k);
+                for (Map.Entry<String, com.google.gson.JsonElement> e : from.entrySet())
+                    if (!e.getKey().equals("avail") && !e.getKey().equals("spent") && !e.getKey().equals("held")) o.add(e.getKey(), e.getValue().deepCopy());
+                this.own = own;
+                this.mainSeen = mainSeen;
+                this.fp = fp;
+            }
         }
 
         private PS ps(Player p) {

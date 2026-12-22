@@ -1,0 +1,14 @@
+# 0.3.3 (undo audit #6): Village Rites (sacrifice a creature as a cost) and Lightning Axe (discard a card or pay {5}): the
+# cost questions while casting carry a way back for Undo (Z), like the other casting questions.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Village Rites;Lightning Axe;Shock
+p0battlefield=Grizzly Bears;Swamp;Mountain
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains;Savannah Lions
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

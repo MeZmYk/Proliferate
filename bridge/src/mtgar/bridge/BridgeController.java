@@ -1105,7 +1105,14 @@ public class BridgeController extends PlayerControllerHuman {
         } catch (RuntimeException e) {
             // on any doubt, ask as before
         }
-        return super.confirmPayment(costPart, question, sa);
+        // 0.3.3 (undo audit #6: Z at "Pay 1 life?" / "Sacrifice X?" while casting said "Answer this question first"): No takes
+        // the cast back, so it is marked as the way back (castBack) Undo uses
+        castBack.here(castBack.active() && castBack.offers(sa));
+        try {
+            return super.confirmPayment(costPart, question, sa);
+        } finally {
+            castBack.here(false);
+        }
     }
 
     /**

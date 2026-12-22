@@ -225,6 +225,26 @@ final class SandboxSupport {
             this.human = human;
             this.dummy = dummy;
             this.curve = new CurveStats.Tracker(game, human);   // R10 real curve
+            // 0.3.3 (undo audit #6): an undone spell's mana (and an undone Bolt's damage) comes off the practice numbers
+            UndoSupport.journal(game, new UndoSupport.Journal() {
+                public Object save() {
+                    synchronized (Practice.this) {
+                        List<int[]> t = new ArrayList<>();
+                        for (int[] x : turns) t.add(x.clone());
+                        return new Object[] {t, humanTurns, commanderCast};
+                    }
+                }
+                @SuppressWarnings("unchecked")
+                public void restore(Object saved) {
+                    synchronized (Practice.this) {
+                        Object[] o = (Object[]) saved;
+                        turns.clear();
+                        for (int[] x : (List<int[]>) o[0]) turns.add(x.clone());
+                        humanTurns = (Integer) o[1];
+                        commanderCast = (Integer) o[2];
+                    }
+                }
+            });
         }
 
         private int[] current() {

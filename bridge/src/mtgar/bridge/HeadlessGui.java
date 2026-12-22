@@ -1668,7 +1668,10 @@ public final class HeadlessGui implements InvocationHandler {
             options.add(c instanceof Card card ? ViewJson.label(card, me()) : ((Player) c).getName(), extra);
         }
         addGroups(options, choices);
-        int cancel = canCancel ? options.add(button2, button("cancel")) : -1;
+        // 0.3.3 (undo audit #6: Z at a sacrifice or discard cost while casting said "Answer this question first"): Cancel there
+        // takes the cast back, so it is marked as the way back (castBack) Undo uses
+        boolean castCost = controller.castBack.active() && !controller.castBack.pending();
+        int cancel = canCancel ? options.add(button2, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
         String range = min == max ? String.valueOf(min) : min + " to " + max;
         // QA #9: "max" is the real limit (Land Tax: up to 3). The Cancel button is chosen on its own, so it never
         // counts towards the limit (it used to be max + 1, which let "All" pick 4).
@@ -1719,7 +1722,8 @@ public final class HeadlessGui implements InvocationHandler {
             clicks.add(input::selectButtonOK);
         }
         if (button2On && !button2.isEmpty()) {
-            options.add(button2, button("cancel"));
+            // 0.3.3 (undo audit #6): a cost's yes/no while casting: No takes the cast back (castBack, for Undo / Z)
+            options.add(button2, input instanceof InputConfirm && controller.castBack.here() ? controller.castBack.option(button("cancel")) : button("cancel"));
             clicks.add(input::selectButtonCancel);
         }
 

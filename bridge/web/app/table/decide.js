@@ -850,7 +850,10 @@ export function createDecider(ctx) {
         if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap sources by hand, turn off "Pay mana automatically" in Settings (S).'); return; }
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
-        if (tc?.tapped && d.undo?.can && d.undo.label === `Tap ${tc.name} for mana`) { reply({ undo: true }); return; }   // the server's "Undone: ..." toasts
+        // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the
+        // first one untapped the last one tapped
+        if (tc?.tapped && d.undo?.can && d.undo.label === `Tap ${tc.name} for mana` && (d.undo.cardId == null || d.undo.cardId === id)) { reply({ undo: true }); return; }   // the server's "Undone: ..." toasts
+        if (tc?.tapped && d.undo?.can && d.undo.label === `Tap ${tc.name} for mana` && d.undo.cardId !== id) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(`Undo untaps the last ${tc.name} you tapped first (Z)`); return; }
         if (!real.length) { const why = whyNot(id); if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); } return; }
         // #17 / N11: a card Forge thinks you cannot pay for does not open a dead payment screen on a misclick:
         // the first click says why, a second click within 4 s tries anyway (Forge's check can be wrong)
