@@ -13,11 +13,15 @@ export function leaveAsks() {
   return live && Date.now() >= allowed && !document.querySelector('.tw-over:not([hidden])');
 }
 
+let missed = 0;
 async function look() {
   clearTimeout(timer);
   const s = await api.gameStatus().catch(() => null);
-  live = !!(s && s.running && s.status !== 'over' && !(s.you && s.you.out && !s.watch));
-  timer = setTimeout(look, live || document.documentElement.classList.contains('in-game') ? 5000 : 30000);
+  clearTimeout(timer);   // (a second look meanwhile: never two loops)
+  // 0.3.3: one missed answer is not the end of the game: the question stays until three in a row did not come
+  missed = s ? 0 : missed + 1;
+  if (s || missed > 2) live = !!(s && s.running && s.status !== 'over' && !(s.you && s.you.out && !s.watch));
+  timer = setTimeout(look, missed > 2 ? 30000 : live || document.documentElement.classList.contains('in-game') ? 5000 : 30000);
 }
 
 export function startLeaveGuard() {

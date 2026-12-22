@@ -10,7 +10,7 @@
 // Links open in the browser. GPL-3.0-or-later.
 // R23 shell: the ring and plan hints say "Tap" instead of "Click" on a touch screen (html.touch).
 import { esc, icon, cardName, toast, dialog, promptDialog } from '../common/ui.js';
-import { api, post } from '../common/api.js';
+import { api, post, askAgainIn } from '../common/api.js';
 import { insights, insightsOn, setInsights, buyLink, valueText, STORES } from '../common/insights.js';   // R13 online deck insights
 
 const STYLE_ID = 'op-style-r12';
@@ -173,6 +173,7 @@ export function renderOptimize(body, ctx) {
   };
   adoptTest();
 
+  let waiting = 0;   // the server said its cards are still loading (1), plus the answers missed since
   async function load() {
     const my = ++seq;
     if (!ed.text().trim()) { body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>No deck yet</h3><p>Paste a list on the left to see its scores.</p></div>`; return; }
@@ -180,13 +181,16 @@ export function renderOptimize(body, ctx) {
     if (ctx.format() !== 'commander') { body.innerHTML = `<div class="empty">${icon('star', 'lg')}<h3>Optimize is for Commander decks</h3><p>Its scores and suggestions are tuned for 100-card Commander. Switch the format to Commander (above the list) to use it; Real curve and Test vs AI work for every format.</p></div>`; return; }
     if (!sum) body.innerHTML = `<div class="row small dim"><span class="spinner"></span> Scoring the deck…</div>`;
     let r;
-    try { r = await post('/api/curve/optimize', { ...deckBody(), style: goal.style || 'auto' }); } catch (e) { r = { ok: false, error: e.message }; }
+    try { r = await post('/api/curve/optimize', { ...deckBody(), style: goal.style || 'auto' }); } catch (e) { r = { ok: false, error: e.message, missed: waiting > 0 && waiting < 5 }; }   // 0.3.3: lost while the cards were loading: ask again
     if (!alive || my !== seq) return;
     if (!r || r.ok === false) {
       body.innerHTML = `<div class="notice ${r && r.loading ? '' : 'bad'}">${icon(r && r.loading ? 'info' : 'warn')}<div>${esc((r && r.error) || 'No answer from the server.')}</div></div>`;
-      if (r && r.loading) setTimeout(() => alive && my === seq && load(), 3000);
+      if (r && r.loading) { waiting = 1; setTimeout(() => alive && my === seq && load(), 3000); }
+      else if (r && r.missed) setTimeout(() => alive && my === seq && load(), askAgainIn(waiting++));
+      else waiting = 0;
       return;
     }
+    waiting = 0;
     sum = r;
     loadPlan(my);
     loadInsights();

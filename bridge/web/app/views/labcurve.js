@@ -3,7 +3,7 @@
 // Data: POST /api/curve (RealCurve.java static analysis + CurveStats.java measured games). Everything is estimated.
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { esc, icon, cardName, toast } from '../common/ui.js';
-import { api, post } from '../common/api.js';
+import { api, post, askAgainIn } from '../common/api.js';
 
 const GROUPS = [
   { id: 'proactive', label: 'Proactive', tip: 'Develops your board: creatures, equipment, engines, finishers.' },
@@ -19,6 +19,7 @@ export function renderCurve(body, ctx) {
   let alive = true, seq = 0, role = null, data = null;
   const ed = ctx.editor;
 
+  let waiting = 0;   // the server said its cards are still loading (1), plus the answers missed since
   async function load() {
     const my = ++seq;
     if (!ed.text().trim()) { body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>No deck yet</h3><p>Paste a list on the left to see its real curve.</p></div>`; return; }
@@ -26,13 +27,16 @@ export function renderCurve(body, ctx) {
     let r;
     try {
       r = await post('/api/curve', { text: ed.text(), commanders: ed.commanders || [], name: ctx.name(), format: ctx.format() });
-    } catch (e) { r = { ok: false, error: e.message }; }
+    } catch (e) { r = { ok: false, error: e.message, missed: waiting > 0 && waiting < 5 }; }   // 0.3.3: lost while the cards were loading: ask again
     if (!alive || my !== seq) return;
     if (!r || r.ok === false) {
       body.innerHTML = `<div class="notice ${r && r.loading ? '' : 'bad'}">${icon(r && r.loading ? 'info' : 'warn')}<div>${esc((r && r.error) || 'No answer from the server.')}</div></div>`;
-      if (r && r.loading) setTimeout(() => alive && my === seq && load(), 3000);
+      if (r && r.loading) { waiting = 1; setTimeout(() => alive && my === seq && load(), 3000); }
+      else if (r && r.missed) setTimeout(() => alive && my === seq && load(), askAgainIn(waiting++));
+      else waiting = 0;
       return;
     }
+    waiting = 0;
     data = r;
     draw();
   }
