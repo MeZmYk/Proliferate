@@ -4097,6 +4097,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   root.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); }, { signal });
 
   let spaceTimer = 0, spacePinned = false, spaceDown = false;
+  let clicked = null;   // 0.3.3 (hunt): the button last pressed with the mouse or a finger (until Tab)
+  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
   root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
@@ -4112,6 +4114,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // overlays that own the keyboard: Enter presses the focused button, Esc closes the question
     if (!$('.tw-replaced').hidden) return;
     if (!$('.tw-ask').hidden) { if (k === 'Escape') { e.preventDefault(); $('.tw-ask').hidden = true; } return; }
+    // 0.3.3 (hunt): a button reached with Tab gets its own Enter / Space (they pressed the big gold button instead). One
+    // that was clicked does not (the browser shows its focus ring from the next key on): the gold button, as before.
+    // Question windows: confirmDefault
+    if (k === 'Tab') clicked = null;
+    if ((k === ' ' || k === 'Enter') && e.target !== clicked && !(dialogs.current && !dialogs.minimized) && root.contains(e.target) && e.target.matches?.('button:focus-visible, a[href]:focus-visible')) {
+      if (e.repeat) e.preventDefault();   // (holding Enter would press it again and again)
+      return;
+    }
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (e.repeat || spaceDown) return;
@@ -4123,7 +4133,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (k === 'Escape') { e.preventDefault(); escape(); return; }
     // R8: Tab brings a put-away arrow back; a question window that is open owns Tab / Enter first
     const dlgOpen = dialogs.current && !dialogs.minimized;
-    if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
+    if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); refocus(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
     if (k === 'Enter') {
       e.preventDefault();
       if (e.repeat) return;   // 0.3.3 (table audit): holding Enter kept passing priority (Space already ignores key repeat)
