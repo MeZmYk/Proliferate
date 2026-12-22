@@ -162,18 +162,32 @@ const REASONS = {
   Conceded: 'conceded', ConcededToAI: 'conceded', SpellEffect: 'a card effect', OpponentWon: 'an opponent won', IntentionalDraw: 'the game was a draw',
 };
 /** 0.3.3: one line of the end screen's "Out of the game" list: how this player went out ({reason, how} of gameOver.eliminated). */
-export const outHow = e => e.reason === 'Milled' ? REASONS.Milled
+export const outHow = (e, me) => e.teammate   // (D-218) your team is out with you: what happened to the teammate
+  ? `${e.teammate === me ? 'you' : e.teammate} ${e.how === 'conceded' ? 'conceded' : 'drew from an empty library'}`
+  : e.reason === 'Milled' ? REASONS.Milled
   : (e.reason === 'OpponentWon' || e.reason === 'SpellEffect') && e.how && !/card effect/.test(e.how) ? `lost to ${e.how}`
   : e.how || reasonText(e.reason) || 'out';
+/** 0.3.3 (D-210): your team wins together, also when you were out before the end ({winner, winners} of gameOver). */
+export const iWon = (m, me) => !!m && (m.winner === me || Array.isArray(m.winners) && m.winners.includes(me));
+/** 0.3.3 (D-219): "Your team won on turn 9." for a game that ended while this page was away, '' when nobody won. */
+export function wonLine(r, me) {
+  if (!r || !r.winner && !(r.winners || []).length) return '';
+  const team = (r.winners || []).length > 1;
+  return `${iWon(r, me) ? (team ? 'Your team' : 'You') : team ? r.winners.join(' and ') : r.winner || r.winners[0]} won${r.turns ? ` on turn ${r.turns}` : ''}.`;
+}
 /** 0.3.3: the line under "Draw" on the end screen: why, when the server knows (gameOver.drawReason; stoppedBy = an older server). */
 export const drawText = m => m.drawReason || (m.stoppedBy ? m.stoppedBy + '.' : 'Nobody won this one.');
 export const reasonText = r => !r ? '' : REASONS[r] || String(r).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 
 /** QA3 N22: Forge's third-person verbs after "You" ("You gains 2 life" -> "You gain 2 life"). */
-const YOU_VERB = { gains: 'gain', loses: 'lose', draws: 'draw', discards: 'discard', sacrifices: 'sacrifice', controls: 'control', puts: 'put',
-  reveals: 'reveal', mills: 'mill', creates: 'create', exiles: 'exile', returns: 'return', searches: 'search', shuffles: 'shuffle', pays: 'pay',
-  chooses: 'choose', has: 'have', is: 'are', scries: 'scry', surveils: 'surveil', takes: 'take', gets: 'get', deals: 'deal', casts: 'cast', names: 'name' };
-export const youGrammar = t => String(t ?? '').replace(/\bYou (gains|loses|draws|discards|sacrifices|controls|puts|reveals|mills|creates|exiles|returns|searches|shuffles|pays|chooses|has|is|scries|surveils|takes|gets|deals|casts|names)\b/g, (m, v) => 'You ' + YOU_VERB[v]).replace(/\byou controls\b/g, 'you control');
+const YOU_FORMS = { has: 'have', is: 'are', was: 'were', does: 'do', searches: 'search', scries: 'scry' };
+const YOU_VERBS = new RegExp('\\bYou (has|is|was|does|loses|gains|draws|discards|sacrifices|reveals|puts|exiles|chooses|controls|pays|mills|'
+  + 'searches|shuffles|returns|creates|gets|takes|deals|adds|casts|plays|attacks|blocks|wins|keeps|looks|scries|surveils|'
+  + 'untaps|taps|activates|assigns|skips|flips|rolls|owns|mulligans|proliferates|investigates|fights|'
+  + 'becomes|counters|destroys|copies|cycles|explores|connives|discovers|manifests|ventures|'
+  + 'levels|removes|unlocks|locks|receives|names|goads|prevents|distributes|accepts|declines)\\b', 'g');   // 0.3.3 (D-40): the server's list (Decider.java)
+const youForm = v => YOU_FORMS[v] || (v.endsWith('ies') ? v.slice(0, -3) + 'y' : /(ches|shes|sses|xes)$/.test(v) ? v.slice(0, -2) : v.slice(0, -1));
+export const youGrammar = t => String(t ?? '').replace(YOU_VERBS, (m, v) => 'You ' + youForm(v)).replace(/\byou controls\b/g, 'you control');
 /** QA3 N20: Forge tags in stack / trigger text: "[Phase: Brannoc]", "(Targeting: [[Dungrove Elder]])", "[[Name]]". */
 export const stripTags = t => String(t ?? '')
   .replace(/\s*\[Phase:[^\]]*\]/gi, '')

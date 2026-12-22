@@ -12,7 +12,7 @@
 
 import { play, scene, setTension, getAudio, hush } from '../common/audio.js';
 import { mountAudioControls } from '../common/audioui.js';
-import { isLand, isType } from './util.js';
+import { isLand, isType, iWon } from './util.js';
 import { entranceMode } from './commander-fx.js';   // R19 commander
 
 const ZONES = ['hand', 'battlefield', 'graveyard', 'exile', 'command'];
@@ -291,7 +291,7 @@ export function createSfx(ctx, signal) {
     setTension(false);
     if (heartTimer) { clearInterval(heartTimer); heartTimer = 0; }
     if (m?.draw) play('turn_end', { pitch: 0 });
-    else if (m?.winner === ctx.me) play('victory', { duck: 6, pitch: 0 });
+    else if (iWon(m, ctx.me)) play('victory', { duck: 6, pitch: 0 });
     else play('defeat', { duck: 6, pitch: 0 });
   }
   /** The table's settings drawer: a "Sound" section above "Keys". */
