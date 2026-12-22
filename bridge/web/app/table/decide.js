@@ -2257,10 +2257,11 @@ export function createDecider(ctx) {
     if (!m || !name || name.length > 80) return p;
     const x = /\(X=(\d+)\)/.exec(m[1]);
     const rest = m[3].replace(x ? /\(X=\d+\)/g : /$^/, ' ').replace(/\s+/g, ' ').trim();
-    return `Pay ${joinGeneric(m[2].trim())} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
+    const cost = m[2].replace(x ? /\(X=\d+\)/g : /$^/, ' ').trim();
+    return `Pay ${joinGeneric(cost)} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
   }
   /** Paying for an ability of something already in play (or the planar die): there is no card to take back. */
-  const isAbilityPay = d => d.source?.name === 'Planar Dice' || (d.source?.id != null && (ctx.state?.players || []).some(p => (p.battlefield || []).some(c => c.id === d.source.id)));
+  const isAbilityPay = d => d.source?.name === 'Planar Dice' || /\}: Unlock /.test(d.prompt || '') || (d.source?.id != null && (ctx.state?.players || []).some(p => (p.battlefield || []).some(c => c.id === d.source.id)));
   const payAskKey = d => [d.unless ? 1 : 0, d.payFor || '', d.unlessCard || '', d.source?.id ?? d.source?.name ?? ''].join('|');
   function renderPay(d) {
     // soak B6 (0.2.4 audit): a source whose mana can't pay anything still owed ("useless") doesn't glow; a click says why
