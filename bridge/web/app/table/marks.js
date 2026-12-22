@@ -20,6 +20,8 @@ const SVG = {
   rad: '<circle cx="12" cy="12" r="1.7"/><path d="M10.5 9.4 7.6 4.5a8.4 8.4 0 0 0-4 6.8h5.7"/><path d="M14.7 11.3h5.7a8.4 8.4 0 0 0-4-6.8l-2.9 4.9"/><path d="M10.6 14.6l-2.9 4.9a8.4 8.4 0 0 0 8.6 0l-2.9-4.9"/>',
   tickets: '<path d="M3.5 7h17v3.2a1.8 1.8 0 0 0 0 3.6V17h-17v-3.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M14.5 7.6v1.6M14.5 11.2v1.6M14.5 14.8v1.6"/>',
 };
+// 0.3.3 (split B #15): Storied's enduring story: an open book
+SVG.story = '<path d="M12 6.6C10 5 7.2 4.4 3.6 4.6v13.2c3.6-.2 6.4.4 8.4 2 2-1.6 4.8-2.2 8.4-2V4.6C16.8 4.4 14 5 12 6.6z"/><path d="M12 6.6v13.2"/>';
 const svg = k => `<svg class="tw-ic tw-mark-ic" viewBox="0 0 24 24" aria-hidden="true">${SVG[k] || ''}</svg>`;
 
 /** The Ring's abilities by level (one line each, shortened), for the tooltip. */
@@ -55,6 +57,7 @@ export function marksOf(p) {
     out.push({ key: 'ring', badge: lvl, title: `The Ring has tempted them ${n(s.ring.tempted || lvl, 'time', 'times')} (level ${lvl} of 4). ${bearer}: ${RING.slice(0, lvl).join('; ')}.` });
   }
   if (s.blessing) out.push({ key: 'blessing', title: "The city's blessing: they once controlled ten permanents; their Ascend cards are switched on for the rest of the game." });
+  if (s.enduringStory) out.push({ key: 'story', title: 'An enduring story: they once controlled three or more artifacts, legendaries and Sagas; their Storied cards are switched on for the rest of the game.' });
   if (s.speed) {
     const max = s.maxSpeed || s.speed >= 4;
     out.push({ key: 'speed', badge: max ? 'MAX' : s.speed, cls: max ? 'tw-mark-max' : '', title: max ? 'Max speed (4): their "Max speed" abilities are on.' : `Speed ${s.speed} of 4: goes up by 1 (once per turn) when an opponent loses life during their turn. At 4, "Max speed" abilities turn on.` });

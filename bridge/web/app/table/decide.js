@@ -21,7 +21,7 @@ export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unle
 export function rememberKey(d) {
   const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
   const what = String(d.abilityTrigger || d.abilityText || '').replace(/\s+/g, ' ').trim();
-  return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '|' + promptKey(what) : '');
+  return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
 }
 
 /**

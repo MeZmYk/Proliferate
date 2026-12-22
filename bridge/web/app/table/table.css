@@ -1342,6 +1342,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-mark-ring { --mk: #e3c76a; }
 .tw-mark-blessing { --mk: #8fc7e8; }
 .tw-mark-speed { --mk: #7fd3a6; }
+.tw-mark-story { --mk: #d9a3e0; }
 .tw-mark-speed.tw-mark-max { --mk: #ef6b5b; }
 .tw-mark-speed.tw-mark-max b { color: var(--mk); letter-spacing: .02em; }
 .tw-mark-energy { --mk: #e9d35a; }
