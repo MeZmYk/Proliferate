@@ -1,0 +1,13 @@
+# 0.3.3 (hunt batch 1 #7): Bloodchief's Thirst; the opponent's only creature has mana value 4: only the kicked version has a target. Offered.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Bloodchief's Thirst
+p0battlefield=Swamp;Swamp;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains;Hill Giant
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

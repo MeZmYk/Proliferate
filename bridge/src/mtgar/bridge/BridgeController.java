@@ -555,7 +555,16 @@ public class BridgeController extends PlayerControllerHuman {
         castBack.here(castBack.offers(chosen));
         try {
             List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
-            return castBack.pending() || out == null ? new ArrayList<>() : out;
+            if (castBack.pending() || out == null) return new ArrayList<>();
+            // 0.3.3 (hunt batch 1 #7): without the kicker / gift there is nothing to target (Tear Asunder with only a creature):
+            // declining it is not a legal cast, so the cast is taken back and the player is told why
+            if (out.isEmpty() && Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) {
+                castBack.request();
+                Card h = chosen.getHostCard();
+                decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
+                return new ArrayList<>();
+            }
+            return out;
         } finally {
             castBack.here(false);
         }

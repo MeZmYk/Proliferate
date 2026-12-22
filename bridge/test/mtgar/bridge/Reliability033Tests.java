@@ -75,6 +75,7 @@ import java.util.Map;
  *   autoPaysLife       hunt batch 1 #3: Auto's life payment is said, counted as lethal, never pressed for you; Phyrexian Tower
  *   sacrificeMakesMana hunt batch 1 #4: a sacrifice that also makes mana first is castable (Natural Order, Crop Rotation)
  *   drannithHand       hunt batch 1 #6: an opponent's Drannith Magistrate stops only casting from outside your hand
+ *   kickerOnlyTargets  hunt batch 1 #7: a spell whose only targets need its kicker is offered; declining the kicker is refused
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1653,5 +1654,31 @@ final class Reliability033Tests {
         LiveTests.check("yes".equals(on.get("Grizzly Bears")), "with the opponent's Drannith, a spell in your hand can be cast: " + on);
         LiveTests.check(!"yes".equals(on.get("Think Twice")) && !"yes".equals(on.get("Krenko")), "but not from the graveyard or the command zone: " + on);
         LiveTests.check(!off.containsValue("-") && !off.containsValue("no"), "without Drannith all three can be cast: " + off);
+    }
+
+    static void kickerOnlyTargets() throws Exception {
+        Map<String, String> ta = offered("kick-tear-asunder.state", false, "Tear Asunder");
+        Map<String, String> bt = offered("kick-bloodchief.state", false, "Bloodchief's Thirst");
+        System.out.println("  Tear Asunder " + ta + ", Bloodchief's Thirst " + bt);
+        LiveTests.check("yes".equals(ta.get("Tear Asunder")), "Tear Asunder (only a creature to exile) is offered: " + ta);
+        LiveTests.check("yes".equals(bt.get("Bloodchief's Thirst")), "Bloodchief's Thirst (only a 4-drop) is offered: " + bt);
+        // kicked: it exiles the Bears
+        MechanicsQaTests.Recorder k = seat(null, "{'kind':'priority','pick':'Cast Tear Asunder'}", "{'kind':'choose','pick':['Kicker']}", "{'kind':'target','pick':'Grizzly Bears'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("kick-tear-asunder.state", false, null, null, k, null, 30);
+        boolean exiled = saw(k, "Grizzly Bears") && k.received().stream().anyMatch(m -> m.has("state") && m.toString().contains("\"exile\"") && lastOppBattlefieldHasNo(m, "Grizzly Bears"));
+        if (!exiled) dump("tear-kicked", k, 8);
+        LiveTests.check(exiled, "kicked, Tear Asunder exiles Grizzly Bears");
+        // declined: the cast is taken back and the player is told why
+        MechanicsQaTests.Recorder n = seat(null, "{'kind':'priority','pick':'Cast Tear Asunder'}", "{'kind':'choose','pick':[]}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("kick-tear-asunder.state", false, null, null, n, null, 30);
+        if (!saw(n, "nothing to target unless")) dump("tear-declined", n, 8);
+        LiveTests.check(saw(n, "nothing to target unless"), "declining the kicker: taken back, with the reason");
+    }
+
+    private static boolean lastOppBattlefieldHasNo(JsonObject m, String name) {
+        for (JsonElement p : m.getAsJsonObject("state").getAsJsonArray("players"))
+            if ("Opponent".equals(ScriptPolicy.str(p.getAsJsonObject(), "name")))
+                for (JsonElement c : p.getAsJsonObject().getAsJsonArray("battlefield")) if (name.equals(ScriptPolicy.str(c.getAsJsonObject(), "name"))) return false;
+        return true;
     }
 }

@@ -153,8 +153,44 @@ final class CastWhy {
      */
     static final java.util.regex.Pattern X_TARGET = java.util.regex.Pattern.compile("[A-Za-z]+(?:LE|EQ|GE|LT|GT)X(?![A-Za-z])");
 
+    /** "Count$Kicked.A.B" and the like: A when kicked / gift promised / teamwork paid, B when not. */
+    static final java.util.regex.Pattern FLAG_COUNT = java.util.regex.Pattern.compile("^Count\\$(Kicked|PromisedGift|Teamwork)[^.]*\\.(\\d+)\\.(\\d+)");
+
+    /**
+     * 0.3.3 (hunt batch 1 #7: Tear Asunder with only a creature to exile, Bloodchief's Thirst, Long River's Pull: never
+     * offered, because Forge counts the targets with the kicker / gift not chosen): for a spell whose target counts depend on
+     * its kicker, gift or teamwork, null when none does; else whether the version with (on) or without it has every target it
+     * needs. Read from the scripts' numbers: nothing on the spell is changed.
+     */
+    static Boolean flagBranchTargetable(SpellAbility sa, boolean on) {
+        boolean depends = false;
+        try {
+            Card host = sa.getHostCard();
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                if (!s.usesTargeting()) continue;
+                String min = s.getParamOrDefault("TargetMin", "1");
+                int need;
+                java.util.regex.Matcher m = host == null || !host.hasSVar(min) ? null : FLAG_COUNT.matcher(host.getSVar(min));
+                if (m != null && m.find()) {
+                    depends = true;
+                    need = Integer.parseInt(on ? m.group(2) : m.group(3));
+                } else {
+                    try { need = Integer.parseInt(min); } catch (NumberFormatException e) { need = 1; }
+                }
+                if (need <= 0) continue;
+                if (s.getActivatingPlayer() == null && sa.getActivatingPlayer() != null) s.setActivatingPlayer(sa.getActivatingPlayer());
+                if (s.getTargetRestrictions() == null || !s.getTargetRestrictions().hasCandidates(s)) return depends ? Boolean.FALSE : null;
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return depends ? Boolean.TRUE : null;
+    }
+
     static boolean targetable(SpellAbility sa) {
         if (ComputerUtilAbility.isFullyTargetable(sa)) return true;
+        // 0.3.3 (hunt batch 1 #7): either the kicked / gifted version or the plain one has its targets
+        if (Boolean.TRUE.equals(flagBranchTargetable(sa, true)) || Boolean.TRUE.equals(flagBranchTargetable(sa, false))) return true;
         try {
             if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost() || sa.getPayCosts().getTotalMana().countX() == 0) return false;
             for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
