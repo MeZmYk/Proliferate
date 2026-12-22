@@ -274,10 +274,10 @@ final class InstallTests {
 
     /** The launcher is fine but the server's java.exe is not: it is started once more, the other way. */
     static void startLoopbackBrokenServerOnly() throws Exception {
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: only Windows starts the server a second time, without socket files"); return; }
         try (Fake f = new Fake("Proliferate")) {
             Click a = f.click("anna", "FAKE_SERVER_BROKEN", "1");
             String st = f.waitFor(f.port);
-            if (!ProliferateMain.isWindows()) return;   // the Mac stays as it is
             check(st.contains("no-socket-files"), "the second server runs without socket files: " + st + a.text());
         }
     }
@@ -368,6 +368,17 @@ final class InstallTests {
     }
 
     static void startClickDuringUpdate() throws Exception {
+        if (ProliferateMain.isMac()) {
+            // no updater ever runs there, so there is no swap to wait for: both ways into it refuse
+            check(AppUpdate.manualInstall(), "the Mac app is replaced by hand or by install.sh");
+            String no = "";
+            try { AppUpdate.startDownload(); } catch (IllegalStateException e) { no = e.getMessage(); }
+            check(no.contains("replaced, not updated in place"), "no download into the app: " + no);
+            JsonObject r = AppUpdate.apply(() -> { throw new AssertionError("the app was closed for an update"); });
+            check(r.has("error") && r.get("error").getAsString().startsWith("Get the new version"), "and no restart to update: " + r);
+            System.out.println("  the click itself is skipped: the Mac app has no updater that swaps its folders (AppUpdate.manualInstall)");
+            return;
+        }
         try (Fake f = new Fake("Proliferate")) {
             stage(f.root, "0.3.4");
             Properties p = new Properties();
@@ -774,7 +785,7 @@ final class InstallTests {
 
     static void storeLogPath() {
         Path local = Path.of("C:\\Users\\a\\AppData\\Local"), log = local.resolve("Proliferate").resolve("logs").resolve("server.log");
-        if (!ProliferateMain.isWindows()) return;
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: the Store version is for Windows"); return; }
         check(local.resolve("Packages\\Proliferate.Proliferate_abc123\\LocalCache\\Local\\Proliferate\\logs\\server.log")
                 .equals(ProliferateMain.inPackage("Proliferate.Proliferate_0.3.3.0_x64__abc123", local, log)), "the package's own folder");
         check(ProliferateMain.inPackage("Proliferate", local, log) == null, "a zip install has none");
