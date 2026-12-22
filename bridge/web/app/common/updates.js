@@ -16,6 +16,26 @@ function dismiss(key) {
 
 export const getUpdateStatus = () => get('/api/update/status');
 
+/**
+ * 0.3.3 (hunt): the room an app update takes: the zip, the unpacked app and the updater's own copy, about four times the
+ * download (119 MB came to 485 MB). app.needBytes from the server wins; app.freeBytes = what the app's drive has left.
+ */
+export function updateSpace(app = {}) {
+  const MB = 1024 * 1024, size = (app.latest && app.latest.size) || 0;
+  const need = app.needBytes > 0 ? app.needBytes : Math.max(500 * MB, Math.ceil(size * 4.1 / (50 * MB)) * 50 * MB);
+  const known = typeof app.freeBytes === 'number' && app.freeBytes >= 0;
+  const mb = n => `${Math.round(n / MB)} MB`;
+  return { need, short: known && app.freeBytes < need, text: `needs about ${mb(need)} free`, freeText: known ? mb(app.freeBytes) : '' };
+}
+/** 0.3.3 (hunt): the last update's result, until the player says OK here or in Settings: {key, ok, title, text}, or null. */
+export function updateResult(app = {}) {
+  const res = app.lastResult;
+  if (!res || seen().includes('result:' + res.id)) return null;
+  const to = res.to || 'the new version';
+  return res.ok ? { key: 'result:' + res.id, ok: true, title: `Updated to ${to}`, text: `Proliferate was updated to ${to}.` }
+    : { key: 'result:' + res.id, ok: false, title: `Update to ${to} undone`, text: `The update to ${to} did not work, so your previous version was put back. ${res.error || ''}`.trim() };
+}
+
 /** Very small Markdown for release notes: headings, bullets, **bold**, `code`, paragraphs. Escaped first. */
 export function notesHtml(md) {
   const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -46,6 +66,8 @@ export async function downloadUpdate() {
   try {
     const st = await getUpdateStatus();
     if (st.manual && st.downloadPage) { window.open(st.downloadPage, '_blank', 'noopener'); toast('Opening the download page…'); return null; }
+    const space = updateSpace(st.app);   // 0.3.3 (hunt): said before the download, not when unpacking fails
+    if (space.short) { toast(`Not enough disk space: the update ${space.text}, and this drive has ${space.freeText}. Free some space, then try again.`, 'bad', 10000); return null; }
   } catch { /* the server answers below */ }
   const r = await post('/api/update/download', {});
   if (r.ok === false) { toast(r.error, 'bad'); return null; }
@@ -182,12 +204,9 @@ function render(st) {
   const app = st.app || {}, cards = st.cards || {};
 
   // 1) the result of an app update (shown once)
-  const res = app.lastResult;
-  if (res && !done.includes('result:' + res.id)) {
-    const k = 'result:' + res.id;
-    items.push(res.ok ? { key: k, kind: 'good', line: `Updated to ${res.to}`, tip: `Updated to Proliferate ${res.to}.`, actions: [ok(k)] }
-      : { key: k, kind: 'bad', line: `Update to ${res.to} undone`, tip: `The update to ${res.to} did not work and was undone. ${res.error || ''}`, actions: [ok(k)] });
-  }
+  const res = updateResult(app);
+  if (res) items.push({ key: res.key, kind: res.ok ? 'good' : 'bad', line: res.title, tip: res.text, result: true,
+    actions: [...(res.ok ? [] : [{ label: 'Why?', run: () => { location.hash = '#/settings'; } }]), ok(res.key)] });
   // 2) a new app version
   const v = app.latest && app.latest.version;
   if (v && ['available', 'downloading', 'verified', 'ready', 'error'].includes(app.state)) {
@@ -205,7 +224,7 @@ function render(st) {
         items.push({ key: k, kind: 'warn', line: `${v} could not download`, tip: `Proliferate ${v} could not be downloaded. ${app.message || ''}`,
           actions: [{ label: 'Try again', run: async () => { await downloadUpdate(); poll(); } }, later(k)] });
       } else {
-        items.push({ key: k, line: `Proliferate ${v} is available`, tip: `A new version of Proliferate (${v}) is available.`,
+        items.push({ key: k, line: `Proliferate ${v} is available`, tip: `A new version of Proliferate (${v}) is available${st.manual ? '' : `; it ${updateSpace(app).text}`}.`,
           actions: [{ label: 'Download', run: async () => { await downloadUpdate(); poll(); } }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
       }
     }
@@ -242,10 +261,12 @@ function render(st) {
   // never during a game; not on Settings either (its Card updates / App updates panels show the same, with buttons)
   const away = gameMounted() || /^#\/?settings/.test(location.hash);
   markSettings(away ? [] : items);
-  const shown = away ? [] : items.length > 1
-    ? [{ key: 'many:' + items.map(n => n.key).join(','), line: `${items.length} updates`, tip: items.map(n => n.line).join(' · '),
+  // 0.3.3 (hunt): how the last update went keeps its own chip: folded into "2 updates" it was never read, and never went away
+  const result = items.filter(n => n.result), rest = items.filter(n => !n.result);
+  const shown = away ? [] : [...result, ...(rest.length > 1
+    ? [{ key: 'many:' + rest.map(n => n.key).join(','), line: `${rest.length} updates`, tip: rest.map(n => n.line).join(' · '),
       actions: [{ label: 'Open Settings', run: () => { location.hash = '#/settings'; } }] }]
-    : items;
+    : rest)];
   const sig = shown.map(n => n.key + '|' + n.line).join(',');
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(...shown.map(chipEl)); }
 }
@@ -297,15 +318,20 @@ export function mountAppUpdates(el) {
     if (app.canApply) btn.push(`<button class="btn primary" id="auApply">Restart to update</button>`);
     if (v && ['available', 'ready', 'verified', 'downloading', 'error'].includes(app.state)) btn.push(`<button class="btn" id="auNotes">What's new</button>`);
     const pct = app.state === 'downloading' && app.total ? Math.round(100 * app.done / app.total) : null;
+    const res = updateResult(app), space = updateSpace(app);   // 0.3.3 (hunt)
+    const room = v && !st.manual && !st.store && ['available', 'error'].includes(app.state)
+      ? `<br><span class="small${space.short ? '' : ' dim'}"${space.short ? ' style="color:var(--bad)"' : ''}>The update ${space.text}${space.short ? `; this drive has ${space.freeText}` : ' on this drive'}.</span>` : '';
     el.innerHTML = `
+      ${res ? `<div class="notice ${res.ok ? 'good' : 'bad'}" role="status" style="margin:4px 0 10px">${icon(res.ok ? 'check' : 'warn')}<div style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(res.title)}</b><div class="small">${esc(res.text)}</div></div><button type="button" class="btn sm" id="auResultOk">OK</button></div>` : ''}
       <div class="set-row"><div class="lbl"><b>Version</b><span>Proliferate ${esc(st.version)} · ${esc(st.channel)} channel${st.packaged ? '' : ' · running from the project'}</span></div></div>
-      <div class="set-row"><div class="lbl"><b>Updates</b><span>${esc(state)}${app.lastCheck ? ` <span class="dim">Last checked ${esc(day(app.lastCheck))}.</span>` : ''}
+      <div class="set-row"><div class="lbl"><b>Updates</b><span>${esc(state)}${app.lastCheck ? ` <span class="dim">Last checked ${esc(day(app.lastCheck))}.</span>` : ''}${room}
         ${notSetUp && st.notConfiguredReason ? `<br><span class="dim small">${esc(st.notConfiguredReason)}</span>` : ''}
         ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet (or the project is still private).${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
       ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
     const $ = s => el.querySelector(s);
+    if ($('#auResultOk')) $('#auResultOk').onclick = () => { dismiss(res.key); refresh(); };
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
     if ($('#auDownload')) $('#auDownload').onclick = async () => { await downloadUpdate(); refresh(); };
     if ($('#auApply')) $('#auApply').onclick = () => applyUpdate(v);
