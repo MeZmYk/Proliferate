@@ -971,7 +971,8 @@ export function createDecider(ctx) {
     const opts = d.options.filter(o => o.card?.id === id || ctx.pileMembers(id).includes(o.card?.id));
     switch (d.kind) {
       case 'priority': {
-        const real = ctx.settings.autoPay ? opts.filter(o => !o.mana) : opts;
+        // fb-0151: Krark-Clan Ironworks, Ashnod's Altar ("outlet"): sacrificing is a move of its own, not only a way to pay
+        const real = ctx.settings.autoPay ? opts.filter(o => !o.mana || o.outlet) : opts;
         // R15 live-practice: with "Pay mana automatically" on, clicking a land or a Treasure at priority did nothing at all
         if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap sources by hand, turn off "Pay mana automatically" in Settings (S).'); return; }
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
@@ -991,7 +992,7 @@ export function createDecider(ctx) {
           return;
         }
         unaffArmed = null;
-        if (real.length === 1) return act(real[0], id);
+        if (real.length === 1 && !(ctx.settings.autoPay && real[0].outlet)) return act(real[0], id);   // an outlet: its menu first, a misclick sacrifices nothing
         return openMenu(ev, real, id);
       }
       case 'payMana': {
@@ -1074,7 +1075,7 @@ export function createDecider(ctx) {
       // R15 live-practice: Force of Will's cost text is Forge's "Pay 1 life, Exile a Card.Blue+Other card from your hand"
       const costWords = t => cleanForge(String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`));   // 0.3.3: web-slinging's "Return a Creature.tapped you control" in words
       const alt = o.kindOf === 'spell' ? (o.altCostText ? `instead pay ${costWords(o.altCostText)}` : o.altCost ? spaced(o.altCost) : '') : '';
-      const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : tapPower(o, cardId) || 'Activate';
+      const what = o.outlet ? 'Use for mana' : o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : tapPower(o, cardId) || 'Activate';
       // two ways to play the same card (pathways, adventures, split cards): say which face
       const twins = opts.filter(x => x.kindOf === o.kindOf).length > 1;
       // R15 table-prompts: when the server names the face or the alternative cost, that is the difference: no reminder text

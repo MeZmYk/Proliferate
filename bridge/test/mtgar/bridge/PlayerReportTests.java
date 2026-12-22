@@ -3,6 +3,7 @@ package mtgar.bridge;
 
 import static mtgar.bridge.LiveTests.check;
 
+import com.google.gson.JsonObject;
 import forge.card.CardDb;
 import forge.card.CardEdition;
 import forge.card.CardRules;
@@ -16,6 +17,8 @@ import java.util.TreeMap;
  * Bugs players reported after 0.3.3, one test per report. Registered in LiveTests.
  *   missingSetFile     fb-0098: "The card update failed. java.util.NoSuchElementException" and no cards at all. A card's second
  *                      name is printed only in one set; without that set's file every other card must still load
+ *   sacOutletOffered   fb-0151: Krark-Clan Ironworks could not be used by hand with automatic mana payment on (the table hides
+ *                      mana abilities then): the server marks the ones that sacrifice another permanent ("outlet")
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -56,6 +59,30 @@ final class PlayerReportTests {
             Files.deleteIfExists(omen);
             Files.deleteIfExists(spider);
             Files.deleteIfExists(sets);
+        }
+    }
+
+    static void sacOutletOffered() throws Exception {
+        for (boolean smart : new boolean[] { true, false }) {   // smart stops on, and the plain priority list
+            JsonObject extra = new JsonObject();
+            extra.addProperty("enabled", smart);
+            MechanicsQaTests.Recorder you = Reliability033Tests.seat(extra, "{'kind':'priority','if':{'phase':'MAIN1'},'pick':'Tap for mana: Krark-Clan Ironworks'}",
+                    "{'kind':'select','pick':'Ornithopter'}");
+            MechanicsQaTests.play("kci-outlet.state", false, null, null, you, MechanicsQaTests.rec(), 30);
+            JsonObject outlet = null, rock = null;
+            boolean gone = false;
+            synchronized (you.received()) {
+                for (JsonObject m : you.received()) {
+                    if ("priority".equals(ScriptPolicy.str(m, "kind"))) {
+                        if (outlet == null) outlet = Reliability033Tests.option(m, "Tap for mana: Krark-Clan Ironworks");
+                        if (rock == null) rock = Reliability033Tests.option(m, "Tap for mana: Sol Ring");
+                    }
+                    if (LiveTests.graveyard(m, "You").contains("Ornithopter")) gone = true;
+                }
+            }
+            check(outlet != null && outlet.has("outlet") && outlet.get("outlet").getAsBoolean(), "smart stops " + smart + ": Ironworks is marked as a sacrifice outlet: " + outlet);
+            check(rock != null && !rock.has("outlet"), "smart stops " + smart + ": Sol Ring is plain mana: " + rock);
+            check(gone, "smart stops " + smart + ": the Ornithopter was sacrificed");
         }
     }
 }
