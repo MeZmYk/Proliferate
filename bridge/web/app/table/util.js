@@ -70,7 +70,7 @@ export function manaPips(cost, cls = '') {
 /** 0.3.3: "{3}{4}{G}" (Forge keeps a spell's own cost and what was added to it apart) reads as 34: one number, "{7}{G}". */
 export const joinGeneric = t => String(t ?? '').replace(/(?:\{\d+\}){2,}/g, m => `{${m.match(/\d+/g).reduce((a, b) => a + Number(b), 0)}}`);
 /** Replace {X} symbols inside rules text with pips. */
-export const richText = text => esc(text || '').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
+export const richText = text => esc(text || '').replace(/\{CHAOS\}/gi, '<b>CHAOS</b>').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
 
 /** Settings shared with the old /play client (same localStorage key, same shape). */
 export const DEFAULTS = {
