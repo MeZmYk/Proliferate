@@ -571,6 +571,7 @@ export async function render(view, params) {
       ${(b.massLandDenial || []).length ? `<div class="bk-list"><b>Mass land denial</b> ${names(b.massLandDenial)}</div>` : ''}
       ${(b.extraTurns || []).length ? `<div class="bk-list"><b>Extra turns</b> ${names(b.extraTurns)}</div>` : ''}
       ${(b.combos || []).length ? `<div class="bk-list"><b>Two-card combos</b> ${b.combos.map(c => `${c.cards.map(n => cardName(n)).join(' + ')} <span class="dim">(${esc(c.what)}${c.early ? ', early' : ''})</span>`).join('; ')}</div>` : ''}
+      <p class="tiny dim" style="margin:4px 0 0">Only the best-known two-card combos count here. Commander Spellbook knows more, so its combo count can be higher.</p>
       ${(b.tutors || []).length ? `<div class="bk-list"><b>Tutors (${b.tutors.length})</b> ${names(b.tutors)}</div>` : ''}
       ${checklistHtml(b)}
       ${stepDownHtml(b)}
