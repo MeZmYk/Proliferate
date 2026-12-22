@@ -36,11 +36,15 @@ if (-not $forgeJar) { throw "Forge is not built (no engine\forge\forge-gui-deskt
 # "java bridge/Launcher.java setup" when it builds Forge). CI builds Forge from the patched sources every time (its cache key
 # is the patches' hash), so a missing file there is only a warning.
 $fpFile = Join-Path $forgeJar.DirectoryName "proliferate-patches.sha256"
-$fpNow = (& "$jdk\bin\java.exe" "$root\bridge\Launcher.java" patches-fingerprint | Select-Object -Last 1).Trim()
-if (-not $fpNow) { throw "Could not compute the engine\patches fingerprint (java bridge/Launcher.java patches-fingerprint)." }
+Push-Location $root   # Launcher.java wants to be run from the project folder; this script may be started from anywhere
+try { $fpNow = "$(& "$jdk\bin\java.exe" "$root\bridge\Launcher.java" patches-fingerprint | Select-Object -Last 1)".Trim() } finally { Pop-Location }
+if ($fpNow -notmatch '^[0-9a-f]{64}$') { throw "Could not compute the engine\patches fingerprint (java bridge/Launcher.java patches-fingerprint)." }
 if (Test-Path $fpFile) {
-    $fpJar = (Get-Content $fpFile -Raw).Trim()
+    $fpJar, $shaJar = @(Get-Content $fpFile | ForEach-Object { $_.Trim() })
     if ($fpJar -ne $fpNow) { throw "The Forge jar was built from older engine\patches (fingerprint $fpJar, now $fpNow). Run: java bridge/Launcher.java setup (it rebuilds Forge), then package again." }
+    # the second line is the SHA-256 of the jar that was built then: an old jar put back beside this file is not that jar
+    if ("$shaJar" -ne (Get-FileHash $forgeJar.FullName -Algorithm SHA256).Hash.ToLower()) {
+        throw "The Forge jar is not the one that was built from today's engine\patches (its SHA-256 differs from proliferate-patches.sha256). Run: java bridge/Launcher.java setup (it rebuilds Forge), then package again." }
 } elseif ($env:GITHUB_ACTIONS) {
     Write-Warning "No patch fingerprint next to the Forge jar (CI builds it from the patched sources)."
 } else {
@@ -117,7 +121,7 @@ $onlineNote = if ($Friends) { ", online rooms (only when you host or join one)" 
 Proliferate $Version - free, unofficial fan-made card game table (rules engine: Forge, GPL-3.0).
 Original Proliferate by Smiles. Copyright (C) 2026 Smiles; credits and the attribution term: NOTICE.txt.
 Double-click Proliferate.exe. The first start reads the card database (up to a minute).
-$(if ($Store) { "Installed from the Microsoft Store." } else { 'Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.' + "`nIf nothing happens at all: move this folder to a plain path such as C:\Proliferate (Windows cannot start it from a folder`nwhose name has letters your Windows language does not use, for example inside some user folders)." })
+$(if ($Store) { "Installed from the Microsoft Store." } else { 'Windows may say "Windows protected your PC" (the app is not code-signed): click More info > Run anyway.' + "`nIf nothing happens at all: move this folder to a plain path such as C:\Proliferate (Windows cannot start it from a folder`nwhose name has a semicolon, or letters your Windows language does not use, for example inside some user folders)." })
 Your decks: Documents\Proliferate\decks   Test reports: Documents\Proliferate\results   Logs: home\logs
 (or %LOCALAPPDATA%\Proliferate\logs if this folder is read-only). If it does not start, a message shows the log.
 $(if ($Store) { "Updates: the Microsoft Store installs new versions; Proliferate checks for new cards by itself (Settings > Card updates)." } else { "Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).`nThe previous version is kept in previous-version\ after an update.`nUpdating by hand: close Proliferate, wait about 20 seconds, then unzip the new version over this folder." })
@@ -139,5 +143,15 @@ if ($Zip) {
     $zipPath = Join-Path $dist ("Proliferate-$Version-windows" + $(if ($Friends) { "-friends" } else { "" }) + ".zip")
     Remove-Item $zipPath -ErrorAction SilentlyContinue
     Compress-Archive -Path $out -DestinationPath $zipPath -CompressionLevel Optimal
+    # 0.3.3: the finished file is checked, not the folders it came from; a zip that fails keeps another name, so nothing can ship it
+    Write-Host "== check the zip (tools\release\VerifyPackage.java)"
+    $check = @("$root\tools\release\VerifyPackage.java", $zipPath)
+    if ($Friends) { $check += "--friends" } elseif ($Store) { $check += "--store" }
+    Push-Location $root
+    try { & "$jdk\bin\java.exe" @check | Where-Object { $_ -notmatch '^OK ' } | Out-Host; $code = $LASTEXITCODE } finally { Pop-Location }
+    if ($code) {
+        Move-Item $zipPath "$zipPath.NOT-OK" -Force
+        throw "The finished zip failed the check above, so it was renamed to $zipPath.NOT-OK. Do not publish it."
+    }
     Write-Host "zip: $zipPath"
 }

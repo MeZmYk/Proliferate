@@ -169,7 +169,9 @@ public class Launcher {
         // sources (written at each build, checked by tools/package-app.ps1) must match today's; otherwise build again
         String fingerprint = patchesFingerprint(root);
         Path stored = forge.resolve("forge-gui-desktop/target/proliferate-patches.sha256");
-        boolean stale = !Files.isRegularFile(stored) || !fingerprint.equals(Files.readString(stored).trim());
+        // second line: the jar's own SHA-256 (an older jar put back beside this file passed)
+        List<String> built = Files.isRegularFile(stored) ? Files.readAllLines(stored) : List.of();
+        boolean stale = built.size() < 2 || !fingerprint.equals(built.get(0).trim()) || forgeJar() == null || !sha256(forgeJar()).equals(built.get(1).trim());
         if (forgeJar() == null || patched[0] > 0 || stale) {
             System.out.println("\n== Building Forge (first time: 3-15 minutes) ...");
             List<String> mvn = new ArrayList<>();
@@ -179,7 +181,7 @@ public class Launcher {
                 System.out.println("The Forge build failed (see the messages above).");
                 return 1;
             }
-            Files.writeString(stored, fingerprint + "\n");
+            Files.writeString(stored, fingerprint + "\n" + sha256(forgeJar()) + "\n");
         }
         System.out.println("\n== Building the bridge ...");
         if (!buildBridge()) return 1;
@@ -206,6 +208,17 @@ public class Launcher {
             for (Path f : files) all.append(patches.relativize(f).toString().replace('\\', '/')).append('\n')
                     .append(java.util.HexFormat.of().formatHex(md.digest(Files.readAllBytes(f)))).append('\n');
             return java.util.HexFormat.of().formatHex(md.digest(all.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    static String sha256(Path file) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[1 << 16];
+            for (int n; (n = in.read(buf)) > 0; ) md.update(buf, 0, n);
+            return java.util.HexFormat.of().formatHex(md.digest());
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
