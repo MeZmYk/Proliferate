@@ -135,6 +135,52 @@ final class CastBack {
     }
 
     /**
+     * 0.3.3 (hunt batch 2 #20): what happens to a card an effect lets you cast when you don't: "it goes to the bottom of your
+     * library". Read from what the resolving ability does after its cast part (cascade: ChangeZoneAll to the library's bottom;
+     * madness: to the graveyard; suspend and rebound: nothing, it stays). When that can't be told, only that the chance is gone.
+     */
+    static String ifNotCast(SpellAbility resolving, Card card, Player you) {
+        final String unknown = "you lose this chance to cast it";
+        try {
+            boolean cast = false;
+            for (SpellAbility x = resolving; x != null; x = x.getSubAbility()) {
+                forge.game.ability.ApiType api = x.getApi();
+                if (!cast) {
+                    if (api == forge.game.ability.ApiType.Discover) return "it goes to your hand";
+                    cast = api == forge.game.ability.ApiType.Play;
+                    continue;
+                }
+                boolean all = api == forge.game.ability.ApiType.ChangeZoneAll;
+                if (!all && api != forge.game.ability.ApiType.ChangeZone) continue;
+                boolean it = all ? card.isValid(x.getParamOrDefault("ChangeType", "").split(","), x.getActivatingPlayer(), x.getHostCard(), x)
+                        : x.hasParam("Defined") && forge.game.ability.AbilityUtils.getDefinedCards(x.getHostCard(), x.getParam("Defined"), x).contains(card);
+                if (!it) {
+                    if (!all && !x.hasParam("Defined")) return unknown;   // it may be chosen or found by this part
+                    continue;
+                }
+                String whose = card.getOwner() == you ? "your" : "its owner's";
+                return switch (x.getParamOrDefault("Destination", "")) {
+                    case "Library" -> "it goes to " + ("-1".equals(x.getParam("LibraryPosition")) ? "the bottom of " : "") + whose + " library";
+                    case "Graveyard" -> "it goes to " + whose + " graveyard";
+                    case "Hand" -> "it goes to " + whose + " hand";
+                    case "Exile" -> "it is exiled";
+                    default -> unknown;
+                };
+            }
+            if (!cast || card.getZone() == null || !card.mayPlay(you).isEmpty()) return unknown;
+            String whose = card.getOwner() == you ? "your " : "its owner's ";
+            return switch (card.getZone().getZoneType()) {
+                case Exile -> "it stays in exile";
+                case Graveyard -> "it stays in " + whose + "graveyard";
+                case Hand -> "it stays in " + whose + "hand";
+                default -> unknown;
+            };
+        } catch (RuntimeException e) {
+            return unknown;
+        }
+    }
+
+    /**
      * Why a question of the cast family (a number, a mode) has no way back, in plain words; null when it does or no reason
      * is known. src = the spell / ability the question is about.
      */

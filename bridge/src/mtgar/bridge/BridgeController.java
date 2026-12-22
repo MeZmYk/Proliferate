@@ -414,6 +414,68 @@ public class BridgeController extends PlayerControllerHuman {
         return ok;
     }
 
+    /** How often one free cast is offered again after it was taken back (a client that always answers Cancel must end). */
+    private static final int FREE_CAST_AGAIN = 5;
+
+    /**
+     * 0.3.3 (hunt batch 2 #20: cascade into Lightning Bolt, Cast, then Cancel at the target: the Bolt was gone to the bottom of the
+     * library): a card an effect lets you cast (cascade, discover, rebound, suspend, madness, Etali...) was lost by the same
+     * Cancel that takes back every other spell. Forge has already undone the cast by then (rollbackAbility: the card is back
+     * where it was), so it is offered once more, saying where it goes if you don't (CR 733.1: back to before it was cast).
+     * Only when a question was asked during the cast: a spell that can't be cast at all (no target) fails without one.
+     */
+    @Override
+    public boolean playSaFromPlayEffect(SpellAbility tgtSA) {
+        Game game = getGame();
+        Card host = tgtSA.getHostCard();
+        forge.game.zone.Zone from = game.getZoneOf(host);
+        // these change the card before the cast (Forge turned it over, or another player decides): not repeatable here
+        boolean once = host == null || from == null || tgtSA.hasParam("CastTransformed") || tgtSA.isCastFaceDown() || host.isFaceDown()
+                || tgtSA.getControlledByPlayer() != null;
+        // "exile it instead of putting it into your graveyard" waits as an effect in the command zone and is dropped with the cast
+        List<Card> effects = new ArrayList<>();
+        if (!once) for (Card c : player.getCardsIn(ZoneType.Command)) if (c.isImmutable()) effects.add(c);
+        for (int i = 0; ; i++) {
+            int asked = decider.decisionsAsked;
+            if (super.playSaFromPlayEffect(tgtSA)) return true;
+            if (once || i >= FREE_CAST_AGAIN || decider.decisionsAsked == asked || decider.hasConceded() || game.isGameOver()) return false;
+            Card now = game.getCardState(host, null);
+            if (now == null || !from.equals(game.getZoneOf(now)) || !offerAgain(tgtSA, now)) return false;
+            tgtSA.setHostCard(now);
+            for (Card e : effects) {
+                if (player.getZone(ZoneType.Command).contains(e)) continue;
+                player.getZone(ZoneType.Command).add(e);
+                tgtSA.addRollbackEffect(e);
+            }
+        }
+    }
+
+    /** "Cast Lightning Bolt after all?" with the card, never answered for the player (the offer fields: HeadlessGui.offerOf). */
+    private boolean offerAgain(SpellAbility tgtSA, Card card) {
+        String ifNot = "If you don't, " + CastBack.ifNotCast(getGame().getStack().getResolvingAbility(), card, player) + ".";
+        JsonObject offer = new JsonObject();
+        offer.addProperty("verb", "cast");
+        offer.addProperty("name", card.getName());
+        offer.addProperty("zone", card.getZone().getZoneType().name());
+        offer.addProperty("free", tgtSA.hasParam("WithoutManaCost"));
+        offer.addProperty("ifNot", ifNot);
+        offer.addProperty("again", true);
+        forge.card.mana.ManaCost cost = tgtSA.getPayCosts() == null ? null : tgtSA.getPayCosts().getTotalMana();
+        if (!tgtSA.hasParam("WithoutManaCost") && cost != null && !cost.isNoCost()) offer.addProperty("cost", cost.getSimpleString());
+        JsonObject extra = new JsonObject();
+        extra.addProperty("important", true);
+        extra.add("card", ViewJson.card(card, player.getView()));
+        extra.add("offer", offer);
+        Decider.Options o = new Decider.Options();
+        JsonObject ok = new JsonObject(), cancel = new JsonObject();   // as on the first offer
+        ok.addProperty("button", "ok");
+        cancel.addProperty("button", "cancel");
+        o.add("Yes", ok);
+        o.add("No", cancel);
+        int id = decider.askOne("confirm", card.getName() + " isn't cast yet. Cast it after all? " + ifNot, o, extra);
+        return id == 0 && !decider.hasConceded();
+    }
+
     /**
      * R15 sweep (P20, Dualcaster Mage "choose target instant or sorcery spell"): a TRIGGER's targets are chosen while it goes
      * on the stack, with no click prompt open and nothing resolving, so its questions (stack-target lists above all) had no
@@ -551,14 +613,14 @@ public class BridgeController extends PlayerControllerHuman {
         // always count as payable here, so ordinary kickers are unchanged.
         optionalCost = new ArrayList<>(optionalCost);
         optionalCost.removeIf(v -> { try { return !v.getCost().canPay(chosen, player, false); } catch (RuntimeException e) { return false; } });
-        if (optionalCost.isEmpty()) { nothingToTarget(chosen); return optionalCost; }
+        if (optionalCost.isEmpty()) { nothingToTarget(chosen, false); return optionalCost; }
         castBack.here(castBack.offers(chosen));
         try {
             List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
             if (castBack.pending() || out == null) return new ArrayList<>();
             // 0.3.3 (hunt batch 1 #7): without the kicker / gift there is nothing to target (Tear Asunder with only a creature):
             // declining it is not a legal cast, so the cast is taken back and the player is told why
-            if (out.isEmpty()) nothingToTarget(chosen);
+            if (out.isEmpty()) nothingToTarget(chosen, true);
             return out;
         } finally {
             castBack.here(false);
@@ -566,10 +628,18 @@ public class BridgeController extends PlayerControllerHuman {
     }
 
     /** 0.3.3 (hunt batch 1 #7): cast without its kicker / gift and nothing to target then: take the cast back and say why. */
-    private void nothingToTarget(SpellAbility chosen) {
+    private void nothingToTarget(SpellAbility chosen, boolean asked) {
         if (!Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) return;
-        castBack.request();
         Card h = chosen.getHostCard();
+        if (!castBack.offers(chosen)) {
+            // 0.3.3 (hunt: a cascaded Tear Asunder said "the cast was taken back" on its way to the bottom of the library): a spell
+            // an effect lets you cast isn't taken back here; Forge's cast fails, and playSaFromPlayEffect offers it again when a
+            // question was asked. So say what happens to the card.
+            decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so it isn't cast. "
+                    + (asked ? "Unless you cast it after all, " : "Now ") + CastBack.ifNotCast(getGame().getStack().getResolvingAbility(), h, player) + ".");
+            return;
+        }
+        castBack.request();
         decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
     }
 

@@ -97,6 +97,15 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   bridge. `forge-ai/.../ability/PermanentAi.java` (0.3.3): the check "don't cast a permanent whose upkeep life loss would
   kill you" now also sees a fixed loss that comes after something else (Phyrexian Arena: draw, then lose 1). Tests:
   `LiveTests endgameAiOwnLands endgameAiArena`.
+- `forge-ai/.../ability/DestroyAllAi.java` (0.3.3, bug hunt batch 1 #13: a Team battle ally cast Wrath of God into its
+  teammate's four Dreadmaws): `doMassRemovalLogic` (destroy-all and sacrifice-all effects) counts what the AI's whole team
+  would lose (`ai.getYourTeam()`), not only its own permanents. Without teams that is the AI alone, the same cards in the
+  same order. `ChangeZoneAllAi.java`: the same for mass bounce and exile, only for cards leaving the battlefield. Tests:
+  `LiveTests huntAllyWrath huntWipeNoTeams huntAllyMassMove` (bridge/test/mtgar/bridge/HuntCardsTests.java). Plain Java; the
+  desktop jar and the Android build need the classes `forge/ai/ability/DestroyAllAi.class` and `ChangeZoneAllAi.class`.
+- `forge-game/.../ability/effects/DiscoverEffect.java` (0.3.3, bug hunt batch 2 #19): a discovered card you chose to cast
+  but that can't be cast (Counterspell with an empty stack) goes to your hand instead of staying in exile (CR 701.57a).
+  Test: `LiveTests huntDiscover` (HuntCardsTests.java). Plain Java; class `forge/game/ability/effects/DiscoverEffect.class`.
 
 - `forge-game/.../Game.java`, `replacement/ReplacementEffect.java`, `spellability/SpellAbility.java`,
   `spellability/SpellAbilityStackInstance.java`, `staticability/StaticAbility.java`, `trigger/Trigger.java` (0.3.3, hunt: two
