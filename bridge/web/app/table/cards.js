@@ -49,7 +49,8 @@ export function chosenLines(c) {
   if (c && Array.isArray(c.goadedBy) && c.goadedBy.length) out.push({ short: 'Goaded', full: `Goaded by ${c.goadedBy.join(', ')}: it attacks each combat if able, and a player other than ${c.goadedBy.join(' or ')} if able`, cls: 'tw-st-state' });
   if (c && c.detained) out.push({ short: 'Detained', full: "Detained: it can't attack or block, and its activated abilities can't be activated, until its detainer's next turn", cls: 'tw-st-state' });
   // 0.3.3: a Class's level, a solved Case, a saddled Mount, an exerted creature (server fields, absent on older servers)
-  if (c && c.classLevel > 0) out.push({ short: `Level ${c.classLevel}`, full: `Class level ${c.classLevel}: it has the abilities up to this level`, cls: 'tw-st-state' });
+  if (c && c.classLevel > 1)   // (a Class always starts at level 1)
+    out.push({ short: `Level ${c.classLevel}`, full: `Class level ${c.classLevel}: it has the abilities up to this level`, cls: 'tw-st-state' });
   if (c && c.solved) out.push({ short: 'Solved', full: 'Solved: this Case has its "Solved" ability', cls: 'tw-st-state' });
   if (c && c.saddled) out.push({ short: 'Saddled', full: 'Saddled until the end of the turn', cls: 'tw-st-state' });
   if (c && c.exerted) out.push({ short: 'Exerted', full: "Exerted: it doesn't untap during its controller's next untap step", cls: 'tw-st-state' });

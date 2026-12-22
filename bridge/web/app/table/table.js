@@ -1378,7 +1378,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     for (const c of base.bf) {
       if (still.has(c.id)) continue;
       const thief = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
-      if (phasedOut(ctx.state, c.id)) phased.push(c.name);   // 0.3.3: not lost: it comes back
+      if (phasedOut(ctx.state, c.id)) phased.push(c.name === '(hidden)' ? 'a face-down card' : c.name);   // 0.3.3: not lost: it comes back
       else if (thief) groups.stolen.push(`${c.name} (${thief.name})`);
       else if (gy.has(c.id) || diedIds.has(c.id)) groups.died.push(c.name);
       else if (ex.has(c.id)) groups.exiled.push(c.name);
@@ -2277,7 +2277,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         e.append(el('span', 'tw-phasedlab', 'Phased out'));
         phasedEls.set(c.id, e);
       } else cards.update(e, c);
-      e.setAttribute('aria-label', `${c.name || 'Card'}, phased out`);
+      e.setAttribute('aria-label', `${c.name && c.name !== '(hidden)' ? c.name : 'Face-down card'}, phased out`);
       const r = rowOf(c), row = r === 'land' ? 'oth' : r;   // (a phone counts the lands' row as one stack)
       (out[row] ||= []).push(e);
     }
