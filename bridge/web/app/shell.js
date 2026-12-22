@@ -86,6 +86,7 @@ async function serverGone() {
 
 let reloadChecked = false;
 async function route() {
+  const from = appIdx;   // the depth of the screen we come from: tells Forward from Back below
   // QA #38: "#/game" = the table is open. Any other address while it is open closes the table (the game keeps
   // running on the server; Home/Play offer Rejoin). "#/game" without a table (a reload) shows Home.
   if (/^#\/?game(?![a-z])/.test(location.hash)) {
@@ -96,7 +97,9 @@ async function route() {
     try { friendGame = !!(JSON.parse(sessionStorage.getItem('online.guest') || 'null') || {}).url; } catch { /* none */ }
     history.replaceState(history.state, '', friendGame ? '#/online' : '#/home');   // R9: keeps the entry's app depth for Back
     // R6 QA: a reload (F5) during a game you are still in goes straight back to the table (it used to stop at Home)
-    if (!reloadChecked) {
+    // 0.3.3 (hunt): so does the browser's Forward (it stayed on Home); Back from Home still goes on to the screen before
+    const forward = !!history.state && history.state.appIdx > from;
+    if (!reloadChecked || forward) {
       reloadChecked = true;
       gameState().then(g => { if (g.kind === 'running' && !g.out && !gameMounted() && /^#\/?home/.test(location.hash)) mountGame(lastWs()); });
     }
