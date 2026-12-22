@@ -124,6 +124,7 @@ async function copy(text) {
 export async function reportBug(game = null, again = '') {
   const text = again || await buildReport(game);
   const body = `<p>This is everything the report holds. Player names are replaced and file paths are removed. Nothing is sent: it is copied, and you paste it yourself.</p>
+    ${again ? '<p role="alert" style="color:var(--bad)"><b>Could not copy the report.</b> Select the text, copy it (Ctrl+C) and paste it in Discord or GitHub yourself.</p>' : ''}
     <textarea class="bug-text" rows="14" style="width:100%;font-family:var(--mono, monospace);font-size:12px" spellcheck="false">${esc(text)}</textarea>
     <p class="small dim">Add a sentence on what went wrong at the top. A screenshot helps too.</p>`;
   let edited = text;
@@ -140,7 +141,7 @@ export async function reportBug(game = null, again = '') {
   if (!v) return false;
   const ok = await copy(edited);
   // 0.3.3 (hunt): say what happened; a failed copy keeps the report on screen instead of opening an empty form
-  if (!ok) { toast('Could not copy the report. Select the text and press Ctrl+C.', 'bad', 9000); return reportBug(game, edited); }
+  if (!ok) return reportBug(game, edited);
   toast(`Report copied. Paste it in ${v === 'discord' ? 'Discord, under #bug-reports' : 'the GitHub form'}.`, 'good', 9000);
   const url = v === 'discord' ? DISCORD_URL
     : `${ISSUES_URL}?title=${encodeURIComponent('Bug: ')}&labels=bug`;
