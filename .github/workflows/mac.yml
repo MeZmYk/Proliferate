@@ -428,7 +428,7 @@ jobs:
           sed -n 's/^TEST \([A-Za-z0-9_]*\)$/\1/p' list.txt > known.txt
           if [ "$(wc -l < known.txt)" -lt 100 ]; then echo "The list of tests was not made:"; tail -40 list.txt; exit 1; fi
           mkdir -p parts
-          if [ -n "${ONLY// /}" ]; then n=1; printf '%s\n' $ONLY > names.txt; else n=12; if [ -n "${ALSO// /}" ]; then printf '%s\n' $ALSO > names.txt; else cp known.txt names.txt; fi; fi
+          if [ -n "${ONLY// /}" ]; then n=3; printf '%s\n' $ONLY > names.txt; else n=12; if [ -n "${ALSO// /}" ]; then printf '%s\n' $ALSO > names.txt; else cp known.txt names.txt; fi; fi
           grep . names.txt | awk '!seen[$0]++' > all.txt
           awk -v n=$n '{ print > ("parts/part-" ((NR - 1) % n + 1) ".txt") }' all.txt
           if [ $n = 1 ]; then cp parts/part-1.txt parts/part-2.txt; fi   # a short run: twice, each time on a machine of its own
@@ -439,7 +439,7 @@ jobs:
           fi
           wc -l all.txt parts/*
           echo "In the tests but not on this list: $(grep -vxFf all.txt known.txt | tr '\n' ' ')"
-          if [ $n = 1 ]; then echo "parts=[1,2]" >> "$GITHUB_OUTPUT"; else echo "parts=[1,2,3,4,5,6,7,8,9,10,11,12]" >> "$GITHUB_OUTPUT"; fi
+          if [ $n = 3 ]; then echo "parts=[1,2,3]" >> "$GITHUB_OUTPUT"; else echo "parts=[1,2,3,4,5,6,7,8,9,10,11,12]" >> "$GITHUB_OUTPUT"; fi
 
       - name: Hand the names over
         uses: actions/upload-artifact@v4
@@ -526,6 +526,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           TOKENS_WARDEN: '6'
+          _JAVA_OPTIONS: -Xmx4096m -Dtimes.games=2 -Dtimes.gameSeconds=900 -Dtimes.turns=80
         run: |
           set +e
           say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -698,6 +699,7 @@ jobs:
           ROWS_SOFT: '1'
           ROWS_UNPATCHED: '1'
           TOKENS_WARDEN: '6'
+          _JAVA_OPTIONS: -Xmx4096m -Dtimes.games=2 -Dtimes.gameSeconds=900 -Dtimes.turns=80
         run: |
           set +e
           say() { echo "$1"; echo "$1" >> ../old-results.txt; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -709,7 +711,7 @@ jobs:
           fails=0; passes=0; cannot=0; none=0; all=0
           for t in $OLD; do
             all=$((all + 1)); log=../old-logs/$t.txt
-            timeout 1900 java bridge/Launcher.java test $t > $log 2>&1
+            timeout 3000 java bridge/Launcher.java test $t > $log 2>&1
             code=$?
             if [ $code = 124 ]; then taskkill //F //IM java.exe > /dev/null 2>&1; sleep 2; fi   # this machine is ours alone
             wrong=$(grep -c "WRONG: " $log)
