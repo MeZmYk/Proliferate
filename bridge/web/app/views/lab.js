@@ -203,14 +203,21 @@ export async function render(view, params) {
     }
   };
   $('#share').onclick = () => import('../common/share.js').then(x => x.shareDeck($('#deckName').value.trim() || draft.name, ed.text()));   // R21 connect
-  $('#play').onclick = () => {
+  $('#play').onclick = async () => {
     // 2026-12-18 QA (m6): an empty Lab opened Play with "Choose a deck"
     if (!ed.text().trim()) { toast('Add cards first: paste or type a list, then press Play this deck.'); return; }
-    const lobby = loadLobby() || {};
-    const before = ed.text();
     const text = keepPicks();   // 2026-12-18: a picked commander goes with the list (the paste box keeps it)
-    if (draft.file && text === before && ed.checkedText === before) Object.assign(lobby, { youMode: 'mine', file: draft.file });
-    else Object.assign(lobby, { youMode: 'paste', text });
+    // 0.3.3 (hunt): the deck goes over as its file only when the file holds this very list; an edit not saved yet goes over
+    // as the list on screen (it used to start the last saved deck without a word)
+    let saved = false;
+    if (draft.file) {
+      const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();   // as home.js confirmReplaceDraft
+      try { const f = await api.deckFile(draft.file); saved = !!f && !f.error && norm(f.text) === norm(text); } catch { /* no file to compare with: the list on screen */ }
+      if (!view.isConnected) return;
+    }
+    const lobby = loadLobby() || {};
+    if (saved) Object.assign(lobby, { youMode: 'mine', file: draft.file });
+    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: [] });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
     // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
