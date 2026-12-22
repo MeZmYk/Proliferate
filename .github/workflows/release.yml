@@ -132,11 +132,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
+          # 0.3.3: the Mac files belong to every release (the site's Terminal line downloads install.sh, and latest.json must
+          # name the .dmg). The .dmg comes from the "Mac app" workflow, so without it this stays a draft nobody is offered.
+          $files = @("dist/Proliferate-$env:VERSION-windows.zip", "dist/latest.json", "dist/install.sh")
+          $dmg = "dist/Proliferate-$env:VERSION-mac.dmg"
+          $mac = Test-Path $dmg
+          if ($mac) { $files += $dmg }
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag "dist/Proliferate-$env:VERSION-windows.zip" dist/latest.json --clobber
+            if (-not $mac) { throw "Release $tag exists and this run has no Mac .dmg: replacing latest.json would drop the Mac entry. Finish it by hand (docs/MAC.md)." }
+            gh release upload $tag @files --clobber
           } else {
-            gh release create $tag "dist/Proliferate-$env:VERSION-windows.zip" dist/latest.json `
+            $draft = if ($mac) { @() } else { @("--draft") }
+            gh release create $tag @files @draft `
               --title "Proliferate $env:VERSION" --notes-file "dist/release-notes-$env:VERSION.md" --target "${{ github.sha }}"
+            if (-not $mac) { Write-Host "::warning::Draft only: run the Mac app workflow, run make-release.ps1 with its .dmg in dist, add the .dmg and the new latest.json, then publish." }
           }
           if ($LASTEXITCODE) { throw "could not publish the release" }

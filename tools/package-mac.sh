@@ -120,6 +120,9 @@ printf 'APPL????' > "$C/PkgInfo"
 chmod -R u+w "$APP"
 xattr -cr "$APP" 2>/dev/null || true
 
+# 0.3.3: the same check as the Windows packages (engine fixes, card scripts, version, notes); stops here when it fails
+(cd "$ROOT" && "$JAVA_HOME/bin/java" tools/release/VerifyPackage.java "$APP") | grep -v '^OK ' || { echo "The app failed the check above; no disk image was made."; exit 1; }
+
 echo "== 6/6 sign + disk image"
 IDENTITY="${MAC_SIGN_IDENTITY:--}"   # "-" = ad-hoc (no Apple account): valid seal, macOS asks once to allow it
 SIGN_OPTS=(--force --sign "$IDENTITY")

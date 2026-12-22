@@ -460,6 +460,7 @@ final class ValuePack {
             r.add(buildRecord(names, deckNames, humanSpec, commander, result, seed, setup, stopped, startedAt));
         } catch (Exception e) {
             System.err.println("Records: could not save the game: " + e);
+            Notices.notSaved(Notices.GAME, "Your last game was", r.file, e);   // 0.3.3: only the log said so
         }
     }
 
