@@ -70,6 +70,7 @@ import java.util.List;
  *                      Juggernaut or goaded creature doesn't trap your attack (no attack, End turn), your own Juggernaut still must
  *   plainWords         staples audit #8: Sylvan Library and Mox Diamond questions say what they mean
  *   undoLeftovers      undo audit #6: undo names the land it untaps; an undone and recast spell is counted once
+ *   teamCombat2        hunt variants A/B: refused team blocks and attacks come back with a reason and can be changed
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1441,5 +1442,112 @@ final class Reliability033Tests {
             System.out.println("  " + c[1] + " cost question: " + (cost == null ? null : ScriptPolicy.str(cost, "kind") + " / " + ScriptPolicy.str(cost, "prompt") + " / " + cost.get("options")));
             LiveTests.check(back, c[1] + ": the cost question has a way back for Undo: " + (cost == null ? null : cost.get("options")));
         }
+    }
+
+    /** Every option id whose label contains all these texts (one per creature for "attacks Rival1"). */
+    private static int[] optsAll(JsonObject d, String... texts) {
+        List<Integer> out = new ArrayList<>();
+        for (JsonElement e : d.getAsJsonArray("options")) {
+            String l = ScriptPolicy.str(e.getAsJsonObject(), "label");
+            boolean all = true;
+            for (String t : texts) if (!l.contains(t)) all = false;
+            if (all && !e.getAsJsonObject().has("button")) out.add(e.getAsJsonObject().get("id").getAsInt());
+        }
+        return out.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * One Team battle combat: kind "attack" (you are active) or "block" (Rival1 attacks with what attackPick picks); your first
+     * answer is first, every later one "none". Returns {questions, reason on the 2nd question, timed out}.
+     */
+    private static Object[] teamCase(String kind, List<String> board, java.util.function.Function<JsonObject, JsonObject> first,
+                                     java.util.function.Function<JsonObject, JsonObject> rivalAttack, BoardsQaTests.Bot ally,
+                                     java.util.function.Function<JsonObject, JsonObject> other) throws Exception {
+        int[] n = { 0 };
+        String[] said = { null };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, kind)) {
+                if (++n[0] == 1) return first.apply(d);
+                if (said[0] == null) said[0] = ScriptPolicy.str(d, "prompt");
+                return BoardsQaTests.pick(d);
+            }
+            JsonObject o = other == null ? null : other.apply(d);
+            if (o != null) return o;
+            int t = d.has("state") ? d.getAsJsonObject("state").get("turn").getAsInt() : 0;
+            return t > ("block".equals(kind) ? 2 : 1) && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null;
+        });
+        BoardsQaTests.Bot rival = rivalAttack == null ? null : new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "attack") ? rivalAttack.apply(d) : null);
+        JsonObject r = team(board, 45, you, ally, rival, null);
+        return new Object[] { n[0], said[0], timedOut(r) };
+    }
+
+    private static void teamCheck(String what, Object[] c, int maxQuestions, String reason) {
+        System.out.println("  " + what + ": questions " + c[0] + ", reason: " + c[1]);
+        LiveTests.check(!(Boolean) c[2], what + ": no freeze");
+        LiveTests.check((Integer) c[0] >= 1 && (Integer) c[0] <= maxQuestions, what + ": asked " + c[0] + " time(s) (at most " + maxQuestions + ")");
+        if (reason != null) LiveTests.check(c[1] != null && ((String) c[1]).contains(reason), what + ": the reason says '" + reason + "': " + c[1]);
+    }
+
+    static void teamCombat2() throws Exception {
+        java.util.function.Function<JsonObject, JsonObject> bruteAtYou = d -> BoardsQaTests.pick(d, optsAll(d, "Boggart Brute", "attacks You"));
+        // A. menace: your only creature blocks while the AI ally has a creature that could block
+        List<String> a = teamBoard("activeplayer=p2", "p0battlefield=Grizzly Bears;Forest", "p1battlefield=Colossal Dreadmaw;Plains", "p2battlefield=Boggart Brute;Mountain", "p3battlefield=Swamp");
+        teamCheck("menace, ally has Dreadmaw", teamCase("block", a, d -> BoardsQaTests.pick(d, 0), bruteAtYou, null, null), 3, "Last try was invalid");
+        // A2. two Brutes, each blocked by one of your two creatures
+        List<String> a2 = teamBoard("activeplayer=p2", "p0battlefield=Grizzly Bears;Llanowar Elves;Forest", "p1battlefield=Colossal Dreadmaw;Plains", "p2battlefield=Boggart Brute;Boggart Brute;Mountain", "p3battlefield=Swamp");
+        teamCheck("two menace attackers, one blocker each", teamCase("block", a2, d -> {
+            int[] bears = optsAll(d, "Grizzly Bears", "blocks Boggart Brute"), elves = optsAll(d, "Llanowar Elves", "blocks Boggart Brute");
+            return BoardsQaTests.pick(d, bears[0], elves[elves.length - 1]);
+        }, d -> BoardsQaTests.pick(d, optsAll(d, "Boggart Brute", "attacks You")), null, null), 3, "Last try was invalid");
+        // A3. a legal shared menace block: your Bears and the ally's Dreadmaw block the Brute together (asked once)
+        BoardsQaTests.Bot allyBlocks = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "block") ? BoardsQaTests.pick(d, optsAll(d, "Colossal Dreadmaw", "blocks Boggart Brute")) : null);
+        teamCheck("shared menace block with the ally", teamCase("block", a, d -> BoardsQaTests.pick(d, 0), bruteAtYou, allyBlocks, null), 1, null);
+        // A4. conceding at the second block question
+        int[] q = { 0 };
+        BoardsQaTests.Bot quitter = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "block") ? (q[0]++ == 0 ? BoardsQaTests.pick(d, 0) : BoardsQaTests.concede()) : null);
+        BoardsQaTests.Bot rv = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "attack") ? bruteAtYou.apply(d) : null);
+        LiveTests.check(!timedOut(team(a, 45, quitter, null, rv, null)), "conceding at the second block question (ally has Dreadmaw): no freeze");
+
+        // A5. Odric, Master Tactician: Rival1 chooses your team's blocks, and blocks its Boggart Brute with your Bears alone
+        int[] ob = { 0 };
+        String[] obSaid = { null };
+        BoardsQaTests.Bot odric = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "attack")) return BoardsQaTests.pick(d, optsAll(d, "attacks You"));
+            if (BoardsQaTests.is(d, "block")) {
+                if (++ob[0] == 1) return BoardsQaTests.pick(d, optsAll(d, "Grizzly Bears", "blocks Boggart Brute"));
+                if (obSaid[0] == null && ScriptPolicy.str(d, "prompt").contains("Last try was invalid")) obSaid[0] = ScriptPolicy.str(d, "prompt");
+                return BoardsQaTests.pick(d);
+            }
+            return null;
+        });
+        BoardsQaTests.Bot meO = new BoardsQaTests.Bot(d -> d.has("state") && d.getAsJsonObject("state").get("turn").getAsInt() > 2 && BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null);
+        JsonObject ro = team(teamBoard("activeplayer=p2", "p0battlefield=Grizzly Bears;Forest", "p1battlefield=Colossal Dreadmaw;Plains",
+                "p2battlefield=Odric, Master Tactician;Boggart Brute;Savannah Lions;Savannah Lions;Mountain", "p3battlefield=Swamp"), 45, meO, null, odric, null);
+        System.out.println("  Odric: block questions to Rival1 " + ob[0] + ", reason: " + obSaid[0]);
+        LiveTests.check(!timedOut(ro) && ob[0] >= 1, "Odric chooses your team's blocks: no freeze (" + ob[0] + " block questions)");
+        LiveTests.check(obSaid[0] != null, "Odric's chooser is asked again and told why: " + obSaid[0]);
+
+        // B. attacks (you are the active player; the ally is an AI)
+        teamCheck("Mogg Flunkies alone", teamCase("attack", teamBoard("p0battlefield=Mogg Flunkies;Forest", "p1battlefield=Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"),
+                d -> BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Mogg Flunkies")), null, null, null), 2, "Mogg Flunkies can't attack alone");
+        teamCheck("Master of Cruelties with Grizzly Bears", teamCase("attack", teamBoard("p0battlefield=Master of Cruelties;Grizzly Bears;Forest", "p1battlefield=Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"),
+                d -> BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Master of Cruelties"), BoardsQaTests.opt(d, "Grizzly Bears")), null, null, null), 2, "can only attack alone");
+        teamCheck("Master of Cruelties, ally's Juggernaut", teamCase("attack", teamBoard("p0battlefield=Master of Cruelties;Forest", "p1battlefield=Juggernaut;Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"),
+                d -> BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Master of Cruelties")), null, null, null), 2, "Master of Cruelties can only attack alone");
+        teamCheck("Silent Arbiter, your Bears and the ally's Juggernaut", teamCase("attack", teamBoard("p0battlefield=Grizzly Bears;Forest", "p1battlefield=Juggernaut;Plains", "p2battlefield=Silent Arbiter;Mountain", "p3battlefield=Swamp"),
+                d -> BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Grizzly Bears")), null, null, null), 2, "Last try was invalid");
+        teamCheck("two Crawlspaces, three attackers and two ally Juggernauts", teamCase("attack", teamBoard("p0battlefield=Grizzly Bears;Grizzly Bears;Grizzly Bears;Forest", "p1battlefield=Juggernaut;Juggernaut;Plains", "p2battlefield=Crawlspace;Mountain", "p3battlefield=Crawlspace;Swamp"),
+                d -> BoardsQaTests.pick(d, optsAll(d, "Grizzly Bears", "attacks Rival1")), null, null, null), 3, "Last try was invalid");
+        int[] pays = { 0 };
+        teamCheck("Flunkies and Bears into Propaganda, one paid", teamCase("attack", teamBoard("p0battlefield=Mogg Flunkies;Grizzly Bears;Forest;Forest;Forest", "p1battlefield=Plains", "p2battlefield=Propaganda;Mountain", "p3battlefield=Propaganda;Swamp"),
+                d -> BoardsQaTests.pick(d, optsAll(d, "attacks Rival1")), null, null,
+                d -> {
+                    if (!BoardsQaTests.is(d, "payMana") && !BoardsQaTests.is(d, "confirm")) return null;
+                    if (!d.toString().contains("Propaganda")) return null;
+                    boolean pay = pays[0]++ == 0;
+                    int id = pay ? Math.max(BoardsQaTests.opt(d, "Auto"), BoardsQaTests.opt(d, "Yes")) : Math.max(BoardsQaTests.opt(d, "Cancel"), Math.max(BoardsQaTests.opt(d, "Don't"), BoardsQaTests.opt(d, "No")));
+                    return id >= 0 ? BoardsQaTests.pick(d, id) : null;
+                }), 3, null);
+        System.out.println("  Propaganda payments asked: " + pays[0]);
     }
 }

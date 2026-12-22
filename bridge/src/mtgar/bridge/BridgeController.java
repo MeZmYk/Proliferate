@@ -1668,6 +1668,21 @@ public class BridgeController extends PlayerControllerHuman {
     /** Forge asks: "which creatures attack, and whom?" */
     @Override
     public void declareAttackers(Player attacker, Combat combat) {
+        // 0.3.3 (hunt variants B: in Team battle Mogg Flunkies attacking alone was accepted, Forge refused the team's attack
+        // and asked again, but the first try's attackers were still in combat, so every answer, "no attacks" too, was
+        // refused for good): this player's attackers from an earlier try are taken out first, and the reason is shown
+        String lastRefused = null;
+        try {
+            List<Card> before = new ArrayList<>();
+            for (Card c : combat.getAttackers()) if (c.getController() == attacker) before.add(c);
+            if (!before.isEmpty()) {
+                lastRefused = teamAttackWhy(combat, before);
+                for (Card c : before) combat.removeFromCombat(c);
+                combat.initConstraints();
+            }
+        } catch (RuntimeException e) {
+            // only a repair
+        }
         List<Card> creatures = new ArrayList<>();
         List<GameEntity> defenders = new ArrayList<>();
         Decider.Options options = new Decider.Options();
@@ -1736,7 +1751,7 @@ public class BridgeController extends PlayerControllerHuman {
         JsonObject why = new JsonObject();   // why we ask (smart-stops clients show it like a priority stop)
         why.addProperty("stop", "Declare attackers (your turn): you have creatures that can attack");
 
-        String error = null;
+        String error = lastRefused;
         while (true) {
             String prompt = "Declare attackers (choose none to not attack)." + (error == null ? "" : " Last try was invalid: " + error);
             List<Integer> chosen = decider.ask("attack", prompt, options, 0, options.size(), false, why);
@@ -1748,6 +1763,9 @@ public class BridgeController extends PlayerControllerHuman {
                 combat.addAttacker(c, defenders.get(id));
                 added.add(c);
             }
+            // 0.3.3 (hunt variants B): in Team battle what an ally can't fix is refused at once (Master of Cruelties attacking
+            // with another of your creatures); "can't attack alone" is left to the team's check (the ally may attack too)
+            if (error == null && !player.getAllies().isEmpty()) error = ownAttackRestriction(combat, added);
             if (error == null && !attackLegalForMe(combat, added)) {   // e.g. a creature that must attack
                 // 0.3.3 (combat audit #8: Crawlspace with three attackers only said "a requirement or restriction is broken", and
                 // a goaded creature that WAS attacking was called the problem): an attack limit is named first
@@ -1765,6 +1783,52 @@ public class BridgeController extends PlayerControllerHuman {
                 return;
             }
         }
+    }
+
+    /** 0.3.3 (hunt variants B): why the team's attack was refused, by this player's creatures' restrictions where one is broken. */
+    private static String teamAttackWhy(Combat combat, List<Card> mine) {
+        try {
+            Map<Card, GameEntity> all = new java.util.HashMap<>();
+            for (Card c : combat.getAttackers()) all.put(c, combat.getDefenderByAttacker(c));
+            Map<Card, forge.game.combat.AttackRestriction> rs = combat.getAttackConstraints().getRestrictions();
+            for (Card c : mine) {
+                forge.game.combat.AttackRestriction r = rs.get(c);
+                if (r == null) continue;
+                for (forge.game.combat.AttackRestrictionType t : r.getViolation(all)) {
+                    String w = restrictionWords(c, t);
+                    if (w != null) return w;
+                }
+            }
+        } catch (RuntimeException e) {
+            // only words
+        }
+        return "the team's attack as a whole wasn't legal (a requirement or restriction is broken); choose again";
+    }
+
+    private static String restrictionWords(Card c, forge.game.combat.AttackRestrictionType t) {
+        return switch (t) {
+            case ONLY_ALONE -> c.getName() + " can only attack alone";
+            case NOT_ALONE -> c.getName() + " can't attack alone";
+            case NEED_TWO_OTHERS -> c.getName() + " can attack only with at least two other creatures";
+            case NEED_GREATER_POWER -> c.getName() + " can attack only with a creature with greater power";
+            case NEED_BLACK_OR_GREEN -> c.getName() + " can attack only with a black or green creature";
+            case NEVER -> c.getName() + " can't attack";
+        };
+    }
+
+    /** 0.3.3 (hunt variants B): a restriction your own attack breaks whatever the ally does ("can only attack alone"). */
+    private static String ownAttackRestriction(Combat combat, List<Card> added) {
+        if (added.size() < 2) return null;
+        try {
+            Map<Card, forge.game.combat.AttackRestriction> rs = combat.getAttackConstraints().getRestrictions();
+            for (Card c : added) {
+                forge.game.combat.AttackRestriction r = rs.get(c);
+                if (r != null && r.getTypes().contains(forge.game.combat.AttackRestrictionType.ONLY_ALONE)) return c.getName() + " can only attack alone";
+            }
+        } catch (RuntimeException e) {
+            // the team's check still runs
+        }
+        return null;
     }
 
     private int attackAskTurn = -1, attackAskCount = 0;
@@ -1841,7 +1905,8 @@ public class BridgeController extends PlayerControllerHuman {
         // 0.3.3 (hunt variants #1: in Team battle one Grizzly Bears blocking a menace attacker froze the game): Forge asks the
         // team again when the team's block is illegal. This player's earlier blocks are taken back first (the creature that
         // already blocked was offered nothing, so the same illegal block came back for ever), and the reason is shown.
-        String teamRefused = null;
+        String teamRefused = teamBlockWhy;   // hunt variants A: the team's blocks were taken back at Forge's notice
+        teamBlockWhy = null;
         try {
             boolean had = false;
             for (Card b : defender.getCreaturesInPlay()) if (combat.isBlocking(b)) { had = true; break; }
@@ -1887,6 +1952,10 @@ public class BridgeController extends PlayerControllerHuman {
         if (decider.hasConceded()) return;  // out of the game (QA #7)
 
         String error = teamRefused;
+        // 0.3.3 (hunt variants A, Odric): a team block already illegal before this answer (another member's block) is not
+        // this answer's fault: it is left to Forge's team check, which takes the team's blocks back (notifyOfValue)
+        String teamBefore = null;
+        try { if (!defender.getAllies().isEmpty()) teamBefore = CombatUtil.validateTeamBlock(combat, defender); } catch (RuntimeException e) { /* none */ }
         while (true) {
             String prompt = "Declare blockers (choose none to not block)." + (error == null ? "" : " Last try was invalid: " + error)
                     + (mustBlock.isEmpty() ? "" : " Must block if able: " + String.join(", ", mustBlock.stream().map(Card::getName).toList()) + ".");   // R15 boards-c
@@ -1907,7 +1976,10 @@ public class BridgeController extends PlayerControllerHuman {
             // 0.3.3 (hunt variants #1): the team's block as a whole (menace: one blocker isn't enough) when no teammate can
             // still add a blocker to complete it
             if (error == null && !teammateCanBlock(combat, defender)) {
-                try { error = CombatUtil.validateTeamBlock(combat, defender); } catch (RuntimeException e) { /* Forge checks it */ }
+                try {
+                    String team = CombatUtil.validateTeamBlock(combat, defender);
+                    if (team != null && !team.equals(teamBefore)) error = team;
+                } catch (RuntimeException e) { /* Forge checks it */ }
             }
             if (error == null) return;
             if (decider.hasConceded()) {   // conceded at this very question: no blocks of theirs are left behind
@@ -1916,6 +1988,44 @@ public class BridgeController extends PlayerControllerHuman {
             }
             for (int id : added) combat.removeBlockAssignment(attackers.get(id), blockers.get(id));
         }
+    }
+
+    /**
+     * 0.3.3 (hunt variants A: a menace block by your only creature still froze while the AI ally had a creature that could
+     * block: Forge asks a player again only if they have a free blocker, so the illegal block stayed for ever): Forge tells
+     * each defender "the team's block isn't legal" before asking again. At that notice (and only that one: no spell, no
+     * target, the declare blockers step, the very text of CombatUtil.validateTeamBlock) the whole defending team's blocks are
+     * taken back, once, and the reason is kept for the next block question of everyone notified.
+     */
+    @Override
+    public void notifyOfValue(SpellAbility sa, forge.game.GameObject target, String value) {
+        if (sa == null && target == null && value != null && teamBlockRefused(value)) return;
+        super.notifyOfValue(sa, target, value);
+    }
+
+    private volatile String teamBlockWhy = null;
+    private static final Map<forge.game.Game, String> TEAM_BLOCK_CLEARED = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private boolean teamBlockRefused(String value) {
+        try {
+            forge.game.Game g = getGame();
+            Combat combat = g == null ? null : g.getCombat();
+            if (combat == null || g.getPhaseHandler().getPhase() != forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS) return false;
+            for (Player q : g.getPlayers()) {
+                if (!combat.isPlayerAttacked(q) || q.getSharedTeam().size() < 2) continue;
+                if (!value.equals(CombatUtil.validateTeamBlock(combat, q))) continue;
+                for (Player t : q.getSharedTeam())
+                    for (Card b : new ArrayList<>(combat.getAllBlockers())) if (b.getController() == t) combat.undoBlockingAssignment(b);
+                TEAM_BLOCK_CLEARED.put(g, g.getPhaseHandler().getTurn() + "|" + value);
+                teamBlockWhy = value;
+                return true;
+            }
+            // the same notice to a second member of the team: the blocks are already taken back; keep the reason
+            if ((g.getPhaseHandler().getTurn() + "|" + value).equals(TEAM_BLOCK_CLEARED.get(g))) { teamBlockWhy = value; return true; }
+        } catch (RuntimeException e) {
+            // not ours: Forge's own message
+        }
+        return false;
     }
 
     /** A teammate of defender (not defender) has a creature that could still block one of the attackers. */
