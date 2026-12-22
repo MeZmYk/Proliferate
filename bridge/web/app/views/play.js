@@ -544,7 +544,7 @@ export async function render(view, params = {}) {
     setYouMode('paste');
     youEd.setText(text);
     await youEd.check();
-    $('#youNote').innerHTML = `<div class="notice warn" data-nocmd-note>${icon('crown')}<div><b>${esc(deckTitle(file))} has no commander.</b> ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'An' : 'A'} ${esc(fullLabel(st.format))} game needs one: pick it in the Commander box under the list above, then press Start. To keep the choice, open the deck in the Deck Lab, pick it there and Save.</div></div>`;
+    $('#youNote').innerHTML = `<div class="notice warn" data-nocmd-note>${icon('crown')}<div><b>${esc(deckTitle(file))} has no commander.</b> ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'An' : 'A'} ${esc(fullLabel(st.format))} game needs one: pick it in the Commander box under the list above, then press Start. To keep the choice for later, pick it in the Deck Lab and Save there.</div></div>`;
     youEd.focus && youEd.focus();
   }
 
@@ -780,6 +780,8 @@ export async function render(view, params = {}) {
   setFormat(st.format);
   // 2026-12-18: Home's quick start with a deck that has no commander comes here (?pickcmd=1): open the Commander box
   if (params.pickcmd === '1' && st.youMode === 'mine' && st.file && st.format !== 'constructed') needCommander(st.file).catch(() => {});
+  // 0.3.3: Home's quick start with a deck that breaks the rules comes here (?check=1): say why no game started
+  else if (params.check === '1') $('#youNote').innerHTML = `<div class="notice warn">${icon('warn')}<div>This deck is not a legal Commander deck. Press Start to see why, and play it anyway if you like.</div></div>`;
   // 2026-12-18 QA m3: when the Rivals + Options column is taller than Your deck (1366 x 768, Team battle, More options),
   // the deck grid stopped at its window-based height, cut mid-tile, above a large empty band in the panel. It now grows
   // into that band (never past its own content); otherwise the CSS height stays as it was.

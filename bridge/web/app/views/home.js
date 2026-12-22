@@ -134,16 +134,20 @@ export async function render(view) {
       // opens on it and its Start asks which format (views/play.js otherFormatOk)
       if (last.file || last.text) {
         let r = null;
-        try { const text = last.file ? (await api.deckFile(last.file)).text : last.text; r = text ? await api.check(text, 'commander', []) : null; } catch { r = null; }
+        try { const text = last.file ? (await api.deckFile(last.file)).text : last.text; r = text ? await api.check(text, 'commander', last.file ? [] : last.commanders || []) : null; } catch { r = null; }   // 0.3.3: with the picked commander
         if (likelyFormat(r)) { openSetup(last); return; }
+        // 0.3.3 (hunt): a deck that breaks the rules started here without a word; Play setup asks first, as for any deck
+        if (r && r.legality && r.ok && !(r.banned || []).length) { openSetup(last, '?check=1'); return; }
       }
       const deck = last.file ? { file: last.file } : last.precon ? { precon: last.precon } : { text: last.text, commanders: last.commanders || [] };   // 0.3.3: the picked commander
+      const lobby = loadLobby() || {};
       const r = await startGame({
         format: 'commander',
         you: { name: 'You', deck },
         // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
-        opponents: AI_NAMES.slice(0, quickRivals(last)).map(name => ({ name, deck: { random: true } })),
-        seed: null, strongAi: false,
+        // 0.3.3: the AI difficulty and personalities picked in Play setup count here too
+        opponents: AI_NAMES.slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
+        seed: null, strongAi: !!lobby.strongAi,
       });
       if (r) pushRecent(last);
     } catch (e) {
@@ -225,18 +229,19 @@ export async function render(view) {
 const quickRivals = () => 3;
 
 /** 2026-12-18 final QA (P-1): open Play setup (Commander, as always) on the last deck; its Start asks about the format. */
-function openSetup(last) {
+function openSetup(last, query = '') {
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
   else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
   lobby.practice = false;
   saveLobby(lobby);
-  location.hash = '#/play';
+  location.hash = '#/play' + query;
 }
 
 /** 2026-12-18 owner: the last deck has no commander: say so and open Play setup on it with the Commander box. */
 function noCommander(last) {
-  toast(`${last.name || 'This deck'} has no commander, so it cannot start a Commander game. Pick its commander in Play setup.`, 'bad', 8000);
+  // 0.3.3 (hunt): the notice lay over Start for 8 seconds. Play setup's own note says it for a deck file (?pickcmd=1)
+  if (!last.file) toast(`Pick a commander for ${last.name || 'this deck'} first.`, 'bad', 3500);
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
   else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
