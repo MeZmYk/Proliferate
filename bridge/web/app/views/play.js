@@ -544,7 +544,7 @@ export async function render(view, params = {}) {
     setYouMode('paste');
     youEd.setText(text);
     await youEd.check();
-    $('#youNote').innerHTML = `<div class="notice warn" data-nocmd-note>${icon('crown')}<div><b>${esc(deckTitle(file))} has no commander.</b> A ${esc(fullLabel(st.format))} game needs one: pick it in the Commander box under the list above, then press Start. To keep the choice, open the deck in the Deck Lab, pick it there and Save.</div></div>`;
+    $('#youNote').innerHTML = `<div class="notice warn" data-nocmd-note>${icon('crown')}<div><b>${esc(deckTitle(file))} has no commander.</b> ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'An' : 'A'} ${esc(fullLabel(st.format))} game needs one: pick it in the Commander box under the list above, then press Start. To keep the choice, open the deck in the Deck Lab, pick it there and Save.</div></div>`;
     youEd.focus && youEd.focus();
   }
 

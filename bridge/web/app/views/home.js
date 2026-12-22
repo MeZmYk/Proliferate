@@ -265,7 +265,7 @@ export function resumeButton(g, size = '') {
 export async function confirmReplaceDraft() {
   const draft = loadDraft();
   if (!draft || !String(draft.text || '').trim()) return true;
-  const picks = ['commander', 'brawl', 'brawl100'].includes(draft.format) && (draft.commanders || []).length;
+  const picks = ['commander', 'brawl', 'brawl100', 'oathbreaker'].includes(draft.format) && (draft.commanders || []).length;
   const text = picks ? markCommanders(draft.text, draft.commanders) : draft.text;
   const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
   if (draft.file) {

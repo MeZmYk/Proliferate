@@ -183,7 +183,7 @@ export async function render(view, params) {
   // Save wrote the list without it and the deck file had no commander (its tile showed a letter, Play could not start
   // it as Commander). The pick is now written into the list itself (*CMDR* on its line) before Save / Play this deck.
   const keepPicks = () => {
-    if (!['commander', 'brawl', 'brawl100'].includes(state.format) || !(ed.commanders || []).length) return ed.text();
+    if (!hasCommander(state.format) || !(ed.commanders || []).length) return ed.text();
     // 0.3.3: the server's check of this exact text, when there is one (see markCommanders)
     const marked = markCommanders(ed.text(), ed.commanders, ed.result && ed.checkedText === ed.text() ? ed.result.lines : null);
     if (marked !== ed.text()) { ed.setText(marked, ed.commanders); ed.check(); persist(); }
