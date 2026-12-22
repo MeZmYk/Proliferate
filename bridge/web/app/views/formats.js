@@ -83,7 +83,7 @@ export async function mountVariantOptions(box, st, { names, onChange }) {
       ${v === 'archenemy' ? `<div class="opt-line"><label class="opt-label" for="aeSel">Archenemy</label>
         <select id="aeSel">${seats.map((n, i) => `<option value="${i}" ${i === (st.archenemySeat || 0) ? 'selected' : ''}>${esc(i === 0 ? 'You' : n)}</option>`).join('')}</select>
         <label class="opt-label" for="schemeSel">Schemes</label><select id="schemeSel" style="max-width:220px">${opt(cat.schemeDecks || [], st.schemeDeck || 'random')}</select></div>
-        <p class="small dim opt-help">The Archenemy starts at 40 life (Forge adds the Commander +20 with Commander decks) and sets a scheme in motion at the start of each of their turns. Everyone else is one team.</p>` : ''}
+        <p class="small dim opt-help">The Archenemy starts at 40 life (Forge adds the Commander +20 with Commander decks; a starting life chosen under More options applies to everyone, the Archenemy too) and sets a scheme in motion at the start of each of their turns. Everyone else is one team.</p>` : ''}
       ${v === 'team' ? `<p class="small dim opt-help">Two-Headed Giant: you and <b>${esc(seats[1] || 'your ally')}</b> (AI) against <b>${esc(seats.slice(2).join(' and ') || 'two AI rivals')}</b>. Each team shares one life total (30, or 60 with Commander decks) and takes its turns together. Needs 3 AI seats; Commander or Constructed decks.</p>` : ''}`;
     box.querySelectorAll('[data-variant]').forEach(b => b.onclick = () => { st.variant = b.dataset.variant; draw(); onChange(); });
     const ps = box.querySelector('#planarSel'); if (ps) ps.onchange = () => { st.planarDeck = ps.value; onChange(); };

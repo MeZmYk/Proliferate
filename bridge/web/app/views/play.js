@@ -68,9 +68,11 @@ export async function render(view, params = {}) {
     file: saved.file || null,
     precon: saved.precon || null,
     text: saved.text || '',
+    // 0.3.3 (formats audit #11): the commander picked for a pasted list comes back with it (it "had no commander" next visit)
+    textCommanders: Array.isArray(saved.textCommanders) ? saved.textCommanders.filter(x => typeof x === 'string') : [],
     oppCount: saved.oppCount || (saved.format === 'constructed' ? 1 : 3),
     opps: saved.opps || [],
-    seed: saved.seed ?? '',
+    seed: '',   // 0.3.3 (formats audit #11): a seed is for one setup (it stayed, so every later game had the same shuffles)
     strongAi: !!saved.strongAi,
     // R10 value pack: AI personality per rival, starting life, AI mulligans, bracket-matched random decks
     styles: Array.isArray(saved.styles) ? saved.styles.slice(0, 3) : [],
@@ -200,7 +202,7 @@ export async function render(view, params = {}) {
   const oppEds = [];
   let booted = false;
   let practice = null;   // R10 goldfish: views/play-practice.js
-  const persist = () => saveLobby({ ...st, text: youEd.text(), opps: st.opps.map((o, i) => ({ ...o, text: oppEds[i] ? oppEds[i].text() : o.text })) });
+  const persist = () => saveLobby({ ...st, text: youEd.text(), textCommanders: [...(youEd.commanders || [])], opps: st.opps.map((o, i) => ({ ...o, text: oppEds[i] ? oppEds[i].text() : o.text })) });
 
   // ---------------------------------------------------------------- your deck
   let myFiles = (data.mine || []).filter(isDeckFile);
@@ -230,7 +232,7 @@ export async function render(view, params = {}) {
   // 2026-12-18 final QA (P-5): a pasted list is kept with the lobby as it changes (the Paste tab was remembered with an
   // empty box: the list was saved only when something else was changed, e.g. not after the pick-commander flow)
   const youEd = makeDeckEditor(view.querySelector('[data-pane="paste"]'), { format: fmt, rows: 14, label: 'Your deck list', onResult: () => { summary(); if (booted) persist(); } });
-  youEd.setText(st.text);
+  youEd.setText(st.text, st.textCommanders);
   if (st.text) youEd.check();
   const preconPane = view.querySelector('[data-pane="precon"]');
   preconPane.innerHTML = `<div class="deck-filters">${colourFilter()}</div><div class="precon-list"></div>`;
@@ -610,7 +612,7 @@ export async function render(view, params = {}) {
       if (generatesDecks(st.format)) {
         let r = null;
         try { const f = await api.deckFile('precon:' + st.precon); if (f && !f.error && f.text) r = await api.check(f.text, st.format, []); } catch { /* no check */ }
-        if (r && r.ok) await legalOk(r, st.precon, true);
+        if (r && r.ok) { bannedOk(r, st.precon); await legalOk(r, st.precon, true); }   // 0.3.3 (formats audit #11): banned first, then "Play it anyway?"
       }
       return { deck: { precon: st.precon }, name: st.precon, colors: (precons.find(p => p.name === st.precon) || {}).colors };
     }
@@ -743,7 +745,7 @@ export async function render(view, params = {}) {
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded
       const started = await startGame(body);
       if (!started) { gameState().then(showGame); return; }   // the player kept the running game
-      pushRecent({ file: you.deck.file, precon: you.deck.precon, text: you.text, name: you.name, format: st.format, commander: you.commander, colors: you.colors });
+      pushRecent({ file: you.deck.file, precon: you.deck.precon, text: you.text, commanders: you.deck.commanders || undefined, name: you.name, format: st.format, commander: you.commander, colors: you.colors });   // 0.3.3: + commanders
     } catch (e) {
       err.textContent = e.message;
       errSig = setupSig();   // R15 live-modes

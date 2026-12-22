@@ -137,7 +137,7 @@ export async function render(view) {
         try { const text = last.file ? (await api.deckFile(last.file)).text : last.text; r = text ? await api.check(text, 'commander', []) : null; } catch { r = null; }
         if (likelyFormat(r)) { openSetup(last); return; }
       }
-      const deck = last.file ? { file: last.file } : last.precon ? { precon: last.precon } : { text: last.text };
+      const deck = last.file ? { file: last.file } : last.precon ? { precon: last.precon } : { text: last.text, commanders: last.commanders || [] };   // 0.3.3: the picked commander
       const r = await startGame({
         format: 'commander',
         you: { name: 'You', deck },
@@ -228,7 +228,7 @@ const quickRivals = () => 3;
 function openSetup(last) {
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
-  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text });
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
   lobby.practice = false;
   saveLobby(lobby);
   location.hash = '#/play';
@@ -239,7 +239,7 @@ function noCommander(last) {
   toast(`${last.name || 'This deck'} has no commander, so it cannot start a Commander game. Pick its commander in Play setup.`, 'bad', 8000);
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
-  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text });
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
   lobby.practice = false;
   saveLobby(lobby);
   location.hash = '#/play?pickcmd=1';
