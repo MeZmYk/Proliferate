@@ -5,6 +5,8 @@
 #   smoke  (macos-15 = Apple silicon, macos-15-intel = Intel): tools/mac/smoke.sh, the end-user paths:
 #          the app starts, serves its pages (checked in headless Chrome), the Deck Lab bracket check, a game against
 #          1 AI, the app window opened like a user opens the app, and Quit.
+#   result: says in one line how all of it went, and ends the run red when anything failed. Failed tests don't stop the
+#          packaging and the smoke test, but their .dmg is called ...-mac-TESTS-FAILED and the run is never green.
 # Short run (2026-12-22): started by hand with names of tests in "only", it builds what they need, runs just those (once, no
 #   second try) and is red when one fails or does not exist. It makes no .dmg, so release.yml can't take it for a full run.
 # Publishes nothing: the .dmg is only an artifact of the run. Signing: off unless the MAC_* secrets below exist
@@ -36,6 +38,9 @@ jobs:
     timeout-minutes: 150
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      tests: ${{ steps.tests.outputs.tests }}   # passed | failed; empty = they never began
+      names: ${{ steps.tests.outputs.names }}
+      package: ${{ steps.package.outcome }}
     steps:
       - name: Get the source
         uses: actions/checkout@v4
@@ -109,24 +114,43 @@ jobs:
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
 
       - name: Build the bridge, pack the cards, run the rules test suite (on macOS)
+        id: tests
         if: ${{ inputs.only == '' }}
         run: |
+          # Failed tests don't stop this job: the app is still packaged and tried (its .dmg is then called TESTS-FAILED), and the
+          # job "result" ends the run red. Only when the tests never began (compiling or packing failed) it stops here.
           set +e
           java bridge/Launcher.java test 2>&1 | tee live-tests.txt
           code=${PIPESTATUS[0]}
-          if [ $code != 0 ]; then
+          if ! grep -qE '^(PASS|FAIL) ' live-tests.txt; then echo "The tests did not start (exit code $code)"; exit 1; fi
+          still=""; skipped=0
+          failed=$(sed -n 's/^FAILED TESTS: //p' live-tests.txt | tail -1 | tr -cd 'A-Za-z0-9_ ')
+          if [ -n "$failed" ]; then
             # networkVsAi and friends can clash over ports on a busy machine: run the failed ones once more, alone
-            failed=$(grep -oE '^FAIL [A-Za-z0-9_]+' live-tests.txt | awk '{print $2}' | tr '\n' ' ')
             echo "Retrying: $failed"
             java bridge/Launcher.java test $failed 2>&1 | tee retry-tests.txt
-            # tests built on the owner's own deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
-            real=$(grep -E '^FAIL ' retry-tests.txt | grep -v 'my-decks/firesong-v6b.txt exists' || true)
-            skipped=$(grep -cE '^FAIL .*my-decks/firesong-v6b.txt exists' retry-tests.txt || true)
-            if [ -n "$real" ]; then echo "Still failing:"; echo "$real"; exit 1; fi
-            echo "All rules tests passed on macOS, except $skipped that need the owner's own deck (my-decks/firesong-v6b.txt): skipped on CI"
+            for t in $failed; do
+              if grep -qE "^PASS $t( |$)" retry-tests.txt; then continue; fi
+              # tests built on the owner's own deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
+              if grep -qE "^FAIL $t:.*my-decks/firesong-v6b.txt exists" retry-tests.txt; then skipped=$((skipped + 1)); else still="$still $t"; fi
+            done
           fi
+          # the count line comes last: without it, or with a red end and no names, not everything was tested
+          if ! grep -qE '^(ALL LIVE TESTS PASSED|[0-9]+ LIVE TEST\(S\) FAILED)' live-tests.txt; then still="$still the-tests-ended-half-way"
+          elif [ $code != 0 ] && [ -z "$failed" ]; then still="$still unnamed-exit-code-$code"; fi
           jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
-          java -cp "bridge/build:$jar" mtgar.bridge.UpdateTests
+          java -cp "bridge/build:$jar" mtgar.bridge.UpdateTests 2>&1 | tee update-tests.txt
+          if [ ${PIPESTATUS[0]} != 0 ]; then still="$still UpdateTests"; fi
+          if [ -n "$still" ]; then
+            echo "Still failing:$still"
+            grep -hE '^FAIL ' retry-tests.txt update-tests.txt 2>/dev/null | grep -v 'my-decks/firesong-v6b.txt exists'
+            echo "tests=failed" >> "$GITHUB_OUTPUT"
+          else
+            echo "All rules tests passed on macOS, except $skipped that need the owner's own deck (my-decks/firesong-v6b.txt): skipped on CI"
+            echo "tests=passed" >> "$GITHUB_OUTPUT"
+          fi
+          echo "names=${still# }" >> "$GITHUB_OUTPUT"
+          exit 0
 
       - name: Short run, only the named tests
         if: ${{ inputs.only != '' }}
@@ -148,18 +172,24 @@ jobs:
           exit $code
 
       - name: Package the Mac app (tools/package-mac.sh)
+        id: package
         if: ${{ inputs.only == '' }}
         env:
           JDK_ARM64: ${{ steps.jdk.outputs.path }}
           JDK_X64: ${{ steps.jdk-x64.outputs.path }}
-        run: bash tools/package-mac.sh
+          TESTS: ${{ steps.tests.outputs.tests }}
+        run: |
+          bash tools/package-mac.sh
+          # the file says it too, so make-release.ps1 can't find it under the name of a good one
+          if [ "$TESTS" != passed ]; then mv "dist/Proliferate-$VERSION-mac.dmg" "dist/Proliferate-$VERSION-mac-TESTS-FAILED.dmg"; fi
 
       - name: Upload the disk image
         if: ${{ inputs.only == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Proliferate-${{ env.VERSION }}-mac
-          path: dist/Proliferate-${{ env.VERSION }}-mac.dmg
+          name: Proliferate-${{ env.VERSION }}-mac${{ steps.tests.outputs.tests != 'passed' && '-TESTS-FAILED' || '' }}
+          path: dist/Proliferate-${{ env.VERSION }}-mac${{ steps.tests.outputs.tests != 'passed' && '-TESTS-FAILED' || '' }}.dmg
+          if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
@@ -171,6 +201,7 @@ jobs:
           path: |
             live-tests.txt
             retry-tests.txt
+            update-tests.txt
           retention-days: 14
 
   smoke:
@@ -183,6 +214,9 @@ jobs:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 110
+    outputs:   # each of the two machines fills in its own line
+      arm64: ${{ steps.said.outputs.arm64 }}
+      intel: ${{ steps.said.outputs.intel }}
     steps:
       - name: Get the source (for the smoke scripts)
         uses: actions/checkout@v4
@@ -190,7 +224,7 @@ jobs:
       - name: Get the disk image
         uses: actions/download-artifact@v4
         with:
-          name: Proliferate-${{ needs.build.outputs.version }}-mac
+          name: Proliferate-${{ needs.build.outputs.version }}-mac${{ needs.build.outputs.tests != 'passed' && '-TESTS-FAILED' || '' }}
           path: dmg
 
       - uses: actions/setup-node@v4
@@ -209,9 +243,21 @@ jobs:
           ls "/Applications/Google Chrome.app/Contents/MacOS/" || true
 
       - name: End-user test (tools/mac/smoke.sh)
+        id: smoke
         env:
           PW_DIR: ${{ runner.temp }}/pw
-        run: bash tools/mac/smoke.sh "dmg/Proliferate-${{ needs.build.outputs.version }}-mac.dmg" smoke-out
+          DMG: dmg/Proliferate-${{ needs.build.outputs.version }}-mac.dmg
+        run: |
+          if [ ! -f "$DMG" ]; then mv "${DMG%.dmg}-TESTS-FAILED.dmg" "$DMG"; fi   # smoke.sh reads the version from the name
+          bash tools/mac/smoke.sh "$DMG" smoke-out
+
+      - name: Note the outcome for the summary
+        id: said
+        if: always()
+        env:
+          MACHINE: ${{ matrix.runner == 'macos-15-intel' && 'intel' || 'arm64' }}
+          OUTCOME: ${{ steps.smoke.outcome }}
+        run: echo "$MACHINE=$OUTCOME" >> "$GITHUB_OUTPUT"
 
       - name: Upload screenshots and logs
         if: always()
@@ -220,3 +266,28 @@ jobs:
           name: smoke-${{ matrix.runner }}
           path: smoke-out
           retention-days: 14
+
+  result:
+    needs: [build, smoke]
+    if: ${{ !cancelled() && inputs.only == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: How the run went
+        env:
+          BUILD: ${{ needs.build.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          TESTS: ${{ needs.build.outputs.tests }}
+          NAMES: ${{ needs.build.outputs.names }}
+          PACKAGE: ${{ needs.build.outputs.package }}
+          ARM64: ${{ needs.smoke.outputs.arm64 }}
+          INTEL: ${{ needs.smoke.outputs.intel }}
+        run: |
+          word() { case "$1" in success) echo "$2" ;; failure) echo FAILED ;; *) echo "not run" ;; esac; }
+          case "$TESTS" in passed) tests=passed ;; failed) tests="FAILED ($NAMES)" ;; *) tests="not finished" ;; esac
+          line="rules tests: $tests; package: $(word "$PACKAGE" built); smoke arm64: $(word "$ARM64" passed); smoke Intel: $(word "$INTEL" passed)"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$BUILD" = success ] && [ "$SMOKE" = success ] && [ "$TESTS" = passed ]; then exit 0; fi
+          echo "This run is red (jobs: build $BUILD, smoke $SMOKE). Its .dmg is not for a release."
+          exit 1
