@@ -136,7 +136,21 @@ export async function render(view, params) {
   const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', touchRows: true, onResult: () => booted && onEditor() });   // R29 screens: card rows on a phone
   ed.setText(draft.text, draft.commanders || []);
 
-  const persist = debounce(() => saveDraft({ ...draft, name: $('#deckName').value.trim() || 'Untitled deck', text: ed.text(), format: state.format, commanders: ed.commanders }), 400);
+  // 0.3.3 (hunt): the autosave, and a slow list check, also ran after the Lab was left, and wrote this deck over the draft
+  // opened next. Nothing is saved after leaving; an edit still waiting is saved on the way out, only over its own draft.
+  let alive = true, saveTimer = 0, seen = JSON.stringify(loadDraft());
+  const saveNow = () => {
+    clearTimeout(saveTimer); saveTimer = 0;
+    const d = { ...draft, name: $('#deckName').value.trim() || 'Untitled deck', text: ed.text(), format: state.format, commanders: ed.commanders };
+    saveDraft(d);
+    seen = JSON.stringify(d);
+  };
+  const persist = () => { if (!alive) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
+  cleanupsForever.push(() => {
+    if (saveTimer && JSON.stringify(loadDraft()) === seen) saveNow();
+    clearTimeout(saveTimer);
+    alive = false;
+  });
   $('#deckName').addEventListener('input', persist);
   // R19 finish (#8): a long deck name ("Animated Army [BLC] [2024]") was cut off mid-word beside the format buttons. It
   // shrinks to fit (26 px down to 17 px); a name that fits at no size keeps 21 px and ends with "…" (app.css). The full
@@ -214,7 +228,7 @@ export async function render(view, params) {
       fitName();   // R19 finish (#8)
       drawCrumb();
       persist();
-      if (ed.result) setDeckMeta(file, cmdMeta({ cards: ed.result.cards, colors: overview.identity }, ed.result));
+      if (ed.result && ed.fresh()) setDeckMeta(file, cmdMeta({ cards: deckCount(ed.result), colors: identityOf(ed.result).join('') }, ed.result));
     }
   }
   $('#share').onclick = () => Promise.all([import('../common/share.js'), markedList()]).then(([x, c]) => x.shareDeck($('#deckName').value.trim() || draft.name, c.text));   // R21 connect; 0.3.3: with the picked commander
@@ -326,7 +340,11 @@ export async function render(view, params) {
     const res = await lookupMany(names, (done, total, map) => { overview.done = done; overview.cards = map; redraw(); });
     if (my !== lookupSeq) return;
     overview.cards = res.cards; overview.error = res.error; overview.loading = false;
-    if (draft.file) setDeckMeta(draft.file, cmdMeta({ cards: r.cards, colors: identityOf(r).join('') }, r));
+    // 0.3.3 (hunt): the tile on Home and in the Library shows the saved deck, so unsaved edits must not change it
+    // (a commander picked in the box counts only once it is written in the file)
+    const file = draft.file;
+    if (file) fileHolds(file, hasCommander(state.format) ? markCommanders(ed.text(), ed.commanders, r.lines) : ed.text())
+      .then(same => { if (same && my === lookupSeq && draft.file === file) setDeckMeta(file, cmdMeta({ cards: deckCount(r), colors: identityOf(r).join('') }, r)); });
     if (tab === 'overview') renderOverview($('#tabBody'));
   }
 
@@ -379,6 +397,7 @@ export async function render(view, params) {
   cleanupsForever.push(() => window.removeEventListener('insights-changed', onInsights));
 
   function onEditor() {
+    if (!alive) return;   // 0.3.3: a check that answers after the Lab was left
     persist();
     askConsent();
     if (ed.fresh() && ed.result !== onEditor.last) {
