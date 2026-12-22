@@ -205,6 +205,8 @@ public final class ViewJson {
                 // a player's name, or a planeswalker/battle as "Name (id)"; attackingId for the card defenders
                 aj.addProperty("attacking", defender instanceof Player dp ? dp.getName() : String.valueOf(defender));
                 if (defender instanceof Card dc) aj.addProperty("attackingId", dc.getId());
+                // 0.3.3 (hunt batch 2 #21): a battle's attack is on its protector, not its controller (the board the table turns to)
+                if (defender instanceof Card dc && dc.isBattle() && SmartStops.attackedPlayer(dc) != null) aj.addProperty("defendingPlayer", SmartStops.attackedPlayer(dc).getName());
                 // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12): what its damage to you comes to
                 if (defender == viewer) try { if (damage == null) damage = new CombatDamage(game); damage.addTo(aj, a, viewer); } catch (RuntimeException e) { /* the table counts its power */ }
                 aj.add("blockedBy", cards(combat.getBlockers(a), pv));
