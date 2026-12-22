@@ -370,7 +370,10 @@ function scanList(lines) {
       return;
     }
     let category = IMP_CATEGORY.test(line);
-    if (line.startsWith('#') || (line.startsWith('//') && !IMP_HEADER.test(line) && !category)) return;
+    if (line.startsWith('#') || (line.startsWith('//') && !IMP_HEADER.test(line) && !category)) {
+      if (line.startsWith('//') && sec === 'commander' && cmdCards) sec = 'main';   // 0.3.3: "// Ramp" ends the Commander section (as DeckImport)
+      return;
+    }
     if (/^name /i.test(line) || /^about$/i.test(line)) return;
     if (IMP_DIVIDER.test(line) || IMP_URL.test(line) || line.startsWith('<')) return;   // (an MTGO .dek XML line is left alone)
     if (!category) category = IMP_GROUP.test(line) && !IMP_HEADER.test(line);
