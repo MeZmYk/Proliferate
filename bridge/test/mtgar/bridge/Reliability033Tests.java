@@ -80,6 +80,7 @@ import java.util.Map;
  *   journalsReleased   channel review: undo journals (and practice games) are dropped however a game ends
  *   offeringAffordable payment audit #11: Offering's discount counts as a way to pay
  *   undoLandColours    B-76, B-70: a public colour choice doesn't block Undo; a land with a resolved trigger says why
+ *   concedeEndsGame    E-1: conceding at an open question that ends the game (Team battle, two players) reaches the end screen
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1934,5 +1935,58 @@ final class Reliability033Tests {
         LiveTests.check(mana != null && mana.get("can").getAsBoolean(), "tapping Mana Confluence can be undone with another person at the table: " + mana);
         LiveTests.check(isle != null && isle.get("can").getAsBoolean(), "playing Thriving Isle can be undone with another person at the table: " + isle);
         LiveTests.check(turf != null && !turf.get("can").getAsBoolean() && ScriptPolicy.str(turf, "why").contains("after you played Gruul Turf"), "Gruul Turf says why it can't be taken back: " + turf);
+    }
+
+    /** Concede at the first question of one of these kinds after choosing `pick`; {result, gameOver messages, where, ms}. */
+    private static Object[] concedeAt(List<String> board, boolean team, String pick, ScriptPolicy third, String... kinds) throws Exception {
+        boolean[] cast = { false };
+        String[] at = { "never asked" };
+        int[] overs = { 0 };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (cast[0] && List.of(kinds).contains(ScriptPolicy.str(d, "kind"))) { at[0] = ScriptPolicy.str(d, "kind") + ": " + ScriptPolicy.str(d, "prompt").replace("\n", " "); return BoardsQaTests.concede(); }
+            int id = BoardsQaTests.is(d, "priority") && !cast[0] ? BoardsQaTests.opt(d, pick) : -1;
+            if (id >= 0) { cast[0] = true; return BoardsQaTests.pick(d, id); }
+            return null;
+        }) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) { if ("gameOver".equals(str(m, "type"))) overs[0]++; return super.onMessage(m); }
+        };
+        long t0 = System.currentTimeMillis();
+        JsonObject[] r = { null };
+        Throwable[] err = { null };
+        Thread g = new Thread(() -> {
+            try {
+                r[0] = team ? team(board, 40, you, null, third, null)
+                        : BoardsQaTests.play(board, 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+            } catch (Throwable e) { err[0] = e; }
+        }, "concede-test");
+        g.setDaemon(true);
+        g.start();
+        g.join(25000);   // a hung game thread must not hold the run
+        Thread.sleep(200);
+        return new Object[] { g.isAlive() ? null : r[0], overs[0], at[0], System.currentTimeMillis() - t0, err[0] };
+    }
+
+    static void concedeEndsGame() throws Exception {
+        List<String> bad = new ArrayList<>();
+        java.util.function.BiConsumer<String, Object[]> see = (what, c) -> {
+            JsonObject r = (JsonObject) c[0];
+            System.out.println("  " + what + ": conceded at [" + c[2] + "], " + (r == null ? "NO END" : "winner " + r.get("winner") + ", eliminated " + r.get("eliminated")) + ", end screens " + c[1] + ", " + c[3] + " ms" + (c[4] == null ? "" : ", " + c[4]));
+            if (r == null || timedOut(r) || c[4] != null) bad.add(what + ": the game doesn't end");
+            else if (!Integer.valueOf(1).equals(c[1])) bad.add(what + ": " + c[1] + " end screens");
+            else if (!r.toString().contains("\"player\":\"You\",\"reason\":\"Conceded\"")) bad.add(what + ": not recorded as your concession: " + r.get("eliminated"));
+            else if (((String) c[2]).equals("never asked")) bad.add(what + ": never got to the question");
+        };
+        see.accept("Team battle, Lightning Bolt's target", concedeAt(teamBoard("p0hand=Lightning Bolt", "p0battlefield=Mountain", "p1battlefield=Plains", "p2battlefield=Grizzly Bears", "p3battlefield=Swamp"), true, "Cast Lightning Bolt", null, "target"));
+        see.accept("Team battle, crewing", concedeAt(teamBoard("p0battlefield=Smuggler's Copter;Grizzly Bears;Mountain", "p1battlefield=Plains", "p2battlefield=Grizzly Bears", "p3battlefield=Swamp"), true, "Crew", null, "select", "choose"));
+        BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") && BoardsQaTests.opt(d, "Cast Hill Giant") >= 0 ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Hill Giant")) : null);
+        see.accept("Team battle, Counterspell's target", concedeAt(teamBoard("activeplayer=p2", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1battlefield=Plains", "p2hand=Hill Giant", "p2battlefield=Mountain;Mountain;Mountain;Mountain", "p3battlefield=Swamp"),
+                true, "Cast Counterspell", rival, "target", "choose", "select"));
+        see.accept("two players, Lightning Bolt's target", concedeAt(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "p0life=20", "p1life=20", "p0hand=Lightning Bolt", "p1hand=", "p0battlefield=Mountain", "p1battlefield=Grizzly Bears",
+                "p0library=Mountain;Mountain;Mountain;Mountain", "p1library=Plains;Plains;Plains;Plains"), false, "Cast Lightning Bolt", null, "target"));
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
+        // a new game starts and ends normally afterwards
+        JsonObject again = team(teamBoard("p0battlefield=Mountain", "p1battlefield=Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"), 40, new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null));
+        LiveTests.check(!timedOut(again) && again.toString().contains("Conceded"), "and the next game runs normally");
     }
 }

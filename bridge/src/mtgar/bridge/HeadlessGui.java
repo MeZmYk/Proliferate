@@ -1295,10 +1295,17 @@ public final class HeadlessGui implements InvocationHandler {
         // again") then opened the next target prompt at once, forever, until the Java stack overflowed and the game ended
         // for everyone with "internal error". Any concede at a target prompt in a game of 3+ players did it (Chain of
         // Smog's copy retarget in the R15 sweep; test concedeAtTargetPod).
-        if (done.getCount() > 0 && decider.hasConceded() && !game().isGameOver()) {
+        // 0.3.3 (E-1: in Team battle, conceding while Lightning Bolt asked for its target froze the game, no end screen): there the
+        // concession ends the game itself, so the prompt stayed open and the same loop ran with the game already over. So also
+        // when the game is over, however it ended (the cost questions that ask again loop the same way). Not at priority or
+        // the mulligan: Cancel means "undo" and "another hand" there, and an open one ends with the game.
+        boolean over = game().isGameOver();
+        if (done.getCount() > 0 && (decider.hasConceded() || over)) {
             try {
                 Input open = controller.getInputQueue().getInput();
-                if (open != null) open.selectButtonCancel();
+                boolean otherCancel = over && (open instanceof forge.gamemodes.match.input.InputPassPriority || open instanceof InputConfirmMulligan
+                        || open instanceof InputLondonMulligan);
+                if (open != null && !otherCancel) open.selectButtonCancel();
             } catch (RuntimeException e) {
                 System.err.println("[bridge] could not cancel the open input of a player who left: " + e);
             }
