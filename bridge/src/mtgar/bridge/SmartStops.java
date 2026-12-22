@@ -513,14 +513,17 @@ public final class SmartStops {
         Combat combat = game.getCombat();
         if (combat == null) return null;
         int n = 0, ally = 0, unblockedAtMe = 0;
+        CombatDamage damage = blockers ? new CombatDamage(game) : null;
         for (GameEntity d : combat.getDefenders()) {
             if (!mineOrTeam(d, player)) continue;
             boolean me = d == player || (d instanceof Card c && c.getController() == player);
             for (Card a : combat.getAttackersOf(d)) {
                 if (me) n++; else ally++;
                 // 0.3.3 (table audit): a double striker deals its damage twice
-                if (blockers && d == player && !combat.isBlocked(a))
-                    unblockedAtMe += Math.max(0, a.getNetCombatDamage()) * (a.hasDoubleStrike() ? 2 : 1);
+                // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, 10 life, Craw Wurm: "you are attacked", then 12): doubled,
+                // prevented... as Forge will deal it; infect gives poison, not life loss
+                if (blockers && d == player && !combat.isBlocked(a) && !a.isInfectDamage(player))
+                    unblockedAtMe += damage.hit(a, player, a.getNetCombatDamage()).sure() * (a.hasDoubleStrike() ? 2 : 1);
             }
         }
         String who = game.getPhaseHandler().getPlayerTurn().getName();
