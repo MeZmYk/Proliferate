@@ -87,7 +87,7 @@ Your decks: Documents/Proliferate/decks   Test reports: Documents/Proliferate/re
 App data and logs: ~/Library/Application Support/Proliferate. If it does not start, a message shows the log.
 Updates: Settings > App updates tells you when a new version is out; get it from proliferatemtg.com/download.
 Proliferate checks for new cards by itself (Settings > Card updates).
-Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+Proliferate is a free, unofficial fan project. It is not approved or endorsed by Wizards of the Coast.
 Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
 Card images are loaded from Scryfall at runtime and are not included.
 Licence: GNU GPL v3 (LICENSE-GPL3.txt). Bundled components and their licences: THIRD-PARTY-NOTICES.txt.

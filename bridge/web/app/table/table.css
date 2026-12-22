@@ -659,7 +659,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-turnbanner.tw-small b { font-size: 18px; }
 
 /* ------------------------------------------------------------------ inspection */
-.tw-preview { position: absolute; left: 0; top: 0; z-index: 70; display: flex; gap: 0; pointer-events: none; border-radius: 14px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); overflow: hidden; max-width: 620px; }
+.tw-preview { position: absolute; left: 0; top: 0; z-index: 73; display: flex; gap: 0; pointer-events: none; border-radius: 14px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); overflow: hidden; max-width: 620px; }
 .tw-preview.tw-in { animation: tw-zoomin var(--t-fast) var(--t-ease); }
 @keyframes tw-zoomin { from { opacity: 0; scale: .96; } }
 .tw-prev-img { width: var(--prev-w, clamp(220px, 19vw, 290px)); aspect-ratio: 63 / 88; flex: none; background: var(--t-bg0); }
@@ -1439,14 +1439,23 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-over-box:has(.tw-recap) .tw-over-stats span { font-size: 10.5px; }
 
 /* R10 online: whose decision the game is waiting for (another human at the table) */
-.tw-waiting { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: none;
+.tw-waiting, .tw-conceding { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: none;
   padding: 5px 14px; border-radius: 999px; font-size: 13px; color: #e9dcc0; background: rgba(12, 18, 34, .88);
   border: 1px solid rgba(244, 184, 96, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.tw-conceding { top: 92px; }   /* 0.3.3 (hunt): a concession waiting for the connection, under "Waiting for Bob" */
 /* R11 "Playable now": cards you may play from exile, a graveyard or the top of a library. The tray shares the hand's
    grid cell (left side); the hand gets that much more left padding, so the tray never covers a hand card, the action
    panel or the battlefield's attachment strips. Table cards inside: the usual glow (tw-playable / tw-unaff), click,
    hover preview and right-click inspect. */
 .tw-playzone { grid-column: 2; grid-row: 1; justify-self: start; align-self: end; z-index: 4; --cw: 72px; display: flex; flex-direction: column; gap: 3px; max-width: 44%; margin: 0 0 4px 6px; padding: 4px 7px 5px; border-radius: var(--t-radius); border: 1px solid color-mix(in srgb, var(--t-accent) 50%, var(--t-line)); background: var(--t-panel); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+/* 0.3.3 (hunt): many castable cards (Past in Flames with a full graveyard) ran out of the tray, over your hand and the main
+   buttons: the row scrolls inside the tray (wheel or its bar). The phone table has its own rules (phone.css) */
+.tw-table:not(.tw-p2) .tw-playzone { min-width: 0; box-sizing: border-box; }
+.tw-table:not(.tw-p2) .tw-pz-cards.tw-pz-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scrollbar-width: thin; margin: -5px -4px 0; padding: 8px 4px 2px; }
+.tw-table:not(.tw-p2) .tw-pz-scroll > .tw-pz-item { flex: none; }
+.tw-table:not(.tw-p2) .tw-pz-scroll > .tw-pz-item[data-why]::after { content: none; }   /* (the row would cut it off: the heading says it) */
+.tw-pz-head:has(+ .tw-pz-scroll)[data-why]:not([data-why=""])::after { content: " · " attr(data-why); letter-spacing: 0; text-transform: none; color: var(--t-ink); }
+.tw-pz-head:has(+ .tw-pz-scroll) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-pz-head { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--t-accent); line-height: 1.2; }
 .tw-pz-cards { display: flex; gap: 6px; align-items: flex-end; }
 .tw-pz-item { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(var(--cw) + 6px); }

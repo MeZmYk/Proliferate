@@ -146,11 +146,23 @@ final class ChainPay {
     private static int manaChangers(Player p) {
         int r = 0;
         for (Card c : p.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana && auraMana(c, t) == 0) r |= 1;
-            for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana)
+            for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.TapsForMana && worksHere(c, t) && auraMana(c, t) == 0) r |= 1;
+            for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects()) if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana && worksHere(c, re))
                 r |= re.getOverridingAbility() != null && re.getOverridingAbility().hasParam("ReplaceAmount") ? 1 : 2;
         }
         return r;
+    }
+
+    /**
+     * 0.3.3 (hunt batch 1 #10: tapped out and still asked five times a turn, because Kinnan or Forbidden Orchard was in
+     * someone's graveyard): the trigger or replacement effect works in the zone its card is in. A script that names no zone
+     * means the battlefield, or for an effect or emblem (High Tide's) the command zone; a plane names the command zone, and a
+     * commander waiting there names the battlefield.
+     */
+    private static boolean worksHere(Card c, forge.game.TriggerReplacementBase t) {
+        if (!t.zonesCheck(c.getGame().getZoneOf(c))) return false;
+        return (t.getActiveZone() != null && !t.getActiveZone().isEmpty()) || c.isInZone(ZoneType.Battlefield)
+                || (c.isImmutable() && c.isInZone(ZoneType.Command));
     }
 
     /**
@@ -187,9 +199,6 @@ final class ChainPay {
     static Board board(Player player) {
         Board b = new Board(player);
         try {
-            int changers = manaChangers(player);
-            if (changers != 0) b.complete = false;
-            b.unsureYes = (changers & 2) != 0;
             for (Mana m : player.getManaPool()) b.pool.add(new Unit(m.isColorless() ? COLORLESS : (m.getColor() & 0xFF), m.isSnow(), null, m, m.getSourceCard()));
             for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
                 if (c.getManaAbilities().isEmpty()) continue;
@@ -220,6 +229,10 @@ final class ChainPay {
                 }
                 if (!opts.isEmpty()) b.byCard.put(c, opts);
             }
+            // 0.3.3 (hunt batch 1 #10): what changes the mana of a tapped permanent only matters when one can be tapped
+            int changers = b.byCard.isEmpty() ? 0 : manaChangers(player);
+            if (changers != 0) b.complete = false;
+            b.unsureYes = (changers & 2) != 0;
             // mana from cards in hand (Simian Spirit Guide, Elvish Spirit Guide) or the command zone is not modelled
             // (a land in hand has mana abilities too, but they work only on the battlefield: those don't count)
             for (Card c : player.getCardsIn(List.of(ZoneType.Hand, ZoneType.Command)))
@@ -412,6 +425,15 @@ final class ChainPay {
         return check(board, sa, player, cost, false);
     }
 
+    /** The same board without one card's mana (an Offering's sacrifice can't pay for its own spell). */
+    static Board without(Board board, Card gone) {
+        Board b = new Board(board.player);
+        b.complete = board.complete; b.unsureYes = board.unsureYes; b.lifeCosts = board.lifeCosts;
+        b.pool.addAll(board.pool);
+        for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) if (e.getKey() != gone) b.byCard.put(e.getKey(), e.getValue());
+        return b;
+    }
+
     /** Every way this card makes mana sacrifices or exiles the card itself (a Treasure, a Lotus Petal). */
     private static boolean eatsItself(List<Opt> opts) {
         if (opts == null || opts.isEmpty()) return false;
@@ -437,7 +459,10 @@ final class ChainPay {
             // costs of the spell itself that use permanents (tap / sacrifice another creature, return a land...) could
             // need the very sources counted here: then only Forge's answer counts
             Card host = sa.getHostCard();
-            boolean hostCost = false;
+            boolean hostCost = false, setAside = false;
+            // 0.3.3 (hunt batch 1 #10: tapped out with Village Rites and a creature: five questions a turn): with nothing that
+            // makes mana, whatever the cost sacrifices, taps or returns isn't a mana source either: the floating mana decides
+            boolean noSource = board.complete && board.byCard.isEmpty();
             for (CostPart part : sa.getPayCosts().getCostParts()) {
                 if (part instanceof CostPartMana) continue;
                 // payability resweep (0.2.4): {T} / {Q} are costs of the source too (CostTap's type is "Card", so
@@ -445,11 +470,14 @@ final class ChainPay {
                 if (part.payCostFromSource() || part instanceof CostTap || part instanceof forge.game.cost.CostUntap) { hostCost = true; continue; }
                 String n = part.getClass().getSimpleName();
                 if (n.equals("CostTapType") || n.equals("CostUntapType") || n.equals("CostReturn") || n.equals("CostExile")
-                        || n.equals("CostGainControl") || n.equals("CostExiledMoveToGrave") || (part instanceof CostSacrifice && !sacrificeSetAside))
-                    return Result.UNKNOWN;
+                        || n.equals("CostGainControl") || n.equals("CostExiledMoveToGrave") || (part instanceof CostSacrifice && !sacrificeSetAside)) {
+                    if (!noSource) return Result.UNKNOWN;
+                    setAside = true;
+                }
             }
             if (host != null && sa.isSpell() && (host.hasKeyword(Keyword.CONVOKE) || host.hasKeyword(Keyword.IMPROVISE)
-                    || host.hasKeyword(Keyword.DELVE) || host.hasKeyword(Keyword.EMERGE))) exhaustive = false;   // more ways to pay than mana
+                    || host.hasKeyword(Keyword.DELVE) || host.hasKeyword(Keyword.EMERGE))
+                    && !(noSource && !canHelpPay(host, player))) exhaustive = false;   // more ways to pay than mana
             StaticAbility may = sa.getMayPlay();
             boolean anyType = may != null && (may.hasParam("MayPlayIgnoreColor") || may.hasParam("MayPlayIgnoreType"));
             // the pips; {2/W} is either its colour or two generic: each combination is tried (at most 16)
@@ -485,13 +513,22 @@ final class ChainPay {
                     else { all.add(new Req(true, 0, false, false)); all.add(new Req(true, 0, false, false)); }
                 }
                 List<Opt> plan = s.run(all);
-                if (plan != null) return new Result(Verdict.YES, plan, s.plan);
+                if (plan != null) return setAside ? Result.UNKNOWN : new Result(Verdict.YES, plan, s.plan);
                 if (s.capped) return Result.UNKNOWN;
             }
             return exhaustive ? new Result(Verdict.NO, List.of()) : Result.UNKNOWN;
         } catch (RuntimeException e) {
             return Result.UNKNOWN;
         }
+    }
+
+    /** 0.3.3 (hunt batch 1 #10): something is there to convoke, improvise, delve or emerge with. */
+    static boolean canHelpPay(Card spell, Player p) {
+        if (spell.hasKeyword(Keyword.EMERGE) && !p.getCreaturesInPlay().isEmpty()) return true;
+        if (spell.hasKeyword(Keyword.DELVE) && !p.getCardsIn(ZoneType.Graveyard).isEmpty()) return true;
+        for (Card c : p.getCardsIn(ZoneType.Battlefield))
+            if (!c.isTapped() && ((spell.hasKeyword(Keyword.CONVOKE) && c.isCreature()) || (spell.hasKeyword(Keyword.IMPROVISE) && c.isArtifact()))) return true;
+        return false;
     }
 
     /** The search over activation orders for one list of pips. */

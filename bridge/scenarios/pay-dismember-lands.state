@@ -1,0 +1,13 @@
+# 0.3.3 (hunt batch 1 #3): Dismember with a Mountain and two Swamps: Auto pays all three in mana, no life.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Dismember
+p0battlefield=Mountain;Swamp;Swamp
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains;Grizzly Bears
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

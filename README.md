@@ -1,25 +1,38 @@
 # Proliferate
 
-A free Windows desktop app for playing **Commander** (and other formats) against AI opponents, testing your decks over
-many simulated games, and playing with friends. The rules engine is [Forge](https://github.com/Card-Forge/forge)
-(GPL-3.0); Proliferate adds a bridge server and a modern table in its own window.
+A free app for **Windows and Mac**: play Magic: The Gathering **Commander** (and other formats) against AI opponents, and
+test your deck over many simulated games. The rules and the AI are [Forge](https://github.com/Card-Forge/forge)
+(GPL-3.0). Proliferate adds its own table, Deck Lab and deck testing, on top of Tyler Domingue's original bridge
+between Forge and a web table. Website: [proliferatemtg.com](https://proliferatemtg.com/)
 
-**Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+**Proliferate is a free, unofficial fan project. It is not approved or endorsed by Wizards of the Coast.
 Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.**
 It is free: no ads, no paid features, no account. Optional tips (Ko-fi) never unlock anything.
 
 ![Home screen](docs/edhrec-pitch/1-home.png)
 ![The game table](docs/edhrec-pitch/5-game-table.png)
 
-## Download and run (Windows 10/11, 64-bit)
+## Download and run
 
-1. Download `Proliferate-<version>-windows.zip` from the **Releases** page of this repository (about 110 MB; 210 MB unpacked).
+**Windows 10/11 (64-bit):** get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9PHPQQ023R9X). It
+updates itself.
+
+**Mac (macOS 11 or later, Apple silicon and Intel):**
+
+1. Download `Proliferate-<version>-mac.dmg` from the **Releases** page, open it and drag Proliferate into Applications.
+2. Open Proliferate. macOS says it can't check the app, because it isn't notarized by Apple. Close the message.
+3. Open **System Settings > Privacy & Security**, scroll down, press **Open Anyway** and confirm. You only do this once.
+   (On macOS 14 or older, right-click > **Open** works too.)
+
+**Windows without the Store (portable ZIP):**
+
+1. Download `Proliferate-<version>-windows.zip` from the **Releases** page (about 110 MB; 210 MB unpacked).
 2. Right-click the zip > **Extract All...** into a folder you own, e.g. `Documents` or your Desktop (not
    `C:\Program Files`: the app updates itself in place and cannot do that in a read-only folder).
 3. Double-click `Proliferate.exe`. The first start reads the card database (up to a minute); later starts are faster.
 
-**"Windows protected your PC" / SmartScreen.** Proliferate is not code-signed (signing certificates cost money each
-year), so Windows may show a blue warning for a new download. Click **More info**, check that the file is
+**"Windows protected your PC" / SmartScreen.** The portable ZIP is not code-signed (signing certificates cost money
+each year), so Windows may show a blue warning for a new download. Click **More info**, check that the file is
 `Proliferate.exe`, then **Run anyway**. Some antivirus programs also scan the bundled Java for a while on the first
 start. Every release zip is listed with its SHA-256 in `latest.json` and signed (see [SECURITY.md](SECURITY.md)); only
 download it from this repository's Releases page.
@@ -56,11 +69,12 @@ More: [docs/MAC.md](docs/MAC.md).
 
 ## Features
 
-- Play Commander pods (up to 6 seats) and other formats (Brawl, Oathbreaker, Planechase, Archenemy, Team, constructed)
+- Play Commander with up to three AI opponents, and other formats (Brawl, Oathbreaker, Planechase, Archenemy, Team, constructed)
   against Forge's AI, with undo, auto-pay, smart stops and a full game log.
 - **Deck Lab**: import a list (Moxfield, Archidekt, MTGO, Arena or plain names), check it, estimate its bracket, see a
   "real" mana curve, run hundreds of AI games and read the results.
-- **Play with friends**: on your home network, or online through a relay (see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
+- **Not in the public download yet:** playing with friends (the code is here, see [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md)).
+  Phone, web and Linux versions are on the list too. No dates.
 - Automatic updates (signed) and new card scripts from Forge.
 - Player guide: [docs/PROLIFERATE-GUIDE.md](docs/PROLIFERATE-GUIDE.md).
 
@@ -82,7 +96,9 @@ don't want to share). Security problems: see
 ## Credits
 
 - **Original Proliferate by Smiles.** Copyright (C) 2026 Smiles; credits and the attribution term in [NOTICE.md](NOTICE.md).
-- [Forge](https://github.com/Card-Forge/forge): the rules engine and AI (GPL-3.0).
+- [Forge](https://github.com/Card-Forge/forge) and its contributors: the rules engine and AI (GPL-3.0).
+- **Tyler Domingue:** the original bridge between Forge and a web table, Copyright (C) 2026, GPL-3.0-or-later, used and
+  extended with permission.
 - [Scryfall](https://scryfall.com): card images and data (loaded at runtime, never bundled). Proliferate is not
   produced by or endorsed by Scryfall.
 - [Commander Spellbook](https://commanderspellbook.com): combo data for the optional deck insights.

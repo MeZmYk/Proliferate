@@ -70,6 +70,7 @@ export function createDecider(ctx) {
     return true;
   }
   let blockFocus = null;                  // block mode: attacker id chosen first
+  let blockGang = false;                  // 0.3.3 (hunt batch 1 #8): the next blockers join the attacker of the picked pile blocked last
   let targetSession = null;               // {sourceId, picked: [elements]} while choosing several targets
   let lastAim = null;                     // R30 (m10): the targets of the spell just aimed ({src, names}), for its payment line
   let optOf = new Map();                  // element -> option id (targets, mana sources)
@@ -525,6 +526,9 @@ export function createDecider(ctx) {
     const srcs = new Set(items.map(srcOf));
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
+    // 0.3.3 (hunt batch 2 #23: at 1 life Phyrexian Arena was put ahead of Fountain of Renewal, and you died): the server says
+    // when these triggers' life changes make the order matter: life loss and gain mixed, or a loss that could kill you
+    if (d.lifeOrder) return null;
     // 0.3.3 (audit): "all from one card" is gone: Hero of Bladehold's battle cry and tokens come from one card and their
     // order decides the damage (srcs stays for the identical-text case above)
     void srcs;
@@ -541,6 +545,7 @@ export function createDecider(ctx) {
   function noChoiceOrder(d) {
     const items = d.options.filter(o => !o.button);
     if (items.length < 2) return null;
+    if (d.lifeOrder === 'lethal') return null;   // 0.3.3 (hunt batch 2 #23): the wrong order could kill you: always yours
     const p = String(d.prompt || '');
     if (!(/simultaneous|trigger|abilit/i.test(p) || items.every(o => /:/.test(o.label || '')))) return null;
     const ctl = id => {
@@ -1821,13 +1826,40 @@ export function createDecider(ctx) {
   }
 
   // ---------------------------------------------------------------- blocks
+  // 0.3.3 (hunt batch 1 #8: nine Zombie tokens drawn as one "x9" attacked, and every blocker clicked onto the pile went to the
+  // same Zombie): a pile of attackers is one card on the table but each of its members is blocked on its own
+  /** The attackers drawn as this attacker's card (itself alone when it isn't in a pile). */
+  function attackPile(d, id) {
+    const rep = Number(cardEl(id)?.dataset?.cid);
+    const all = (Number.isFinite(rep) ? stackOf(rep) : [id]).filter(x => d.options.some(o => o.attacker.id === x));
+    return all.includes(id) ? all : [id];
+  }
+  /** The attackers this blocker is assigned to now. */
+  const attackersOf = (d, bid) => [blocks.get(bid), ...(extraBlocks.get(bid) || [])].map(oid => d.options.find(o => o.id === oid)?.attacker.id).filter(x => x != null);
+  /**
+   * The member of a pile the next blocker takes: one with too few blockers yet (menace), else the next unblocked one, else the
+   * least blocked. With `gang`, the one blocked last again. null when this blocker can't take any (another) of them.
+   */
+  function nextInPile(d, pile, bid, gang) {
+    if (pile.length < 2) return pile[0] ?? null;   // a single attacker: as picked
+    const mine = attackersOf(d, bid), multi = blocksMax(d, bid) > 1;
+    const can = pile.filter(a => d.options.some(o => o.card.id === bid && o.attacker.id === a) && !(multi && mine.includes(a)));
+    if (can.length < 2) return can[0] ?? null;
+    const n = new Map(can.map(a => [a, 0]));
+    let last = null;
+    for (const b2 of new Set([...blocks.keys(), ...extraBlocks.keys()])) if (b2 !== bid) for (const a of attackersOf(d, b2)) if (n.has(a)) { n.set(a, n.get(a) + 1); last = a; }
+    if (gang && last != null) return last;
+    const need = a => (ctx.findCard(a)?.keywords || []).some(k => /^menace/i.test(String(k))) ? 2 : 1;
+    return can.find(a => n.get(a) > 0 && n.get(a) < need(a)) ?? can.reduce((best, a) => n.get(a) < n.get(best) ? a : best);
+  }
   function renderBlock(d) {
     const attackers = [...new Set(d.options.map(o => o.attacker.id))];
+    const focusPile = blockFocus == null ? [] : attackPile(d, blockFocus);
     for (const id of attackers) {
       const e = cardEl(id); if (!e) continue;
-      mark(e, id === blockFocus ? 'tw-focus' : 'tw-targetable');
+      mark(e, focusPile.includes(id) ? 'tw-focus' : 'tw-targetable');
     }
-    const canBlock = new Set(d.options.filter(o => blockFocus == null || o.attacker.id === blockFocus).map(o => o.card.id));
+    const canBlock = new Set(d.options.filter(o => blockFocus == null || focusPile.includes(o.attacker.id)).map(o => o.card.id));
     for (const id of canBlock) if (!blocks.has(id)) mark(cardEl(id), 'tw-choosable');
     for (const [bid] of blocks) mark(cardEl(bid), 'tw-blocking', 'tw-selected');
     stackBadges(new Set(d.options.map(o => o.card.id)), blocks, 'blk');   // R18 attack: "how many of this stack block"
@@ -1849,35 +1881,58 @@ export function createDecider(ctx) {
     const me = ctx.player(ctx.me);
     const blockersOf = new Map();
     for (const [bid, oid] of [...blocks, ...[...extraBlocks].flatMap(([b2, set]) => [...set].map(o2 => [b2, o2]))]) { const a = d.options.find(o => o.id === oid).attacker.id; if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(bid); }
+    // 0.3.3 (hunt batch 1 #8): how many attackers of each pile are blocked, right above its ×N
+    const piles = new Map();
+    for (const id of attackers) { const e = cardEl(id); if (e && !piles.has(e)) piles.set(e, attackPile(d, id)); }
+    for (const [e, pile] of piles) {
+      const n = pile.filter(a => blockersOf.has(a)).length;
+      if (pile.length < 2 || !n) continue;
+      const b = el('span', `tw-stackn tw-stackn-blk${n >= pile.length ? ' tw-stackn-full' : ''}`, `<b>${n}/${pile.length}</b>`);
+      b.style.padding = '0 .5em';   // no − here: a blocker is taken back on the blocker
+      b.title = `${n} of these ${pile.length} attackers blocked`;
+      e.append(b);
+      const cb = e.querySelector(':scope > .tw-countb');
+      if (cb && cb.offsetHeight) b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
+    }
     // 0.3.3 (combat audit #3): double strike hits twice (a blocker soaks the first hit only), infect is poison, toxic adds
     // poison, and a commander's hit adds to the commander damage you already took (21 = out, in Commander)
-    let unblocked = 0, trample = 0, poison = 0;
+    // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12 and dead): the server says what each hit comes to
+    // after doublers and prevention ("hits": [assigned, shown, sure]); where it can't tell, the plain amount is shown and only
+    // the sure part can be called lethal
+    let unblocked = 0, trample = 0, poison = 0, sureLife = 0, surePoison = 0;
+    const hitOf = (c, n) => {
+      if (n <= 0) return [0, 0];
+      if (!c.hits) return [n, n];
+      const row = c.hits.find(h => h[0] === n);
+      return row ? [row[1], row[2]] : [n, Math.max(0, ...c.hits.filter(h => h[0] < n).slice(-1).map(h => h[2]))];
+    };
     const cmdHits = new Map();   // commander id -> damage this combat
     for (const c of ctx.state.combat || []) {
       if (c.attacking !== ctx.me) continue;
       const card = ctx.findCard(c.id);
-      const power = Math.max(0, card?.power ?? c.power ?? 0);
+      const power = Math.max(0, c.hitPower ?? card?.power ?? c.power ?? 0);
       const kw = (card?.keywords || []).map(k => String(k).toLowerCase());
       const twice = kw.includes('double strike');
       const infect = kw.includes('infect');
       const toxic = kw.reduce((n, k) => { const m = /^toxic\D*(\d+)/.exec(k); return m ? n + Number(m[1]) : n; }, 0);
       const bl = blockersOf.get(c.id);
-      let dealt, hits;   // damage that reaches you, and how many combat damage steps it reaches you in (for toxic)
-      if (!bl) { dealt = twice ? 2 * power : power; hits = power > 0 ? (twice ? 2 : 1) : 0; }
+      let assigned;   // the damage assigned to you in each combat damage step
+      if (!bl) assigned = twice ? [power, power] : [power];
       else {
         if (!kw.includes('trample')) continue;
         const deathtouch = kw.includes('deathtouch');
         const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
         // the blockers must be assigned lethal damage once in all, over both hits (a 3/3 double strike trample into a 0/5
         // deals 0 then 1, not 3)
-        dealt = Math.max(0, (twice ? 2 * power : power) - soak);
-        hits = !twice ? (dealt > 0 ? 1 : 0) : (power > soak ? 2 : dealt > 0 ? 1 : 0);
+        assigned = twice ? [Math.max(0, power - soak), Math.min(power, 2 * power - soak)] : [power - soak];
       }
+      const hits = assigned.map(n => hitOf(c, n));
+      const dealt = hits.reduce((n, h) => n + h[0], 0), sure = hits.reduce((n, h) => n + h[1], 0);
       if (dealt <= 0) continue;
-      if (infect) poison += dealt;
-      else if (bl) trample += dealt; else unblocked += dealt;
-      if (toxic) poison += toxic * hits;   // each hit that damages you gives the poison
-      if (card?.commander) cmdHits.set(c.id, (cmdHits.get(c.id) || 0) + dealt);
+      if (infect) { poison += dealt; surePoison += sure; }
+      else { if (bl) trample += dealt; else unblocked += dealt; sureLife += sure; }
+      if (toxic) { poison += toxic * hits.filter(h => h[0] > 0).length; surePoison += toxic * hits.filter(h => h[1] > 0).length; }   // each hit that damages you gives the poison
+      if (card?.commander && sure > 0) cmdHits.set(c.id, (cmdHits.get(c.id) || 0) + sure);
     }
     const incoming = unblocked + trample;
     let cmdLethal = null;
@@ -1885,8 +1940,8 @@ export function createDecider(ctx) {
       const before = ((me.commanderDamage || []).find(x => x.id === id) || {}).damage || 0;
       if (before + dmg >= 21) cmdLethal = { name: ctx.findCard(id)?.name || 'a commander', total: before + dmg };
     }
-    const poisonLethal = poison > 0 && (me?.poison || 0) + poison >= 10;
-    const lethal = !!me && ((incoming > 0 && incoming >= me.life) || poisonLethal || !!cmdLethal);
+    const poisonLethal = surePoison > 0 && (me?.poison || 0) + surePoison >= 10;
+    const lethal = !!me && ((sureLife > 0 && sureLife >= me.life && !me.cantLoseLife) || poisonLethal || !!cmdLethal);
     if (incoming > 0 || poison > 0) {
       const parts = [];
       if (incoming > 0) parts.push(`${incoming} damage to you${trample ? ` (${trample} trample)` : ''}`);
@@ -1966,12 +2021,19 @@ export function createDecider(ctx) {
       c.onmouseenter = () => pair().forEach(x => x.classList.add('tw-snap'));
       c.onmouseleave = () => pair().forEach(x => x.classList.remove('tw-snap'));
     }
+    // 0.3.3 (hunt batch 1 #8): in a pile each blocker takes the next attacker; the button makes them gang up on one instead
+    const inPile = focusPile.filter(a => blockersOf.has(a)).length;
+    if (focusPile.length > 1 && inPile) {
+      const g = dyn(blockGang ? 'One each' : 'Gang up on one', () => { blockGang = !blockGang; render(); });
+      g.title = blockGang ? 'The next blockers each take another attacker of this stack' : 'The next blockers join the attacker of this stack you blocked last';
+    }
     const focusName = blockFocus != null ? label(blockFocus, ctx.findCard(blockFocus)?.name || 'it', attackerPool) : '';
     const onFocus = blockFocus != null ? (blockersOf.get(blockFocus) || []).length : 0;
     const set = blocks.size ? `${blockCount()} block${blockCount() > 1 ? 's' : ''} set. ` : '';
     if (refusedB) els.banner.hidden = true;
     setPrompt(refusedB ? 'Block refused' : 'Declare blockers', (refusedB ? `${capFirst(refusedB.replace(/^Forge says /i, '').replace(/\.?$/, '.'))} ` : '') + (blockFocus == null
       ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : 'Click an attacker, then your blocker(s) — or drag a blocker onto an attacker.')
+      : focusPile.length > 1 ? `${inPile ? `${inPile} of ${focusPile.length}` : `None of the ${focusPile.length}`} ${ctx.findCard(blockFocus)?.name || 'attackers'} blocked. ${blockGang && inPile ? 'The next blockers join the one you blocked last.' : 'Each blocker you click takes the next one.'}`
       : onFocus ? `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
         : `Now click the creature(s) that block ${focusName}.`), refusedB ? 'tw-bad-prompt' : '');
     if (refusedB) els.prompt.title = 'Forge refused the last block declaration: ' + refusedB;
@@ -1999,14 +2061,15 @@ export function createDecider(ctx) {
   function blockClick(cardId, ev) {
     const d = ctx.decision;
     const isAttacker = d.options.some(o => o.attacker.id === cardId);
-    if (isAttacker) { blockFocus = blockFocus === cardId ? null : cardId; return render(); }
+    if (isAttacker) { blockFocus = blockFocus === cardId ? null : cardId; blockGang = false; return render(); }
+    const focusPile = blockFocus == null ? [] : attackPile(d, blockFocus);   // 0.3.3 (hunt batch 1 #8): the picked attacker, or its whole pile
     // R18 attack: a stack of identical blockers: each click blocks with one more (the next free member), never wraps; − takes
     // one back (the one on the picked attacker first)
     const stack = stackOf(cardId).filter(id => d.options.some(o => o.card.id === id));
     if (stack.length > 1) {
       const inBlk = [...blocks.keys()].filter(id => stack.includes(id));
       if (isMinus(ev)) {
-        const on = id => blockFocus == null || d.options.find(o => o.id === blocks.get(id)).attacker.id === blockFocus;
+        const on = id => blockFocus == null || attackersOf(d, id).some(a => focusPile.includes(a));
         const back = [...inBlk].reverse().find(on) ?? inBlk[inBlk.length - 1];
         if (back != null) blocks.delete(back);
         return render();
@@ -2024,13 +2087,16 @@ export function createDecider(ctx) {
       else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast(`${c.name} can't block right now.`);
       return;
     }
-    if (blocks.has(cardId) && (blockFocus == null || d.options.find(o => o.id === blocks.get(cardId)).attacker.id === blockFocus)) { blocks.delete(cardId); extraBlocks.delete(cardId); return render(); }
-    if (blockFocus != null && !cands.some(o => o.attacker.id === blockFocus)) {
+    // 0.3.3 (hunt batch 1 #8): a creature that may block several takes the next one of the pile first; when it can't, it is taken back
+    const target = blockFocus == null ? null : nextInPile(d, focusPile, cardId, blockGang);
+    const more = focusPile.length > 1 && target != null && attackersOf(d, cardId).length < blocksMax(d, cardId);
+    if (blocks.has(cardId) && !more && (blockFocus == null || focusPile.includes(attackersOf(d, cardId)[0]))) { blocks.delete(cardId); extraBlocks.delete(cardId); return render(); }
+    if (blockFocus != null && !cands.some(o => focusPile.includes(o.attacker.id))) {
       // R7 QA: never quietly block a different attacker than the one picked
       ctx.toast(`${ctx.findCard(cardId)?.name || 'That creature'} can't block ${ctx.findCard(blockFocus)?.name || 'that attacker'}.`);
       return;
     }
-    const o = cands.find(o => o.attacker.id === blockFocus) || (cands.length === 1 ? cands[0] : null);
+    const o = cands.find(o => o.attacker.id === target) || (cands.length === 1 ? cands[0] : null);
     if (!o) return aimBlock(cardId);
     if (addExtraBlock(d, cardId, o.id)) return render();   // 0.3.3: a multi-blocker blocks one more
     blocks.set(cardId, o.id);
@@ -2041,10 +2107,12 @@ export function createDecider(ctx) {
     const d = ctx.decision;
     const cands = d.options.filter(o => o.card.id === blockerId);
     const valid = new Map(cands.map(o => [cardEl(o.attacker.id), o]).filter(([e]) => e));
+    // 0.3.3 (hunt batch 1 #8): a pile is one card here: the drop takes its next member (it always took the last one)
+    const optFor = t => { const o = valid.get(t), a = nextInPile(d, attackPile(d, o.attacker.id), blockerId, false); return cands.find(x => x.attacker.id === a) || o; };
     ctx.arrows.startAim(cardEl(blockerId), {
       kind: 'block',
       targetOf: node => { const t = node.closest?.('.tw-card'); return t && valid.has(t) ? t : null; },
-      onPick: t => { ctx.arrows.stopAim(); if (!addExtraBlock(d, blockerId, valid.get(t).id)) blocks.set(blockerId, valid.get(t).id); blockFocus = null; render(); onDone && onDone(true); },
+      onPick: t => { ctx.arrows.stopAim(); const o = optFor(t); if (!addExtraBlock(d, blockerId, o.id)) blocks.set(blockerId, o.id); blockFocus = null; render(); onDone && onDone(true); },
       onCancel: () => { ctx.arrows.stopAim(); render(); onDone && onDone(false); },
       focusList: () => [...valid.keys()],
     });

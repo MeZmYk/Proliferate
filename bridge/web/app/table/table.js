@@ -392,6 +392,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const press = down = { x: ev.clientX, y: ev.clientY, dragging: false, mode: null, id: ev.pointerId, clicked: false, t: Date.now() };
       const move = mv => {
         if (down !== press || mv.pointerId !== press.id) return;
+        if (arrows.panning) { stop(); return; }   // 0.3.3 (hunt): the finger scrolls the row (below)
         if (press.dragging) { if (press.mode === 'play' || press.mode === 'attack') dragPlayMove(e, press, mv); return; }
         if (press.pan) { const h = e.parentElement; if (h) h.scrollLeft = press.pan.left - (mv.clientX - press.x); return; }
         if (Math.hypot(mv.clientX - press.x, mv.clientY - press.y) <= 8) return;
@@ -473,6 +474,31 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       activate(e, ev);
     });
   };
+  // 0.3.3 (hunt): on the phone a row whose cards don't fit could not be scrolled: its cards take no browser pan
+  // (touch-action none: a finger drags them, or the aim arrow). As in the hand, a sideways swipe scrolls the row and a move
+  // that goes up at all stays a drag; so does one from the arrow's own card, or at the row's end (the next opponent).
+  root.addEventListener('pointerdown', ev => {
+    arrows.panning = false;
+    const row = ctx.phone?.active && ev.pointerType !== 'mouse' && ev.isPrimary ? ev.target.closest?.('.tw-row.tw-p2-rscroll') : null;
+    if (!row || arrows.aimState?.source?.contains?.(ev.target)) return;
+    const x = ev.clientX, y = ev.clientY, left = row.scrollLeft;
+    const move = mv => {
+      if (mv.pointerId !== ev.pointerId) return;
+      const dx = mv.clientX - x, dy = mv.clientY - y;
+      if (!arrows.panning) {
+        if (Math.hypot(dx, dy) <= 8) return;
+        const over = row.scrollWidth - row.clientWidth, room = over > 12 && (dx < 0 ? left < over - 1 : left > 1);   // (a hair too wide is no row to scroll: a flat drag of a blocker)
+        if (!room || dy < -Math.abs(dx) / 3 || Math.abs(dy) > Math.abs(dx)) { off(); return; }
+        arrows.panning = true;
+      }
+      row.scrollLeft = left - dx;
+    };
+    const end = up => { if (up.pointerId !== ev.pointerId) return; off(); if (arrows.panning) setTimeout(() => { arrows.panning = false; }, 0); };
+    const off = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); };
+    addEventListener('pointermove', move, { capture: true, signal });
+    addEventListener('pointerup', end, { capture: true, signal });
+    addEventListener('pointercancel', end, { capture: true, signal });
+  }, { capture: true, signal });
   function activate(e, ev) {
     if (touch.intercept(e, ev)) return;   // R27 touch: a finger's first tap lifts the card (touch.js); a mouse goes on as before
     inspect.hide();
@@ -631,7 +657,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
-    ended = true;
+    ended = true; dropConcede();
     clearTimeout(reconnectTimer); reconnectTimer = 0;
     ctx.decision = null; dialogs.close(); arrows.stopAim(); inspect.hide(); decide.render();
     root.classList.add('tw-gameover'); root.classList.remove('tw-myturn');
@@ -657,6 +683,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function showReplaced(text) {
     replaced = true;
+    dropConcede();   // (that window plays on: this one must not concede later)
     clearTimeout(reconnectTimer); reconnectTimer = 0;
     const box = $('.tw-replaced');
     if (text) box.querySelector('p').textContent = text + ' Only one window can hold your seat; the game keeps going there.';
@@ -671,10 +698,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (typeof ws === 'string') connect();
     else { const token = localStorage.getItem(tokenKey); send(token ? { type: 'join', token } : { type: 'join' }); }
   };
+  const online = () => !!sock && sock.readyState === 1;
   function send(obj) {
     // QA4 A1: every answer (a reply carries the decision's seq) restarts the lost-decision watchdog's clock
     if (obj && obj.seq != null && obj.type == null) { lastAnswerAt = Date.now(); waitsSince = 0; if (stalledShown) stalledShown = false; }
-    if (sock && sock.readyState === 1) sock.send(JSON.stringify(obj));
+    if (online()) sock.send(JSON.stringify(obj));
   }
   function lookup(name) {
     return new Promise(res => {
@@ -774,6 +802,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         ctx.me = m.name;
         if (!ctx.state) $('.tw-turn-who').textContent = 'Shuffling…';
         pace.onWelcome(m);   // R19 pause: paused right now? (before the state, which may be older)
+        seatToken = m.token;
+        if (concedeLater && concedeLater.token !== m.token) dropConcede(true);
+        else if (concedeLater) { concedeLater.ok = false; pace.release(); }   // (a held game never asks: the concession would wait for Play)
+        if (!concedeLater) gameAt = 0;   // (read again at the next question: it may be another game now)
         if (m.state) { restoreLog(m.state); applyState(m.state); }
         // R2-25: plain start-of-game copy
         toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
@@ -803,6 +835,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (m.state) applyState(m.state);
         incoming = null;
         if (typeof m.autoPassed === 'number') ctx.metrics.autoPassed = m.autoPassed;
+        if (concedeLater && lateConcede(m)) break;   // 0.3.3 (hunt): conceded while the connection was down
+        lastSeq = Math.max(lastSeq, Number(m.seq) || 0);
+        if (!gameAt) noteGame();
         ctx.decision = m;
         ctx.decisionAt = performance.now();   // 0.3.3: see decide.js primary() (one press never answers two questions)
         if (!decide.autoAnswer(m)) {
@@ -823,7 +858,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         break;
       case 'autoDecided': toast(`Forge answered for you: ${m.decision}`); break;
       // R2-10: never the raw server string ("client conceded")
-      case 'concede': { const was = conceded; conceded = true; if (!was) toast('You conceded'); decide.render(); updateOut(); break; }
+      case 'concede': { const was = conceded; conceded = true; if (concedeLater) noteOutTurn(concedeLater.turn); if (!was) toast('You conceded'); decide.render(); updateOut(); break; }
       case 'gameOver': if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); addWatchSaveLog(); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
       case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
@@ -864,7 +899,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     $('.tw-banner').hidden = true;
     try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }   // R6 QA: a rematch showed the last game's "turn 38"
     ctx.state = null; ctx.prevState = null; ctx.lastSource = null; ctx.lastSourceCard = null; ctx.mulligans = 0; oppShare = 0;
-    conceded = false; outShown = false; outTurn = 0; endTurnRun = null; ended = false;
+    conceded = false; outShown = false; outTurn = 0; endTurnRun = null; ended = false; lastSeq = 0; gameAt = 0; dropConcede();
     ctx.bottomed = null; ctx.mullAfterBottom = null;
     feed.length = 0; feedUnread = 0; awayBase = null; hits.length = 0; diedIds.clear(); renderFeed(); $('.tw-away').hidden = true;
     $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
@@ -1031,6 +1066,49 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // R2-10: the notice lives in the action panel (decide.js renders it with a Leave button); nothing floats over
   // the opponents' names any more.
   let conceded = false, outShown = false, outTurn = 0;
+  // 0.3.3 (hunt): conceding while the connection was down was never sent: the table said you were out while the game went on
+  // and passed your turns. The concession is kept and answers the first question after the reconnect (the server only
+  // reads one at a question anyway); you are out once the server says so. It is only for the game it was pressed in: same
+  // seat token, and the game this computer's server is playing began when that one did (another window of this seat may
+  // have started a rematch). A friend's table can't ask that: there the question must not be a new game's first one (each
+  // game counts them from 1): a later one than the last seen, or the same one with the same hand.
+  let concedeLater = null, lastSeq = 0, seatToken = null;   // {token, at, seq, turn, hand, ok, held, asking, sent: {seq, at}}
+  let gameAt = 0;   // when the game on screen began (/api/game/status startedAt), 0 = not known
+  async function readGameAt() {
+    if (isRemote || typeof ws !== 'string') return 0;
+    try { const r = await fetch('/api/game/status', { cache: 'no-store' }); return r.ok ? Number((await r.json()).startedAt) || 0 : 0; } catch { return 0; }
+  }
+  function noteGame() {
+    const s = sock, seq = lastSeq;
+    readGameAt().then(v => { if (!gameAt && s === sock && lastSeq >= seq && !gameOver && !ended) gameAt = v; });
+  }
+  function checkGame(p) {   // the server could not be asked: again in 2 s, the concession waits
+    p.asking = true;
+    readGameAt().then(v => {
+      p.asking = false;
+      if (concedeLater !== p) return;
+      if (!v) { p.asking = true; setTimeout(() => { if (concedeLater === p) checkGame(p); }, 2000); return; }
+      if (v !== p.at) dropConcede(true); else p.ok = true;
+      if (p.held) onMessage(p.held);
+    });
+  }
+  const handKey = s => JSON.stringify((((s || {}).players || []).find(p => p.name === ctx.me)?.hand || []).map(c => [c.id, c.name]));
+  function lateConcede(m) {
+    const p = concedeLater, s = m.state || ctx.state, seq = Number(m.seq) || 0;
+    if (p.at && !p.ok && p.token === seatToken) { p.held = m; if (!p.asking) checkGame(p); return true; }
+    const same = p.token === seatToken && (p.ok || (s?.turn || 0) >= p.turn && (seq > Math.max(p.seq, 1) || (seq === p.seq && handKey(s) === p.hand)));
+    if (!same) { dropConcede(true); return false; }
+    // (the same question again right after the answer: the server's copy crossed it; much later = it never arrived)
+    if (!p.sent || p.sent.seq !== seq || Date.now() - p.sent.at > 5000) { p.sent = { seq, at: Date.now() }; send({ seq, concede: true, turn: p.turn }); }
+    return true;
+  }
+  function dropConcede(say) {
+    if (!concedeLater) return;
+    concedeLater = null;
+    root.querySelector('.tw-conceding')?.remove();
+    if (say) toast('This is a different game: nothing was conceded.');
+    updateOut();
+  }
   // R15 live-owner: + this game's seat token. The names are the same in every game (You|Ashling|Brannoc|Corvina), so a new
   // game started from Home read the last game's saved turn: "You were eliminated (conceded, turn 23)" at the mulligan.
   const outKey = () => 'tw.outTurn.' + wsUrl + '#' + (localStorage.getItem(tokenKey) || '') + '#' + (ctx.state?.players || []).map(p => p.name).join('|');
@@ -1052,8 +1130,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   ctx.askConcede = () => askConcede();
   function updateOut() {
     const out = ctx.isOut() && !gameOver;
+    if (concedeLater && (out || gameOver || ended)) dropConcede();
     root.classList.toggle('tw-out-me', out);
-    $('.tw-b-concede').disabled = out || gameOver || !ctx.state;
+    $('.tw-b-concede').disabled = out || gameOver || !ctx.state || !!concedeLater;
     $('.tw-outbar').hidden = true;
     if (!out || outShown) return;
     outShown = true;
@@ -1061,7 +1140,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     ctx.decision = null; dialogs.close(); arrows.stopAim();
   }
   function askConcede() {
-    if (gameOver || ctx.isOut() || !ctx.state) return;
+    if (gameOver || ctx.isOut() || !ctx.state || concedeLater) return;
     const box = $('.tw-ask');
     box.innerHTML = `<div class="tw-ask-box" role="alertdialog" aria-label="Concede this game?"><h3>${icon('flag')} Concede this game?</h3>
       <p class="tw-dim">You lose this game. ${(ctx.state.players.filter(p => !p.eliminated).length > 2) ? 'The others keep playing and you can watch.' : ''}</p>
@@ -1074,6 +1153,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       close();
       pace.release();   // R19 pause: a held game goes on, or the concession would wait for Play
       const d = ctx.decision;
+      if (!online()) {   // 0.3.3 (hunt): kept until the connection is back (lateConcede)
+        concedeLater = { token: seatToken, at: gameAt, seq: lastSeq, turn: ctx.state?.turn || 0, hand: handKey(ctx.state) };
+        const w = el('div', 'tw-conceding', 'Conceding when the connection is back…');
+        w.setAttribute('role', 'status'); root.append(w);
+        ctx.decision = null;
+        dialogs.close(); arrows.stopAim(); decide.render(); updateOut();
+        return;
+      }
       // 2026-12-18 final QA (w10): with the turn shown here, so the game-over list and the log name this turn even when the
       // bridge reads the concession later (no decision open now); bridges that do not know "turn" ignore it
       send(d ? { seq: d.seq, concede: true, turn: ctx.state?.turn } : { concede: true, turn: ctx.state?.turn });
@@ -1555,7 +1642,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function attackerOnMe(s, ok) {
     const mine = new Set((ctx.player(ctx.me)?.battlefield || []).map(c => c.id));
     for (const c of s?.combat || []) {
-      if (c.attacking === ctx.me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctx.controllerOf(c.id); if (a !== ctx.me && ok(a)) return a; }
+      if (c.attacking === ctx.me || (c.defendingPlayer ? c.defendingPlayer === ctx.me : c.attackingId != null && mine.has(c.attackingId))) { const a = ctx.controllerOf(c.id); if (a !== ctx.me && ok(a)) return a; }
     }
     return null;
   }
@@ -1610,7 +1697,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if ((it.targetPlayers || []).includes(me) || (it.targetCards || []).some(id => mine.has(id))) return it.controller;
     }
     for (const c of s.combat || []) {
-      if (c.attacking === me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctrl(c.id); if (ok(a)) return a; }
+      if (c.attacking === me || (c.defendingPlayer ? c.defendingPlayer === me : c.attackingId != null && mine.has(c.attackingId))) { const a = ctrl(c.id); if (ok(a)) return a; }
     }
     if (d?.kind === 'attack' && ok(attackFocus)) return attackFocus;
     if (ok(s.activePlayer)) return s.activePlayer;
@@ -1704,7 +1791,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (!sw || e.pointerId !== sw.id) return;
       const dx = e.clientX - sw.x, dy = e.clientY - sw.y, quick = Date.now() - sw.t < 900;
       sw = null;
-      if (quick && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.6 && !ctx.dragging) swipeOpp(dx < 0 ? 1 : -1);
+      if (quick && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.6 && !ctx.dragging && !arrows.panning) swipeOpp(dx < 0 ? 1 : -1);
     }, { capture: true, signal });
     addEventListener('pointercancel', e => { if (sw && e.pointerId === sw.id) sw = null; }, { capture: true, signal });
   }
@@ -2576,6 +2663,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!isType(c, 'Instant') && !flash && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
     return pri ? "Can't be cast right now (no legal target, or a condition isn't met)" : '';
   }
+  // 0.3.3 (hunt): in a tray that scrolls, the reason of the card under the mouse stands in the heading (its bubble was cut off)
+  $('.tw-pz-cards').addEventListener('pointerover', e => { $('.tw-pz-head').dataset.why = e.target.closest?.('.tw-pz-item')?.dataset.why || ''; });
+  $('.tw-pz-cards').addEventListener('pointerleave', () => { $('.tw-pz-head').dataset.why = ''; });
   ctx.trayWhy = id => { const w = pzWraps.get(id); return w && w.isConnected && w._o?.perm ? w.dataset.why || '' : ''; };   // R15 final-table: decide.whyNot
   ctx.renderPlayZone = d => {
     const box = $('.tw-playzone'), list = box.querySelector('.tw-pz-cards'), hand = $('.tw-hand');
@@ -2625,6 +2715,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
     const was = !box.hidden;
     box.hidden = !on;
+    // 0.3.3 (hunt): what still does not fit scrolls inside the tray (table.css .tw-pz-scroll; the wheel handler below)
+    // (measured without it, a scrolling row's cards don't shrink the last pixel; and by the last card, not its glow, against the tray's padding)
+    const left = list.scrollLeft;
+    list.classList.remove('tw-pz-scroll');
+    if (on && !ctx.phone?.active && list.lastElementChild.getBoundingClientRect().right > list.getBoundingClientRect().right + 6) { list.classList.add('tw-pz-scroll'); list.scrollLeft = left; }
     hand.classList.toggle('tw-has-pz', on);
     const w = on ? box.offsetWidth : 0;
     if (was !== on || hand._pzw !== w) { hand._pzw = w; hand.style.setProperty('--pz-w', w + 'px'); layoutHand(); }
@@ -3053,7 +3148,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   root.addEventListener('pointerleave', hideTip, { signal });
   // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
   root.addEventListener('wheel', e => {
-    const hd = e.target.closest?.('.tw-hand.tw-hand-scroll');
+    const hd = e.target.closest?.('.tw-hand.tw-hand-scroll, .tw-pz-scroll');   // 0.3.3 (hunt): + "Playable now"
     if (hd && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hd.scrollLeft += e.deltaY; e.preventDefault(); }
   }, { signal, passive: false });
   root.addEventListener('pointerleave', () => { if (hoverSids.length || combatHover) { hoverSids = []; combatHover = ''; arrows.redraw(); } }, { signal });
@@ -3884,7 +3979,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   // ---------------------------------------------------------------- game over
   function showGameOver(m) {
-    gameOver = true; ctx.gameIsOver = true;
+    gameOver = true; ctx.gameIsOver = true; dropConcede();
     pace.gameOver(true);   // R19 pause: nothing to pause any more
     ctx.neverPay?.clear();   // R15 table-polish: "don't pay for <card>" rules end with the game
     ctx.holdUp.clear();   // R26 mana: so do "keep mana open" pins
@@ -4028,6 +4123,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   root.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); }, { signal });
 
   let spaceTimer = 0, spacePinned = false, spaceDown = false;
+  let clicked = null;   // 0.3.3 (hunt): the button last pressed with the mouse or a finger (until Tab)
+  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
   root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
@@ -4043,6 +4140,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // overlays that own the keyboard: Enter presses the focused button, Esc closes the question
     if (!$('.tw-replaced').hidden) return;
     if (!$('.tw-ask').hidden) { if (k === 'Escape') { e.preventDefault(); $('.tw-ask').hidden = true; } return; }
+    // 0.3.3 (hunt): a button reached with Tab gets its own Enter / Space (they pressed the big gold button instead). One
+    // that was clicked does not (the browser shows its focus ring from the next key on): the gold button, as before.
+    // Question windows: confirmDefault
+    if (k === 'Tab') clicked = null;
+    if ((k === ' ' || k === 'Enter') && e.target !== clicked && !(dialogs.current && !dialogs.minimized) && root.contains(e.target) && e.target.matches?.('button:focus-visible, a[href]:focus-visible')) {
+      if (e.repeat) e.preventDefault();   // (holding Enter would press it again and again)
+      return;
+    }
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (e.repeat || spaceDown) return;
@@ -4054,12 +4159,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (k === 'Escape') { e.preventDefault(); escape(); return; }
     // R8: Tab brings a put-away arrow back; a question window that is open owns Tab / Enter first
     const dlgOpen = dialogs.current && !dialogs.minimized;
-    if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
+    if (k === 'Tab') { if (!dlgOpen && (arrows.aiming || decide.resumeAim())) { e.preventDefault(); refocus(); arrows.cycle(e.shiftKey ? -1 : 1); } return; }
     if (k === 'Enter') {
       e.preventDefault();
       if (e.repeat) return;   // 0.3.3 (table audit): holding Enter kept passing priority (Space already ignores key repeat)
-      if (dlgOpen && dialogs.confirmDefault()) return;
-      if (arrows.aiming && arrows.confirmSnap()) return;
+      if (dlgOpen && !inspect.viewing && dialogs.confirmDefault()) return;
+      if (arrows.aiming && !inspect.viewing && arrows.confirmSnap()) return;
       pressPrimary();
       return;
     }
@@ -4086,6 +4191,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
   }, { signal });
   function pressPrimary() {
+    if (inspect.viewing) return;   // 0.3.3 (hunt): reading a graveyard or exile: Space / Enter passed priority behind it
     // R8 (owner: "Space doing nothing"): Space presses a question window's main button, like Enter
     if (dialogs.current && !dialogs.minimized) { if (dialogs.confirmDefault()) ctx.metrics.clicks++; return; }
     if (ctx.isOut() || gameOver || ended) return;
@@ -4185,6 +4291,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const t = e.target;
     if (t && t.matches && t.matches(FIXED) && (t.scrollTop || t.scrollLeft)) {
       // R21 mtable: a hand that scrolls sideways (huge hand; a phone's hand) and a phone's decision panel scroll for real
+      if (t.matches('.tw-row.tw-p2-rscroll')) { if (t.scrollTop) t.scrollTop = 0; return; }   // 0.3.3 (hunt): a phone's row scrolls sideways
       if (t.matches('.tw-hand.tw-hand-scroll') || (t.matches('.tw-actions') && root.classList.contains('tw-m'))) return;
       t.scrollTop = 0; t.scrollLeft = 0;
     }

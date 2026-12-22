@@ -154,6 +154,8 @@ public final class ViewJson {
                 commanderDamage.add(d);
             }
             pj.add("commanderDamage", commanderDamage);
+            // 0.3.3 (hunt batch 2 #15): Platinum Emperion: damage doesn't lower this life total, so it isn't lethal (as SmartStops says it)
+            if (p == viewer && game.getCombat() != null && !p.canLoseLife()) pj.addProperty("cantLoseLife", true);
             if (commanderDamageCounts) pj.addProperty("commanderDamageKills", true);   // 0.3.3 (combat audit #3): the block screen's lethal check
             players.add(pj);
         }
@@ -196,12 +198,17 @@ public final class ViewJson {
         Combat combat = game.getCombat();
         if (combat != null && !combat.getAttackers().isEmpty()) {
             JsonArray attackers = new JsonArray();
+            CombatDamage damage = null;
             for (Card a : combat.getAttackers()) {
                 JsonObject aj = card(a, pv);
                 forge.game.GameEntity defender = combat.getDefenderByAttacker(a);
                 // a player's name, or a planeswalker/battle as "Name (id)"; attackingId for the card defenders
                 aj.addProperty("attacking", defender instanceof Player dp ? dp.getName() : String.valueOf(defender));
                 if (defender instanceof Card dc) aj.addProperty("attackingId", dc.getId());
+                // 0.3.3 (hunt batch 2 #21): a battle's attack is on its protector, not its controller (the board the table turns to)
+                if (defender instanceof Card dc && dc.isBattle() && SmartStops.attackedPlayer(dc) != null) aj.addProperty("defendingPlayer", SmartStops.attackedPlayer(dc).getName());
+                // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12): what its damage to you comes to
+                if (defender == viewer) try { if (damage == null) damage = new CombatDamage(game); damage.addTo(aj, a, viewer); } catch (RuntimeException e) { /* the table counts its power */ }
                 aj.add("blockedBy", cards(combat.getBlockers(a), pv));
                 attackers.add(aj);
             }
@@ -465,7 +472,14 @@ public final class ViewJson {
     static void addRules(JsonObject j, Card c) {
         try {
             String text = c.getAbilityText();
-            if (text == null || text.isBlank()) text = c.getOracleText();
+            // 0.3.3 (hunt batch 2 #25, a player's report: under Harbinger of the Seas, Ancient Tomb still read "Add {C}{C}"):
+            // Forge's text is empty once every ability is gone, and the printed text was sent instead. A permanent that lost its
+            // abilities says so ("lostAbilities":true) and sends only what it has now ("{T}: Add {U}.", or "").
+            boolean lost = lostAbilities(c);
+            if (lost) {
+                j.addProperty("lostAbilities", true);
+                text = (text == null ? "" : text + "\n\n") + basicMana(c);
+            } else if (text == null || text.isBlank()) text = c.getOracleText() == null ? null : c.getOracleText().replace("\\n", "\n");
             if (text != null) {
                 text = text.replaceAll("<[^>]+>", "").replace("\r\n", "\n").replace('\r', '\n')
                         .replaceAll("[ \t]+\n", "\n").replaceAll("\n{3,}", "\n\n").trim();
@@ -507,6 +521,37 @@ public final class ViewJson {
         } catch (RuntimeException e) {
             // a card state Forge can't describe right now: leave the extra fields out
         }
+    }
+
+    /**
+     * Did an effect take this permanent's printed abilities (Humility, Kenrith's Transformation, or a land type set by
+     * Blood Moon / Harbinger of the Seas)? Not for a card with none printed, nor when a mana ability of its own is left
+     * ("loses all abilities except mana abilities").
+     */
+    static boolean lostAbilities(Card c) {
+        if (!c.isInPlay() || c.isFaceDown() || c.getOracleText() == null || c.getOracleText().isBlank()) return false;
+        boolean taken = c.isLand() && c.hasRemoveIntrinsic();
+        for (var t : c.getChangedCardTraits().values()) taken |= t instanceof forge.game.card.CardTraitChanges ch && ch.remove() != null;
+        if (!taken) return false;
+        for (forge.game.spellability.SpellAbility m : c.getManaAbilities()) if (m.isIntrinsic() && basicColor(c, m) == null) return false;
+        return true;
+    }
+
+    /** The mana abilities a land has from its basic land types ("{T}: Add {U}."): Forge leaves them out of its text. */
+    private static String basicMana(Card c) {
+        StringBuilder sb = new StringBuilder();
+        for (forge.game.spellability.SpellAbility m : c.getManaAbilities()) {
+            String color = basicColor(c, m);
+            if (color != null) sb.append("{T}: Add {").append(color).append("}.\n");
+        }
+        return sb.toString();
+    }
+
+    /** "U" when this is the mana ability the card has for being an Island, null for any other ability. */
+    private static String basicColor(Card c, forge.game.spellability.SpellAbility m) {
+        for (forge.card.MagicColor.Color k : forge.card.MagicColor.Color.values())
+            if (k.getBasicLandType() != null && c.getType().hasSubtype(k.getBasicLandType()) && m == c.getCurrentState().getLandManaForColor(k)) return k.getShortName();
+        return null;
     }
 
     /** attachedTo = the card or player this Equipment/Aura is on; attachments = what is attached to this card. */

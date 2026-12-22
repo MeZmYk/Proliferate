@@ -106,3 +106,11 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
 - `forge-game/.../ability/effects/DiscoverEffect.java` (0.3.3, bug hunt batch 2 #19): a discovered card you chose to cast
   but that can't be cast (Counterspell with an empty stack) goes to your hand instead of staying in exile (CR 701.57a).
   Test: `LiveTests huntDiscover` (HuntCardsTests.java). Plain Java; class `forge/game/ability/effects/DiscoverEffect.class`.
+
+- `forge-game/.../Game.java`, `replacement/ReplacementEffect.java`, `spellability/SpellAbility.java`,
+  `spellability/SpellAbilityStackInstance.java`, `staticability/StaticAbility.java`, `trigger/Trigger.java` (0.3.3, hunt: two
+  games at once in one app silently lost triggered abilities): each class's id counter is one per app, and every game start
+  set Trigger's back to 50000 (`Trigger.resetIDs`), so a running game was handed numbers it already used and
+  `TriggerHandler` dropped those triggers. The six counters are `AtomicInteger`s now and `resetIDs` only ever moves
+  Trigger's up. Only the counter lines differ from Forge's. Measured: 36 repeated ids in 8 test games run two at a time
+  without it, none with it. Test: `LiveTests triggerIdsTwoGames`.

@@ -613,23 +613,26 @@ public class BridgeController extends PlayerControllerHuman {
         // always count as payable here, so ordinary kickers are unchanged.
         optionalCost = new ArrayList<>(optionalCost);
         optionalCost.removeIf(v -> { try { return !v.getCost().canPay(chosen, player, false); } catch (RuntimeException e) { return false; } });
-        if (optionalCost.isEmpty()) return optionalCost;
+        if (optionalCost.isEmpty()) { nothingToTarget(chosen); return optionalCost; }
         castBack.here(castBack.offers(chosen));
         try {
             List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
             if (castBack.pending() || out == null) return new ArrayList<>();
             // 0.3.3 (hunt batch 1 #7): without the kicker / gift there is nothing to target (Tear Asunder with only a creature):
             // declining it is not a legal cast, so the cast is taken back and the player is told why
-            if (out.isEmpty() && Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) {
-                castBack.request();
-                Card h = chosen.getHostCard();
-                decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
-                return new ArrayList<>();
-            }
+            if (out.isEmpty()) nothingToTarget(chosen);
             return out;
         } finally {
             castBack.here(false);
         }
+    }
+
+    /** 0.3.3 (hunt batch 1 #7): cast without its kicker / gift and nothing to target then: take the cast back and say why. */
+    private void nothingToTarget(SpellAbility chosen) {
+        if (!Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) return;
+        castBack.request();
+        Card h = chosen.getHostCard();
+        decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
     }
 
     /** R18 undo: convoke / improvise (Forge: no cancel) offers the way back; HeadlessGui adds the option to the click prompt. */
@@ -1158,6 +1161,47 @@ public class BridgeController extends PlayerControllerHuman {
         }
     }
 
+    /**
+     * 0.3.3 (hunt batch 2 #18: Smuggler's Copter asked "If you don't: you discard a card"): is this the ability's own cost
+     * ("you may draw a card. If you do, discard a card")? Forge pays those through CostPayment, which keeps the part being
+     * paid on the game's costPaymentStack; an "unless" cost (Furycalm Snarl, Deep Spawn) is asked without it.
+     */
+    private boolean ownCost(forge.game.cost.CostPart part, SpellAbility sa) {
+        if (part == null || sa == null || player.getGame() == null) return false;
+        var paying = player.getGame().costPaymentStack.peek();
+        return paying != null && paying.cost() == part;
+    }
+
+    /**
+     * Forge writes what happens after either kind of cost as "(or: X)", which only fits an "unless". For an own cost:
+     * "Do you want to draw 1 card(s)? (or: Riddlesmith - You discard a card. )" -> "Do you want to draw a card? If you do:
+     * You discard a card."
+     */
+    static String ifYouDo(String question, SpellAbility sa) {
+        int k = question == null ? -1 : question.indexOf("(or: ");
+        if (k < 0 || !question.trim().endsWith(")")) return question;
+        String then = question.substring(k + 5, question.lastIndexOf(')')).replaceAll("\\s+", " ").trim();
+        // Forge starts it with the card's name, with or without its id: "Riddlesmith (123) - "
+        if (sa.getHostCard() != null) then = then.replaceFirst("^" + java.util.regex.Pattern.quote(sa.getHostCard().getDisplayName()) + "(?: \\(\\d+\\))? - ", "");
+        if (then.isEmpty()) return question.substring(0, k).trim();
+        String ask = question.substring(0, k).trim().replaceAll("\\b1 card\\(s\\)", "a card").replace("card(s)", "cards");
+        return ask + " If you do: " + then + (then.matches("(?s).*[.!?)]") ? "" : ".");
+    }
+
+    /** 0.3.3 (hunt batch 2 #23): the simultaneous triggers being ordered right now (for OrderLife), else empty. */
+    private List<SpellAbility> ordering = List.of();
+    List<SpellAbility> ordering() { return ordering; }
+
+    @Override
+    public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> sas) {
+        ordering = sas;
+        try {
+            return super.orderSimultaneousSa(sas);
+        } finally {
+            ordering = List.of();
+        }
+    }
+
     private static JsonObject button(String which) {
         JsonObject o = new JsonObject();
         o.addProperty("button", which);
@@ -1172,7 +1216,8 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public boolean confirmPayment(forge.game.cost.CostPart costPart, String question0, SpellAbility sa) {
         // 0.3.3 (staples audit #8): a question by card in plainer words (Sylvan Library's "draw two extra cards?")
-        String question = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), question0) : question0;
+        String plain = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), question0) : question0;
+        String question = ownCost(costPart, sa) ? ifYouDo(plain, sa) : plain;
         try {
             if ((costPart instanceof forge.game.cost.CostPayLife || costPart instanceof forge.game.cost.CostPayEnergy
                     || costPart instanceof forge.game.cost.CostMill) && sa != null && costPart.getAbilityAmount(sa) == 0) return true;
@@ -1243,6 +1288,8 @@ public class BridgeController extends PlayerControllerHuman {
             if (game.getStack().isEmpty()) return null;
             SpellAbility top = game.getStack().peekAbility();
             if (top == null) return null;
+            // 0.3.3 (hunt batch 1 #12: Counterspell in hand stopped you for each creature your ally cast): answers are for opponents
+            if (SmartStops.ally(top.getActivatingPlayer(), player)) return null;
             boolean mine = top.getActivatingPlayer() == player;
             // 0.3.3 (priority audit #9: no window for graveyard hate against Reanimate): the graveyard cards an opponent's
             // item targets; an affordable way to target that card or to exile graveyards answers it
@@ -1645,6 +1692,23 @@ public class BridgeController extends PlayerControllerHuman {
                             // only a hint
                         }
                     }
+                    // 0.3.3 (payment audit #11): Offering's discount (Blast-Furnace Hellkite, the Patrons) wasn't counted either
+                    if (!affordable && !xCost && offeringPays(sa, player, () -> board[0] == null ? (board[0] = ChainPay.board(player)) : board[0])) {
+                        affordable = true;
+                        chain = ChainPay.Verdict.YES;
+                    }
+                    // 0.3.3 (channel review of hunt #7): only the kicked version has a target: its whole cost must be payable
+                    List<SpellAbility> kicked = affordable && !xCost ? CastWhy.kickedOnly(sa, player) : List.of();
+                    if (!kicked.isEmpty()) {
+                        affordable = false;
+                        chain = ChainPay.Verdict.NO;
+                        for (SpellAbility k : kicked) {
+                            if (board[0] == null) board[0] = ChainPay.board(player);
+                            ChainPay.Verdict v = ChainPay.check(board[0], k, player, null).verdict();
+                            if (v == ChainPay.Verdict.YES || ComputerUtilMana.canPayManaCost(k, player, 0, false)) { affordable = true; chain = null; break; }
+                            if (v == ChainPay.Verdict.UNKNOWN) chain = v;
+                        }
+                    }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
@@ -1719,6 +1783,30 @@ public class BridgeController extends PlayerControllerHuman {
             // no stop
         }
         return null;
+    }
+
+    /**
+     * 0.3.3 (payment audit #11: Blast-Furnace Hellkite with Myr Battlesphere and two Mountains said "needs 7 more", but the cast
+     * works): can this spell be paid by sacrificing one permanent for its Offering? For each that could be offered: the cost
+     * less that card's mana cost, paid by the other sources (the offered card can't tap for its own payment).
+     */
+    static boolean offeringPays(SpellAbility sa, Player p, java.util.function.Supplier<ChainPay.Board> board) {
+        try {
+            Card host = sa.getHostCard();
+            if (!sa.isSpell() || sa.isOffering() || host == null || sa.getPayCosts() == null) return false;
+            String type = null;
+            for (forge.game.keyword.KeywordInterface k : host.getKeywords(forge.game.keyword.Keyword.OFFERING)) { type = k.getOriginal().split(":")[1]; break; }
+            if (type == null) return false;
+            for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+                if (!c.getType().hasStringType(type) || !c.canBeSacrificedBy(sa, false)) continue;
+                forge.game.mana.ManaCostBeingPaid cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, 0, false);
+                cost.subtractManaCost(c.getManaCost());
+                if (cost.isPaid() || ChainPay.check(ChainPay.without(board.get(), c), sa, p, cost).verdict() == ChainPay.Verdict.YES) return true;
+            }
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        return false;
     }
 
     /** 0.3.3 (new-cards audit #4): generic mana this player can pay by tapping permanents that make no mana: waterbend, harmonize. */
@@ -1922,7 +2010,7 @@ public class BridgeController extends PlayerControllerHuman {
         } catch (RuntimeException e) {
             // only words
         }
-        return "the team's attack as a whole wasn't legal (a requirement or restriction is broken); choose again";
+        return "the attack as a whole wasn't legal (a requirement or restriction is broken); choose again";
     }
 
     private static String restrictionWords(Card c, forge.game.combat.AttackRestrictionType t) {

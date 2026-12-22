@@ -491,6 +491,7 @@ export function createArrows(root, svg, signal) {
   root.addEventListener('pointerup', e => {
     if (!dragPtr(e) || !aim || !press) return;
     const p = press; press = null;
+    if (api.panning) return;   // 0.3.3 (hunt): that finger scrolled a row (table.js)
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14) return;   // a tap: its click picks
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const t = under ? aim.targetOf(under) : null;
@@ -500,7 +501,7 @@ export function createArrows(root, svg, signal) {
   }, { capture: true, passive: true, signal });
   for (const t of ['pointerup', 'pointercancel']) root.addEventListener(t, e => { if (e.pointerType === 'touch') { fingerDown = false; if (aim) drawAim(rootRect()); } }, { capture: true, passive: true, signal });
   root.addEventListener('pointermove', e => {
-    if (!aim) return;
+    if (!aim || api.panning) return;
     const R = rootRect();
     aim.x = e.clientX - R.left; aim.y = e.clientY - R.top;
     const under = document.elementFromPoint(e.clientX, e.clientY);
@@ -556,11 +557,13 @@ export function createArrows(root, svg, signal) {
   root.addEventListener('scroll', () => follow(30), { capture: true, passive: true, signal });
   signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearTimeout(retryT); ro.disconnect(); });
 
-  return {
+  const api = {
+    panning: false,   // 0.3.3 (hunt): a finger is scrolling a board row on the phone: the arrow stays put (table.js)
     setProvider(fn) { provider = fn; }, redraw, follow, startAim, stopAim, cycle, confirmSnap, settle,
     clearSettled() { settled = []; redraw(); },
     get snap() { return aim ? aim.snap : null; },
     get aiming() { return !!aim; },
     get aimState() { return aim; },
   };
+  return api;
 }
