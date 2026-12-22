@@ -1049,3 +1049,21 @@ html.phone .home .hero-videos { flex-wrap: nowrap; gap: 6px; margin-top: 8px; }
 html.phone .home .hero-videos .btn { flex: 1 1 0; min-width: 0; padding: 6px 10px; justify-content: center; }
 html.phone .home .hero-videos .hv-long { display: none; }
 html.phone .home .hero-videos .hv-short { display: inline; }
+
+/* ================================================================ 0.3.3 (second hunt) */
+/* a finger on a tablet (the PC layout) or a touch laptop: buttons, choices and boxes are 44 px, as on a phone */
+@media (pointer: coarse) {
+  html:not(.phone) :is(.btn, .btn.sm, .btn.icon, .seg button, .tabs button, .pip-filter .pip, .dmenu button) { min-height: 44px; }
+  html:not(.phone) :is(.btn.icon, .btn.icon.sm, .pip-filter .pip, .dtile-act) { min-width: 44px; }
+  html:not(.phone) .dtile-act { min-height: 44px; }
+  html:not(.phone) :is(select, input[type="text"], input[type="search"], input[type="number"]) { min-height: 44px; }
+}
+/* Deck Library on a phone: the search box has its own row (at 360 px it showed "Sea") */
+html.phone.portrait .row:has(> .search > #q) { flex-wrap: wrap; }
+html.phone.portrait .row:has(> .search > #q) > .search { flex: 1 0 100% !important; max-width: none !important; }
+/* Play setup, phone on its side: the title bar scrolls away with the page (the bar and the Start bar left ~250 px); the
+   rail on the left says where you are */
+html.phone.landscape[data-route="play"]:not(.in-game) .m-appbar { display: none; }
+html.phone.landscape[data-route="play"]:not(.in-game) .main { grid-row: 1 / -1; }
+html.phone.landscape[data-route="play"] .page-head .back-btn { display: inline-flex; }
+html.phone.landscape[data-route="play"] .page-head h1 { display: block; font-size: 20px; }

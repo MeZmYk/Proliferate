@@ -25,6 +25,7 @@ export async function gameState() {
     draw: !!(s.draw ?? (s.lastResult && s.lastResult.draw)), players: s.players || [], startedAt: s.startedAt,
     endedAt: s.endedAt, session: s.session != null ? !!s.session : !!s.running, turns: s.turns,
     // QA R2-11: your own seat as the server keeps it: {out, reason, decisions, autoPassed, turns, elapsedMs}
+    watch: !!s.watch,   // 0.3.3: a game you only watch (Forge's AI plays every seat)
     you: s.you || null, out: !!(s.you && s.you.out) };
 }
 
@@ -42,14 +43,15 @@ export function outReason(reason) {
 export async function confirmReplaceGame() {
   const g = await gameState();
   if (g.kind !== 'running') return true;
-  const who = g.players.filter(p => !p.out).map(p => p.name || p).join(', ');
+  // 0.3.3 (hunt): "A game is in progress with You, Ashling": your own seat is not one of the others
+  const who = g.players.filter(p => !p.out && !(p.seat === 1 && !p.ai)).map(p => p.name || p).join(', ');
   if (g.out) {   // you're out already (R2-11): the AIs are only finishing their game
     return confirmDialog("End the AIs' game?",
       `You're out of the current game (${outReason(g.you && g.you.reason)}); ${who || 'the AIs'} are still playing${g.turn ? ` (turn ${g.turn})` : ''}. Starting a new game ends it.`,
       'End it and start a new game', 'danger');
   }
   return confirmDialog('End the current game?',
-    `A game is in progress${g.turn ? ` (turn ${g.turn})` : ''}${who ? ` with ${who}` : ''}. Starting a new game ends it for good.`,
+    `${g.watch ? 'A game you are watching' : 'A game'} is in progress${g.turn ? ` (turn ${g.turn})` : ''}${who ? ` with ${who}` : ''}. Starting a new game ends it for good.`,
     'End it and start a new game', 'danger');
 }
 
@@ -99,7 +101,7 @@ export async function mountGame(ws) {
     mounted = { handle };
     // QA #38: the address says where you are (#/game) while the table is open. Going to any other screen (browser
     // Back, a typed #/play) closes the table and shows that screen; the game keeps running (Home offers Rejoin).
-    if (!location.hash.startsWith('#/game')) history.pushState(null, '', '#/game');
+    if (!location.hash.startsWith('#/game')) history.pushState({ appIdx: ((history.state && history.state.appIdx) || 0) + 1 }, '', '#/game');   // 0.3.3: with its depth, so Forward from Home opens the table again (shell.js)
   } catch (e) {
     console.warn('Game table not available:', e && e.message);
     mounted = { handle: null };

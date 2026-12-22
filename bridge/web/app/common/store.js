@@ -118,6 +118,14 @@ export function moveDeckRefs(from, to, name) {
   if (lobby && lobby.file === from) saveLobby({ ...lobby, file: to });
   const draft = loadDraft();
   if (draft && draft.file === from) saveDraft({ ...draft, file: to, name });
+  // 0.3.3 (hunt): a planned tournament, the Deck Lab's test rivals and the deck for a game with friends follow it too
+  const tour = read('stackwise.tournamentOpts', null);
+  if (tour && Array.isArray(tour.decks) && tour.decks.includes(from)) write('stackwise.tournamentOpts', { ...tour, decks: tour.decks.map(x => (x === from ? to : x)) });
+  const test = read('stackwise.testOpts', null);
+  if (test && Array.isArray(test.opps) && test.opps.includes(from)) write('stackwise.testOpts', { ...test, opps: test.opps.map(x => (x === from ? to : x)) });
+  const online = read('app.online', null);
+  if (online && [online.deck, online.guestDeck].includes('file:' + from))
+    write('app.online', { ...online, ...(online.deck === 'file:' + from ? { deck: 'file:' + to } : {}), ...(online.guestDeck === 'file:' + from ? { guestDeck: 'file:' + to } : {}) });
 }
 
 /** A deck file was moved to the trash: forget it in recent decks, the lobby and the draft. Returns what to undo. */

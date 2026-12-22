@@ -4,7 +4,8 @@
 // colour pips sit under the card. Deck files also get Rename / Delete: small icon buttons that appear on hover at the
 // top of the tile, a "..." menu (also right-click, Shift+F10 or the context-menu key) for the keyboard, and the keys
 // F2 (rename) and Delete on a focused tile.
-import { h, esc, pips, identityGradient, deckTitle, icon, glyph } from './ui.js';
+import { h, esc, pips, identityGradient, deckTitle, icon, glyph, toast } from './ui.js';
+import { textWithCommanders, pickLost } from './deckeditor.js';
 import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
 import { removeRecent, recentSaved } from './store.js';
 import { cardImage } from './images.js';
@@ -60,7 +61,8 @@ function commandersOf(text) {
 
 /** The deck's picture cards: commanders (up to 2), else the most-played card; [] = placeholder. */
 export function tileCards(d) {
-  const cmd = (d.commanders && d.commanders.length ? d.commanders : d.commander ? [d.commander] : []).filter(Boolean);
+  // shown: a recent list's commanders as they were played (commanders = only the ones picked in the box)
+  const cmd = (d.commanders && d.commanders.length ? d.commanders : d.shown && d.shown.length ? d.shown : d.commander ? [d.commander] : []).filter(Boolean);
   if (cmd.length) return { names: cmd.slice(0, 2), extra: Math.max(0, cmd.length - 2), kind: 'commander' };
   if (d.top) return { names: [d.top], extra: 0, kind: 'top' };
   return { names: [], extra: 0, kind: 'none' };
@@ -78,7 +80,7 @@ export function deckInfo(d) {
       if (mine.some(f => f !== o.file && deckTitle(f).toLowerCase() === low)) o.name += ` (.${String(o.file).split('.').pop().toLowerCase()})`;
     } catch { /* plain name */ }
     const m = deckMeta(o.file) || {};
-    for (const k of ['commander', 'commanders', 'colors', 'cards', 'top']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
+    for (const k of ['commander', 'commanders', 'colors', 'cards', 'top', 'sixty']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
   }
   return o;
 }
@@ -98,7 +100,8 @@ export function deckTile(input, opts = {}) {
   const recentOnly = !manage && !!opts.recent;
   // 2026-12-18 owner: a deck file known to have no commander says so plainly (it showed a bare letter and looked
   // broken); on Home and in the Library a click opens it in the Deck Lab, where the Commander box picks one
-  const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top);
+  // 0.3.3 (hunt): not on a 60-card Constructed list (several copies of its most-played card): it needs no commander
+  const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top) && !d.sixty;
   // 2026-12-18 final QA (6, P-4): such a tile shows the neutral letter placeholder (no card art: it was some random card,
   // e.g. a sorcery) and says "No commander set" once, in the placeholder (a second chip used to sit on top of it)
   // 2026-12-18 final QA (w10): ... and its line under the name shows the card count (it said "No commander set" again)
@@ -175,7 +178,10 @@ function wireRecent(el, d, opts) {
 
 async function recentRun(el, d, opts, m) {
   if (m === 'save') {
-    const file = await saveDeckFlow(d.text, d.name || 'My deck');
+    // 0.3.3 (hunt): the commander picked for this list was saved nowhere, so the new deck had none
+    const c = await textWithCommanders(d.text, d.commanders);
+    const file = await saveDeckFlow(c.text, d.name || 'My deck');
+    if (file && !c.kept) toast(pickLost(d.commanders), 'bad', 9000);
     if (file) { recentSaved(d, file); opts.onChange && opts.onChange(); }
   } else if (m === 'forget') {
     removeRecent(d);

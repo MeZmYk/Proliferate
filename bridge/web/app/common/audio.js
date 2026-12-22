@@ -184,7 +184,7 @@ let quietUntil = 0, leaving = false;
 /** No effects for `ms` (page start, rejoin, resync replays). */
 export function hush(ms = 1500) { quietUntil = Math.max(quietUntil, performance.now() + ms); }
 addEventListener('pagehide', () => { leaving = true; }, { capture: true });
-addEventListener('beforeunload', () => { leaving = true; }, { capture: true });
+addEventListener('beforeunload', () => { leaving = true; setTimeout(() => { leaving = false; }, 1500); }, { capture: true });   // 0.3.3: sound comes back after "Stay" (common/leaveguard.js)
 
 /**
  * Play a sound effect. opts: {gain (dB), pitch (cents of random spread, default 30), rate, pan (-1..1), delay (s),

@@ -21,10 +21,8 @@ html[data-text-size] .dmenu { zoom: var(--a11y-zoom); }
 
 /* ---------------------------------------------------------------- game table (only its text boxes) */
 html[data-text-size] .tw-log,
-html[data-text-size] .tw-logtabs,
 html[data-text-size] .tw-prompt,
 html[data-text-size] .tw-dlg,
-html[data-text-size] .tw-modal,
 html[data-text-size] .tw-menu,
 html[data-text-size] .tw-over-box,
 html[data-text-size] .tw-toast,

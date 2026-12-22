@@ -135,8 +135,8 @@ export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true
   });
 }
 
-export async function confirmDialog(title, text, okLabel = 'OK', kind = 'primary') {
-  const r = await dialog({ title, body: `<p>${esc(text)}</p>`, buttons: [{ label: 'Cancel', value: false }, { label: okLabel, value: true, kind }] });
+export async function confirmDialog(title, text, okLabel = 'OK', kind = 'primary', noLabel = 'Cancel') {
+  const r = await dialog({ title, body: `<p>${esc(text)}</p>`, buttons: [{ label: noLabel, value: false }, { label: okLabel, value: true, kind }] });
   return !!(r && r.value);
 }
 
@@ -228,8 +228,9 @@ export function timeAgo(ms) {
 }
 
 /** Deck display name from a file name ("firesong-v6b.txt" -> "firesong-v6b"). */
-/** Deck files only (my-decks may also hold notes and tool output). */
-export const isDeckFile = f => /\.(txt|dck|dec)$/i.test(f) && !/\.(sf|json)\./i.test(f);
+/** Deck files only (my-decks may also hold notes and tool output such as "x.txt.sf.json"). 0.3.3: by the ending alone: a
+ *  deck called "x.json.y" saved but was hidden. */
+export const isDeckFile = f => /\.(txt|dck|dec)$/i.test(f);
 
 export const deckTitle = file => String(file || '').replace(/\.(txt|dck|dec)$/i, '');
 

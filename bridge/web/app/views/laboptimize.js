@@ -393,6 +393,22 @@ export function renderOptimize(body, ctx) {
     return `We found no safe swaps for this goal.${p.note || !(p.ladder || []).length ? '' : ' The Bracket ladder below shows what it would take.'}`;
   }
 
+  // 0.3.3 (owner's choice): the plan keeps banned cards (house rules may allow them); this takes them out of the list
+  const cuttable = () => {
+    const r = ed.fresh() ? ed.result : null;
+    return ((r && r.banned) || []).filter(n => !(r.commanders || []).includes(n) && r.lines.some(l => l.ok && l.name === n && l.section !== 'sideboard'));
+  };
+  function cutBanned() {
+    const cut = cuttable(), before = ed.text(), picks = [...(ed.commanders || [])];
+    if (!cut.length) return;
+    const drop = new Set(ed.result.lines.filter(l => l.ok && cut.includes(l.name) && l.section !== 'sideboard').map(l => l.line - 1));
+    ed.setText(before.split('\n').filter((l, i) => !drop.has(i)).join('\n'), picks);
+    const after = ed.text();
+    ed.check();
+    toast(`Took out ${cut.length > 1 ? cut.slice(0, -1).join(', ') + ' and ' + cut[cut.length - 1] : cut[0]}. Add ${cut.length === 1 ? 'a card' : `${cut.length} cards`} to fill the deck again.`, 'good', 9000,
+      { label: 'Undo', run: () => { if (ed.text() !== after) { toast('The list has changed since, so nothing was put back.'); return; } ed.setText(before, picks); ed.check(); } });
+  }
+
   function planHtml() {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
@@ -412,7 +428,7 @@ export function renderOptimize(body, ctx) {
     const ds = p.data || {};
     // 2026-12-18 QA F20: the plan does not take banned cards out by itself: say they must go for a Commander-legal deck
     const kept = ((ed.result && ed.result.banned) || []).filter(b => !(p.cuts || []).some(c => c.name === b));
-    const bannedNote = ctx.format() === 'commander' && kept.length ? `<div class="notice warn" style="margin:0 0 10px">${icon('warn')}<div>Banned in Commander: <b>${kept.map(x => esc(x)).join(', ')}</b>. This plan keeps ${kept.length === 1 ? 'it' : 'them'}: take ${kept.length === 1 ? 'it' : 'them'} out for a Commander-legal deck (${kept.length === 1 ? 'it plays' : 'they play'} only with House rules › Allow banned cards).</div></div>` : '';
+    const bannedNote = ctx.format() === 'commander' && kept.length ? `<div class="notice warn" style="margin:0 0 10px">${icon('warn')}<div>Banned in Commander: <b>${kept.map(x => esc(x)).join(', ')}</b>. This plan keeps ${kept.length === 1 ? 'it' : 'them'}: take ${kept.length === 1 ? 'it' : 'them'} out for a Commander-legal deck (${kept.length === 1 ? 'it plays' : 'they play'} only with House rules › Allow banned cards).${cuttable().length ? ` <button type="button" class="btn sm" id="opCutBanned" style="margin-left:6px">Cut the banned card${cuttable().length === 1 ? '' : 's'}</button>` : ''}</div></div>` : '';
     return `<section class="op-panel" aria-label="Plan">
       <div class="row between" style="margin-bottom:6px"><h3 style="margin:0">Plan: ${goalName} ${planBusy ? '<span class="spinner"></span> <span class="tiny dim">updating…</span>' : ''}</h3>
         <span class="tiny dim">${n ? `${n} swap${n === 1 ? '' : 's'}` : 'no changes'} · <b class="op-est">suggestions</b>: nothing changes until you save</span></div>
@@ -512,6 +528,8 @@ export function renderOptimize(body, ctx) {
     if (pv) pv.onclick = preview;
     const tb = body.querySelector('#opTest');
     if (tb) tb.onclick = runTest;
+    const cb = body.querySelector('#opCutBanned');
+    if (cb) cb.onclick = cutBanned;
     const sv = body.querySelector('#opSave');
     if (sv) sv.onclick = save;
     body.querySelectorAll('[data-ins-on]').forEach(io => io.onclick = e => { e.preventDefault(); setInsights(true); });

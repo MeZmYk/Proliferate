@@ -162,19 +162,20 @@ async function importFlow(pre = null) {
     },
   });
   if (!r || !r.value) return;
+  const chosen = r.dialog.querySelector('[name=format]').value;
+  if (!r.dialog.querySelector('[name=text]').value.trim()) { toast('Nothing pasted.', 'bad'); return; }   // 0.3.3 (hunt): before the question about the Lab's draft
   if (!await confirmReplaceDraft()) {   // 2026-12-18 QA F19: the import replaces the Deck Lab's draft
     // 0.3.3 (deck audit): Cancel there threw the pasted list away (the import dialog was already closed): open it again
     const dd = r.dialog;
-    return importFlow({ text: dd.querySelector('[name=text]').value, name: dd.querySelector('[name=name]').value });
+    return importFlow({ text: dd.querySelector('[name=text]').value, name: dd.querySelector('[name=name]').value, format: chosen });
   }
   const d = r.dialog;
   const typed = d.querySelector('[name=name]').value.trim();
-  const format = d.querySelector('[name=format]').value;
+  const format = chosen;
   // 2026-12-18 final QA (minor 2): the Format chosen here opens the Deck Lab in it for this visit (the Lab opens on
   // Commander otherwise; only a link that names a format opens another)
   const labHash = format === 'commander' ? '#/lab' : '#/lab?format=' + encodeURIComponent(format);
   const text = d.querySelector('[name=text]').value;
-  if (!text.trim()) { toast('Nothing pasted.', 'bad'); return; }
   // R15 screens-firstrun: every import used to be called "Imported deck", so a second "Save to library" offered to
   // replace the first one. No name typed = the commander's name (or "Imported deck"), numbered if that file exists.
   // R21 connect: a list from "Share deck" on another device names itself ("// Proliferate deck: Name", common/share.js)
@@ -199,6 +200,7 @@ function mobileImport(d, pre) {
   const ta = d.querySelector('[name=text]'), nm = d.querySelector('[name=name]');
   // R23 shell2: the half-width name box on a phone showed "Leave empty to name it after i"
   if (document.documentElement.classList.contains('phone')) nm.placeholder = document.documentElement.classList.contains('landscape') ? 'Deck name (optional)' : 'Optional';   // R30 screens (M5): on its side the label is hidden
+  if (pre && pre.format) d.querySelector('[name=format]').value = pre.format;   // 0.3.3: the dialog opened again keeps the Format picked
   if (pre) { ta.value = pre.text || ''; if (pre.name) nm.value = cleanDeckName(String(pre.name).replace(/\.(txt|dck|dec)$/i, '')); }
   const file = d.querySelector('[name=file]');
   if (file) file.addEventListener('change', () => {
