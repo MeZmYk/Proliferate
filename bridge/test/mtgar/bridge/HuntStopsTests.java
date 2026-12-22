@@ -14,7 +14,7 @@ final class HuntStopsTests {
 
     static final String[][] TESTS = {
         {"huntManaChangers", "always"}, {"huntResolveAllNew", "always"}, {"huntDrainOther", "always"},
-        {"huntLastChance", "always"},
+        {"huntLastChance", "always"}, {"huntAllySpells", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -23,6 +23,7 @@ final class HuntStopsTests {
             case "huntResolveAllNew" -> resolveAllNew();
             case "huntDrainOther" -> drainOther();
             case "huntLastChance" -> lastChance();
+            case "huntAllySpells" -> allySpells();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -316,6 +317,51 @@ final class HuntStopsTests {
         LiveTests.check(warp.asked("Time Warp"), "Time Warp was cast");
         LiveTests.check(!warp.asked("T2 END_OF_TURN", last), "the end step before their extra turn isn't your last chance: " + warp.asks);
         LiveTests.check(warp.asked("T3 END_OF_TURN", last), "the end step of the extra turn is: " + warp.asks);
+    }
+
+    // ------------------------------------------------------------------ batch 1 #12
+
+    static void allySpells() throws Exception {
+        String wide = "Plains;Plains;Plains;Plains;Forest;Forest;Mountain;Mountain;Swamp;Swamp;Swamp;Island;Island";
+        // End turn, and the ally pumps its own creature
+        Seat end = new Seat("{'endTurn':true}", d -> null);
+        go(board(4, "p0hand=Lightning Bolt", "p0battlefield=Mountain;Mountain", "p1hand=Rancor", "p1battlefield=Savannah Lions;" + wide), TEAM, forge.game.GameType.Constructed, 1,
+                end, bot("Rancor>Savannah Lions"), bot(), bot());
+        end.show("End turn, the ally's Rancor on its own Savannah Lions");
+        // Counterspell in hand: the ally's own spells, then what does reach you
+        String[] counter = { "p0hand=Counterspell", "p0battlefield=Colossal Dreadmaw;Island;Island", "p1battlefield=" + wide };
+        Map<String, Seat> seats = new java.util.LinkedHashMap<>();
+        String[][] ally = {
+            { "quiet", "Grizzly Bears;Hill Giant;Time Warp;Ruinous Ultimatum" }, { "wrath", "Wrath of God" }, { "plague", "Plague Wind" }, { "murder", "Murder" },
+        };
+        String[][] script = { { "Grizzly Bears", "Hill Giant" }, { "Wrath of God" }, { "Plague Wind" }, { "Murder>Colossal Dreadmaw" } };
+        for (int i = 0; i < ally.length; i++) {
+            Seat s = new Seat("{}", d -> null);
+            seats.put(ally[i][0], s);
+            go(board(4, counter[0], counter[1], counter[2], "p1hand=" + ally[i][1]), TEAM, forge.game.GameType.Constructed, 1, s, bot(script[i]), bot(), bot());
+            s.show("Counterspell in hand, the ally casts " + String.join(", ", script[i]));
+        }
+        for (String card : new String[] { "Time Warp>Ally", "Ruinous Ultimatum" }) {
+            Seat s = new Seat("{}", d -> null);
+            seats.put(card, s);
+            go(board(4, counter[0], counter[1], counter[2], "p1hand=" + card.split(">")[0], "p2battlefield=Hill Giant;Mountain"), TEAM, forge.game.GameType.Constructed, 1, s, bot(card), bot(), bot());
+            s.show("Counterspell in hand, the ally casts " + card);
+        }
+        Seat rival = new Seat("{}", d -> null);
+        go(board(4, "turn=2", "activeplayer=p2", counter[0], counter[1], "p2hand=Hill Giant", "p2battlefield=" + wide), TEAM, forge.game.GameType.Constructed, 2, rival, bot(), bot("Hill Giant"), bot());
+        rival.show("Counterspell in hand, a rival casts Hill Giant");
+
+        LiveTests.check(end.log.toString().contains("Rancor"), "the ally's Rancor was cast");
+        LiveTests.check(!end.asked("Rancor"), "End turn keeps running through the ally's Rancor: " + end.asks);
+        Seat q = seats.get("quiet");
+        LiveTests.check(BoardsQaTests.count(q.lastState, "Ally", "battlefield", "Hill Giant") == 1 && BoardsQaTests.count(q.lastState, "Ally", "battlefield", "Grizzly Bears") == 1, "the ally's creatures resolved");
+        LiveTests.check(!q.asked("on the stack"), "no stop for the ally's creatures: " + q.asks);
+        LiveTests.check(seats.get("wrath").asked("Wrath of God", "affects everyone"), "the ally's Wrath of God stops you");
+        LiveTests.check(seats.get("plague").asked("Plague Wind", "affects everyone"), "the ally's Plague Wind (creatures it doesn't control) stops you");
+        LiveTests.check(seats.get("murder").asked("Murder targets your Colossal Dreadmaw"), "the ally's Murder on your Dreadmaw stops you");
+        LiveTests.check(seats.get("Time Warp>Ally").log.toString().contains("Time Warp") && !seats.get("Time Warp>Ally").asked("Time Warp"), "the ally's Time Warp was cast and doesn't stop you: " + seats.get("Time Warp>Ally").asks);
+        LiveTests.check(seats.get("Ruinous Ultimatum").log.toString().contains("Ruinous Ultimatum") && !seats.get("Ruinous Ultimatum").asked("Ruinous Ultimatum"), "nor its wipe of the rivals only: " + seats.get("Ruinous Ultimatum").asks);
+        LiveTests.check(rival.asked("Hill Giant", "Counterspell can respond"), "a rival's creature still stops you: " + rival.asks);
     }
 
 }
