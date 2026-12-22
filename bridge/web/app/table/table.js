@@ -4231,12 +4231,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show result` : `${icon('eye')} View board`;
     };
   }
-  /** 0.3.3: the result takes the keyboard (Tab started behind it): Rematch has the focus after a moment (so the Space that ended
-   *  the game does not start the next one), Esc leaves. */
+  /** 0.3.3: the result takes the keyboard (Tab started behind it): the box itself has the focus, so Tab goes to its buttons, and a
+   *  Space still meant for the game never starts the next one (seen in a real game when Rematch had the focus). Esc leaves. */
   let overAt = 0;   // when the result came up: an Esc meant for the game must not close it unseen
   function focusOver() {
     overAt = Date.now();
-    setTimeout(() => { const b = againBtn(), o = $('.tw-over'); if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) (b.disabled ? o.querySelector('.tw-over-exit, .tw-wback') : b)?.focus(); }, 900);
+    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {
