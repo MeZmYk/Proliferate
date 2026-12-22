@@ -1939,7 +1939,8 @@ final class Reliability033Tests {
 
     /** Concede at the first question of one of these kinds after choosing `pick`; {result, gameOver messages, where, ms}. */
     private static Object[] concedeAt(List<String> board, boolean team, String pick, ScriptPolicy third, String... kinds) throws Exception {
-        boolean[] cast = { false };
+        java.util.Set<Long> before = threadIds();
+        boolean[] cast = { pick == null };
         String[] at = { "never asked" };
         int[] overs = { 0 };
         BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
@@ -1957,14 +1958,113 @@ final class Reliability033Tests {
         Thread g = new Thread(() -> {
             try {
                 r[0] = team ? team(board, 40, you, null, third, null)
-                        : BoardsQaTests.play(board, 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+                        : BoardsQaTests.play(board, 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", (BoardsQaTests.Bot) third));
             } catch (Throwable e) { err[0] = e; }
         }, "concede-test");
         g.setDaemon(true);
         g.start();
-        g.join(25000);   // a hung game thread must not hold the run
+        g.join(15000);   // a hung game thread must not hold the run
+        long ms = System.currentTimeMillis() - t0;
         Thread.sleep(200);
-        return new Object[] { g.isAlive() ? null : r[0], overs[0], at[0], System.currentTimeMillis() - t0, err[0] };
+        String left = gameStillRuns(before, 5000);
+        return new Object[] { g.isAlive() || left != null ? null : r[0], overs[0], at[0] + (left == null ? "" : left), ms, err[0] };
+    }
+
+    private static java.util.Set<Long> threadIds() {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (Thread t : Thread.getAllStackTraces().keySet()) ids.add(t.getId());
+        return ids;
+    }
+
+    /** The menu answers again after 3 seconds even when the game never ends, so look at the thread itself: null when no game started since still runs. */
+    private static String gameStillRuns(java.util.Set<Long> before, long waitMs) throws Exception {
+        long until = System.currentTimeMillis() + waitMs;
+        while (true) {
+            String found = null;
+            for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet())
+                if (!before.contains(e.getKey().getId()) && e.getKey().getName().startsWith("Game-live") && e.getKey().isAlive())
+                    found = " [the game thread still runs: " + e.getKey().getState() + ", " + e.getValue().length + " calls deep]";
+            if (found == null || System.currentTimeMillis() > until) return found;
+            Thread.sleep(100);
+        }
+    }
+
+    /**
+     * Leave at Lightning Bolt's target without conceding: "leave" and "race" through the app's own stop switch (race: in the instant
+     * before the question arrives), "gone" with the connection cut. seats: 2, 4 (everyone for themselves) or 0 (Team battle). Null when the game really ends.
+     */
+    private static String leaveAt(int seats, String way) throws Exception {
+        List<String> board = teamBoard("p0hand=Lightning Bolt", "p0battlefield=Mountain", "p1battlefield=Hill Giant", "p2battlefield=Hill Giant", "p3battlefield=Swamp");
+        if (seats == 2) board.removeIf(l -> l.startsWith("p2") || l.startsWith("p3"));
+        QueueChannel[] pair = QueueChannel.pair();
+        Class<?> k = Class.forName("mtgar.bridge.AppServer$StoppableChannel");
+        java.lang.reflect.Constructor<?> make = k.getDeclaredConstructor(Channel.class);
+        make.setAccessible(true);
+        java.lang.reflect.Method stopNow = k.getDeclaredMethod("stopNow");
+        stopNow.setAccessible(true);
+        Channel app = (Channel) make.newInstance(pair[0]);
+        String[] at = { null };
+        boolean[] cast = { false };
+        Runnable stop = () -> { try { stopNow.invoke(app); } catch (Exception e) { at[0] = "the stop failed: " + e; } };
+        Channel seat = way.equals("gone") ? pair[0] : !way.equals("race") ? app : new Channel() {
+            @Override
+            public void send(JsonObject m) {
+                if (at[0] == null && cast[0] && "target".equals(ScriptPolicy.str(m, "kind"))) { at[0] = "just before the target"; stop.run(); }
+                app.send(m);
+            }
+            @Override
+            public JsonObject receive() { return app.receive(); }
+        };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            int id = BoardsQaTests.is(d, "priority") && !cast[0] ? BoardsQaTests.opt(d, "Cast Lightning Bolt") : -1;
+            if (id < 0) return null;
+            cast[0] = true;
+            return BoardsQaTests.pick(d, id);
+        });
+        Thread client = new Thread(() -> {
+            JsonObject m;
+            while ((m = pair[1].receive()) != null) {
+                if (at[0] == null && cast[0] && "target".equals(ScriptPolicy.str(m, "kind")) && !way.equals("race")) {
+                    at[0] = "target";
+                    if (way.equals("gone")) for (int i = 0; i < 1000; i++) pair[1].close();   // each answer it asks for from now on: nobody there
+                    else stop.run();
+                    continue;
+                }
+                if (at[0] != null) continue;
+                JsonObject r = you.onMessage(m);
+                if (r != null) pair[1].send(r);
+            }
+        }, "leave-client");
+        client.setDaemon(true);
+        client.start();
+        String[] names = { "You", seats == 0 ? "Ally" : "Ashling", "Rival1", "Rival2" };
+        List<LiveGame.Seat> ss = new ArrayList<>();
+        for (int i = 0; i < (seats == 2 ? 2 : 4); i++) {
+            forge.deck.Deck d = forge.deck.io.DeckSerializer.fromFile(LiveGame.deckFile(LiveTests.decksDir(), i < 2 ? "mono-green.dck" : "mono-red.dck"));
+            ss.add(new LiveGame.Seat(names[i], d.getName(), i == 0 ? seat : null, d));
+        }
+        java.util.Set<Long> before = threadIds();
+        JsonObject[] out = { null };
+        Throwable[] err = { null };
+        // without the switch a four-player game goes on between the others: the 10-second limit ends that one
+        Thread g = new Thread(() -> {
+            try { out[0] = LiveGame.play(".", ss, 7, board, forge.game.GameType.Constructed, 0, 10, Shortcuts.Options.OFF, AiStyles.Setup.NONE, seats == 0 ? TEAM : Formats.Spec.CONSTRUCTED); }
+            catch (Throwable e) { err[0] = e; }
+        }, "leave-test");
+        g.setDaemon(true);
+        long t0 = System.currentTimeMillis();
+        g.start();
+        g.join(16000);
+        long ms = System.currentTimeMillis() - t0;
+        String left = gameStillRuns(before, 5000);
+        String what = (seats == 0 ? "Team battle" : seats == 4 ? "four players" : "two players") + ", " + way + " at Lightning Bolt's target";
+        System.out.println("  " + what + ": left at [" + at[0] + "], " + (out[0] == null ? "NO END" : "ended, turn " + out[0].get("turns") + ", time limit " + out[0].get("timedOut")) + ", " + ms + " ms" + (left == null ? "" : left) + (err[0] == null ? "" : ", " + err[0]));
+        if (at[0] == null || at[0].startsWith("the stop failed")) return what + ": never left at the question (" + at[0] + ")";
+        if (err[0] != null) return what + ": " + err[0];
+        if (out[0] == null || left != null) return what + ": the game doesn't end" + (left == null ? "" : left);
+        // only the four-player game without you may still be running when the limit comes, and then it must have moved on
+        if (timedOut(out[0]) && !(seats == 4 && way.equals("gone") && out[0].get("turns").getAsInt() > 1)) return what + ": only the time limit ended it";
+        return null;
     }
 
     static void concedeEndsGame() throws Exception {
@@ -1977,13 +2077,72 @@ final class Reliability033Tests {
             else if (!r.toString().contains("\"player\":\"You\",\"reason\":\"Conceded\"")) bad.add(what + ": not recorded as your concession: " + r.get("eliminated"));
             else if (((String) c[2]).equals("never asked")) bad.add(what + ": never got to the question");
         };
-        see.accept("Team battle, Lightning Bolt's target", concedeAt(teamBoard("p0hand=Lightning Bolt", "p0battlefield=Mountain", "p1battlefield=Plains", "p2battlefield=Grizzly Bears", "p3battlefield=Swamp"), true, "Cast Lightning Bolt", null, "target"));
-        see.accept("Team battle, crewing", concedeAt(teamBoard("p0battlefield=Smuggler's Copter;Grizzly Bears;Mountain", "p1battlefield=Plains", "p2battlefield=Grizzly Bears", "p3battlefield=Swamp"), true, "Crew", null, "select", "choose"));
-        BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") && BoardsQaTests.opt(d, "Cast Hill Giant") >= 0 ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Hill Giant")) : null);
-        see.accept("Team battle, Counterspell's target", concedeAt(teamBoard("activeplayer=p2", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1battlefield=Plains", "p2hand=Hill Giant", "p2battlefield=Mountain;Mountain;Mountain;Mountain", "p3battlefield=Swamp"),
-                true, "Cast Counterspell", rival, "target", "choose", "select"));
-        see.accept("two players, Lightning Bolt's target", concedeAt(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "p0life=20", "p1life=20", "p0hand=Lightning Bolt", "p1hand=", "p0battlefield=Mountain", "p1battlefield=Grizzly Bears",
-                "p0library=Mountain;Mountain;Mountain;Mountain", "p1library=Plains;Plains;Plains;Plains"), false, "Cast Lightning Bolt", null, "target"));
+        // every way to be asked something: what differs is the Forge input behind it, so one kind passing says little about the others
+        BoardsQaTests.Bot attacker = new BoardsQaTests.Bot(d -> {
+            if (!BoardsQaTests.is(d, "attack")) return null;
+            int id = BoardsQaTests.opt(d, "Hill Giant");
+            return id < 0 ? null : BoardsQaTests.pick(d, id);
+        });
+        Object[][] asks = {   // what, your hand, your battlefield, what you choose first (null: nothing), the kinds of question to concede at
+                { "a target (Lightning Bolt)", "Lightning Bolt", "Mountain", "Cast Lightning Bolt", new String[] { "target" } },
+                { "crewing (Smuggler's Copter)", "", "Smuggler's Copter;Grizzly Bears;Mountain", "Crew", new String[] { "select", "choose" } },
+                { "a payment (Grizzly Bears)", "Grizzly Bears", "Forest;Forest;Mountain", "Cast Grizzly Bears", new String[] { "payMana" } },
+                { "a discard (Faithless Looting)", "Faithless Looting;Plains;Plains", "Mountain", "Cast Faithless Looting", new String[] { "select", "choose" } },
+                { "a card from the library (Demonic Tutor)", "Demonic Tutor", "Swamp;Swamp", "Cast Demonic Tutor", new String[] { "choose", "select" } },
+                { "an order (Index)", "Index", "Island", "Cast Index", new String[] { "order", "choose", "select" } },
+                { "a yes/no (Farhaven Elf)", "Farhaven Elf", "Forest;Forest;Forest", "Cast Farhaven Elf", new String[] { "confirm" } },
+                { "a number (Blaze's X)", "Blaze", "Mountain;Mountain;Mountain;Mountain", "Cast Blaze", new String[] { "number", "choose" } },
+                { "the attack", "", "Grizzly Bears;Mountain", null, new String[] { "attack" } },
+                { "the block", "", "Grizzly Bears;Mountain", null, new String[] { "block" } },
+                { "priority", "Lightning Bolt", "Mountain", null, new String[] { "priority" } } };
+        int hung = 0;
+        for (Object[] a : asks) for (boolean team : new boolean[] { true, false }) {
+            if (hung >= 3) { bad.add("stopped after three games that didn't end"); break; }
+            boolean block = a[0].equals("the block");
+            List<String> board = teamBoard("activeplayer=" + (block ? team ? "p2" : "p1" : "p0"), "p0hand=" + a[1], "p0battlefield=" + a[2],
+                    "p1battlefield=" + (team ? "Plains" : "Hill Giant"), "p2battlefield=Hill Giant", "p3battlefield=Swamp");
+            if (!team) board.removeIf(l -> l.startsWith("p2") || l.startsWith("p3"));
+            Object[] r = concedeAt(board, team, (String) a[3], block ? attacker : null, (String[]) a[4]);
+            if (r[0] == null) hung++;
+            see.accept((team ? "Team battle, " : "two players, ") + a[0], r);
+        }
+        if (hung == 0) {
+            BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") && BoardsQaTests.opt(d, "Cast Hill Giant") >= 0 ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Hill Giant")) : null);
+            see.accept("Team battle, Counterspell's target", concedeAt(teamBoard("activeplayer=p2", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1battlefield=Plains", "p2hand=Hill Giant", "p2battlefield=Mountain;Mountain;Mountain;Mountain", "p3battlefield=Swamp"),
+                    true, "Cast Counterspell", rival, "target", "choose", "select"));
+        }
+        // leaving the table or losing the connection isn't a concession the person typed: the stopped seat ends the game itself
+        for (int seats : new int[] { 0, 4, 2 }) for (String way : new String[] { "leave", "race", "gone" }) {
+            if (hung >= 3) break;
+            String wrong = leaveAt(seats, way);
+            if (wrong != null) { bad.add(wrong); hung++; }
+        }
+        // the game is ended from outside (a time limit, the watchdog) while Forked Bolt has one of its targets: the prompt is still open
+        boolean[] cast = { false }, ended = { false };
+        java.util.Set<Long> before = threadIds();
+        BoardsQaTests.Bot[] me = { null };
+        me[0] = new BoardsQaTests.Bot(d -> {
+            if (cast[0] && !ended[0] && BoardsQaTests.is(d, "target")) {
+                ended[0] = true;
+                Decider.forChannel(me[0].server).game().setGameOver(forge.game.GameEndReason.Draw);
+                return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Grizzly Bears"));
+            }
+            int id = BoardsQaTests.is(d, "priority") && !cast[0] ? BoardsQaTests.opt(d, "Cast Forked Bolt") : -1;
+            if (id >= 0) { cast[0] = true; return BoardsQaTests.pick(d, id); }
+            return null;
+        });
+        JsonObject[] out = { null };
+        Thread og = new Thread(() -> {
+            try {
+                out[0] = BoardsQaTests.play(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "p0life=20", "p1life=20", "p0hand=Forked Bolt", "p1hand=", "p0battlefield=Mountain", "p1battlefield=Grizzly Bears;Hill Giant",
+                        "p0library=Mountain;Mountain;Mountain;Mountain", "p1library=Plains;Plains;Plains;Plains"), 40, new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Opponent", null));
+            } catch (Exception e) { System.out.println("  " + e); }
+        }, "ended-from-outside");
+        og.setDaemon(true);
+        og.start();
+        og.join(25000);
+        System.out.println("  ended from outside at Forked Bolt's targets: reached " + ended[0] + ", " + (out[0] == null ? "NO END" : "draw " + out[0].get("draw")));
+        if (!ended[0] || out[0] == null || gameStillRuns(before, 5000) != null) bad.add("ended from outside with a target prompt open: the game doesn't end");
         LiveTests.check(bad.isEmpty(), String.join("; ", bad));
         // a new game starts and ends normally afterwards
         JsonObject again = team(teamBoard("p0battlefield=Mountain", "p1battlefield=Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"), 40, new BoardsQaTests.Bot(d -> BoardsQaTests.is(d, "priority") ? BoardsQaTests.concede() : null));
