@@ -303,11 +303,20 @@ export function renderTest(body, ctx) {
     }
   };
 
+  let missed = 0;   // status calls in a row without an answer
   async function poll(initial = false) {
     clearTimeout(timer);
     let s;
-    try { s = await api.status(); } catch (e) { if (alive && !initial) toast(e.message, 'bad'); return; }
+    try { s = await api.status(); } catch (e) {
+      // 0.3.3 (hunt): one missed answer froze the progress for good: ask again (2 s, 4 s ... 15 s), said once per outage
+      if (!alive) return;
+      if (!missed && !initial) toast(e.message, 'bad');
+      clearTimeout(timer);   // (Cancel polls too: never two loops)
+      timer = setTimeout(poll, Math.min(15000, 2000 * 2 ** Math.min(missed++, 3)), initial);
+      return;
+    }
     if (!alive) return;
+    missed = 0;
     const prog = $('#progress');
     if (s.status === 'running' || s.status === 'starting' || s.status === 'cancelling') {
       $('#form').hidden = true;
