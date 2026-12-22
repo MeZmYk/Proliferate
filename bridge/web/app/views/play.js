@@ -682,14 +682,24 @@ export async function render(view, params = {}) {
    * formatLegal false when the deck breaks the format's rules (a 100-card Commander deck in Standard Brawl, a commander
    * that is no planeswalker in Oathbreaker). Such a game used to start without a word. Forge does play it, so ask.
    */
-  async function legalOk(r, name, precon = false) {
+  /** 0.3.3 (hunt): every rule the deck breaks, not only Forge's first one ("" = the server listed none). */
+  const allIssues = r => {
+    const list = ((r && r.issues) || []).filter(i => i && i.kind !== 'banned' && i.text).map(i => String(i.text).trim());
+    return list.length > 1 ? `<ul style="margin:0 0 10px;padding-left:18px">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+  };
+  async function legalOk(r, name, precon = false, rival = '') {
     // 0.3.3 (formats audit #5): Commander and Constructed too. A 6-card Constructed deck lost on turn 1 (empty library)
     // and a 70-card or off-colour Commander deck started without a word: Forge's own reason ("legality"), same question.
     // The banned list has its own check (bannedOk) and a precon is legal.
     if (r && !precon && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
       if (anyway === st.format) return;
-      const ok = await confirmDialog(`Not a legal ${fullLabel(st.format)} deck`,
-        `${name} ${String(r.legality).trim().replace(/[.!?]$/, '')}. Forge can still play it as a casual game.`, 'Play it anyway');   // Forge: "should have at least 60 cards"
+      const all = allIssues(r);
+      const d = await dialog({ title: `Not a legal ${fullLabel(st.format)} deck`,
+        body: all ? `<p>${esc(name)} breaks these rules:</p>${all}<p>Forge can still play it as a casual game.</p>`
+          : `<p>${esc(`${name} ${String(r.legality).trim().replace(/[.!?]$/, '')}. Forge can still play it as a casual game.`)}</p>`,   // Forge: "should have at least 60 cards"
+        buttons: [{ label: 'Cancel', value: false }, { label: 'Play it anyway', value: true, kind: 'primary' }] });
+      const ok = !!(d && d.value);
+      if (!ok && rival) throw new Error(`${name} is not legal in ${fullLabel(st.format)} yet: fix it, or give ${rival} another deck.`);
       if (!ok) throw new Error(`${name} is not a legal ${fullLabel(st.format)} deck yet: fix it in the Deck Lab, or pick another deck.`);
       return;
     }
@@ -698,10 +708,11 @@ export async function render(view, params = {}) {
     const what = String(r.formatNote).replace(/^Not legal yet\.\s*/, '');
     const ok = await confirmDialog(`Not a legal ${fullLabel(st.format)} deck`,
       `${name} breaks this format's rules. ${what} Forge can still play it as a casual game.`, 'Play it anyway');
-    if (!ok) throw new Error(precon ? `${name} is a Commander precon, not ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'an' : 'a'} ${fullLabel(st.format)} deck: pick another deck or format, or paste a list.`   // R15 shell-polish
+    if (!ok) throw new Error(rival ? `${name} is not legal in ${fullLabel(st.format)} yet: fix it, or give ${rival} another deck.` : precon ? `${name} is a Commander precon, not ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'an' : 'a'} ${fullLabel(st.format)} deck: pick another deck or format, or paste a list.`   // R15 shell-polish
       : `${name} is not legal in ${fullLabel(st.format)}: pick another deck or format, or fix it in the Deck Lab.`);
   }
 
+  const rivalOk = new Set();   // rival lists already answered "Play it anyway" on this visit
   async function validateOpp(i) {
     const o = st.opps[i];
     if (o.mode === 'random') {
@@ -716,6 +727,9 @@ export async function render(view, params = {}) {
     if (!ed.text().trim()) throw new Error(`Paste a list for ${AI_NAMES[i]}.`);
     const r = ed.ok() ? ed.result : await ed.check();
     if (!r || !r.ok) { ed.focus(); throw new Error(`${AI_NAMES[i]}'s list has problems — fix them first.`); }
+    // 0.3.3 (formats audit): a 7-card rival list started and lost on turn 1 without a word: the same question as for yours
+    const key = `${st.format}|${ed.text()}|${(ed.commanders || []).join('|')}`;
+    if (!rivalOk.has(key)) { await legalOk(r, `${AI_NAMES[i]}'s list`, false, AI_NAMES[i]); rivalOk.add(key); }
     return { text: ed.text(), commanders: ed.commanders };
   }
 
