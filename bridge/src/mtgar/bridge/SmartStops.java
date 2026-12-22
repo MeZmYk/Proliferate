@@ -387,6 +387,9 @@ public final class SmartStops {
             if (otherZone != null) return Verdict.stop(otherZone);
             return Verdict.pass("Not one of your stops");
         }
+        // 0.3.3 (formats audit #9): a step the player ticked for opponents' turns stops even when the affordability answer says
+        // nothing can be paid (it can be wrong, as with Heroic Intervention): the player asked for it
+        if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
         if (!worthResponding) return Verdict.pass("Nothing you can afford right now");
         String attacked = attackedReason(game, player, phase);
         if (attacked != null) return Verdict.stop(attacked);

@@ -1,0 +1,14 @@
+# 0.3.3 (formats audit #9): "Upkeep" ticked for opponents' turns, Brainstorm in hand with no lands: the opponent's upkeep
+# still stops (it was passed as "Nothing you can afford right now").
+turn=1
+activeplayer=p0
+activephase=MAIN2
+removesummoningsickness=true
+p0life=20
+p0hand=Brainstorm
+p0battlefield=
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

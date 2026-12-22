@@ -61,6 +61,7 @@ import java.util.List;
  *   samePlaneswalker   combat audit #6: Opponent 1 and Opponent 2 both have Elspeth, Knight-Errant: two defenders with their own names,
  *                      and attacking Opponent 2's hits hers only
  *   attackLimitSaid    combat audit #8: three attackers into Crawlspace are refused with "At most 2 creatures can attack ..."
+ *   theirStepTicked    formats audit #9: a step ticked for opponents' turns stops even when nothing looks affordable
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -668,6 +669,13 @@ final class Reliability033Tests {
         JsonObject c = TesterServer.check(req("Commander\n1 " + mm.getCommanders().get(0).getName() + "\nDeck\n6 Island\n", "commander"));
         LiveTests.check(c.get("ok").getAsBoolean() && !c.get("legality").isJsonNull(), "a 7-card Commander deck has a reason: " + c.get("legality"));
         System.out.println("  reasons: " + b.get("legality") + " | " + c.get("legality"));
+        // formats audit #10: a precon played as Constructed keeps its commander (in the main deck), the cached deck untouched
+        forge.deck.Deck asConstructed = AppServer.commanderIntoMain(mm);
+        String cmdName = mm.getCommanders().get(0).getName();
+        LiveTests.check(asConstructed.getMain().countAll() == mm.getMain().countAll() + 1 && asConstructed.getMain().toFlatList().stream().anyMatch(pc -> pc.getName().equals(cmdName))
+                && !asConstructed.has(forge.deck.DeckSection.Commander) || asConstructed.get(forge.deck.DeckSection.Commander).isEmpty(),
+                "as Constructed the commander is in the main deck: " + asConstructed.getMain().countAll());
+        LiveTests.check(mm.getCommanders().size() == 1, "and the precon itself still has its commander");
     }
 
     private static JsonObject req(String text, String format) {
@@ -1079,5 +1087,17 @@ final class Reliability033Tests {
         if (a != null) for (var e : a.getAsJsonArray("options")) if (e.getAsJsonObject().has("attackTax")) tax = ScriptPolicy.str(e.getAsJsonObject(), "attackTax");
         System.out.println("  attackTax: " + tax);
         LiveTests.check(tax != null && tax.contains("2"), "Propaganda's tax is on the attack options: " + tax);
+    }
+
+    static void theirStepTicked() throws Exception {
+        JsonObject extra = new JsonObject();
+        com.google.gson.JsonArray ts = new com.google.gson.JsonArray();
+        ts.add("UPKEEP");
+        extra.add("theirStops", ts);
+        MechanicsQaTests.Recorder you = seat(extra, "{'concede':true,'if':{'turn':3}}");
+        MechanicsQaTests.play("stops-their-upkeep.state", false, null, null, you, MechanicsQaTests.rec(), 30);
+        JsonObject d = stopIn(you, "UPKEEP", "Upkeep");
+        if (d == null) dump("their-upkeep", you, 6);
+        LiveTests.check(d != null && d.getAsJsonObject("state").get("turn").getAsInt() == 2, "the opponent's upkeep (ticked) stops: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
     }
 }

@@ -842,6 +842,24 @@ public final class AppServer {
      * few precons widens to its neighbours instead of repeating). A repeat only when every precon in the pool is taken.
      */
     Deck resolveDeck(JsonElement spec, boolean commander, Random random, String seatName, java.util.Set<String> taken) throws IOException {
+        Deck deck = resolveDeck0(spec, commander, random, seatName, taken);
+        return commander ? deck : commanderIntoMain(deck);
+    }
+
+    /**
+     * 0.3.3 (formats audit #10: Mutant Menace played as Constructed had 99 cards and no Mothman): outside Commander a deck's
+     * Commander section is played as part of the main deck, as DeckImport.parse already does for text lists (.dck files and
+     * precons kept it apart). A copy: the cached deck is never changed.
+     */
+    static Deck commanderIntoMain(Deck deck) {
+        if (deck == null || !deck.has(forge.deck.DeckSection.Commander) || deck.get(forge.deck.DeckSection.Commander).isEmpty()) return deck;
+        Deck copy = new Deck(deck);
+        copy.getMain().addAll(copy.get(forge.deck.DeckSection.Commander));
+        copy.get(forge.deck.DeckSection.Commander).clear();
+        return copy;
+    }
+
+    private Deck resolveDeck0(JsonElement spec, boolean commander, Random random, String seatName, java.util.Set<String> taken) throws IOException {
         if (spec == null || spec.isJsonNull()) throw new IllegalArgumentException(seatName + ": no deck given");
         JsonObject d;
         if (spec.isJsonPrimitive()) {
