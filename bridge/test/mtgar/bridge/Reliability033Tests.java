@@ -72,6 +72,7 @@ import java.util.List;
  *   undoLeftovers      undo audit #6: undo names the land it untaps; an undone and recast spell is counted once
  *   teamCombat2        hunt variants A/B: refused team blocks and attacks come back with a reason and can be changed
  *   autoPaysLife       hunt batch 1 #3: Auto's life payment is said, counted as lethal, never pressed for you; Phyrexian Tower
+ *   sacrificeMakesMana hunt batch 1 #4: a sacrifice that also makes mana first is castable (Natural Order, Crop Rotation)
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1593,5 +1594,32 @@ final class Reliability033Tests {
         JsonObject tb = firstPay("pay-tower-black.state", "Cast Sign in Blood");
         System.out.println("  Tower for {B}{B}: " + (tb == null ? null : tb.get("autoPayText")) + " autoSacrifices=" + (tb == null ? null : tb.get("autoSacrifices")));
         LiveTests.check(tb != null && (!hasOpt(tb, "Auto") || tb.has("autoSacrifices")), "Phyrexian Tower needed for {B}{B}: the sacrifice is said (or there is no Auto): " + (tb == null ? null : tb.get("autoPayText")));
+    }
+
+    /** The "affordable" answer for casting this card at the first priority (null: not offered). */
+    private static Boolean castable(String board, String card) throws Exception {
+        MechanicsQaTests.Recorder r = seat(null, "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play(board, false, null, null, r, null, 30);
+        synchronized (r.received()) {
+            for (JsonObject m : r.received()) {
+                if (!"priority".equals(ScriptPolicy.str(m, "kind"))) continue;
+                for (JsonElement e : m.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (ScriptPolicy.str(o, "label").startsWith("Cast " + card)) return !(o.has("affordable") && !o.get("affordable").getAsBoolean());
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static void sacrificeMakesMana() throws Exception {
+        Boolean no = castable("sac-natural-order.state", "Natural Order"), cr = castable("sac-crop-rotation.state", "Crop Rotation"),
+                vr = castable("sac-village-rites.state", "Village Rites"), dd = castable("sac-deadly-dispute.state", "Deadly Dispute");
+        System.out.println("  Natural Order " + no + ", Crop Rotation " + cr + ", Village Rites " + vr + ", Deadly Dispute " + dd);
+        LiveTests.check(Boolean.TRUE.equals(no), "Natural Order with three Forests and Llanowar Elves is castable: " + no);
+        LiveTests.check(Boolean.TRUE.equals(cr), "Crop Rotation with one Forest is castable: " + cr);
+        LiveTests.check(Boolean.TRUE.equals(vr), "Village Rites with only Elves of Deep Shadow is castable: " + vr);
+        LiveTests.check(!Boolean.TRUE.equals(dd), "Deadly Dispute with a Swamp and one Treasure is still refused: " + dd);
     }
 }

@@ -390,11 +390,16 @@ final class ChainPay {
                 List<Card> can = forge.game.card.CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
                         sac.getType().split(";"), player, sa.getHostCard(), sa);
                 if (can.isEmpty() || can.size() != n) continue;
-                if (can.stream().noneMatch(board.byCard::containsKey)) continue;
+                // 0.3.3 (hunt batch 1 #4: Natural Order with Llanowar Elves, Crop Rotation with one Forest said "Not enough
+                // mana"): mana abilities come before costs (CR 601.2g, 601.2h), so a source that only taps can make its mana and
+                // still be sacrificed; only one whose mana ability sacrifices or exiles itself (a Treasure) is gone either way
+                List<Card> gone = new ArrayList<>();
+                for (Card c : can) if (board.byCard.containsKey(c) && eatsItself(board.byCard.get(c))) gone.add(c);
+                if (gone.isEmpty()) continue;
                 Board without = new Board(player);
                 without.complete = board.complete; without.unsureYes = board.unsureYes; without.lifeCosts = board.lifeCosts;
                 without.pool.addAll(board.pool);
-                for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) if (!can.contains(e.getKey())) without.byCard.put(e.getKey(), e.getValue());
+                for (Map.Entry<Card, List<Opt>> e : board.byCard.entrySet()) if (!gone.contains(e.getKey())) without.byCard.put(e.getKey(), e.getValue());
                 if (check(without, sa, player, null, true).verdict() == Verdict.NO) return Verdict.NO;
             }
         } catch (RuntimeException e) {
@@ -405,6 +410,22 @@ final class ChainPay {
 
     static Result check(Board board, SpellAbility sa, Player player, ManaCostBeingPaid cost) {
         return check(board, sa, player, cost, false);
+    }
+
+    /** Every way this card makes mana sacrifices or exiles the card itself (a Treasure, a Lotus Petal). */
+    private static boolean eatsItself(List<Opt> opts) {
+        if (opts == null || opts.isEmpty()) return false;
+        for (Opt o : opts) {
+            List<Opt> all = o.alts.isEmpty() ? List.of(o) : o.alts;
+            for (Opt a : all) {
+                boolean self = false;
+                if (a.ability != null && a.ability.getPayCosts() != null)
+                    for (CostPart part : a.ability.getPayCosts().getCostParts())
+                        if ((part instanceof CostSacrifice || part instanceof forge.game.cost.CostExile) && part.payCostFromSource()) self = true;
+                if (!self) return false;
+            }
+        }
+        return true;
     }
 
     /** sacrificeSetAside: the sacrifice is already taken out of the board (sacrificeEatsMana): don't give up on it. */

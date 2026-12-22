@@ -1,0 +1,13 @@
+# 0.3.3 (hunt batch 1 #4): Natural Order with three Forests and Llanowar Elves: the Elves make {G} and are then sacrificed. Castable.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Natural Order;Craw Wurm
+p0battlefield=Forest;Forest;Forest;Llanowar Elves
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
