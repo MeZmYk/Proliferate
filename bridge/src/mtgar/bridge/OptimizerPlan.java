@@ -123,10 +123,18 @@ final class OptimizerPlan {
         OptimizerStyles.Style style2;             // "Keep my plan" can be a blend: its second style is on plan too
         Set<String> pairMissing = Set.of();       // lower-case names that would complete a two-card Spellbook combo
         Set<String> comboKeep = new HashSet<>();  // lower-case pieces of the two-card combos already in the deck
+        Set<String> keep = Set.of();              // 0.3.3 (fb-0066): lower-case names the player keeps: never cut, whatever the reason
     }
 
     static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget) {
+        return plan(deck, data, styleId, bracket, budget, List.of());
+    }
+
+    /** 0.3.3 (fb-0066): keep = card names the player pressed "Keep this card" for. */
+    static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep) {
         Ctx c = setup(deck, data, styleId, bracket, budget);
+        c.keep = new HashSet<>();
+        for (String k : keep) c.keep.add(BracketAnalyzer.norm(k));
         JsonObject out = new JsonObject();
         out.addProperty("ok", true);
         out.addProperty("estimated", true);
@@ -193,8 +201,10 @@ final class OptimizerPlan {
         else if (afterBracket > c.target) {
             List<String> gcLands = new ArrayList<>();
             for (String n : c.gcInDeck) if (c.deckInfo.containsKey(n) && c.deckInfo.get(n).land() && !c.cut.contains(n)) gcLands.add(n);
+            List<String> kept = c.gcInDeck.stream().filter(n -> named(c.keep, n) && !gcLands.contains(n)).toList();   // fb-0066: the player's own choice is the reason
             out.addProperty("note", "Still Bracket " + afterBracket + " after these swaps: reaching Bracket " + c.target + " takes more changes"
                     + (gcLands.isEmpty() ? "" : " (" + String.join(", ", gcLands) + (gcLands.size() == 1 ? " is a Game Changer land" : " are Game Changer lands") + ": swap for basic lands yourself)")
+                    + (kept.isEmpty() ? "" : ", and you keep " + String.join(", ", kept) + (kept.size() == 1 ? ", a Game Changer" : ", which are Game Changers"))
                     + ". Save this version, then plan again from it.");
         } else if (afterBracket < c.target && c.target > c.bracketNow) {
             // 0.3.3 (both audits): an upward goal that falls short says so too (290 of 357 Bracket 5 goals did, silently)
@@ -330,7 +340,7 @@ final class OptimizerPlan {
         d.bands = c.bands; d.bracketNow = c.bracketNow; d.target = target; d.gcInDeck = c.gcInDeck; d.gcAfter = c.gcInDeck.size();
         JsonObject cb = c.base.getAsJsonObject("bracket");
         d.fastAfter = cb.has("fastMana") ? cb.getAsJsonArray("fastMana").size() : 0;
-        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep;
+        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep; d.keep = c.keep;
         d.scores = c.scores; d.plans = c.plans; d.comboRel = c.comboRel; d.start = c.start; d.costs = c.costs;
         for (JsonElement e : c.base.getAsJsonArray("rings")) {
             JsonObject r = e.getAsJsonObject();
@@ -480,7 +490,7 @@ final class OptimizerPlan {
                 if (broken) continue;
                 String pick = null;
                 for (String n : pieces) {
-                    if (!c.deckInfo.containsKey(n)) continue;
+                    if (!c.deckInfo.containsKey(n) || named(c.keep, n)) continue;
                     if (pick == null) { pick = n; continue; }
                     boolean gcN = c.gcAfter > BracketAnalyzer.gcLimit(t) && c.gcInDeck.contains(n), gcP = c.gcAfter > BracketAnalyzer.gcLimit(t) && c.gcInDeck.contains(pick);
                     if (gcN != gcP) { if (gcN) pick = n; continue; }
@@ -512,7 +522,7 @@ final class OptimizerPlan {
 
     /** A cut the bracket rules ask for; a land is swapped for a basic land. Keeps the Game Changer / fast-mana counts. */
     private static boolean bracketCut(Ctx c, String name, String why) {
-        if (c.cut.contains(name) || !c.deckInfo.containsKey(name)) return false;
+        if (c.cut.contains(name) || !c.deckInfo.containsKey(name) || named(c.keep, name)) return false;
         if (c.deckInfo.get(name).land()) cutLandForBasic(c, name, why); else cutCard(c, name, why);
         if (!c.cut.contains(name)) return false;
         if (c.gcInDeck.contains(name)) c.gcAfter--;
@@ -589,8 +599,8 @@ final class OptimizerPlan {
         return comboPiece(c, n) || c.target >= 4 && (FAST_MANA.contains(n) || c.deckInfo.get(n).role().equals(RealCurve.TUTOR));
     }
 
-    /** The part of wanted() that holds even in room()'s last resort: a working combo is never broken at Bracket 4-5. */
-    private static boolean comboPiece(Ctx c, String n) { return c.target >= 4 && named(c.comboKeep, n); }
+    /** The part of wanted() that holds even in room()'s last resort: a card the player keeps; a working combo at Bracket 4-5. */
+    private static boolean comboPiece(Ctx c, String n) { return named(c.keep, n) || c.target >= 4 && named(c.comboKeep, n); }
 
     private static void styleCuts(Ctx c) {
         int k = 0;
