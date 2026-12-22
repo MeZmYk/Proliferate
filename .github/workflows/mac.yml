@@ -606,6 +606,7 @@ jobs:
           mv bridge/build ../app-of-0.3.2
           cp -r ../new/bridge/test/. bridge/test/
           cp -r ../new/tools/ci/old-code/. bridge/test/
+          cp -r ../new/bridge/scenarios/. bridge/scenarios/      # the boards the tests set up
           jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
           java ../new/tools/ci/OldCode.java bridge/test "../app-of-0.3.2;$jar" 2>&1 | tee ../old-code.txt
 
@@ -633,6 +634,7 @@ jobs:
             if [ $code = 124 ]; then taskkill //F //IM java.exe > /dev/null 2>&1; sleep 2; fi   # this machine is ours alone
             wrong=$(grep -c "WRONG: " $log)
             if grep -q "NEEDS NEW CODE" $log; then cannot=$((cannot + 1)); say "$t: CANNOT BE COMPARED, 0.3.2 lacks what it uses: $(grep -m1 -o "NEEDS NEW CODE.*" $log | cut -c17-240)"
+            elif grep -qE "^FAIL $t:.*(NoSuchFile|FileNotFound|NoClassDefFound|ClassNotFound|NoSuchMethod|NoSuchField)" $log; then cannot=$((cannot + 1)); say "$t: CANNOT BE COMPARED, something it needs is missing there: $(grep -m1 -E "^FAIL $t:" $log | tr -d '\r' | cut -c1-240)"
             elif grep -qE "^FAIL $t:" $log; then fails=$((fails + 1)); say "$t: FAILS on 0.3.2, $wrong wrong lines: $(grep -m1 -E "^FAIL $t:" $log | tr -d '\r' | cut -c1-400)"
               grep "WRONG: " $log | tr -d '\r' | head -40 | cut -c1-240
             elif grep -qE "^PASS $t( |$)" $log; then passes=$((passes + 1)); say "$t: PASSES on 0.3.2 too, so it proves nothing"
