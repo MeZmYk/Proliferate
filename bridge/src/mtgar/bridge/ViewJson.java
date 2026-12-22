@@ -471,6 +471,20 @@ public final class ViewJson {
                         .replaceAll("[ \t]+\n", "\n").replaceAll("\n{3,}", "\n\n").trim();
                 j.addProperty("text", text);
             }
+            // 0.3.3 (new-cards audit #9: "Transform Aang" into what? the table had no way to read the other side): a double-faced,
+            // modal, adventure or meld card's other face (never for a face-down card, whose other side is hidden)
+            if (!c.isFaceDown()) {
+                forge.game.card.CardState alt = c.getAlternateState();
+                if (alt != null && alt.getName() != null && !alt.getName().isBlank() && !alt.getName().equals(c.getName())) {
+                    JsonObject o = new JsonObject();
+                    o.addProperty("name", alt.getName());
+                    o.addProperty("type", String.valueOf(alt.getType()));
+                    String ot = alt.getOracleText();
+                    if (ot != null && !ot.isBlank()) o.addProperty("text", ot.replaceAll("<[^>]+>", "").replace("\\n", "\n").trim());
+                    if (alt.getType().isCreature()) { o.addProperty("power", alt.getBasePower()); o.addProperty("toughness", alt.getBaseToughness()); }
+                    j.add("otherFace", o);
+                }
+            }
             // Round 8: a token's rules come only from the engine; "" (vanilla) is an answer, never "look the name up"
             if (c.isToken() && !j.has("text")) j.addProperty("text", "");
             forge.card.mana.ManaCost cost = c.getManaCost();

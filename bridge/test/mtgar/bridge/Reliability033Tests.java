@@ -68,6 +68,7 @@ import java.util.List;
  *                      and "no blocks" then works (also: two creatures, conceding at the block, two players); an ally's
  *                      Juggernaut or goaded creature doesn't trap your attack (no attack, End turn), your own Juggernaut still must
  *   plainWords         staples audit #8: Sylvan Library and Mox Diamond questions say what they mean
+ *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -1305,4 +1306,24 @@ final class Reliability033Tests {
         LiveTests.check(types != null && types.getAsJsonArray("options").size() <= 4, "Celestial Reunion offers only types you can behold two of: " + (types == null ? null : types.get("options")));
     }
 
+
+    static void otherFaceShown() throws Exception {
+        MechanicsQaTests.Recorder r = seat(null, "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("other-face.state", false, null, null, r, MechanicsQaTests.rec(), 30);
+        String delver = null, hidden = null;
+        synchronized (r.received()) {
+            for (JsonObject m : r.received()) {
+                if (!m.has("state")) continue;
+                for (var pl : m.getAsJsonObject("state").getAsJsonArray("players"))
+                    for (var c : pl.getAsJsonObject().getAsJsonArray("battlefield")) {
+                        JsonObject co = c.getAsJsonObject();
+                        if ("Delver of Secrets".equals(ScriptPolicy.str(co, "name")) && co.has("otherFace")) delver = ScriptPolicy.str(co.getAsJsonObject("otherFace"), "name");
+                        if (co.has("faceDown") && co.has("otherFace")) hidden = co.get("otherFace").toString();
+                    }
+                if (delver != null) break;
+            }
+        }
+        LiveTests.check("Insectile Aberration".equals(delver), "Delver of Secrets says its other side: " + delver);
+        LiveTests.check(hidden == null, "a face-down card's other side is not sent: " + hidden);
+    }
 }

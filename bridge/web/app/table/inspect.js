@@ -43,7 +43,14 @@ export function createInspector(ctx) {
     // R15 live-modes: this "else" had come to hang on "if (full)" (the keyword line went in between), so every hover
     // preview read "No rules text." under the card's own rules text
     else parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
-    if (full) { const kw = keywordHtml(c, text); if (kw) parts.push(kw); }   // R15 newcomer: "Flying: This creature can't be blocked…"
+    if (full) { const kw = keywordHtml(c, text); if (kw) parts.push(kw); }
+    // 0.3.3 (new-cards audit #9): the other side of a double-faced / modal / adventure / meld card
+    if (c.otherFace?.name) {
+      const of = c.otherFace;
+      parts.push(full
+        ? `<div class="tw-ins-sub tw-ins-other"><span class="tw-dim">Other side:</span> <b>${esc(of.name)}</b>${of.type ? ` — ${esc(of.type)}` : ''}${of.power != null ? ` (${of.power}/${of.toughness})` : ''}${of.text ? `<div class="tw-ins-text">${richText(of.text)}</div>` : ''}</div>`
+        : `<div class="tw-ins-sub tw-dim">Other side: ${esc(of.name)}</div>`);
+    }   // R15 newcomer: "Flying: This creature can't be blocked…"
     const stats = [];
     if (creature && c.power != null) {
       const bp = c.basePower ?? c.power, bt = c.baseToughness ?? c.toughness;
