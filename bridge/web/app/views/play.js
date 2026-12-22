@@ -10,7 +10,7 @@ import { makeDeckEditor } from '../common/deckeditor.js';
 import { startGame, gameState } from '../common/game.js';
 import { AI_NAMES, resumeButton } from './home.js';
 import { mountPractice } from './play-practice.js';   // R10 goldfish: Practice (goldfish) vs a dummy
-import { FORMATS, FORMAT_IDS, fullLabel, formatLife, generatesDecks, mountVariantOptions, variantBody, likelyFormat } from './formats.js';   // R10 formats; 2026-12-18 final QA (P-1): + likelyFormat
+import { FORMATS, FORMAT_IDS, fullLabel, formatLife, archenemyLife, generatesDecks, mountVariantOptions, variantBody, likelyFormat } from './formats.js';   // R10 formats; 2026-12-18 final QA (P-1): + likelyFormat
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
 
@@ -379,7 +379,11 @@ export async function render(view, params = {}) {
     view.querySelectorAll('[data-life]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.life === st.life)));
     $('#customLife').hidden = st.life !== 'custom';
     const life = startingLife();
-    $('#lifeNote').textContent = `Everyone starts at ${life || formatLife(st.format, st.variant, st.oppCount + 1)} life.`;   // R10 formats
+    const each = formatLife(st.format, st.variant, st.oppCount + 1), arch = archenemyLife(st.format, st.oppCount + 1);
+    // 0.3.3 (hunt): Archenemy: the one player with the schemes starts higher
+    $('#lifeNote').textContent = !life && st.variant === 'archenemy' && arch !== each
+      ? `${st.archenemySeat ? `${(practice && practice.on && practice.on()) ? 'The dummy' : AI_NAMES[st.archenemySeat - 1]} starts` : 'You start'} at ${arch} life as the Archenemy, everyone else at ${each}.`
+      : st.variant === 'team' ? `Each team starts at ${life || each} life.` : `Everyone starts at ${life || each} life.`;   // R10 formats
     $('#duelPreset').hidden = st.format !== 'commander';
     $('#duelPreset').setAttribute('aria-pressed', String(st.format === 'commander' && st.oppCount === 1 && life === 20));
   }
