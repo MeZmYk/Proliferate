@@ -44,13 +44,14 @@ public class VerifyPackage {
                 for (ZipEntry e : Collections.list(z.entries())) if (!e.isDirectory()) take(e.getName(), () -> z.getInputStream(e).readAllBytes(), jar, cards, formats);
             }
         }
-        if (!Files.exists(jar)) { System.out.println("MISSING  lib/forge.jar in the package"); System.out.println("PACKAGE NOT OK"); System.exit(1); }
+        if (!Files.exists(jar)) { System.out.println("MISSING  forge.jar in the package"); System.out.println("PACKAGE NOT OK"); System.exit(1); }
 
         // 1. classes: compile the patch sources against the packaged jar, compare each class file's code
         List<Path> sources;
         try (Stream<Path> s = Files.walk(patches)) { sources = s.filter(p -> p.toString().endsWith(".java")).sorted().toList(); }
         Path out = Files.createDirectories(tmp.resolve("classes"));
-        List<String> jc = new ArrayList<>(List.of("-nowarn", "-encoding", "UTF-8", "-cp", jar.toString(), "-d", out.toString()));
+        // -g as Maven builds them: without it javac drops the stores of constant locals, and a good class looked different
+        List<String> jc = new ArrayList<>(List.of("-g", "-nowarn", "-encoding", "UTF-8", "-cp", jar.toString(), "-d", out.toString()));
         for (Path p : sources) jc.add(p.toString());
         int rc = javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, System.err, jc.toArray(String[]::new));
         if (rc != 0) { System.out.println("FAILED   the patch sources don't compile against the packaged forge.jar"); System.out.println("PACKAGE NOT OK"); System.exit(1); }
@@ -109,7 +110,7 @@ public class VerifyPackage {
     /** Keep what the checks need: the forge.jar, the cardsfolder.zip and res/formats/** of the package. */
     static void take(String name, Bytes bytes, Path jar, Path cards, Map<String, byte[]> formats) throws IOException {
         String n = name.replace('\\', '/');
-        if (n.endsWith("lib/forge.jar") || n.endsWith("app/lib/forge.jar")) Files.write(jar, bytes.get());
+        if (n.endsWith("/forge.jar") || n.equals("forge.jar")) Files.write(jar, bytes.get());   // Proliferate\app\forge.jar in a package
         else if (n.endsWith("res/cardsfolder/cardsfolder.zip")) Files.write(cards, bytes.get());
         else {
             int i = n.indexOf("forge-run/res/formats/");
