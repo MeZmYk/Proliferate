@@ -126,7 +126,7 @@ public final class ProliferateMain {
             releaseStartLock();
             Launcherless.useProfileInUse(root);
             if (waited) Thread.sleep(WAITED_LINGER_MS);
-            else if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
+            else if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/" + placeToOpen(remembered), prefs),
                     "http://127.0.0.1:" + remembered, true);
             return;
         }
@@ -136,7 +136,7 @@ public final class ProliferateMain {
                 releaseStartLock();
                 // waited = the icon was clicked twice while the app started: the first click opens the window
                 if (waited) Thread.sleep(WAITED_LINGER_MS);
-                else if (!noWindow()) watchWindow(Launcherless.openAppWindow(url, prefs), "http://127.0.0.1:" + port, true);
+                else if (!noWindow()) watchWindow(Launcherless.openAppWindow(url + placeToOpen(port), prefs), "http://127.0.0.1:" + port, true);
                 return;
             }
             // Something else holds the port: an older copy of Proliferate (another folder, an older version, a dev
@@ -259,7 +259,18 @@ public final class ProliferateMain {
             w.setDaemon(true);
             w.start();
             String openUrl = url;
-            macDock(() -> { Process again = Launcherless.openAppWindow(openUrl, prefs); if (again != null && windowProcess == null) windowProcess = again; },
+            long[] lastClick = {System.currentTimeMillis()};
+            macDock(() -> {
+                        synchronized (lastClick) {   // a double click opens one window; none while the first one is still coming up
+                            long now = System.currentTimeMillis();
+                            boolean tooSoon = now - lastClick[0] < 3000;
+                            lastClick[0] = now;
+                            Path lock = Launcherless.ownProfileLock();
+                            if (tooSoon || stillOpening(windowProcess, lock != null && profileInUse(lock), lock != null, Launcherless.macFellBack)) return;
+                        }
+                        Process again = Launcherless.openAppWindow(openUrl + placeToOpen(serverPort), prefs);
+                        if (again != null && windowProcess == null) windowProcess = again;
+                    },
                     () -> post("http://127.0.0.1:" + serverPort + "/api/app/quit"));
         }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
@@ -491,6 +502,25 @@ public final class ProliferateMain {
         } catch (IOException | RuntimeException e) {
             return false;
         }
+    }
+
+    /**
+     * 0.3.3 (a Mac player: "when I click on the icon ... is it supposed to always take me home? I was just viewing my AI
+     * match and now that window is gone"): where a window opened by another click on the icon goes: to the game (also a watched
+     * one), the tournament or the deck test that is running, else Home (""). The page joins a running game by itself on
+     * #/game; the older window's table then says that the game is open in another window, and offers to take it back.
+     * (An open window can't be brought forward from here: neither Chrome nor Edge has a command for that, only for a new one.)
+     */
+    static String placeToOpen(int port) {
+        if (says(port, "/api/game/status", "\"running\"\\s*:\\s*true")) return "#/game";
+        if (says(port, "/api/tournament/status", "\"status\"\\s*:\\s*\"(running|starting|paused)\"")) return "#/tournament";
+        if (says(port, "/api/status", "\"status\"\\s*:\\s*\"(running|starting|cancelling)\"")) return "#/lab?tab=test&pick=1";
+        return "";
+    }
+
+    /** The first window was started but its browser has not taken its profile yet: a second one would only fight it for that. */
+    static boolean stillOpening(Process window, boolean profileInUse, boolean ownProfile, boolean fellBack) {
+        return ownProfile && !profileInUse && !fellBack && window != null && window.isAlive();
     }
 
     /** The app window's own browser process started by this launcher, or null (2026-12-20 Mac app: ended with the app). */
@@ -1058,6 +1088,11 @@ public final class ProliferateMain {
                 }
             }
             List<String> flags = windowFlags(url, prefsFile);
+            int page = url.indexOf('#');
+            if (page >= 0) System.out.println("Going back to " + url.substring(page));
+            // 0.3.3: the app is in Safari since the app window failed: the game's seat is known only there, not in Chrome
+            Path own = ownProfileLock();
+            if (macFellBack && own != null && !profileInUse(own)) browsers.clear();
             for (String b : browsers) {
                 if (new File(b).exists()) {
                     try {
