@@ -76,6 +76,7 @@ import java.util.Map;
  *   sacrificeMakesMana hunt batch 1 #4: a sacrifice that also makes mana first is castable (Natural Order, Crop Rotation)
  *   drannithHand       hunt batch 1 #6: an opponent's Drannith Magistrate stops only casting from outside your hand
  *   kickerOnlyTargets  hunt batch 1 #7: a spell whose only targets need its kicker is offered; declining the kicker is refused
+ *   modalAnswers       hunt batch 1 #5 / #9: modal and enters-the-battlefield counters get a window; redirects only for targeted items
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1680,5 +1681,31 @@ final class Reliability033Tests {
             if ("Opponent".equals(ScriptPolicy.str(p.getAsJsonObject(), "name")))
                 for (JsonElement c : p.getAsJsonObject().getAsJsonArray("battlefield")) if (name.equals(ScriptPolicy.str(c.getAsJsonObject(), "name"))) return false;
         return true;
+    }
+
+    static void modalAnswers() throws Exception {
+        for (String[] c : new String[][] {{"answer-cryptic.state", "Cryptic Command"}, {"answer-charm.state", "Archmage's Charm"}, {"answer-snake.state", "Mystic Snake"}}) {
+            MechanicsQaTests.Recorder you = seat(null);
+            MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Craterhoof Behemoth'}", "{'concede':true,'if':{'turn':3}}");
+            MechanicsQaTests.play(c[0], false, null, null, you, opp, 60);
+            JsonObject d = stopDuring(you, "Craterhoof Behemoth");
+            System.out.println("  " + c[1] + ": " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+            LiveTests.check(d != null && ScriptPolicy.str(d, "stop").contains(c[1]), c[1] + " gets a window against Craterhoof Behemoth: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+        }
+        MechanicsQaTests.Recorder you = seat(null);
+        MechanicsQaTests.Recorder opp = MechanicsQaTests.rec("{'kind':'priority','pick':'Cast Memnite'}", "{'kind':'priority','pick':'Cast Giant Growth'}", "{'kind':'target','pick':'Grizzly Bears'}", "{'concede':true,'if':{'turn':3}}");
+        MechanicsQaTests.play("answer-redirect.state", false, null, null, you, opp, 60);
+        JsonObject memnite = null, growth = null;   // by the stop's own words: "Opponent's Memnite is on the stack: ..."
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                String st = ScriptPolicy.str(m, "stop");
+                if (st.contains("Memnite")) memnite = m;
+                if (st.contains("Giant Growth")) growth = m;
+            }
+        }
+        LiveTests.check(saw(you, "Resolved: Memnite") || saw(you, "Memnite"), "Memnite was cast");
+        System.out.println("  redirect: Memnite " + (memnite == null ? null : ScriptPolicy.str(memnite, "stop")) + " / Giant Growth " + (growth == null ? null : ScriptPolicy.str(growth, "stop")));
+        LiveTests.check(memnite == null, "Memnite (no targets): no stop for Deflecting Swat or Spellskite: " + (memnite == null ? null : ScriptPolicy.str(memnite, "stop")));
+        LiveTests.check(growth != null, "Giant Growth on a creature: a window to redirect it");
     }
 }

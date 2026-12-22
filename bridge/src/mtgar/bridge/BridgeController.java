@@ -1207,20 +1207,69 @@ public class BridgeController extends PlayerControllerHuman {
             for (Playable p : playable) {
                 SpellAbility sa = p.sa();
                 if (sa.isManaAbility() || !p.affordable()) continue;
-                for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                for (SpellAbility s : answerParts(sa)) {
                     // 0.3.3 (triggers audit, batch 1 #9: Strionic Resonator needed Hold): your OWN item on top counts only for
                     // something that copies / targets abilities you control (not a counterspell, which could target anything)
                     if (mine && !(s.getParamOrDefault("TargetType", "").matches(".*(Triggered|Activated).*")
                             && (s.getParamOrDefault("TargetType", "") + s.getParamOrDefault("ValidTgts", "")).contains("YouCtrl")))
                         continue;
-                    if (s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
-                            && s.canTargetSpellAbility(top)) return sa.getHostCard() != null ? sa.getHostCard().getName() : "response";
+                    if (!(s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
+                            && s.canTargetSpellAbility(top))) continue;
+                    // 0.3.3 (hunt batch 1 #9: Deflecting Swat / Spellskite asked about every spell and trigger): a redirect
+                    // answers only an item with chosen targets, and Spellskite only one that could target Spellskite
+                    if (s.getApi() == forge.game.ability.ApiType.ChangeTargets && !redirectable(top, s.hasParam("DefinedMagnet") ? sa.getHostCard() : null)) continue;
+                    return sa.getHostCard() != null ? sa.getHostCard().getName() : "response";
                 }
             }
         } catch (RuntimeException e) {
             // only a reason to stop
         }
         return null;
+    }
+
+    /**
+     * 0.3.3 (hunt batch 1 #5: Cryptic Command, Archmage's Charm, Mystic Snake never got a window): what of this playable
+     * could target the top item: its own chain, each mode of a charm, and for a permanent spell its own "when this enters"
+     * triggers (a flash creature that counters).
+     */
+    private List<SpellAbility> answerParts(SpellAbility sa) {
+        List<SpellAbility> out = new ArrayList<>();
+        try {
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                out.add(s);
+                if (s.getApi() == forge.game.ability.ApiType.Charm)
+                    for (forge.game.spellability.AbilitySub m : s.getAdditionalAbilityList("Choices"))
+                        for (SpellAbility x = m; x != null; x = x.getSubAbility()) {
+                            if (x.getActivatingPlayer() == null) x.setActivatingPlayer(player);
+                            out.add(x);
+                        }
+            }
+            Card h = sa.getHostCard();
+            if (sa.isSpell() && h != null && h.isPermanent()) {
+                for (forge.game.trigger.Trigger t : h.getTriggers()) {
+                    if (t.getMode() != forge.game.trigger.TriggerType.ChangesZone || !"Battlefield".equals(t.getParam("Destination"))
+                            || !t.getParamOrDefault("ValidCard", "").contains("Self")) continue;
+                    for (SpellAbility x = t.ensureAbility(); x != null; x = x.getSubAbility()) {
+                        if (x.getActivatingPlayer() == null) x.setActivatingPlayer(player);
+                        out.add(x);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            // what we have so far
+        }
+        return out;
+    }
+
+    /** 0.3.3 (hunt batch 1 #9): the item has chosen targets, and (magnet != null) one of them could be changed to magnet. */
+    private static boolean redirectable(SpellAbility top, Card magnet) {
+        boolean targets = false, toMagnet = magnet == null;
+        for (SpellAbility t = top; t != null; t = t.getSubAbility()) {
+            if (t.getTargets() == null || t.getTargets().isEmpty()) continue;
+            targets = true;
+            if (magnet != null && t.usesTargeting() && t.canTarget(magnet)) toMagnet = true;
+        }
+        return targets && toMagnet;
     }
 
     /**

@@ -89,6 +89,7 @@ public class LiveTests {
         run("sacrificeMakesMana", only, Reliability033Tests::sacrificeMakesMana);
         run("drannithHand", only, Reliability033Tests::drannithHand);
         run("kickerOnlyTargets", only, Reliability033Tests::kickerOnlyTargets);
+        run("modalAnswers", only, Reliability033Tests::modalAnswers);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);
