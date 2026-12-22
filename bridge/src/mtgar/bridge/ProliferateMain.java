@@ -72,6 +72,17 @@ public final class ProliferateMain {
     public static void main(String[] args) throws Exception {
         System.out.println(MAKER);
         if (Release.storeBuild()) System.setProperty(SOCKET_DIR_PROPERTY, noSocketDir().toString());   // 0.3.3: see noSocketDir (before any HttpClient)
+        if (isWindows()) {   // 0.3.3 (GitHub issue #5): see loopbackProblem
+            IOException bad = loopbackProblem();
+            if (bad != null && System.getProperty(SOCKET_DIR_PROPERTY) == null) {
+                Integer code = startWithoutSocketFiles();
+                if (code != null) System.exit(code);
+            }
+            if (bad != null) {
+                fail(loopbackHelp(bad), null);
+                System.exit(1);
+            }
+        }
         // R14 release: never end silently. The packaged exe has no console, so any failure before the window opens
         // (no free port, a read-only folder, the server crashing while it loads) used to look like "nothing happens".
         try {
@@ -93,24 +104,35 @@ public final class ProliferateMain {
         Path home = root.resolve("home");
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
+        // 0.3.3: the icon clicked while an update is about to swap (or swaps) the program's folders: this launcher runs from
+        // those folders, so staying (or starting the old version) made the update fail. The updater opens the app when it is done.
+        if (!Release.storeBuild() && !isMac() && env(Updater.FROM_UPDATER) == null && env(Updater.UPDATING) == null && Updater.swapping(root)) {
+            System.out.println("Proliferate is being updated; it opens by itself when that is done.");
+            return;
+        }
         boolean waited = takeStartLock(root, START_WAIT_MS);   // 0.3.3: one start at a time (see takeStartLock)
         if (!Release.storeBuild() && !isMac()) Updater.recoverIfInterrupted(root);   // an app update that stopped half way is rolled back (see Updater); a Store install and the Mac app have none
         Path docs = userFolder();   // R14 release: Documents\Proliferate (OneDrive-aware; PROLIFERATE_DOCS_DIR for tests)
         Path prefs = docs.resolve("prefs.json");   // Round 9: the page's settings mirror (see Launcherless.openAppWindow)
         Path logs = logsFolder(home);   // R14 release: home\logs, or %LOCALAPPDATA%\Proliferate\logs when the install folder is read-only
-        Path portFile = logs.resolve("server.port");
+        Path myDecks = docs.resolve("decks");
+        // 0.3.3: also in your own data folder: another Windows account that uses this same install writes the one in home\\logs
+        List<Path> portFiles = List.of(logs.resolve("server.port"), Release.dataDir().resolve("logs").resolve("server.port"));
 
         // R14 release: a running copy of this install that had to move off the usual port (see below) is found again
-        int remembered = readPort(portFile);
-        if (remembered > 0 && remembered != port && answers("http://127.0.0.1:" + remembered + "/app/") && ownServer(remembered, root)) {
+        for (int remembered : portFiles.stream().mapToInt(ProliferateMain::readPort).distinct().toArray()) {
+            if (remembered <= 0 || remembered == port || !answers("http://127.0.0.1:" + remembered + "/app/")
+                    || !ownServer(remembered, root) || !sameDecks(remembered, myDecks)) continue;
             releaseStartLock();
+            Launcherless.useProfileInUse(root);
             if (waited) Thread.sleep(WAITED_LINGER_MS);
             else if (!noWindow()) watchWindow(Launcherless.openAppWindow("http://127.0.0.1:" + remembered + "/app/", prefs),
                     "http://127.0.0.1:" + remembered, true);
             return;
         }
         if (answers(url)) {
-            if (ownServer(port, root)) {   // this install is already running: just show it
+            boolean sameInstall = ownServer(port, root);
+            if (sameInstall && sameDecks(port, myDecks)) {   // this install is already running: just show it
                 releaseStartLock();
                 // waited = the icon was clicked twice while the app started: the first click opens the window
                 if (waited) Thread.sleep(WAITED_LINGER_MS);
@@ -122,8 +144,16 @@ public final class ProliferateMain {
             // and if it will not let go, run this install on free ports instead.
             // 0.3.3 (lifecycle audit): never while it has a game or a deck test going (it ended without a word, e.g. on
             // opening the Store version with the zip's game open): then this install runs beside it, on free ports too.
-            if (busy(port)) {
+            if (sameInstall) {
+                // 0.3.3: another Windows account signed in on this PC has it open: its decks and its game showed here
+                System.out.println("Another account on this PC is using this Proliferate; starting your own beside it.");
+                logs = Release.dataDir().resolve("logs");   // not into the log file the other one is writing
+                Files.createDirectories(logs);
+            } else if (!isProliferate(port)) {   // 0.3.3: never ask some other program's web server to quit
+                System.out.println("Another program answers on port " + port + "; leaving it alone.");
+            } else if (busy(port)) {
                 System.out.println("Another Proliferate on port " + port + " has a game or a deck test running; leaving it alone.");
+                Launcherless.besideRoot = root;   // 0.3.3: a window profile of its own (see besideRoot)
             } else {
                 System.out.println("Another Proliferate is using port " + port + "; asking it to close.");
                 post("http://127.0.0.1:" + port + "/api/app/quit");
@@ -141,7 +171,7 @@ public final class ProliferateMain {
         }
 
         migrateOldFolder(docs.resolveSibling("Stackwise"), docs);   // before 0.2.0 the app was called Stackwise
-        Path decks = docs.resolve("decks"), results = docs.resolve("results");
+        Path decks = myDecks, results = docs.resolve("results");
         try {
             Files.createDirectories(decks);
             Files.createDirectories(results);
@@ -169,7 +199,8 @@ public final class ProliferateMain {
                 // Round 6 (d): closing the window ends the 4 GB server: once the page stops polling (/api/status every
                 // 5 s) for IDLE_EXIT s and no game or deck test is running (TesterServer.startIdleExit). 0 = never.
                 "--idle-exit-seconds", String.valueOf(IDLE_EXIT)));
-        if (Release.storeBuild()) cmd.add(1, "-D" + SOCKET_DIR_PROPERTY + "=" + noSocketDir());   // 0.3.3: the server too (see noSocketDir)
+        boolean noSocketFiles = System.getProperty(SOCKET_DIR_PROPERTY) != null;
+        if (noSocketFiles) cmd.add(1, "-D" + SOCKET_DIR_PROPERTY + "=" + noSocketDir());   // 0.3.3: the server too (see noSocketDir)
         if (moved) cmd.addAll(List.of("--online-port", String.valueOf(WS_PORT + 1)));   // friends keep the usual port
         // 2026-12-20 Mac app: the server never shows a Dock icon of its own (only the launcher's Proliferate icon)
         if (isMac()) cmd.add(1, "-Dapple.awt.UIElement=true");
@@ -191,24 +222,32 @@ public final class ProliferateMain {
         java.util.concurrent.atomic.AtomicReference<Process> current = new java.util.concurrent.atomic.AtomicReference<>(server);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> { Process p = current.get(); if (p != null) p.destroy(); }));
 
-        boolean up = false;
-        // up to six minutes: the first start reads the cards, and a virus scanner checking the new files can slow it a lot
-        long until = System.currentTimeMillis() + START_WAIT_MS;
-        while (System.currentTimeMillis() < until && server.isAlive() && !up) {
-            up = answers(url);
-            if (!up) Thread.sleep(500);
+        boolean up = waitUp(server, url, isWindows() && !noSocketFiles ? log : null);
+        if (!up && isWindows() && !noSocketFiles && loopbackInLog(log)) {
+            // 0.3.3 (issue #5): the launcher could make its sockets, the server (another program file) could not
+            System.out.println("The server could not make its local sockets; starting it again without socket files.");
+            server.destroy();
+            server.waitFor();
+            rotate(log);
+            cmd.add(1, "-D" + SOCKET_DIR_PROPERTY + "=" + noSocketDir());
+            server = serverProcess(cmd, forgeRun, log);
+            current.set(server);
+            up = waitUp(server, url, null);
         }
         if (!up) {
             boolean alive = server.isAlive();
             if (alive) server.destroy();
-            fail(alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
+            fail(isWindows() && loopbackInLog(log) ? loopbackHelp(null) : alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
                     : "Proliferate's server stopped while starting (exit code " + server.exitValue() + ").", log);
             System.exit(1);
         }
-        try {
-            Files.writeString(portFile, port + "\n");
-        } catch (IOException e) {
-            // only used to find this copy again from a second launch
+        for (Path portFile : new java.util.LinkedHashSet<>(List.of(logs.resolve("server.port"), portFiles.get(1)))) {
+            try {
+                Files.createDirectories(portFile.getParent());
+                Files.writeString(portFile, port + "\n");
+            } catch (IOException e) {
+                // only used to find this copy again from a second launch
+            }
         }
         everUp = true;
         releaseStartLock();   // 0.3.3: a second click waiting for this start finds the server now
@@ -225,11 +264,20 @@ public final class ProliferateMain {
         }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
         while (code == RESTART_EXIT) {   // 2026-12-18: "Restart now" (/api/app/restart): the same server again, same ports
+            // 0.3.3: a click on the icon while the server is down waits for this start, as at the first one (it found the port
+            // free, started a second server into the same log and said "stopped unexpectedly" although the app was fine)
+            if (takeStartLock(root, START_WAIT_MS) && answers(url) && ownServer(port, root) && sameDecks(port, myDecks)) {
+                System.out.println("Proliferate was already started again by another click.");
+                code = 0;
+                break;
+            }
             System.out.println("Restart requested: starting the server again.");
             for (int t = 0; t < 40 && !portFree(port); t++) Thread.sleep(250);   // the old process lets go of the port
             rotate(log);
             server = serverProcess(cmd, forgeRun, log);
             current.set(server);
+            waitUp(server, url, null);
+            releaseStartLock();
             code = server.waitFor();
         }
         // 2026-12-20 Mac app: Chrome on the Mac keeps running after its last window closes; the app's own browser process
@@ -240,6 +288,82 @@ public final class ProliferateMain {
         if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
                 + (code == 3 ? " It ran out of memory." : ""), log);
         System.exit(code);
+    }
+
+    /**
+     * Waits until the server answers: up to six minutes (the first start reads the cards, and a virus scanner checking the
+     * new files can slow it a lot). False = it ended, did not answer in time, or (watch != null) its log says that it
+     * cannot make its local sockets: it then goes on loading cards for a while before it ends.
+     */
+    static boolean waitUp(Process server, String url, Path watch) throws InterruptedException {
+        long until = System.currentTimeMillis() + START_WAIT_MS;
+        for (int i = 1; System.currentTimeMillis() < until && server.isAlive(); i++) {
+            if (answers(url)) return true;
+            if (watch != null && i % 4 == 0 && loopbackInLog(watch)) return false;
+            Thread.sleep(500);
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ 0.3.3 (issue #5): "Unable to establish loopback connection"
+
+    static final String LOOPBACK_ERROR = "Unable to establish loopback connection";
+
+    /**
+     * null when this Java can make the pair of local sockets that every HttpClient and server needs, else the error. On some
+     * Windows PCs Java 17 makes the socket file in %TEMP% but cannot connect to it, from the zip as well as from the Store
+     * (GitHub issue #5), and nothing starts. Java's own TCP way (see noSocketDir) works there, but Java reads its socket
+     * folder once per process, so a process that has failed stays broken: a fresh Java has to be started with it
+     * (startWithoutSocketFiles). Where this test passes, everything starts exactly as before.
+     */
+    static IOException loopbackProblem() {
+        try {
+            java.nio.channels.Selector.open().close();
+            return null;
+        } catch (IOException e) {
+            return e;
+        } catch (RuntimeException | Error e) {
+            return new IOException(e.toString(), e);
+        }
+    }
+
+    /** This launcher again in a fresh Java that makes no socket files; its exit code, or null when it could not be started. */
+    private static Integer startWithoutSocketFiles() {
+        try {
+            Path jar = Path.of(ProliferateMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path java = jar.getParent().resolveSibling("runtime").resolve("bin").resolve("java.exe");
+            if (!Files.exists(java)) java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+            System.out.println("This PC cannot use Java's local socket files; starting again without them.");
+            Process p = new ProcessBuilder(java.toString(), "-Xmx512m", "-D" + SOCKET_DIR_PROPERTY + "=" + noSocketDir(),
+                    "-cp", jar.toString(), "mtgar.bridge.ProliferateMain").redirectErrorStream(true).start();
+            p.getOutputStream().close();
+            Thread out = new Thread(() -> {   // not waited for: a browser it starts can keep this pipe open after it has ended
+                try { p.getInputStream().transferTo(System.out); } catch (IOException e) { /* it ended */ }
+            }, "launcher-output");
+            out.setDaemon(true);
+            out.start();
+            int code = p.waitFor();
+            out.join(500);
+            return code;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    static boolean loopbackInLog(Path log) { return tail(log, 1000).contains(LOOPBACK_ERROR); }
+
+    /** Both ways failed: something on this PC blocks 127.0.0.1. */
+    static String loopbackHelp(IOException e) {
+        String why = e == null ? LOOPBACK_ERROR : e.getMessage() + (e.getCause() == null ? "" : ": " + e.getCause().getMessage());
+        return "Proliferate could not start: something on this PC stops it from connecting to itself.\n\n"
+                + "The app runs a small server on your own PC (address 127.0.0.1) and its window talks to that. Nothing goes over the internet for "
+                + "this, but some security programs, firewalls and VPNs block it.\n\n"
+                + "What to try, in this order:\n"
+                + "1. Restart the PC, then open Proliferate again.\n"
+                + "2. If you use a VPN, close it, then open Proliferate again.\n"
+                + "3. In your security program or firewall, allow Proliferate.exe and runtime\\bin\\java.exe (both are in Proliferate's folder).\n\n"
+                + "(Java says: " + why + ")";
     }
 
     /** 0.3.3 (lifecycle audit, BLOCKER): non-ASCII paths go to the server by environment (ArgsEnv), not as arguments. */
@@ -275,7 +399,7 @@ public final class ProliferateMain {
             Path dir = Release.dataDir();
             Files.createDirectories(dir);
             // one lock per install folder (the data folder is shared); not in home\\logs: an update moves home
-            Path file = dir.resolve("starting-" + Integer.toHexString(root.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT).hashCode()) + ".lock");
+            Path file = dir.resolve("starting-" + installId(root) + ".lock");
             java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(file, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
             long until = System.currentTimeMillis() + millis;
             while (true) {
@@ -302,6 +426,11 @@ public final class ProliferateMain {
         }
     }
 
+    /** A short name for an install folder. */
+    static String installId(Path root) {
+        return Integer.toHexString(root.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT).hashCode());
+    }
+
     static void releaseStartLock() {
         java.nio.channels.FileChannel ch = startLock;
         startLock = null;
@@ -310,6 +439,11 @@ public final class ProliferateMain {
         } catch (IOException e) {
             // the lock goes with this process
         }
+    }
+
+    /** True when what answers on this port is a Proliferate (or a Stackwise, its name before 0.2.0). */
+    static boolean isProliferate(int port) {
+        return says(port, "/api/status", "\"status\"\\s*:") && says(port, "/app/", "(?i)proliferate|stackwise");
     }
 
     /** True when the Proliferate on this port has a game in progress, or a deck test / tournament running. */
@@ -330,14 +464,33 @@ public final class ProliferateMain {
         }
     }
 
-    /** What to do when Documents\\Proliferate cannot be made or written. */
+    /** What to do when Documents\\Proliferate cannot be made or written (after "Proliferate could not start: "). */
     static String cannotWrite(Path docs, IOException e) {
-        String why = e instanceof java.nio.file.AccessDeniedException ? "access denied" : e.toString();
-        return "it can't write to the folder where your decks and settings are kept:\n" + docs + "\n(" + why + ")\n\n"
-                + (isMac() ? "Open System Settings > Privacy & Security > Files and Folders, allow Proliferate to use the Documents folder, then open it again."
+        return "it " + cannotWriteText(docs, e);
+    }
+
+    /** The same after a subject ("Proliferate can't write to ..."). */
+    static String cannotWriteText(Path docs, IOException e) {
+        // Windows' Controlled folder access answers "no such file" for a new file in a folder that is there
+        boolean blocked = e instanceof java.nio.file.AccessDeniedException || e instanceof java.nio.file.NoSuchFileException;
+        boolean full = !blocked && diskFull(docs);
+        String why = blocked ? "access denied" : full ? "the disk is full" : e.toString();
+        return "can't write to the folder where your decks and settings are kept:\n" + docs + "\n(" + why + ")\n\n"
+                + (full ? "Free some space on that disk, then start Proliferate again."
+                : isMac() ? "Open System Settings > Privacy & Security > Files and Folders, allow Proliferate to use the Documents folder, then open it again."
                 : "If Windows asked about, or blocked, changes to your Documents: open Windows Security > Virus & threat protection > Ransomware protection "
                 + "> Allow an app through Controlled folder access, and add Proliferate (its Proliferate.exe and runtime\\bin\\java.exe). "
                 + "Also check that the folder is not read-only and that the disk is not full. Then start Proliferate again.");
+    }
+
+    /** Less than 1 MB free where p is. */
+    static boolean diskFull(Path p) {
+        try {
+            while (p != null && !Files.exists(p)) p = p.getParent();
+            return p != null && Files.getFileStore(p).getUsableSpace() < 1 << 20;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** The app window's own browser process started by this launcher, or null (2026-12-20 Mac app: ended with the app). */
@@ -560,6 +713,7 @@ public final class ProliferateMain {
      */
     static void fail(String what, Path log) {
         releaseStartLock();   // 0.3.3: the message can stay open for hours; a new start must not wait for it
+        log = outsideStorePackage(log);
         StringBuilder msg = new StringBuilder(what);
         if (log != null) {
             msg.append("\n\nThe log file is:\n").append(log);
@@ -587,6 +741,29 @@ public final class ProliferateMain {
         }
     }
 
+    /**
+     * 0.3.3: a Store (MSIX) install's files under %LOCALAPPDATA% may really be in %LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Local,
+     * and Explorer (outside the package) then finds nothing at the path the app itself uses. That real path when the file is
+     * there, else the path as it is. The package's name comes from its folder, WindowsApps\\<name>_<version>_x64__<publisher>.
+     */
+    static Path outsideStorePackage(Path file) {
+        if (file == null || !Release.storeBuild()) return file;
+        try {
+            Path jar = Path.of(ProliferateMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path real = inPackage(jar.getParent().getParent().getFileName().toString(), Path.of(System.getenv("LOCALAPPDATA")), file);
+            return real != null && Files.exists(real) ? real : file;
+        } catch (Exception e) {
+            return file;
+        }
+    }
+
+    /** Where Windows keeps local\\... for the package installed in this folder, or null (not a package, not under local). */
+    static Path inPackage(String installFolder, Path local, Path file) {
+        String[] part = installFolder.split("_");
+        if (part.length != 5 || !file.startsWith(local)) return null;
+        return local.resolve("Packages").resolve(part[0] + "_" + part[4]).resolve("LocalCache").resolve("Local").resolve(local.relativize(file).toString());
+    }
+
     /** The last n lines of a text file (at most 64 KB read), or "". */
     static String tail(Path f, int n) {
         try {
@@ -608,18 +785,56 @@ public final class ProliferateMain {
 
     /** True when the server on this port reports this same install folder (its /api/status appRoot). */
     static boolean ownServer(int port, Path root) {
+        String theirs = field(port, "/api/status", "appRoot");
+        return theirs != null && !theirs.isBlank() && samePath(theirs, root);   // no appRoot: a server from before this check, or not Proliferate at all
+    }
+
+    /**
+     * 0.3.3: true unless the server on this port says that it uses another decks folder than ours. Every Windows account on a
+     * PC shares 127.0.0.1, so with one install for two accounts (the Store version, a shared folder) the second one got the
+     * first one's decks, settings and running game.
+     */
+    static boolean sameDecks(int port, Path decks) {
+        String theirs = field(port, "/api/decks", "folder");
+        return theirs == null || theirs.isBlank() || samePath(theirs, decks);
+    }
+
+    private static boolean samePath(String theirs, Path ours) {
+        try {
+            return Path.of(theirs).toAbsolutePath().normalize().equals(ours.toAbsolutePath().normalize());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** One text field of a JSON answer, or null (plain text match: the launcher does not use a JSON library). */
+    static String field(int port, String path, String name) {
         try {
             HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build();
-            String body = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/status"))
-                    .timeout(java.time.Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString()).body();
-            // plain text match (the launcher's classpath has no JSON library): "appRoot":"C:\\...\\Proliferate"
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"appRoot\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(body);
-            if (!m.find()) return false;
-            String theirs = m.group(1).replace("\\\\", "\\").replace("\\/", "/");
-            return !theirs.isBlank() && Path.of(theirs).toAbsolutePath().normalize().equals(root.toAbsolutePath().normalize());
+            String body = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                    .timeout(java.time.Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString()).body();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + name + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(body);
+            return m.find() ? unescape(m.group(1)) : null;
         } catch (Exception e) {
-            return false;   // no appRoot: a server from before this check, or not Proliferate at all
+            return null;
         }
+    }
+
+    /** JSON text without its backslashes ("\\\\", "\\/", "\\u0027": Gson writes ' & < > = like that). */
+    static String unescape(String s) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length()) { out.append(c); continue; }
+            char n = s.charAt(++i);
+            if (n == 'u' && i + 4 < s.length()) {
+                out.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16));
+                i += 4;
+            } else {
+                out.append(n == 'n' ? '\n' : n == 't' ? '\t' : n == 'r' ? '\r' : n);
+            }
+        }
+        return out.toString();
     }
 
     /**
@@ -778,17 +993,27 @@ public final class ProliferateMain {
                 return;   // unreadable: rather no starter deck than a deleted one back
             }
         }
+        // 0.3.3: the list is there before the first copy, and each deck arrives whole (temp name, then one rename): a first
+        // start cut off here left half a deck and a folder that looked used, so the starter deck never came
+        if (!known && !used) writeGiven(given, had);
         boolean added = false;
         try (var s = Files.list(seed)) {
             for (Path p : (Iterable<Path>) s::iterator) {
                 String name = p.getFileName().toString();
                 if (had.contains(name)) continue;
                 Path to = decks.resolve(name);
-                if (!used && !Files.exists(to)) Files.copy(p, to, StandardCopyOption.COPY_ATTRIBUTES);
+                if (!used && !Files.exists(to)) {
+                    Path part = decks.resolve("." + name + ".part");
+                    Files.copy(p, part, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(part, to);
+                }
                 added |= had.add(name);
             }
         }
-        if (!added) return;
+        if (added) writeGiven(given, had);
+    }
+
+    private static void writeGiven(Path given, java.util.Set<String> had) {
         try {
             Files.write(given, had);
         } catch (IOException e) {
@@ -945,8 +1170,28 @@ public final class ProliferateMain {
             return profile != null && env("SHARED_PROFILE") == null ? profile.resolve(isWindows() ? "lockfile" : "SingletonLock") : null;
         }
 
-        /** %LOCALAPPDATA%\Proliferate\window-profile (null when LOCALAPPDATA is not set, e.g. not Windows). */
+        /**
+         * 0.3.3: set when this install runs beside another one of yours that is in a game. With one window profile for both,
+         * the second window joined the first one's browser process, and neither server could tell that its own window was
+         * closed (the lockfile is held while either is open). The settings are still the same: prefs.json fills a new profile.
+         */
+        static volatile Path besideRoot;
+
+        /** A second click on an install that runs beside another one opens in the profile it uses. */
+        static void useProfileInUse(Path root) {
+            besideRoot = root;
+            Path lock = ownProfileLock();
+            if (lock == null || !profileInUse(lock)) besideRoot = null;
+        }
+
+        /** The window's profile folder (see usualProfile), or this install's own one beside it (besideRoot). */
         static Path windowProfile() {
+            Path usual = usualProfile(), root = besideRoot;
+            return usual == null || root == null ? usual : usual.resolveSibling(usual.getFileName() + "-" + installId(root));
+        }
+
+        /** %LOCALAPPDATA%\Proliferate\window-profile (null when LOCALAPPDATA is not set, e.g. not Windows). */
+        static Path usualProfile() {
             String own = env("PROFILE_DIR");   // R14 release: tests point the window profile into a scratch folder
             if (own != null && !own.isBlank()) return Path.of(own).toAbsolutePath();
             String data = System.getenv("PROLIFERATE_DATA_DIR");
