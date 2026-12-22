@@ -13,6 +13,7 @@ import java.util.concurrent.*;
 /**
  * Your own page loses its connection in the middle of a game with a friend. The next try gets stuck on the way, a later one has the
  * seat again, the open question is answered, and then the stuck try wakes up. The game has to go on.
+ * The page here recovers as the real one does (table.js): it asks again after 10 quiet seconds, and takes a new connection after 45.
  *   reconnectMidGame   N times (-Dreconnect.times, 12), each up to -Dreconnect.waitSec (180) seconds after the answer, with the time
  *                      of each question of both players. "Goes on" = eight more questions for you, or the game is over.
  * Alone: java -cp ... mtgar.bridge.ReconnectMidTests <bridge folder>
@@ -25,14 +26,14 @@ public class ReconnectMidTests {
     static boolean until(java.util.function.BooleanSupplier b, long ms) throws InterruptedException { long e = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < e) { if (b.getAsBoolean()) return true; Thread.sleep(10); } return b.getAsBoolean(); }
 
     static void run(String name) throws Exception {
-        int stuck = 0, slow = 0, untested = 0; probe();
+        int stuck = 0, slow = 0, untested = 0; probe(); beat();
         for (int i = 1; i <= TIMES; i++) for (String when : new String[] {"answered", "open"}) {
             String r; try { r = one(when, i); } catch (Exception e) { r = "UNTESTED " + e; }
             if (r.startsWith("STUCK")) stuck++; else if (r.startsWith("SLOW")) slow++; else if (r.startsWith("UNTESTED")) untested++;
             System.out.println("  " + when + " " + i + ": " + r); System.out.flush();
         }
         probing = false;
-        System.out.println("  RESULT " + 2 * TIMES + " times: " + stuck + " stuck, " + slow + " went on after more than 30 s, " + untested + " not tested; plain connections beside it: " + probes + ", " + late + " took over 1 s or failed" + lateAt);
+        System.out.println("  RESULT " + 2 * TIMES + " times: " + stuck + " stuck, " + slow + " went on after more than 30 s, " + untested + " not tested; plain connections beside it: " + probes + ", " + late + " took over 1 s or failed" + lateAt + "; one that stays open: " + beats + " times there and back, " + lateBeats + " took over 1 s" + beatsAt);
         if (stuck > 0) throw new AssertionError(stuck + " of " + 2 * TIMES + " games did not go on within " + WAIT + " s");
         if (untested * 2 > TIMES) throw new AssertionError("too few games got as far as the lost connection: " + untested + " did not");
     }
@@ -44,6 +45,13 @@ public class ReconnectMidTests {
         Line.go(() -> { while (probing) try (Socket a = ss.accept()) { a.getOutputStream().write(1); } catch (IOException e) { } });
         Line.go(() -> { while (probing) { long t = System.currentTimeMillis(); boolean ok = false; try (Socket c = new Socket()) { c.connect(ss.getLocalSocketAddress(), 20000); c.setSoTimeout(20000); ok = c.getInputStream().read() == 1; } catch (IOException e) { }
             long d = System.currentTimeMillis() - t; probes++; if (!ok || d > 1000) { late++; lateAt.append(" [" + java.time.LocalTime.now().withNano(0) + " " + d + " ms" + (ok ? "" : " failed") + "]"); } try { Thread.sleep(200); } catch (InterruptedException e) { return; } } });
+    }
+
+    static volatile int beats = 0, lateBeats = 0; static final StringBuffer beatsAt = new StringBuffer();
+    static void beat() throws IOException {
+        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Line.go(() -> { while (probing) try { Socket a = ss.accept(); a.setTcpNoDelay(true); Line.go(() -> { try { int b; while ((b = a.getInputStream().read()) >= 0) a.getOutputStream().write(b); } catch (IOException e) { } }); } catch (IOException e) { } });
+        Line.go(() -> { while (probing) try (Socket c = new Socket("127.0.0.1", ss.getLocalPort())) { c.setTcpNoDelay(true); while (probing) { long t = System.currentTimeMillis(); c.getOutputStream().write(1); if (c.getInputStream().read() < 0) break; long d = System.currentTimeMillis() - t; beats++; if (d > 1000) { lateBeats++; beatsAt.append(" [" + java.time.LocalTime.now().withNano(0) + " " + d + " ms]"); } Thread.sleep(200); } } catch (IOException e) { lateBeats++; beatsAt.append(" [" + java.time.LocalTime.now().withNano(0) + " " + e.getMessage() + "]"); } catch (InterruptedException e) { return; } });
     }
 
     static String one(String when, int round) throws Exception {
@@ -58,20 +66,20 @@ public class ReconnectMidTests {
             lobby.send(OnlineTests.obj("{'type':'deck','random':true}")); lobby.nextOfType("deckOk", 30000); lobby.send(OnlineTests.obj("{'type':'ready','ready':true}")); Thread.sleep(500);
             JsonObject st = on.start(new JsonObject()), s1 = lobby.nextOfType("start", 20000); if (s1 == null) return "UNTESTED did not start " + st;
             line = new Line(URI.create(s(st, "ws")).getPort()); g = new OnlineTests.Table("Gus", 11 + round); g.ws = OnlineTests.Ws.open(url); g.run(); g.ws.send("{\"type\":\"join\",\"token\":\"" + s(s1, "token") + "\"}");
-            p = new Page("Hana", "ws://127.0.0.1:" + line.ss.getLocalPort() + "/", null, UUID.randomUUID().toString(), 7 + round, 1500); final Page q = p; final OnlineTests.Table f = g; q.ev.execute(q::connect);
+            p = new Page("Hana", "ws://127.0.0.1:" + line.ss.getLocalPort() + "/", null, UUID.randomUUID().toString(), 7 + round, 1500); final Page q = p; final OnlineTests.Table f = g; q.watchdog(); q.ev.execute(q::connect);
             if (!until(() -> q.decisions >= 3, 60000)) return "UNTESTED never asked three times " + q.log;
             q.stall = true; if (!until(() -> q.open != null, 60000)) return "UNTESTED no open question " + (q.over ? "(game over) " : "") + q.log;
             int c0 = q.welcomes; line.holdNext = 1; for (var c : line.conns) c.cut();
             if (!until(() -> q.welcomes > c0, 120000)) return "STUCK never seated again " + q.log;
             if (!until(() -> q.open != null, 60000)) return "STUCK seated again, but not asked again " + q.log;
-            Thread.sleep(400); int d0 = q.decisions; if (line.held.isEmpty()) return "UNTESTED nothing got stuck " + q.log;
+            Thread.sleep(400); int d0 = q.asked.size(); if (line.held.isEmpty()) return "UNTESTED nothing got stuck " + q.log;
             final Line ln = line; Runnable wake = () -> { q.log("-- the stuck try wakes up"); for (var c : ln.held) c.let(-1); };
             List<String> friend = Collections.synchronizedList(new ArrayList<>()); final boolean[] end = new boolean[1];
             Line.go(() -> { int last = f.decisions, w = f.waitingFor; while (!end[0]) { if (f.decisions != last) { last = f.decisions; friend.add(at() + " q" + last); } if (f.waitingFor != w) { w = f.waitingFor; friend.add(at() + " waits"); } if (f.ws.closeCode >= 0 && (friend.isEmpty() || !friend.get(friend.size() - 1).contains("CLOSED"))) friend.add(at() + " CLOSED " + f.ws.closeCode); try { Thread.sleep(20); } catch (InterruptedException e) { return; } } });
             long a0 = System.currentTimeMillis();
             if (when.equals("open")) { wake.run(); Thread.sleep(1500); q.log("-- answers"); a0 = System.currentTimeMillis(); q.go(); } else { q.log("-- answers"); q.go(); Thread.sleep(700); wake.run(); }
-            boolean on2 = until(() -> q.decisions >= d0 + 8 || q.over, WAIT * 1000L); long took = System.currentTimeMillis() - a0; end[0] = true;
-            String all = " after " + took + " ms, " + (q.decisions - d0) + " more questions" + (q.over ? ", game over" : "") + (q.replaced ? ", \"open in another window\"" : "") + (q.error.isEmpty() ? "" : ", error " + q.error) + ", began " + clock + "\n      you: " + q.log + "\n      friend since your answer: " + friend;
+            boolean on2 = until(() -> q.asked.size() >= d0 + 8 || q.over, WAIT * 1000L); long took = System.currentTimeMillis() - a0; end[0] = true;
+            String all = " after " + took + " ms, " + (q.asked.size() - d0) + " more questions" + (q.over ? ", game over" : "") + (q.resends > 0 ? ", asked again " + q.resends + " times" : "") + (q.renewed > 0 ? ", new connection " + q.renewed + " times" : "") + (q.replaced ? ", \"open in another window\"" : "") + (q.error.isEmpty() ? "" : ", error " + q.error) + ", began " + clock + "\n      you: " + q.log + "\n      friend since your answer: " + friend;
             if (!on2) { StringBuilder b = new StringBuilder(); Thread.getAllStackTraces().forEach((t, tr) -> { if (tr.length > 0 && (t.getName().toLowerCase(Locale.ROOT).contains("game") || Arrays.stream(tr).anyMatch(x -> x.getClassName().startsWith("mtgar.bridge.Decider")))) { b.append("\n      thread ").append(t.getName()); for (int i = 0; i < Math.min(tr.length, 14); i++) b.append("\n        at ").append(tr[i]); } }); return "STUCK" + all + b; }
             return (took > 30000 ? "SLOW" : "ok") + all;
         } finally { if (g != null) g.ended = true; if (p != null) { p.ended = true; p.ev.shutdownNow(); } on.stopHosting("test over"); app.stop("test over"); if (line != null) { line.ss.close(); for (var c : line.conns) c.cut(); } }
@@ -94,6 +102,9 @@ public class ReconnectMidTests {
         volatile boolean replaced, stall, over, ended; volatile int decisions, welcomes, ownGhosts; volatile JsonObject open; volatile long lastWelcome; final List<String> log = Collections.synchronizedList(new ArrayList<>()); final Map<Long,Integer> asked = new ConcurrentHashMap<>(), said = new ConcurrentHashMap<>(); volatile String error = "";
         Page(String name, String url, String token, long seed, long joinMs) { this(name, url, token, null, seed, joinMs); } Page(String name, String url, String token, String key, long seed, long joinMs) { this.key = key; remote = key == null; this.name = name; this.url = url; this.token = token; pol = new RandomPolicy(seed); this.joinMs = joinMs; openMs = remote ? 15000 : 8000; }
         void log(String s) { log.add(at() + " " + s); }
+        volatile long lastMsg = System.currentTimeMillis(), lastAns = 0, lastResend = 0; volatile int resends = 0, renewed = 0; boolean watching = false;
+        void watchdog() { if (watching) return; watching = true; ev.scheduleWithFixedDelay(() -> { long n = System.currentTimeMillis(); if (stall || open != null || over || ended || replaced || sock == null || welcomes == 0) return; long quiet = n - lastMsg;
+            if (quiet > 45000 && lastResend > lastMsg) { renewed++; log("nothing for 45 s, takes a new connection"); lastMsg = n - 20000; connect(); } else if (quiet >= 10000 && n - lastAns >= 10000 && n - lastResend >= 10000) { resends++; lastResend = n; log("quiet for 10 s, asks again"); raw(sock, "{\"type\":\"resend\"}"); } }, 2000, 2000, TimeUnit.MILLISECONDS); }
         boolean ownGhost() { long n = System.currentTimeMillis(); ghosts.removeIf(t -> n - t >= 180000); if (!remote || ghosts.isEmpty()) return false; ghosts.remove(0); ownGhosts++; return true; }
         void connect() { if (replaced || ended) return; WebSocket old = sock; sock = null; final int my = ++no; if (old != null) bye(old); if (watch != null) watch.cancel(false); final WebSocket[] me = new WebSocket[1]; StringBuilder part = new StringBuilder(); final boolean[] gone = new boolean[1];
             watch = ev.schedule(() -> { if (my == no && me[0] == null) { tries++; log("try " + my + " never opened, given up"); gone[0] = true; no++; closed(0); } }, pause(openMs), TimeUnit.MILLISECONDS);
@@ -105,10 +116,10 @@ public class ReconnectMidTests {
         long pause(long ms) { return Math.min(30000, ms * (1L << Math.max(0, tries - 2))); }
         CompletableFuture<?> chain = CompletableFuture.completedFuture(null); void raw(WebSocket w, String t) { chain = chain.thenCompose(v -> w.sendText(t, true)).exceptionally(x -> null); } void bye(WebSocket w) { chain = chain.thenCompose(v -> w.sendClose(1000, "")).exceptionally(x -> null); }
         void closed(int code) { if (watch != null) watch.cancel(false); if (code == 4000 && !ownGhost()) { replaced = true; log("closed 4000: \"open in another window\""); return; } if (code == 4001) { ended = true; return; } if (ended) return; log("closed " + code + ", tries again"); long d = welcomes == 0 ? 350 : Math.min(15000, 1000L << retry); if (welcomes > 0) retry = Math.min(retry + 1, 6); if (reconn) return; reconn = true; ev.schedule(() -> { reconn = false; connect(); }, d, TimeUnit.MILLISECONDS); }
-        void message(WebSocket w, String t) { if (watch != null) watch.cancel(false); tries = 0; JsonObject m = JsonParser.parseString(t).getAsJsonObject(); String ty = s(m, "type");
+        void message(WebSocket w, String t) { lastMsg = System.currentTimeMillis(); if (watch != null) watch.cancel(false); tries = 0; JsonObject m = JsonParser.parseString(t).getAsJsonObject(); String ty = s(m, "type");
             if (ty.equals("replaced")) { if (ownGhost()) { log("replaced by my own ghost, takes the seat back"); connect(); } else { replaced = true; log("\"open in another window\""); } return; }
             if (ty.equals("welcome")) { welcomes++; if (m.has("token")) token = s(m, "token"); lastWelcome = System.currentTimeMillis(); log("welcome" + (m.has("rejoined") ? " (rejoined)" : "")); } if (ty.equals("error")) { error = s(m, "error"); log("error " + error); } if (ty.equals("ended")) ended = true; if (ty.equals("gameOver")) over = true;
             if (ty.equals("decision")) { long q = m.has("seq") ? m.get("seq").getAsLong() : -1; asked.merge(q, 1, Integer::sum); decisions++; log("q" + q); if (asked.get(q) > 1) log("question " + q + " again"); open = m; if (stall) return; } answer(m, ty); }
-        void answer(JsonObject m, String ty) { JsonObject r = pol.onMessage(m); if (r == null || r.has("concede")) return; if (ty.equals("decision")) { said.merge(m.get("seq").getAsLong(), 1, Integer::sum); open = null; } WebSocket w = sock; if (w != null) raw(w, r.toString()); }
+        void answer(JsonObject m, String ty) { JsonObject r = pol.onMessage(m); if (r == null || r.has("concede")) return; if (ty.equals("decision")) { said.merge(m.get("seq").getAsLong(), 1, Integer::sum); open = null; lastAns = System.currentTimeMillis(); } WebSocket w = sock; if (w != null) raw(w, r.toString()); }
         void go() { stall = false; ev.execute(() -> { JsonObject m = open; if (m != null) answer(m, "decision"); }); } }
 }

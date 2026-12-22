@@ -610,14 +610,17 @@ final class TokenBatchTests {
             if (is(d, "attack") && turn(d) == 1) return pick(d, opt(d, attacker));
             if (is(d, "confirm") && ScriptPolicy.str(d, "prompt").contains("combat damage")) { asked[0]++; return pick(d, Math.max(0, opt(d, "Yes"))); }
             if (is(d, "assignDamage")) return pick(d, opt(d, "Auto"));
-            if (is(d, "priority") && "MAIN2".equals(BoardsQaTests.phase(d))) { after[0] = d.getAsJsonObject("state"); return concede(); }
-            return turn(d) > 1 ? concede() : null;
+            // the first question after that combat, usually on a later turn: nobody has a spell, and your attacker is tapped until
+            // turn 3, so the opponent's life and the Bears can't change before it
+            if (turn(d) > 1 || "MAIN2".equals(BoardsQaTests.phase(d))) { after[0] = d.getAsJsonObject("state"); return concede(); }
+            return null;
         });
         play(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true", "p0life=20", "p1life=20", "p0hand=", "p1hand=",
                 "p0library=" + many("Plains", 30), "p1library=" + many("Island", 30), "p0battlefield=Plains;" + attacker,
                 "p1battlefield=Island" + (bears ? ";Grizzly Bears|Tapped" : "")), 60, new S("You", me), new S("Opponent", null));
         String what = attacker + (bears ? " with" : " without") + " a creature to deal damage to";
-        check(after[0] != null, what + ": there was a second main phase");
+        check(after[0] != null, what + ": there was a question after the attack");
+        check(after[0].get("turn").getAsInt() <= 3, what + ": asked before the next attack: turn " + after[0].get("turn"));
         check(asked[0] == questions, what + ": questions: " + asked[0]);
         check(life(after[0], "Opponent") == 20 - toPlayer, what + ": the opponent's life: " + life(after[0], "Opponent"));
         check(count(after[0], "Opponent", "battlefield", "Grizzly Bears") == 0, what + ": the Bears are gone");
