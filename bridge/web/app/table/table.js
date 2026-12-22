@@ -4,7 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
-import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, outHow, drawText, cleanStackText, cleanForge, fmtNum } from './util.js';   // R14 table: fmtNum
+import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, outHow, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
@@ -831,6 +831,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           if (m.state) { incoming = m; applyState(m.state); incoming = null; }
           break;
         }
+        tidyDecision(m);                  // 0.3.3: Forge's wording in ours (read ahead, counter types, "up to")
         peekEnds(m);                      // R29: a board shown for a moment goes back once its question is over
         incoming = m;                     // so the layout knows a payment is going on while the state lands
         if (m.state) applyState(m.state);
@@ -2066,6 +2067,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     cap.title = cm ? `${cm.name}${where ? ': ' + where : ''}. ${tax ? `Commander tax: the next cast costs {${tax}} more` : 'Commander tax: none yet'} (cast ${cast}×)${cm.roleNote ? '. ' + cm.roleNote : ''}` : '';   // R10 formats: signature spell rule
     return cap;
   }
+  // 0.3.3 (split C CO-8b): a companion waits in the same box and looked like a second commander
+  const isCompanion = c => !!c && (c.companion === true || (!c.token && (c.keywords || []).some(k => /^companion\b/i.test(String(k)))) || /(?:^|\n)\s*Companion\s*[\u2014\u2013-]/.test(String(c.text || c.oracleText || '')));
   function renderCommandZone(box, p) {
     const cmdrs = p.commanders || [];
     const inZone = p.command || [];
@@ -2078,7 +2081,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     for (const c of inZone) {
       const cm = cmdrs.find(x => x.id === c.id);
       const wrap = el('div', 'tw-cmdslot');
-      wrap.append(cards.get(c), cmdCaption(cm, ''));
+      const cap = cmdCaption(cm, '');
+      if (!cm && isCompanion(c)) { cap.innerHTML = '<span class="tw-cmdrole">Companion</span>'; cap.title = `${c.name} is a companion, not a commander: pay {3} once, as a sorcery, to put it into your hand`; }
+      wrap.append(cards.get(c), cap);
       box.append(wrap);
     }
     // R2-7 / R3: the server's own words ("zoneLabel") win; nothing for a player who is out

@@ -793,7 +793,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-amt-mark::after { content: none; }
 .tw-amt-ctl { display: flex; align-items: center; gap: 6px; }
 .tw-amt-ctl button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--t-line); background: var(--t-bg2); font-weight: 800; font-size: 16px; }
-.tw-amt-ctl .tw-leth { width: auto; padding: 0 10px; font-size: 12px; }
+.tw-amt-ctl :is(.tw-leth, .tw-rest) { width: auto; padding: 0 10px; font-size: 12px; }
 .tw-amt-v { min-width: 2.2ch; text-align: center; font-weight: 850; font-size: 20px; font-variant-numeric: tabular-nums; }
 .tw-amt-skull { display: none; color: var(--t-bad); font-size: 12px; font-weight: 700; gap: 3px; align-items: center; }
 .tw-lethal .tw-amt-skull { display: inline-flex; }

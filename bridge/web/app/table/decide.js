@@ -1,7 +1,7 @@
 // Decisions answered on the table itself: priority, targets, attacks, blocks, manual mana payment.
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
-import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
+import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, readableTypes, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -209,6 +209,8 @@ export function createDecider(ctx) {
     return name ? `${name}: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what;
   }
   function setPrompt(why, text, cls = '', what = null) {
+    if (text) text = readableTypes(text);   // 0.3.3: Forge's codes and tags in words here too, as in the question windows
+    if (what && typeof what.text === 'string') what = { ...what, text: readableTypes(what.text) };
     if (ctx.touchText) text = ctx.touchText(text);   // R21 mtable: "Tap the attacker…" on a phone
     if (ctx.touchText && ctx.phone?.active) { if (typeof why === 'string') why = ctx.touchText(why); if (what && typeof what.text === 'string') what = { ...what, text: ctx.touchText(what.text) }; }   // R31 (6)
     els.prompt.className = 'tw-prompt ' + cls + (what ? ' tw-has-what' : '');
@@ -564,6 +566,11 @@ export function createDecider(ctx) {
     void srcs;
     const harmless = t => /\b(gains?|loses?|draws?)\b/.test(t) && /\b(life|cards?)\b/.test(t)
       && !/\b(sacrific\w*|destroy\w*|exile\w*|counter\w*|return\w*|search\w*|create\w*|copy|copies|tap|untap|discard\w*|mill\w*|shuffle\w*|attach\w*|damage|choose|chooses|if you do|instead|reveal\w*|put\w*|token|target (creature|permanent|artifact|enchantment|land|spell|card))\b/.test(t);
+    // 0.3.3: Zndrsplt and Okaun (twelve of each after a lucky flip): cards drawn and one card doubling its own power, over and
+    // over: the doublings are all the same one, and nothing drawn changes them
+    const pumps = [...new Set(items.map(text).filter(t => !harmless(t)))];
+    const selfPump = t => !/\b(?:target|choose|each|other|may)\b/.test(t) && /\bdouble\b[^.]*\bpower and toughness until end of turn\.?$/.test(t);
+    if (pumps.length === 1 && selfPump(pumps[0])) return `Ordered ${items.length} triggers for you (order can't matter)`;
     if (items.every(o => harmless(text(o)))) return `Ordered ${items.length} life/draw triggers for you (order can't matter)`;
     return null;
   }
@@ -976,7 +983,7 @@ export function createDecider(ctx) {
       // alternative cost (o.altCost / o.altCostText: Overload, Evoke, Force of Will's "instead pay"); both read "Cast" before
       const spaced = t => String(t).replace(/([a-z])([A-Z])/g, '$1 $2');
       // R15 live-practice: Force of Will's cost text is Forge's "Pay 1 life, Exile a Card.Blue+Other card from your hand"
-      const costWords = t => String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`);
+      const costWords = t => cleanForge(String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`));   // 0.3.3: web-slinging's "Return a Creature.tapped you control" in words
       const alt = o.kindOf === 'spell' ? (o.altCostText ? `instead pay ${costWords(o.altCostText)}` : o.altCost ? spaced(o.altCost) : '') : '';
       const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : 'Activate';
       // two ways to play the same card (pathways, adventures, split cards): say which face
