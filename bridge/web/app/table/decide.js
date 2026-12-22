@@ -2057,7 +2057,7 @@ export function createDecider(ctx) {
       chip(`${icon(lethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
     }
     for (const [pw, [n, sure]] of pwHits) {
-      const dead = sure >= pw.loyalty;
+      const dead = sure - (pw.preventNext > 0 ? pw.preventNext : 0) >= pw.loyalty;   // a shield on it takes its part first
       chip(`${icon(dead ? 'warn' : 'shield')} ${n} damage to ${esc(pw.name)} (loyalty ${pw.loyalty})${dead ? ' \u2014 it would die' : ''}`, dead ? 'tw-chip-bad' : 'tw-chip-warn');
     }
     if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });

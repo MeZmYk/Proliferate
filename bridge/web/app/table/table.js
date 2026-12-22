@@ -566,7 +566,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const join = () => { joinedWithToken = !!token; send(token ? { type: 'join', token } : { type: 'join' }); };
     my.onopen = join;
     if (my.readyState === 1) join();
-    my.onmessage = e => { if (sock !== my) return; let m; try { m = JSON.parse(e.data); } catch { return; } onMessage(m); };
+    my.onmessage = e => { if (sock !== my) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (!/"name":\s*""/.test(e.data)) m._named = true; onMessage(m); };
     my.onclose = ev => {
       if (signal.aborted || sock !== my) return;
       if (replaced || ev?.code === 4000) { showReplaced(); return; }
@@ -680,12 +680,39 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
    * 0.3.3 (hunt): the page was reloaded (or opened again) on a finished game whose table is still there: the server only says
    * who you are and the last state, so the table looked like a game that never goes on. Show the result, Rematch included.
    */
+  /** 0.3.3 (G-4): a Room put into play with both doors locked has no name: it is called "Room" everywhere the page prints one
+   *  (its picture is found by both halves, images.js). Other empty names stay as they are. */
+  const roomIds = new Set();
+  function nameRooms(m) {
+    if (!m || m._named) return;
+    const later = [];
+    const walk = o => {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) { o.forEach(walk); return; }
+      if (o.name === '') {
+        if (Array.isArray(o.lockedDoors) && o.lockedDoors.length || (o.subtypes || []).includes('Room')) {
+          o.name = 'Room'; roomIds.add(o.id);
+          const n = (o.lockedDoors || []).map(x => x && x.name).filter(Boolean);
+          o.picName = n.length === 2 ? n.join(' // ') : '';
+        } else later.push(o);
+      }
+      for (const k in o) if (o[k] && typeof o[k] === 'object') walk(o[k]);
+      if (o.card?.name === 'Room' && /^\s*(?:\(|$)/.test(o.label ?? '-')) o.label = `Room ${o.label}`.trim();
+    };
+    walk(m);
+    for (const o of later) if (roomIds.has(o.id) || roomIds.has(o.card)) o.name = 'Room';   // (a short mention of it: attached to, an event)
+  }
   async function overOnArrival() {
     if (isRemote || typeof ws !== 'string' || !location.protocol.startsWith('http')) return;
-    const s = sock;
+    const s = sock, off = () => signal.aborted || s !== sock || gameOver || ended || ctx.decision || !ctx.state;
     let st = null;
-    try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch { return; }
-    if (!st || !st.over || !st.lastResult || signal.aborted || s !== sock || gameOver || ended || ctx.decision || !ctx.state) return;
+    // 0.3.3 (hunt): one lost answer and the result never showed: four tries (the pace of common/api.js askAgainIn)
+    for (const wait of [0, 2000, 4000, 8000]) {
+      if (wait) await new Promise(r => setTimeout(r, wait));
+      if (off()) return;
+      try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) { st = await r.json(); break; } } catch { /* asked again */ }
+    }
+    if (!st || !st.over || !st.lastResult || off()) return;
     onMessage({ ...st.lastResult, type: 'gameOver', state: st.lastResult.state || ctx.state });
   }
 
@@ -835,6 +862,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   function onMessage(m) {
+    nameRooms(m);
     // 2026-12-18 perf: an autoPassed / watch / pause message that comes while updates wait for their frame waits with them
     // (handled right after the update it followed: sideMessage), instead of drawing the queue at once (~300 autoPassed a
     // game each forced a full draw, outside the frame). Everything else still draws what is queued first: order kept.
@@ -1629,7 +1657,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       rail.addEventListener('click', e => {
         const b = e.target.closest('.tw-stopm');
-        const li = e.target.closest('li'); if (!li) return;
+        let li = e.target.closest('li');
+        // a finger above or below the names still means the step there (the rail is as high as the bar)
+        if (!li && root.classList.contains('tw-touch')) li = [...rail.children].find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left - 1 && e.clientX <= r.right + 1; });
+        if (!li) return;
+        if (root.classList.contains('tw-touch')) { openStopMenu(li.dataset.step); return; }
         const which = b ? b.dataset.which : (root.classList.contains('tw-myturn') ? 'myStops' : 'theirStops');
         toggleStop(which, li.dataset.step);
       }, { signal });
@@ -1643,13 +1675,42 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       li.querySelector('.tw-stop-them').classList.toggle('tw-on', ctx.settings.stops.theirStops.includes(key));
     });
   }
-  function toggleStop(which, key) {
+  /** 0.3.3 (D-193): the two marks under a step are 14 px wide, too small for a finger: a tap on the step opens both as big rows,
+   *  with the step before and after beside its name (a tap that lands one step off is put right there). */
+  let stopMenu = null;
+  function closeStopMenu() { stopMenu?.remove(); stopMenu = null; }
+  function openStopMenu(key) {
+    const old = stopMenu; closeStopMenu();
+    if (old && old.dataset.step === key) return;   // the same step again closes it
+    const at = PHASES.findIndex(p => p[0] === key), li = $(`.tw-rail li[data-step="${key}"]`);
+    if (at < 0 || !li) return;
+    const m = stopMenu = el('div', 'tw-stopmenu'); m.dataset.step = key; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', `Stops in ${PHASES[at][1]}`);
+    const draw = () => {
+      const row = (which, t) => { const on = ctx.settings.stops[which].includes(key); return `<button data-which="${which}" class="${on ? 'tw-on' : ''}" aria-pressed="${on}"><i>${on ? icon('check') : ''}</i>${t}</button>`; };
+      m.innerHTML = `<header><button data-go="-1" aria-label="The step before"${at ? '' : ' disabled'}>\u2039</button><b>${esc(PHASES[at][1])}</b><button data-go="1" aria-label="The next step"${at < PHASES.length - 1 ? '' : ' disabled'}>\u203a</button></header>`
+        + row('myStops', 'Stop on your turn') + row('theirStops', "Stop on opponents' turns");
+    };
+    draw();
+    m.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.go) openStopMenu(PHASES[at + Number(b.dataset.go)][0]);
+      else { toggleStop(b.dataset.which, key, true); draw(); }
+    });
+    root.append(m);
+    const R = root.getBoundingClientRect(), r = li.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(R.width - m.offsetWidth - 8, r.left - R.left + r.width / 2 - m.offsetWidth / 2)) + 'px';
+    m.style.top = $('.tw-top').getBoundingClientRect().bottom - R.top + 4 + 'px';
+  }
+  root.addEventListener('pointerdown', e => { if (stopMenu && !e.target.closest?.('.tw-stopmenu, .tw-rail')) closeStopMenu(); }, { capture: true, signal });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && stopMenu) { e.preventDefault(); e.stopImmediatePropagation(); closeStopMenu(); } }, { capture: true, signal });
+  function toggleStop(which, key, quiet) {
     const list = ctx.settings.stops[which];
     const i = list.indexOf(key);
     if (i >= 0) list.splice(i, 1); else list.push(key);
     ctx.saveSettings();
     const label = PHASES.find(p => p[0] === key)?.[1] || key;
-    toast(`${i >= 0 ? 'No longer stopping' : 'Will stop'} at ${label} on ${which === 'myStops' ? 'your' : "opponents'"} turns`);
+    if (!quiet) toast(`${i >= 0 ? 'No longer stopping' : 'Will stop'} at ${label} on ${which === 'myStops' ? 'your' : "opponents'"} turns`);
     if (ctx.state) renderTop(ctx.state);
     if (!$('.tw-settings').hidden) renderSettings();
   }
@@ -2188,7 +2249,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return roles.m.get(id) || '';
   }
   // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
-  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
+  const markSig = c => [c.classLevel || '', c.lockedDoors ? 'd' + c.lockedDoors.map(x => x?.name).join('/') : '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
   function pileKey(c, paying) {
     if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}`;
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others

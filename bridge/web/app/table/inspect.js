@@ -30,7 +30,7 @@ export function createInspector(ctx) {
   }
   function costFor(c) { return c.manaCost || oracle.get(c.name)?.manaCost || ''; }
   function fetchOracle(c, then) {
-    if (!c.name || c.text || c.lostAbilities || c.token || oracle.has(c.name)) return;
+    if (!c.name || c.picName != null || c.text || c.lostAbilities || c.token || oracle.has(c.name)) return;
     oracle.set(c.name, null);
     ctx.lookup(c.name).then(ans => { oracle.set(c.name, ans && ans.found ? ans : false); then && then(); });
   }
@@ -44,9 +44,14 @@ export function createInspector(ctx) {
     if (text) parts.push(`<div class="tw-ins-text">${richText(text)}</div>`);
     // R15 live-modes: this "else" had come to hang on "if (full)" (the keyword line went in between), so every hover
     // preview read "No rules text." under the card's own rules text
-    else if (!c.lostAbilities) parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
+    else if (!c.lostAbilities && !c.lockedDoors) parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
     if (c.lostAbilities) parts.push(`<div class="tw-ins-text tw-dim">${text ? 'Lost its printed abilities.' : 'No abilities: it lost its printed ones.'}</div>`);
     if (full) { const kw = keywordHtml(c, text); if (kw) parts.push(kw); }
+    // 0.3.3 (G-4): the doors of a Room that are still locked, with what unlocking costs
+    for (const d of Array.isArray(c.lockedDoors) ? c.lockedDoors : []) if (d) {
+      const line = `Locked door${d.name ? `: ${full ? `<b>${esc(d.name)}</b>` : esc(d.name)}` : ''} ${d.manaCost ? manaPips(d.manaCost, 'tw-inline') : ''}`;
+      parts.push(`<div class="tw-ins-sub ${full ? 'tw-ins-other' : 'tw-dim'}">${line}${full && d.text ? `<div class="tw-ins-text">${richText(d.text)}</div>` : ''}</div>`);
+    }
     // 0.3.3 (new-cards audit #9): the other side of a double-faced / modal / adventure / meld card
     if (c.otherFace?.name) {
       const of = c.otherFace;

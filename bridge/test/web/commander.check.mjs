@@ -1,0 +1,22 @@
+// the warning under "Put your commander into the command zone?" (table/dialogs.js commanderWarning)
+export default async ({ eq, page }) => {
+  const { commanderWarning } = await page('table/dialogs.js');
+  const G = 'It stays in your graveyard and ', E = 'It stays in exile and ', T = ' (no commander tax).', NEVER = ' This question is never answered for you.';
+  const BACK = 'Choose carefully: No leaves it where it can still come back.' + NEVER, CAST = 'Choose carefully: it can still be cast from there.' + NEVER;
+  const TAKEN = 'Careful: if you say No, another player can take your commander.', theirs = n => `It stays in your graveyard, and ${n} can return it to the battlefield under their control.`;
+  for (const [ifNot, from, important, want] of [
+    [G + 'has a trigger that returns it from there to your hand' + T, 'Graveyard', 1, BACK],
+    [G + 'has an ability that returns it from there to your hand' + T, 'Graveyard', 1, BACK],
+    [G + 'comes back to your hand by a triggered ability' + T, 'Graveyard', 1, BACK],
+    [G + 'may come back to the battlefield (persist)' + T, 'Graveyard', 1, BACK],
+    [G + 'you may still cast it from there with escape' + T, 'Graveyard', 1, CAST],
+    [E + 'comes back to the battlefield at the next end step' + T, 'Exile', 1, BACK],
+    [E + 'may come back if Oblivion Ring leaves the battlefield' + T, 'Exile', 1, BACK],
+    ['It stays in exile on an adventure, and you may still cast it from there' + T, 'Exile', 1, CAST.replace('there', 'exile')],
+    ['It stays in your graveyard.', 'Graveyard', 0, ''], ['It goes to your library.', 'Library', 0, ''],
+    ['It goes to your hand.', 'Hand', 1, CAST], ['It goes to your hand or library.', 'Battlefield', 1, 'Choose carefully.' + NEVER],
+    [theirs('Bob'), 'Graveyard', 0, TAKEN], [theirs('Bob'), 'Graveyard', 1, TAKEN + NEVER],
+    [theirs('you may still cast it'), 'Graveyard', 0, TAKEN], [theirs('under their control.'), 'Graveyard', 0, TAKEN],
+    [G + 'may come back if under their control leaves the battlefield.', 'Graveyard', 1, BACK],
+  ]) eq(ifNot, commanderWarning({ important: !!important, from }, ifNot), want);
+};
