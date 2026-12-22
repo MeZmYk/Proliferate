@@ -298,6 +298,12 @@ final class InstallTests {
         }
     }
 
+    /**
+     * Two good ends. Nearly always the first launcher takes the start lock as soon as its server has ended: the click waits, finds
+     * the app and leaves. On a very busy PC the click can be first: it then starts the server and stays, and the first launcher
+     * leaves. Either way: one server, no crash message. (The limit is long because the click alone sits through a second
+     * server start and an 8 s pause: 13 to 18 s on a quiet PC.)
+     */
     static void startClickDuringRestart() throws Exception {
         try (Fake f = new Fake("Proliferate")) {
             Click a = f.click("anna", "FAKE_DELAY", "4000");
@@ -306,10 +312,16 @@ final class InstallTests {
             for (int i = 0; i < 100 && !ProliferateMain.portFree(f.port); i++) Thread.sleep(50);
             Thread.sleep(300);
             Click b = f.click("anna", "FAKE_DELAY", "4000");
-            check(b.ends(40) == 0, "the click waits and ends well: " + b.text());
+            for (int i = 0; i < 600 && a.p.isAlive() && b.p.isAlive(); i++) Thread.sleep(200);
+            boolean clickLeft = !b.p.isAlive();
+            Click left = clickLeft ? b : a, stays = clickLeft ? a : b;
+            String both = " | first launcher: " + a.text() + " | click: " + b.text();
+            check(left.ends(1) == 0 && stays.p.isAlive(), "one of the two launchers leaves, and well" + both);
+            check(left.text().contains(clickLeft ? "already starting" : "already started again by another click"), "because it found the other one" + both);
             String after = f.waitFor(f.port);
-            check(!after.equals(before) && a.p.isAlive(), "the restarted server runs, with its launcher");
-            check(b.text().contains("already starting") && !b.text().contains("stopped unexpectedly"), b.text());
+            check(!after.isEmpty() && !after.equals(before), "the restarted server runs: " + after + both);
+            check(!both.contains("stopped unexpectedly"), both);
+            if (!clickLeft) System.out.println("  the click was first this time");
             String log = Files.readString(f.log());
             check(log.indexOf("SERVER UP") == log.lastIndexOf("SERVER UP"), "one server in the log: " + log);
         }
