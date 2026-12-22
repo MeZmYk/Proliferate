@@ -74,7 +74,7 @@ export function createTouch(ctx, { root, signal }) {
     : e.closest('.tw-stack') ? 'stack' : e.closest('.tw-field, .tw-opp, .tw-myfield') ? 'field' : 'other';
   const optsFor = (d, id) => !d || d.kind !== 'priority' ? [] : d.options.filter(o => o.card && (o.card.id === id || ctx.pileMembers(id).includes(o.card.id)));
   /** The options a lifted card offers (mana abilities only when auto-pay is off, as the desktop click). */
-  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.settings.autoPay ? o.filter(x => !x.mana && x.kindOf !== 'mana') : o; };
+  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.settings.autoPay ? o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana') : o; };   // outlet: fb-0151 (decide.js)
 
   /**
    * table.js activate(): a tap on a table card. Returns true when the touch model took it (lifted the card, played the
@@ -109,7 +109,7 @@ export function createTouch(ctx, { root, signal }) {
     if (!d) { const id = lifted.id; close(); ctx.decide.onCardClick(id, {}); return; }   // waiting: queued like a desktop click
     const real = realOpts(d, lifted.id);
     const ok = real.filter(o => o.affordable !== false);
-    if (real.length === 1 && ok.length === 1) { play(real[0]); return; }
+    if (real.length === 1 && ok.length === 1 && !real[0].outlet) { play(real[0]); return; }
     if (!real.length) { close(); return; }                // just reading: a tap puts it back
     const acts = sheet.querySelector('.tw-lift-acts');    // several ways (or "not enough mana"): pick one of the buttons
     if (acts) { acts.classList.remove('tw-lift-nudge'); void acts.offsetWidth; acts.classList.add('tw-lift-nudge'); }
@@ -123,7 +123,7 @@ export function createTouch(ctx, { root, signal }) {
     ctx.pickOption(o.id, id);
   }
 
-  const optWhat = o => o.mana || o.kindOf === 'mana' ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast')
+  const optWhat = o => o.outlet ? 'Use for mana' : o.mana || o.kindOf === 'mana' ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast')
     : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : 'Activate';
   function open(e, id) {
     const c = ctx.findCard(id) || e._card;

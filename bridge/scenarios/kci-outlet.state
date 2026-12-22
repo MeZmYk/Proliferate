@@ -1,0 +1,14 @@
+# After 0.3.3 (fb-0151): your main phase, Krark-Clan Ironworks with an Ornithopter and Disciple of the Vault (a reason to use it),
+# no lands: sacrificing by hand must be offered with automatic mana payment on.
+turn=1
+activeplayer=p0
+activephase=UPKEEP
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Krark-Clan Ironworks;Ornithopter;Disciple of the Vault;Sol Ring
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
