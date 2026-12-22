@@ -19,7 +19,7 @@
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Original Proliferate by Smiles. Free software (GPL-3.0). Unofficial Fan Content, not approved/endorsed by Wizards.</string>
+  <key>NSHumanReadableCopyright</key><string>Original Proliferate by Smiles. Free software (GPL-3.0). Unofficial fan project, not approved or endorsed by Wizards of the Coast.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Proliferate keeps your decks and test reports in Documents/Proliferate.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Proliferate's game window talks to the game engine on this Mac.</string>
 </dict>

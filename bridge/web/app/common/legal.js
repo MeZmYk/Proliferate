@@ -1,8 +1,8 @@
 // Proliferate: legal notices (shown on Support and About). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 export const LEGAL_HTML = `
-  <p><b>Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.</b>
+  <p><b>Proliferate is a free, unofficial fan project. It is not approved or endorsed by Wizards of the Coast.</b>
      Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
-  <p>This is a free, unofficial fan project, not affiliated with Wizards of the Coast. Card names, rules text and card images are
+  <p>Proliferate is not affiliated with Wizards of the Coast. Card names, rules text and card images are
      property of Wizards of the Coast.</p>
   <p>Card images are provided by <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> (or your local Forge image cache).
      Scryfall is not produced by or endorsed by Wizards of the Coast. Proliferate never charges for access to card data or images.</p>

@@ -38,7 +38,7 @@ export function render(view) {
     <section class="panel" style="margin-top:22px">
       <h3>What a tip does — and doesn't do</h3>
       <p class="dim small">Tips buy nothing: no features, no card data, no priority. Proliferate keeps no record of who donated.
-         Card data and images stay free for everyone, as Wizards' Fan Content Policy and Scryfall's terms require.</p>
+         Card data and images stay free for everyone, as Scryfall's terms require.</p>
       <div class="divider"></div>
       <div class="legal">${LEGAL_HTML}</div>
     </section>`;

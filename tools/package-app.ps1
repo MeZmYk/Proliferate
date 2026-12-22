@@ -110,7 +110,7 @@ Copy-Item "$root\NOTICE.md" "$out\NOTICE.txt"   # 2026-12-18: credits and the GP
 $repoLine = Get-Content (Join-Path $root "release.properties") | Where-Object { $_ -match '^\s*repo\s*=' } | Select-Object -First 1
 $repo = ($repoLine -replace '^\s*repo\s*=\s*', '').Trim()
 $forgeCommit = (Get-Content (Join-Path $root "engine\FORGE_COMMIT") -Raw).Trim()
-# R15 release: the Fan Content Policy notice in its required wording (it said only "not affiliated" before)
+# 0.3.3: the unofficial notice; it no longer says the Fan Content Policy permits the app (rule 4: not for other games)
 # 2026-12-18 final QA (7): online rooms are named only in the friends build (the public build has no online play)
 $onlineNote = if ($Friends) { ", online rooms (only when you host or join one)" } else { "" }
 @"
@@ -122,7 +122,7 @@ Your decks: Documents\Proliferate\decks   Test reports: Documents\Proliferate\re
 (or %LOCALAPPDATA%\Proliferate\logs if this folder is read-only). If it does not start, a message shows the log.
 $(if ($Store) { "Updates: the Microsoft Store installs new versions; Proliferate checks for new cards by itself (Settings > Card updates)." } else { "Updates: Proliferate checks for new versions and new cards by itself (Settings > App updates / Card updates).`nThe previous version is kept in previous-version\ after an update.`nUpdating by hand: close Proliferate, wait about 20 seconds, then unzip the new version over this folder." })
 Upgrading from Stackwise: your old Documents\Stackwise folder is copied (not moved) to Documents\Proliferate.
-Proliferate is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+Proliferate is a free, unofficial fan project. It is not approved or endorsed by Wizards of the Coast.
 Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
 Card images are loaded from Scryfall at runtime and are not included.
 Licence: GNU GPL v3 (LICENSE-GPL3.txt). Bundled components and their licences: THIRD-PARTY-NOTICES.txt.
