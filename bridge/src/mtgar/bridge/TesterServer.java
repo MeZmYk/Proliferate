@@ -83,6 +83,7 @@ public final class TesterServer {
         AppServer.restartable = Boolean.parseBoolean(opt.getOrDefault("restartable", "false"));   // 2026-12-18: "Restart now"
         t.startIdleExit(Integer.parseInt(opt.getOrDefault("idle-exit-seconds", "0")));
         t.quiet = Boolean.parseBoolean(opt.getOrDefault("quiet", "false"));   // --quiet true: automated tests, no sound in the page
+        if (appMode) FilesReplaced.watch(AppUpdate.packagedRoot() == null ? null : AppUpdate.packagedRoot().toFile());
         if (appMode) AppUpdate.startBackground(port);   // automatic card + app update checks (background, after a pause)
         if (appMode && t.app.prefs != null) {   // 0.3.3: can we still write there? (Notices)
             Thread check = new Thread(() -> Notices.checkFolders(t.myDecks, t.app.prefs.file, t.app.value.records), "folder-check");
@@ -224,9 +225,18 @@ public final class TesterServer {
         };
     }
 
+    private static final byte[] REPLACED = ("{\"ok\":false,\"error\":\"" + FilesReplaced.TITLE + ". " + FilesReplaced.TEXT + "\"}").getBytes(StandardCharsets.UTF_8);
+
     private void serve(HttpCall ex) {
         try {
             handle(ex);
+        } catch (LinkageError e) {   // 0.3.3: a class could not be read. The page got no answer at all and waited for a minute
+            if (!FilesReplaced.look()) throw e;
+            try {
+                send(ex, 200, "application/json", REPLACED);
+            } catch (Exception ignored) {
+                ex.close();
+            }
         } catch (Exception e) {
             try {
                 send(ex, 500, "text/plain", String.valueOf(e).getBytes(StandardCharsets.UTF_8));

@@ -16,7 +16,7 @@ final class Reports4Tests {
 
     static final String[][] TESTS = {
         {"resonatorOwnTurn", "always"}, {"resonatorTheirTurn", "always"}, {"resonatorNewTarget", "always"}, {"resonatorGraveyard", "always"},
-        {"resonatorByHand", "always"}, {"gardensReport", "always"}, {"gardensX", "always"}, {"gardensNoMana", "always"}, {"xTargetFamily", "always"},
+        {"resonatorByHand", "always"}, {"resonatorZellix", "always"}, {"gardensReport", "always"}, {"gardensX", "always"}, {"gardensNoMana", "always"}, {"xTargetFamily", "always"},
         {"xTargetOtherCosts", "always"}, {"xTargetSorin", "always"}, {"xTargetCopiers", "always"}, {"xTargetPlayed", "always"},
     };
 
@@ -27,6 +27,7 @@ final class Reports4Tests {
             case "resonatorNewTarget" -> newTarget();
             case "resonatorGraveyard" -> graveyard();
             case "resonatorByHand" -> byHand();
+            case "resonatorZellix" -> zellix();
             case "gardensReport" -> gardensReport();
             case "gardensX" -> gardensX();
             case "gardensNoMana" -> gardensNoMana();
@@ -227,6 +228,42 @@ final class Reports4Tests {
         Seat you = play(new Seat(FULL, List.of("Cast Grizzly Bears", RES), List.of("Soul Warden"), null, 2), null,
                 "p0hand=Grizzly Bears", "p0battlefield=Soul Warden;Strionic Resonator;Forest;Forest;Forest;Forest").show("Full control");
         LiveTests.check(you.did(RES) && you.life() == 32, "offered, chosen, the trigger resolved twice: life " + you.life());
+    }
+
+    /**
+     * Zellix, Sanity Flayer: "Whenever a player mills one or more creature cards, you create a 1/1 black Horror" (one trigger for the
+     * whole mill): you copy it, for two Horrors. Every other card of the library is a creature, so any two or three milled have one.
+     */
+    static void zellix() throws Exception {
+        String mill = "Activate Zellix", half = BoardsQaTests.many("Grizzly Bears;Forest", 8), lands = BoardsQaTests.many("Forest", 16);
+        String mine = "Zellix, Sanity Flayer;Strionic Resonator;";
+        Object[][] rows = {   // title, who is milled, their library, your lands, who mills (your turn: Zellix; theirs: Millstone), copied?, Horrors
+            { "your turn, the opponent mills", "Opponent", half, 3, true, true, 2 }, { "your turn, you mill", "You", half, 3, true, true, 2 },
+            { "no creature among the three", "Opponent", lands, 3, true, false, 0 },
+            { "the opponent's turn, their Millstone on you", "You", half, 2, false, true, 2 }, { "their Millstone on themselves", "Opponent", half, 2, false, true, 2 },
+            { "only one land left for the Resonator", "Opponent", half, 2, true, false, 1 },
+        };
+        List<String> bad = new ArrayList<>();
+        for (Object[] w : rows) {
+            String title = (String) w[0], who = (String) w[1];
+            boolean yours = (Boolean) w[4], copied = (Boolean) w[5];
+            int horrors = 0, stops = 0, want = (Integer) w[6], milled = yours ? 3 : 2;
+            List<String> plan = yours ? List.of(mill, RES) : List.of(RES), aims = yours ? List.of(who, "Zellix") : List.of("Zellix");
+            Seat you = new Seat(SMART, plan, aims, null, 2), opp = yours ? null : new Seat(null, List.of("Activate Millstone"), List.of(who), null, 9);
+            you.keep = d -> BoardsQaTests.is(d, "priority") && !BoardsQaTests.stackEmpty(d);
+            play(you, opp, yours ? "activeplayer=p0" : "activeplayer=p1", "p0battlefield=" + mine + BoardsQaTests.many("Island", (Integer) w[3]),
+                    "p1battlefield=Forest;Forest" + (yours ? "" : ";Millstone"), (who.equals("You") ? "p0" : "p1") + "library=" + w[2]).show(title);
+            for (JsonElement e : BoardsQaTests.player(you.lastState, "You").getAsJsonArray("battlefield")) if (ScriptPolicy.str(e.getAsJsonObject(), "name").startsWith("Horror")) horrors++;
+            for (JsonObject d : you.decisionsKept) for (JsonElement e : d.getAsJsonObject("state").getAsJsonArray("stack"))
+                if (ScriptPolicy.str(e.getAsJsonObject(), "text").contains("black Horror")) { stops++; break; }
+            int grave = you.count(who, "graveyard", null), bears = you.count(who, "graveyard", "Grizzly Bears");
+            System.out.println("    milled " + grave + " (" + bears + " creatures), stops with the trigger on the stack " + stops + ", copied " + you.did(RES) + ", Horrors " + horrors + ", untapped lands " + you.untapped);
+            if (grave != milled || (bears == 0) != (want == 0)) bad.add(title + ": BOARD NOT REACHED, milled " + grave + ", creatures " + bears);
+            else if (want > 0 && horrors == 0) bad.add(title + ": BOARD NOT REACHED, creatures milled but no trigger");
+            else if (horrors != want || you.did(RES) != copied || copied && stops == 0 || !copied && stops > 0)
+                bad.add(title + ": Horrors " + horrors + " instead of " + want + ", copied " + you.did(RES) + ", stops " + stops);
+        }
+        LiveTests.check(bad.isEmpty(), "Zellix's trigger is copied when it can be: " + bad);
     }
 
     // ------------------------------------------------------------------ fb-0079 The Mycosynth Gardens

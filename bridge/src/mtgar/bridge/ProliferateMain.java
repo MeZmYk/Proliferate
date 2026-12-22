@@ -119,6 +119,8 @@ public final class ProliferateMain {
         // 0.3.3: also in your own data folder: another Windows account that uses this same install writes the one in home\\logs
         List<Path> portFiles = List.of(logs.resolve("server.port"), Release.dataDir().resolve("logs").resolve("server.port"));
 
+        if (env(Updater.UPDATING) == null) waitForRunning(root, portFiles, RUNNING_WAIT_MS);   // 0.3.3: open, but too busy to answer at once
+
         // R14 release: a running copy of this install that had to move off the usual port (see below) is found again
         for (int remembered : portFiles.stream().mapToInt(ProliferateMain::readPort).distinct().toArray()) {
             if (remembered <= 0 || remembered == port || !answers("http://127.0.0.1:" + remembered + "/app/")
@@ -212,8 +214,7 @@ public final class ProliferateMain {
         if (windowLock != null) cmd.addAll(List.of("--window-lock", windowLock.toString()));
         cmd.addAll(List.of("--restartable", "true"));   // 2026-12-18: this launcher restarts the server on RESTART_EXIT
         if (env("QUIET") != null) cmd.addAll(List.of("--quiet", "true"));   // R14 release: PROLIFERATE_QUIET=1 (tests): the page plays no sound
-        Path log = logs.resolve("server.log");
-        rotate(log);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
+        Path log = freeLog(logs);   // R14 release: the previous start's log is kept as server.previous.log (a crash log survives a relaunch)
         lastLog = log;
         // 2026-12-20 Mac app: like the Store build, Forge runs from a copy in the data folder (Proliferate.app stays unchanged:
         // macOS checks an app bundle, and one opened from Downloads may even run from a read-only copy)
@@ -264,6 +265,7 @@ public final class ProliferateMain {
             }
         }
         everUp = true;
+        holdRunLock(root);
         releaseStartLock();   // 0.3.3: a second click waiting for this start finds the server now
         if (!noWindow()) {   // env var: tests
             Process window = Launcherless.openAppWindow(url, prefs);
@@ -288,6 +290,7 @@ public final class ProliferateMain {
                     () -> post("http://127.0.0.1:" + serverPort + "/api/app/quit"));
         }
         int code = server.waitFor();   // the app's Quit button (/api/app/quit) ends the server, and this with it
+        releaseRunLock();   // at once: neither the restart below nor an error message may hold up a new start
         while (code == RESTART_EXIT) {   // 2026-12-18: "Restart now" (/api/app/restart): the same server again, same ports
             // 0.3.3: a click on the icon while the server is down waits for this start, as at the first one (it found the port
             // free, started a second server into the same log and said "stopped unexpectedly" although the app was fine)
@@ -305,8 +308,10 @@ public final class ProliferateMain {
             server = serverProcess(cmd, forgeRun, log);
             current.set(server);
             waitUp(server, url, null);
+            holdRunLock(root);
             releaseStartLock();
             code = server.waitFor();
+            releaseRunLock();
         }
         // 2026-12-20 Mac app: Chrome on the Mac keeps running after its last window closes; the app's own browser process
         // (its own profile) ends with the app
@@ -457,6 +462,81 @@ public final class ProliferateMain {
     /** A short name for an install folder. */
     static String installId(Path root) {
         return Integer.toHexString(root.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT).hashCode());
+    }
+
+    // ------------------------------------------------------------------ 0.3.3: open, but not answering right now
+
+    /** How long a click on the icon waits for a running copy of this install that does not answer. */
+    private static final long RUNNING_WAIT_MS = 10_000;
+
+    /** Held by the launcher while its server runs; the system frees it when the launcher ends in any way. */
+    private static java.nio.channels.FileChannel runLock;
+
+    /** The lock, or null when another launcher of this install holds it. */
+    private static java.nio.channels.FileChannel tryRunLock(Path root) throws IOException {
+        Files.createDirectories(Release.dataDir());
+        java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(Release.dataDir().resolve("running-" + installId(root) + ".lock"),
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        try {
+            if (ch.tryLock() != null) return ch;
+        } catch (java.nio.channels.OverlappingFileLockException e) {
+            // held in this same process (tests)
+        } catch (IOException e) {
+            ch.close();
+            throw e;
+        }
+        ch.close();
+        return null;
+    }
+
+    static void holdRunLock(Path root) {
+        try {
+            runLock = tryRunLock(root);
+        } catch (IOException e) {
+            runLock = null;   // no such file possible: a second start does not wait, as before
+        }
+    }
+
+    static void releaseRunLock() {
+        java.nio.channels.FileChannel ch = runLock;
+        runLock = null;
+        try {
+            if (ch != null) ch.close();
+        } catch (IOException e) {
+            // the lock goes with this process
+        }
+    }
+
+    /**
+     * A server that did not answer within 4 seconds (a slow PC, a very big game) counted as not running: a click on the icon
+     * started a second one in the same folder. While its launcher holds the lock it is there, so wait until it answers; the
+     * caller then shows it. Nobody is kept out: after a crash the lock is free at once, another program on the port has no
+     * such lock, and a server that is stuck for good is left alone after millis (then: a second one on free ports, as before).
+     */
+    static void waitForRunning(Path root, List<Path> portFiles, long millis) throws InterruptedException {
+        long until = System.currentTimeMillis() + millis;
+        boolean said = false;
+        try {
+            while (true) {
+                java.nio.channels.FileChannel free = tryRunLock(root);
+                if (free != null) {
+                    free.close();
+                    return;
+                }
+                java.util.Set<Integer> ports = new java.util.LinkedHashSet<>(List.of(PORT));   // each once: a busy one takes 5 seconds to ask, and both files name the same
+                for (Path f : portFiles) if (readPort(f) > 0) ports.add(readPort(f));
+                for (int p : ports) if (ownServer(p, root)) return;
+                if (System.currentTimeMillis() > until) {
+                    System.out.println("The running Proliferate still does not answer; starting another one beside it.");
+                    return;
+                }
+                if (!said) System.out.println("Proliferate is open but does not answer yet; waiting for it.");
+                said = true;
+                Thread.sleep(500);
+            }
+        } catch (IOException e) {
+            // no lock file: as before
+        }
     }
 
     static void releaseStartLock() {
@@ -700,13 +780,26 @@ public final class ProliferateMain {
         }
     }
 
-    /** server.log -> server.previous.log (best effort). */
-    static void rotate(Path log) {
+    /** server.log -> server.previous.log (best effort). False = it is still there: in use or read-only. */
+    static boolean rotate(Path log) {
         try {
-            if (Files.exists(log)) Files.move(log, log.resolveSibling("server.previous.log"), StandardCopyOption.REPLACE_EXISTING);
+            if (Files.exists(log)) Files.move(log, log.resolveSibling(log.getFileName().toString().replace(".log", ".previous.log")), StandardCopyOption.REPLACE_EXISTING);
+            return true;
         } catch (IOException e) {
-            // still in use or read-only: the new start writes over it
+            return false;   // a restart writes over its own log
         }
+    }
+
+    /**
+     * 0.3.3: this start's log: server.log, or server-2.log ... while another running copy writes to that one (Windows does not
+     * let it be renamed then): writing over it emptied that copy's log, just what a bug report needs.
+     */
+    static Path freeLog(Path logs) {
+        for (int i = 1; i <= 9; i++) {
+            Path log = logs.resolve(i == 1 ? "server.log" : "server-" + i + ".log");
+            if (rotate(log)) return log;
+        }
+        return logs.resolve("server.log");   // none can be renamed: as before
     }
 
     static int readPort(Path f) {

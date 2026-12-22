@@ -57,6 +57,8 @@ final class InstallTests {
         m.put("startLoopbackBlocked", InstallTests::startLoopbackBlocked);
         m.put("startSecondAccount", InstallTests::startSecondAccount);
         m.put("startClickDuringRestart", InstallTests::startClickDuringRestart);
+        m.put("replacedWhileRunning", InstallTests::replacedWhileRunning);
+        m.put("startWhileBusy", InstallTests::startWhileBusy);
         m.put("startEndedEarly", InstallTests::startEndedEarly);
         m.put("startClickDuringUpdate", InstallTests::startClickDuringUpdate);
         m.put("startForeignWebServer", InstallTests::startForeignWebServer);
@@ -112,7 +114,7 @@ final class InstallTests {
                     say.put("/api/status", "{\\"appRoot\\":\\"" + esc(System.getProperty("proliferate.root")) + "\\",\\"status\\":\\"idle\\",\\"sock\\":\\"" + esc(sock) + "\\",\\"pid\\":" + ProcessHandle.current().pid() + "}");
                     say.put("/api/decks", "{\\"folder\\":\\"" + esc(o.get("--my-decks")) + "\\"}");
                     say.put("/api/game/status", "{\\"running\\":" + (System.getenv("FAKE_GAME") != null) + "}");
-                    for (var e : say.entrySet()) s.createContext(e.getKey(), x -> { byte[] b = e.getValue().getBytes("UTF-8"); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
+                    for (var e : say.entrySet()) s.createContext(e.getKey(), x -> { while (new java.io.File(System.getProperty("proliferate.root"), "busy").exists()) { try { Thread.sleep(50); } catch (InterruptedException i) { } } byte[] b = e.getValue().getBytes("UTF-8"); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
                     for (var e : Map.of("/api/app/quit", 0, "/api/app/restart", 75).entrySet()) s.createContext(e.getKey(), x -> { x.sendResponseHeaders(204, -1); x.close(); new Thread(() -> {
                         String slow = System.getenv("FAKE_SLOW_EXIT");   // the real one also closes its port first and ends later
                         if (slow != null) { s.stop(0); try { Thread.sleep(Long.parseLong(slow)); } catch (InterruptedException i) { } }
@@ -318,6 +320,52 @@ final class InstallTests {
         }
     }
 
+    /** 0.3.3: a new version unzipped over the running app: said, and only then. */
+    static void replacedWhileRunning() throws Exception {
+        Path root = Files.createTempDirectory("proliferate-033-replaced"), app = Files.createDirectories(root.resolve("app"));
+        Path bridge = app.resolve("bridge.jar"), forge = app.resolve("forge.jar");
+        byte[] old = new byte[200_000];
+        new java.util.Random(1).nextBytes(old);
+        try {
+            Files.write(bridge, old);
+            Files.write(forge, old);
+            FilesReplaced.watch(null);
+            Files.write(bridge, new byte[10]);
+            check(!replacedNow() && !noticeUp(), "a run from the project, the Mac app: never");
+            Files.write(bridge, old);
+            FilesReplaced.watch(root.toFile());
+            check(!replacedNow() && !noticeUp(), "nothing happened: nothing said");
+            Files.setLastModifiedTime(forge, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 3_600_000));
+            check(!replacedNow(), "the same file with another time (a drive's summer time)");
+            Files.move(app, root.resolve("app-old"));   // the app's own updater moves the whole folder, and back if it fails
+            check(!replacedNow(), "the folder is moved away");
+            Files.move(root.resolve("app-old"), app);
+            check(!replacedNow() && !noticeUp(), "and back");
+            byte[] same = old.clone();
+            same[same.length - 100]++;
+            Files.write(forge, same);
+            Files.setLastModifiedTime(forge, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+            check(!FilesReplaced.look(), "not looked at more than every few seconds");
+            check(replacedNow() && noticeUp(), "another file of the same size: said");
+            Files.write(forge, old);
+            check(replacedNow(), "it stays said: classes may be missing already");
+            FilesReplaced.watch(root.toFile());
+            Files.write(bridge, java.util.Arrays.copyOf(old, 150_000));
+            check(replacedNow() && noticeUp(), "a new size (also half way through the copy): said");
+        } finally {
+            Notices.clear(FilesReplaced.ID);
+            FilesReplaced.watch(null);
+            Updater.deleteTree(root);
+        }
+    }
+
+    private static boolean replacedNow() { FilesReplaced.lookNow(); return FilesReplaced.look(); }
+
+    private static boolean noticeUp() {
+        for (var e : Notices.json()) if (e.getAsJsonObject().get("id").getAsString().equals(FilesReplaced.ID)) return true;
+        return false;
+    }
+
     /**
      * Two good ends. Nearly always the first launcher takes the start lock as soon as its server has ended: the click waits, finds
      * the app and leaves. On a very busy PC the click can be first: it then starts the server and stays, and the first launcher
@@ -420,6 +468,34 @@ final class InstallTests {
         Properties p = new Properties();
         p.setProperty("version", version);
         Updater.writeProps(n.resolve(Updater.INFO), p);
+    }
+
+    /** 0.3.3: the icon clicked while the app is too busy to answer: no second one beside it; one that never answers again keeps nobody out. */
+    static void startWhileBusy() throws Exception {
+        try (Fake f = new Fake("Proliferate")) {
+            Click a = f.click("anna");
+            Path file = f.dir.resolve("anna/data/logs/server.port"), busy = f.root.resolve("busy");
+            check(!f.waitFor(f.port).isEmpty(), "the app runs: " + a.text());
+            for (int i = 0; i < 100 && !Files.exists(file); i++) Thread.sleep(100);
+            Thread.sleep(500);
+            Files.writeString(busy, "");
+            Click b = f.click("anna");
+            Thread.sleep(8000);
+            Files.delete(busy);
+            check(b.p().waitFor(20, java.util.concurrent.TimeUnit.SECONDS) && !b.text().contains("using ports"), "busy for 8 seconds: the click finds it, no second one: " + b.text());
+            check(ProliferateMain.readPort(file) == f.port, "still the one on its own port");
+            Files.writeString(busy, "");
+            long t0 = System.currentTimeMillis();
+            Click c = f.click("anna");
+            for (int i = 0; i < 400 && !c.text().contains("using ports"); i++) Thread.sleep(100);
+            long ms = System.currentTimeMillis() - t0;
+            check(c.text().contains("using ports") && ms > 9000 && ms < 20_000, "it never answers: another one beside it after " + ms + " ms: " + c.text());
+            if (!ProliferateMain.isWindows()) return;   // elsewhere the first one goes on writing into its renamed log
+            Path two = f.log("anna").resolveSibling("server-2.log");
+            for (int i = 0; i < 100 && !(Files.exists(two) && Files.readString(two).contains("SERVER UP")); i++) Thread.sleep(100);
+            check(Files.readString(f.log("anna")).contains("SERVER UP") && Files.readString(two).contains("SERVER UP"), "each one has its own log");
+            Files.delete(busy);
+        }
     }
 
     static void startForeignWebServer() throws Exception {

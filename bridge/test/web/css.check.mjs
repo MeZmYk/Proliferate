@@ -9,5 +9,8 @@ export default async ({ eq, page, root }) => {
     const css = fs.readFileSync(path.join(root, 'bridge/web/app/table', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const m of css.matchAll(/([^{}]+)\{/g)) for (const s of m[1].split(',')) if (/\.tw-(pin-opts|menu|lift-act)\b[^,]* i\s*$/.test(s)) hit.push(`${f}: ${s.trim()}`);
   }
+  // a check box line in Settings: a least height in px without flex-shrink: 0 is squeezed to it, and long text runs into the next line
+  const phone = fs.readFileSync(path.join(root, 'bridge/web/app/table/phone.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  eq('phone: a line of Settings is as high as its text', [/label\.tw-check \{[^}]*min-height: 44px/.test(phone), /\.tw-drawer-body > label\.tw-check \{[^}]*flex-shrink: 0/.test(phone)], [true, true]);
   eq('card panel, play menu, lifted card: the notes\' colour and size leave the mana symbols alone', hit, []);
 };

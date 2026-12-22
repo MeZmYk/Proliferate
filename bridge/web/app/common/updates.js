@@ -189,10 +189,15 @@ function drawNotices() {
   if (show.length ? main.firstElementChild !== noticeBox : noticeBox.isConnected) { if (show.length) main.prepend(noticeBox); else noticeBox.remove(); }
   for (const n of show) if (!spoken.has(n.id)) { spoken.add(n.id); announce(`${n.title}. ${n.text}`); }
 }
-function takeNotices(st) { notices = st && Array.isArray(st.notices) ? st.notices : []; drawNotices(); }
+let pagesVersion = null;   // version.json, read from the disk through the server (never from a cache)
+function takeNotices(st) { notices = [...(st && Array.isArray(st.notices) ? st.notices : []), ...mixedVersion(pagesVersion, st && st.version)];
+  if (notices.some(n => n.id === 'files-replaced')) notices = notices.filter(n => n.id !== 'mixed-version');   // the same thing, said better
+  drawNotices();
+}
 
 // ------------------------------------------------------------------ quiet notices (shell)
 import { cardFailText, failedCardsKey } from './cardfail.js';
+import { mixedVersion } from './mixedversion.js';
 let box = null, timer = null, busyKey = null;
 const hiddenNow = new Set();   // R8: progress notices closed with × stay away for this session
 
@@ -383,6 +388,7 @@ async function poll() {
 /** Started once by the shell. First look a few seconds after start; the server's own checks run ~45 s after start. */
 export function startUpdateNotices() {
   setTimeout(poll, 6000);
+  fetch(new URL('../version.json', import.meta.url), { cache: 'no-store' }).then(r => r.ok && r.json()).then(v => { pagesVersion = v && v.version; }).catch(() => { /* not known: no notice */ });
   getUpdateStatus().then(st => { if (st && st.ok !== false) takeNotices(st); }).catch(() => { /* an older server, or none yet: poll looks again */ });
   window.addEventListener('hashchange', () => { if (noticeBox) drawNotices(); });
   // R15 shell-polish: a game of this session (the table puts "in-game" on <html>; "#/game" is not always a hashchange)

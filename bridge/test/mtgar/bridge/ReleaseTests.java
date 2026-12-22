@@ -193,6 +193,76 @@ final class ReleaseTests {
         }
     }
 
+    /** 0.3.3: the icon clicked while the app is too busy to answer: wait for it; never when it has ended, and not for ever. */
+    static void busyAppIsWaitedFor() throws Exception {
+        String old = System.getProperty("proliferate.data");
+        Path data = Files.createTempDirectory("proliferate-033-running"), root = data.resolve("Install"), portFile = data.resolve("server.port");
+        System.setProperty("proliferate.data", data.toString());
+        java.util.concurrent.atomic.AtomicLong busyUntil = new java.util.concurrent.atomic.AtomicLong();
+        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
+        s.createContext("/api/status", ex -> {
+            try { while (System.currentTimeMillis() < busyUntil.get()) Thread.sleep(50); } catch (InterruptedException e) { return; }
+            byte[] b = ("{\"status\":\"idle\",\"appRoot\":" + new com.google.gson.JsonPrimitive(root.toString()) + "}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        s.start();
+        try {
+            Files.writeString(portFile, s.getAddress().getPort() + "\n");
+            java.util.List<Path> ports = java.util.List.of(portFile);
+            busyUntil.set(Long.MAX_VALUE);
+            check(took(root, ports, 20_000) < 1500, "no lock (a crash, another program on the port): no wait");
+            ProliferateMain.holdRunLock(root);
+            check(took(data.resolve("Other"), ports, 20_000) < 1500, "another install does not wait for this one");
+            busyUntil.set(System.currentTimeMillis() + 7000);
+            long ms = took(root, ports, 30_000);
+            check(ms >= 6000 && ms < 20_000, "busy for 7 seconds: waited until it answered (" + ms + " ms)");
+            busyUntil.set(Long.MAX_VALUE);
+            Thread ends = new Thread(() -> { try { Thread.sleep(2000); } catch (InterruptedException e) { return; } ProliferateMain.releaseRunLock(); });
+            ends.start();
+            ms = took(root, ports, 60_000);
+            check(ms >= 1900 && ms < 25_000, "it ends while a click waits: go on and start (" + ms + " ms)");
+            ends.join();
+            ProliferateMain.holdRunLock(root);
+            ms = took(root, ports, 3000);
+            check(ms >= 3000 && ms < 25_000, "stuck for good: not for ever (" + ms + " ms)");
+        } finally {
+            ProliferateMain.releaseRunLock();
+            s.stop(0);
+            if (old == null) System.clearProperty("proliferate.data"); else System.setProperty("proliferate.data", old);
+        }
+    }
+
+    /** 0.3.3: a second copy never empties the log that the first one is writing. */
+    static void logOfRunningCopyStays() throws Exception {
+        Path logs = Files.createTempDirectory("proliferate-033-log"), one = logs.resolve("server.log"), two = logs.resolve("server-2.log");
+        check(ProliferateMain.freeLog(logs).equals(one), "the first start: server.log");
+        try (java.io.FileOutputStream first = new java.io.FileOutputStream(one.toFile())) {   // open as a server's output is
+            first.write("first\n".getBytes());
+            if (System.getProperty("os.name").startsWith("Windows")) {
+                check(ProliferateMain.freeLog(logs).equals(two), "a second copy beside it: server-2.log");
+                Files.writeString(two, "second\n");
+                check(ProliferateMain.rotate(two) && Files.readString(logs.resolve("server-2.previous.log")).equals("second\n"), "its restart keeps its own earlier log");
+                check(Files.notExists(logs.resolve("server.previous.log")), "and leaves the first one's names alone");
+            } else {   // the first one goes on writing into the renamed file
+                check(ProliferateMain.freeLog(logs).equals(one) && Files.readString(logs.resolve("server.previous.log")).equals("first\n"), "nothing is lost");
+            }
+            first.write("still first\n".getBytes());
+        }
+        String kept = Files.readString(Files.exists(one) ? one : logs.resolve("server.previous.log"));
+        check(kept.equals("first\nstill first\n"), "the first one's log is whole: " + kept);
+        check(ProliferateMain.freeLog(logs).equals(one) && Files.exists(logs.resolve("server.previous.log")), "once it has ended: server.log again, the last one kept");
+        ProliferateMain.deleteTree(logs);
+    }
+
+    private static long took(Path root, java.util.List<Path> ports, long millis) throws Exception {
+        long t0 = System.currentTimeMillis();
+        ProliferateMain.waitForRunning(root, ports, millis);
+        return System.currentTimeMillis() - t0;
+    }
+
     /** "sleep": a stand-in for the app window's browser process (secondClickLeaves). */
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("sleep")) Thread.sleep(60_000);

@@ -1765,7 +1765,7 @@ public final class CardSync {
         boolean other = type.startsWith("java.net.") || type.startsWith("javax.net.") || e instanceof java.nio.file.AccessDeniedException || said.contains("GitHub") || said.contains("download")
                 || said.contains("HTTP/") || said.contains("GOAWAY");   // Java's web client: a connection that broke off, as a plain IOException
         for (StackTraceElement f : e.getStackTrace()) other |= f.getClassName().equals(CardSync.class.getName()) && List.of("upstream", "api").contains(f.getMethodName());   // only reads from GitHub
-        if (e.getClass() == java.nio.file.FileSystemException.class && !other && free < need && free >= 1_000_000) return "The disk may be full (" + said + ")";   // or in use: Windows says which in its own language
+        if (e instanceof java.nio.file.FileSystemException && !other && free < need && free >= 1_000_000) return "The disk may be full (" + said + ")";   // or in use: Windows says which in its own language
         return e instanceof IOException && (!other && free < need || free < 1_000_000) ? "The disk is full (" + said + ")" : said;
     }
 

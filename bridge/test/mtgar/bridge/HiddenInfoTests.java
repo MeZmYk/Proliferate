@@ -118,6 +118,16 @@ final class HiddenInfoTests {
         return out;
     }
 
+    /** The reports that list a hand of your own, from this turn on (0 = also the opening hand, before the board is laid out). */
+    private static List<String> withHand(JsonObject page, int turn) {
+        List<String> out = new ArrayList<>();
+        for (JsonElement e : page.getAsJsonArray("reports")) {
+            JsonObject r = e.getAsJsonObject();
+            if ((r.has("turn") ? r.get("turn").getAsInt() : 0) >= turn && str(r, "text").lines().anyMatch(l -> l.startsWith("    hand: ") && !l.equals("    hand: -"))) out.add(str(r, "text"));
+        }
+        return out;
+    }
+
     /** Lines of the notes, the log and the away card with this text. */
     private static List<String> lines(JsonObject page, String text) {
         List<String> out = new ArrayList<>();
@@ -137,7 +147,7 @@ final class HiddenInfoTests {
         long over = 0;
         for (JsonElement e : page.getAsJsonArray("reports")) if (e.getAsJsonObject().get("after").getAsBoolean()) over++;
         reached(all.size() > over && (!after || over > 0), who + " had " + (all.size() - over) + " reports during the game and " + over + " after it");
-        System.out.println("  " + who + ": " + all.size() + " reports (" + over + " after the game) searched for " + hidden + (down.isEmpty() ? "" : ", during the game for " + down));
+        System.out.println("  " + who + ": " + all.size() + " reports (" + over + " after the game, " + withHand(page, 0).size() + " with a hand) searched for " + hidden + (down.isEmpty() ? "" : ", during the game for " + down));
         check(bad.isEmpty(), who + "'s report has what only one player may know: " + bad + "\n" + all.get(all.size() - 1));
     }
 
@@ -181,10 +191,11 @@ final class HiddenInfoTests {
                 "p0library=" + "Shivan Dragon;".repeat(9) + "Shivan Dragon", "p1hand=Craterhoof Behemoth;Rancor", "p1battlefield=Mountain;Icefeather Aven|FaceDown", "p1exile=Saw It Coming|Foretold",
                 "p1library=" + theirs.repeat(3) + "Air Elemental"), null, you, bob);
         you.add(saved(RowsLogTests.savedLog(you.game, two, "over", r, "Bob", 0), true));
-        String raw = you.all().toString();
+        String raw = you.all().stream().filter(m -> !"serverLog".equals(str(m, "type")) && !"chat".equals(str(m, "type"))).toList().toString();   // what the game showed you, not our own additions
         reached(done[0], "you were asked in turn 2");
         reached(raw.contains("Craterhoof Behemoth") && raw.contains("Serra Angel"), "you looked at Bob's hand and at the top of his library");
         reached(you.saw("Bob", "battlefield", c -> c.has("faceDown")) && you.saw("You", "battlefield", c -> down(c, "Ainok Tracker")), "both sides have a face-down creature");
+        reached(you.saw("Bob", "exile", c -> c.has("faceDown")) && you.saw("You", "exile", c -> c.has("faceDown")), "both sides have a foretold card");
         List<String> chat = List.of("zxqv", "hello there");
         for (int guest = 0; guest < 2; guest++) {
             JsonObject p = page(guest == 0 ? "the host" : "a friend", (guest == 0 ? you : bob).all(), guest == 1, null);
@@ -192,7 +203,9 @@ final class HiddenInfoTests {
             hidden.addAll(guest == 0 ? bobs : yours);
             clean(guest == 0 ? "the host" : "the friend", p, true, hidden, down);   // (your own side's face-down cards too)
             String own = guest == 0 ? "Colossal Dreadmaw" : "Craterhoof Behemoth";
-            check(reports(p).get(0).lines().anyMatch(l -> l.startsWith("    hand: ") && l.contains(own)), "your own hand is in your report (the dialog says so): " + reports(p).get(0));
+            List<String> dealt = withHand(p, 1);   // (the first questions, the coin toss and the opening hand, come before this board)
+            reached(!dealt.isEmpty(), (guest == 0 ? "the host" : "the friend") + " had a report with a hand on this board");
+            check(dealt.get(0).lines().anyMatch(l -> l.startsWith("    hand: ") && l.contains(own)), "your own hand is in your report (the dialog says so): " + dealt.get(0));
         }
     }
 
@@ -310,9 +323,12 @@ final class HiddenInfoTests {
         for (JsonObject m : s[0].all()) if (id < 0 && m.has("state")) for (JsonObject c : cards(m.getAsJsonObject("state"), "You", "battlefield")) if ("Grizzly Bears".equals(str(c, "name"))) id = c.get("id").getAsInt();
         int bears = id;
         reached(bears >= 0 && s[0].saw("Rival1", "battlefield", c -> c.get("id").getAsInt() == bears && c.has("faceDown") && !"Grizzly Bears".equals(str(c, "name"))), "your Bears lie face down on Rival1's side, without a name for you");
-        reached(s[0].all().stream().filter(m -> "decision".equals(str(m, "type"))).findFirst().map(m -> cards(m.getAsJsonObject("state"), "You", "battlefield").stream().anyMatch(c -> "Grizzly Bears".equals(str(c, "name")))).orElse(false), "you were asked while you still had them (Shock)");
+        List<String> asked = new ArrayList<>();
+        for (JsonObject m : since(s[0].all(), bears)) if ("decision".equals(str(m, "type"))) asked.add(str(m, "kind") + ", turn " + BoardsQaTests.turn(m) + (cards(m.getAsJsonObject("state"), "You", "battlefield").stream().anyMatch(c -> c.get("id").getAsInt() == bears) ? ", with the Bears" : ""));
+        System.out.println("  you were asked: " + asked);
+        reached(!asked.isEmpty() && asked.get(0).endsWith("with the Bears"), "you were asked while you still had them (Shock): " + asked);
         for (int i = 0; i < 4; i++) for (String away : new String[] { null, "true", "\"lost\"" }) {
-            JsonObject p = page(NAMES[i] + ", away " + away, s[i].all(), i > 0, away);
+            JsonObject p = page(NAMES[i] + ", away " + away, since(s[i].all(), bears), i > 0, away);
             List<String> bad = lines(p, "ow controlled by");
             for (String t : reports(p)) if (t.contains("ow controlled by")) bad.add("report: " + t);
             check(bad.isEmpty(), NAMES[i] + " (away " + away + ") is told whose the manifested card is: " + bad);
@@ -329,23 +345,33 @@ final class HiddenInfoTests {
         return s;
     }
 
+    /** From the first state on that has this card on your side: the coin toss and the opening hands come before the board (away: the first question is the one you answer). */
+    private static List<JsonObject> since(List<JsonObject> l, int id) {
+        for (int i = 0; i < l.size(); i++) if (l.get(i).has("state") && cards(l.get(i).getAsJsonObject("state"), "You", "battlefield").stream().anyMatch(c -> c.get("id").getAsInt() == id)) return l.subList(i, l.size());
+        return List.of();
+    }
+
     private static List<JsonObject> before(List<JsonObject> l, int turn) {
         List<JsonObject> out = new ArrayList<>();
         for (JsonObject m : l) { out.add(m); if (m.has("state") && BoardsQaTests.turn(m) >= turn) break; }   // up to and with that turn's first board
         return out;
     }
 
-    /** Rival1 takes your face-down Ainok Tracker for a turn (Act of Treason), casts Giant Growth on it and gives it back. Ally only watches. */
+    /**
+     * Rival1 takes your face-down Ainok Tracker for a turn (Act of Treason), casts Invigorated Rampage on it and gives it back. Ally only watches.
+     * A spell with modes: the engine's log line has no target there, so the page adds it, with the name for who may read it. (Giant Growth's
+     * line comes from the engine, the same for everybody: "targeting Face-down card".)
+     */
     private static void taken(boolean reports) throws Exception {
-        String name = "Ainok Tracker";
+        String name = "Ainok Tracker", spell = "cast Invigorated Rampage targeting ";
         Tape[] s = tapes(2, d -> {
             if (BoardsQaTests.is(d, "target")) for (JsonElement e : d.getAsJsonArray("options")) {
                 JsonObject o = e.getAsJsonObject();
                 if (o.has("card") && o.getAsJsonObject("card").has("faceDown")) return BoardsQaTests.pick(d, o.get("id").getAsInt());
             }
             return null;
-        }, "Cast Act of Treason", "Cast Giant Growth");
-        RowsLogTests.play(RowsLogTests.board(4, "activeplayer=p2", "p0battlefield=Forest;Mountain;" + name + "|FaceDown", "p2hand=Act of Treason;Giant Growth", "p0hand=Shock", "p2battlefield=Mountain;Mountain;Mountain;Forest;Forest;Forest"), null, s);
+        }, "Cast Act of Treason", "Cast Invigorated Rampage > +4/+0");
+        RowsLogTests.play(RowsLogTests.board(4, "activeplayer=p2", "p0battlefield=Forest;Mountain;" + name + "|FaceDown", "p2hand=Act of Treason;Invigorated Rampage", "p0hand=Shock", "p2battlefield=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain"), null, s);
         reached(s[2].saw("Rival1", "battlefield", c -> down(c, name)), "Rival1 has it and may look at it");
         reached(s[0].saw("Rival1", "battlefield", c -> c.has("faceDown") && !name.equals(str(c, "name"))), "you may not, meanwhile");
         reached(s[0].all().stream().anyMatch(m -> "decision".equals(str(m, "type")) && cards(m.getAsJsonObject("state"), "Rival1", "battlefield").stream().anyMatch(c -> c.has("faceDown"))), "you were asked something while Rival1 had it");
@@ -356,7 +382,11 @@ final class HiddenInfoTests {
         for (int i = 0; i < 4; i++) {
             List<JsonObject> all = reports ? s[i].all() : before(s[i].all(), 3);
             JsonObject p = page(NAMES[i], all, i > 0, null);
+            if (i == 2) reached(!lines(p, spell + name).isEmpty(), "Rival1's log says what the spell targets: " + lines(p, "Invigorated Rampage"));
             if (reports) {
+                boolean later = false;   // a report during the game, after it went back: then only the line's mark tells what it was
+                for (JsonElement e : p.getAsJsonArray("reports")) { JsonObject r = e.getAsJsonObject(); later |= !r.get("after").getAsBoolean() && r.has("turn") && r.get("turn").getAsInt() >= 3 && str(r, "text").contains(spell); }
+                if (i == 2) reached(later, "that line is in a report Rival1 made during the game, after it went back");
                 if (i == 0) reached(!lines(p, name).isEmpty(), "your own log names it");
                 System.out.println("  " + NAMES[i] + "'s own notes and log: " + lines(p, name));
                 clean(NAMES[i], p, false, List.of(name));

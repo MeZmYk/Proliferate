@@ -853,6 +853,7 @@ final class CardSyncTests {
         var used = new java.nio.file.FileSystemException("C:\\x\\cards.zip", null, "Der Prozess kann nicht auf die Datei zugreifen");   // in use and full look the same here
         String both = "The disk may be full (" + used.getMessage() + ")";
         check(CardSync.reason(used, 10_000_000, 100_000_000).equals(both), "little room and a text we can't read: in use or full, said as both");
+        check(CardSync.reason(new java.nio.file.NoSuchFileException("C:\\x\\cards.zip"), 10_000_000, 100_000_000).equals("The disk may be full (C:\\x\\cards.zip)"), "a file that is gone is no full disk for sure");
         check(CardSync.reason(used, 100_000_000, 100_000_000).equals(used.getMessage()), "room enough: not full");
         check(CardSync.reason(used, 100, 100_000_000).equals("The disk is full (" + used.getMessage() + ")"), "nothing free: full");
         check(CardSync.reason(new IOException("Every download failed (first: x)"), 10, 100_000_000).startsWith("The disk is full ("), "a disk with nothing free is full, while downloading too");

@@ -1105,6 +1105,7 @@ final class AppUpdate {
             app.add("lastResult", res);
         }
         o.add("app", app);
+        FilesReplaced.look();
         o.add("notices", Notices.json());   // 0.3.3: things to tell the player once (Notices)
         try {
             o.add("cards", cardsJson());

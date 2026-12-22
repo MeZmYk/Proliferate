@@ -678,6 +678,8 @@
 .tw-table.tw-p2 .tw-p2-sheeted :is(.tw-opp-stats, .tw-me-stats) .tw-stat { height: 44px; min-width: 56px; }
 .tw-table.tw-p2 .tw-p2-sbar > .tw-btn { height: 44px; }
 .tw-table.tw-p2 :is(.tw-dlg, .tw-actions, .tw-settings, .tw-sandbox) label.tw-check { min-height: 44px; display: flex; align-items: center; }
+/* 0.3.3: a set least height lets a column squeeze the line to it: three lines of text (text size 130 %) ran into the next check box */
+.tw-table.tw-p2 .tw-drawer-body > label.tw-check { flex-shrink: 0; }
 .tw-table.tw-p2.tw-m-port .tw-btnrow > :is(.tw-primary-btn, .tw-p2-more) { height: 44px !important; }
 .tw-table.tw-p2 .tw-playgrp .tw-pp { min-height: 44px; }
 /* m13: the stops grid keeps its Mine / Theirs headers in view while it scrolls */

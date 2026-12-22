@@ -320,6 +320,8 @@ public class LiveTests {
         run("starterDecksOnce", only, ReleaseTests::starterDecksOnce);   // 0.3.3
         run("oneStartAtATime", only, ReleaseTests::oneStartAtATime);   // 0.3.3
         run("secondClickLeaves", only, ReleaseTests::secondClickLeaves);   // 0.3.3
+        run("busyAppIsWaitedFor", only, ReleaseTests::busyAppIsWaitedFor);   // 0.3.3
+        run("logOfRunningCopyStays", only, ReleaseTests::logOfRunningCopyStays);   // 0.3.3
         run("otherInstallBusy", only, ReleaseTests::otherInstallBusy);   // 0.3.3
         run("userFolderMessages", only, ReleaseTests::userFolderMessages);   // 0.3.3
         run("deckSaveKeepsOldOnFailure", only, ReleaseTests::deckSaveKeepsOldOnFailure);   // 0.3.3
