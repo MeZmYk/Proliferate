@@ -1581,7 +1581,9 @@ export function createDecider(ctx) {
   let fullCue = null;                     // R18 attack: {e, at} of the last "this stack is all in" hint
   const stackOf = id => [id, ...ctx.pileMembers(id)];
   const isMinus = ev => !!ev?.target?.closest?.('.tw-stackn-minus');
-  const mustCards = d => new Set(d.options.filter(o => o.mustAttack).map(o => o.card.id));
+  // 0.3.3 (combat audit #8): only creatures whose requirement can really be met (goaded, but the only opponent has
+  // Propaganda: Forge accepts no attack, so "must attack if able" was wrong); the server marks those options mustBest:false
+  const mustCards = d => new Set(d.options.filter(o => o.mustAttack && o.mustBest !== false).map(o => o.card.id));
   /** The option a must-attack creature should take: at `prefer` when that satisfies its requirement, else its first best one. */
   function bestOpt(d, id, prefer) {
     const mine = d.options.filter(o => o.card.id === id);
@@ -1713,6 +1715,10 @@ export function createDecider(ctx) {
     const by = new Map();
     for (const oid of atk.values()) { const o = d.options.find(x => x.id === oid); by.set(o.defender, (by.get(o.defender) || 0) + 1); }
     for (const [x, n] of by) chip(`${icon('sword')} ${n} attacker${n > 1 ? 's' : ''} → ${esc(x)}`, 'tw-chip-atk');
+    // 0.3.3 (combat audit #8): attack taxes (Propaganda, Ghostly Prison) before Attack is pressed: per defender, once
+    const taxes = new Map();
+    for (const o of d.options) if (o.attackTax && !taxes.has(o.defender)) taxes.set(o.defender, o.attackTax);
+    for (const [x, t] of taxes) chip(`${icon('warn')} Attacking ${esc(x)} costs ${manaPips(String(t))} for each creature`, 'tw-chip-warn');
     // the dock shows about one line: lead with what to change ("Soldier Token must attack."), the full reason is the tooltip
     const mustSaid = refused && (/Must attack if able:\s*([^.]+)/i.exec(refused) || [])[1];
     const refusedShort = !refused ? '' : mustSaid ? `${mustSaid.trim()} must attack.` : refused.replace(/^Forge says /i, '').split(/(?<=\.)\s/)[0].replace(/\.?$/, '.');
@@ -1752,7 +1758,15 @@ export function createDecider(ctx) {
     if (!candidates.length) {
       // clicking a planeswalker defender picks it as the defender
       const asDef = d.options.find(o => o.defenderId === cardId) || d.options.find(o => !ctx.player(o.defender) && defenderCard(d, o.defender) === cardEl(cardId));
-      if (asDef) { defender = asDef.defender; render(); }
+      if (asDef) { defender = asDef.defender; render(); return; }
+      // 0.3.3 (combat audit #8): your creature that can't attack said nothing (blocking does say why)
+      const c = ctx.findCard(cardId);
+      const mine = c && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId);
+      if (mine && isCreature(c)) {
+        const why = c.tapped ? 'is tapped' : c.sick || c.summoningSick ? 'came in this turn (summoning sickness)'
+          : (c.keywords || []).some(k => /defender/i.test(String(k))) ? 'has defender' : "can't attack right now";
+        ctx.toast(`${c.name} ${why}: it can't attack.`);
+      }
       return;
     }
     // R18 attack: a must-attack creature goes where its requirement is met (goaded by the aimed player: to another player)

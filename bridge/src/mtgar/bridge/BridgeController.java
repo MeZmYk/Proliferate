@@ -1572,6 +1572,25 @@ public class BridgeController extends PlayerControllerHuman {
 
     // ------------------------------------------------------------------ combat
 
+    /** 0.3.3 (combat audit #8): "At most 2 creatures can attack Bob each combat (you sent 3)" (Crawlspace...), or null. */
+    private String attackLimit(Combat combat, List<Card> attackers) {
+        try {
+            forge.game.combat.GlobalAttackRestrictions g = forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(player, combat.getDefenders());
+            Map<GameEntity, Integer> sent = new java.util.LinkedHashMap<>();
+            for (Card c : attackers) { GameEntity d = combat.getDefenderByAttacker(c); if (d != null) sent.merge(d, 1, Integer::sum); }
+            for (Map.Entry<GameEntity, Integer> e : sent.entrySet()) {
+                Integer max = g.getDefenderMax().get(e.getKey());
+                if (max != null && e.getValue() > max)
+                    return "At most " + max + " creature" + (max == 1 ? "" : "s") + " can attack " + e.getKey().getName() + " each combat (you sent " + e.getValue() + ")";
+            }
+            if (g.getMax() != null && attackers.size() > g.getMax())
+                return "At most " + g.getMax() + " creature" + (g.getMax() == 1 ? "" : "s") + " can attack each combat (you sent " + attackers.size() + ")";
+        } catch (RuntimeException e) {
+            // no detail
+        }
+        return null;
+    }
+
     /**
      * 0.3.3 (combat audit #6: Bob and Cara both have Elspeth, Knight-Errant; one "All -> Elspeth" button, and a click on
      * Cara's Elspeth attacked Bob's): the table keys the chosen defender by this name, so two card defenders with the same
@@ -1624,6 +1643,11 @@ public class BridgeController extends PlayerControllerHuman {
                     // 0.3.3 (audit: two planeswalkers with the same name, only one could be attacked): which one, by id (the
                     // table already reads defenderId), and the label names it like any card ("... (Opponent, #123)")
                     if (d instanceof Card dc) extra.addProperty("defenderId", dc.getId());
+                    // 0.3.3 (combat audit #8): an attack tax (Propaganda, Ghostly Prison) is shown before Attack is pressed
+                    try {
+                        forge.game.cost.Cost tax = CombatUtil.getAttackCost(getGame(), c, d);
+                        if (tax != null) extra.addProperty("attackTax", tax.toSimpleString());
+                    } catch (RuntimeException e) { /* only a hint */ }
                     if (must) {   // R14 sweep (G-10)
                         extra.addProperty("mustAttack", true);
                         if (!mustNames.contains(c.getName())) mustNames.add(c.getName());
@@ -1668,7 +1692,11 @@ public class BridgeController extends PlayerControllerHuman {
                 added.add(c);
             }
             if (error == null && !CombatUtil.validateAttackers(combat)) {   // e.g. a creature that must attack
-                error = "Forge says this attack is not legal (a requirement or restriction is broken)"
+                // 0.3.3 (combat audit #8: Crawlspace with three attackers only said "a requirement or restriction is broken", and
+                // a goaded creature that WAS attacking was called the problem): an attack limit is named first
+                String limit = attackLimit(combat, added);
+                error = limit != null ? limit
+                        : "Forge says this attack is not legal (a requirement or restriction is broken)"
                         + (mustNames.isEmpty() ? "" : ". Must attack if able: " + String.join(", ", mustNames));   // R14 sweep (G-10)
             }
             if (error == null) return;

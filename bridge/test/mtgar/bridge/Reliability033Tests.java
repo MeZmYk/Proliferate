@@ -60,6 +60,7 @@ import java.util.List;
  *                      Opponent 2 every time is, and the repeat keeps hitting only Opponent 2
  *   samePlaneswalker   combat audit #6: Opponent 1 and Opponent 2 both have Elspeth, Knight-Errant: two defenders with their own names,
  *                      and attacking Opponent 2's hits hers only
+ *   attackLimitSaid    combat audit #8: three attackers into Crawlspace are refused with "At most 2 creatures can attack ..."
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -1062,5 +1063,21 @@ final class Reliability033Tests {
         System.out.println("  loyalty: Opponent 1 " + loyalty[1] + ", Opponent 2 " + loyalty[2]);
         // the AIs may use their Elspeth (+1) on their own turns: compare the two (Opponent 2's took the Hill Giant's 3)
         LiveTests.check(loyalty[1] >= 4 && loyalty[2] >= 0 && loyalty[2] <= loyalty[1] - 2, "the attack hit Opponent 2's Elspeth only: " + loyalty[1] + " / " + loyalty[2]);
+    }
+
+    static void attackLimitSaid() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'attack','pick':['Grizzly Bears','Hill Giant','Craw Wurm']}", "{'kind':'attack','pick':['Hill Giant','Craw Wurm']}");
+        MechanicsQaTests.play("combat-crawlspace.state", false, null, null, you, MechanicsQaTests.rec(), 30);
+        String said = null;
+        synchronized (you.received()) { for (JsonObject m : you.received()) if (ScriptPolicy.str(m, "prompt").contains("Last try was invalid")) said = ScriptPolicy.str(m, "prompt"); }
+        if (said == null) dump("crawlspace", you, 6);
+        LiveTests.check(said != null && said.contains("At most 2 creatures can attack Opponent") && !said.contains("Must attack"), "the limit is named: " + said);
+        MechanicsQaTests.Recorder p = seat(null, "{'kind':'attack','pick':[]}");
+        MechanicsQaTests.play("combat-propaganda.state", false, null, null, p, MechanicsQaTests.rec(), 30);
+        JsonObject a = decisionWith(p, "Declare attackers");
+        String tax = null;
+        if (a != null) for (var e : a.getAsJsonArray("options")) if (e.getAsJsonObject().has("attackTax")) tax = ScriptPolicy.str(e.getAsJsonObject(), "attackTax");
+        System.out.println("  attackTax: " + tax);
+        LiveTests.check(tax != null && tax.contains("2"), "Propaganda's tax is on the attack options: " + tax);
     }
 }

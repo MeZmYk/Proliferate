@@ -1,0 +1,14 @@
+# 0.3.3 (combat audit #8): the opponent has Crawlspace (at most two creatures can attack them): three attackers are refused
+# with the limit named.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Grizzly Bears;Hill Giant;Craw Wurm;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Crawlspace;Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
