@@ -35,7 +35,7 @@ on:
         required: false
         default: both
         type: choice
-        options: [both, mac, windows, site, site-download]
+        options: [both, mac, windows, site, site-download, start-again]
       also:
         description: 'Full run on Windows: the names of its tests, with spaces between them (empty = all that run without being named)'
         required: false
@@ -67,6 +67,11 @@ on:
         required: false
         default: false
         type: boolean
+      from:
+        description: 'With where = start-again: the number of the run whose finished disk image is started and played once more, on macOS 26 (Apple silicon)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -77,7 +82,7 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
+    if: ${{ inputs.where != 'windows' && !startsWith(inputs.where, 'site') && inputs.where != 'start-again' }}
     runs-on: ${{ inputs.intel && inputs.only != '' && 'macos-15-intel' || 'macos-15' }}   # a full run is always on Apple silicon
     timeout-minutes: 150
     outputs:
@@ -261,7 +266,7 @@ jobs:
 
   smoke:
     needs: build
-    if: ${{ inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
+    if: ${{ inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') && inputs.where != 'start-again' }}
     strategy:
       fail-fast: false
       matrix:
@@ -322,9 +327,60 @@ jobs:
           path: smoke-out
           retention-days: 14
 
+  start-again:   # the disk image another run made, on a newer Mac system: nothing is built, the file stays as it is
+    if: ${{ inputs.where == 'start-again' }}
+    runs-on: macos-26
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Get the source (for the smoke scripts)
+        uses: actions/checkout@v4
+
+      - name: Get the disk image of that run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Proliferate-*-mac*
+          merge-multiple: true
+          path: dmg
+          run-id: ${{ inputs.from }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Java 17 (only for the updater check, which signs a test latest.json with tools/release/ReleaseTool.java)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Playwright (drives the Chrome that is installed on the runner; downloads no browser)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1
+          ls "/Applications/Google Chrome.app/Contents/MacOS/" || true
+
+      - name: End-user test (tools/mac/smoke.sh)
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: |
+          v="$(tr -d '[:space:]' < version.txt)"; shasum -a 256 dmg/*.dmg
+          if [ ! -f "dmg/Proliferate-$v-mac.dmg" ]; then mv "dmg/Proliferate-$v-mac-TESTS-FAILED.dmg" "dmg/Proliferate-$v-mac.dmg"; fi   # smoke.sh reads the version from the name
+          bash tools/mac/smoke.sh "dmg/Proliferate-$v-mac.dmg" smoke-out
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-macos-26
+          path: smoke-out
+          retention-days: 14
+
   result:
     needs: [build, smoke]
-    if: ${{ !cancelled() && inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') }}
+    if: ${{ !cancelled() && inputs.only == '' && inputs.where != 'windows' && !startsWith(inputs.where, 'site') && inputs.where != 'start-again' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
