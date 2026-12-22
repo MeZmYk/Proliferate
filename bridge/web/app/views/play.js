@@ -159,6 +159,19 @@ export async function render(view, params = {}) {
     </div>`;
 
   const $ = s => view.querySelector(s);
+  // 0.3.3 (hunt): a format (or any other choice) clicked while this screen still loads did nothing: it is shown as chosen at
+  // once and applied as soon as the screen is ready (replayEarly, below)
+  const early = [];
+  let ready = false;
+  view.addEventListener('click', e => {
+    const b = ready ? null : e.target.closest('[data-format], [data-you], [data-count], [data-life], [data-ai]');
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    early.push(b);
+    for (const x of b.parentElement.children) if (x !== b) x.removeAttribute(b.dataset.you ? 'aria-selected' : 'aria-pressed');
+    b.setAttribute(b.dataset.you ? 'aria-selected' : 'aria-pressed', 'true');
+  }, { capture: true });
+  const replayEarly = () => { ready = true; for (const b of early.splice(0)) if (b.isConnected) b.click(); };
   // R8: a game that is still running with you in it gets a slim "Resume" strip; finished games show nothing here
   const showGame = g => {
     const box = $('#gameResume');
@@ -166,7 +179,7 @@ export async function render(view, params = {}) {
     const b = resumeButton(g, 'sm');
     if (!b) { box.replaceChildren(); return; }
     b.classList.add('primary');
-    const strip = h(`<div class="resume-strip" role="status"><span class="grow"><b>Your game is still running${g.turn ? ` (turn ${g.turn})` : ''}.</b>
+    const strip = h(`<div class="resume-strip" role="status"><span class="grow"><b>${g.watch ? 'The game you were watching' : 'Your game'} is still running${g.turn ? ` (turn ${g.turn})` : ''}.</b>
       <span class="dim">Resume it, or set up a new one below (starting a new game asks before ending it).</span></span></div>`);
     strip.appendChild(b);
     box.replaceChildren(strip);
@@ -773,6 +786,8 @@ export async function render(view, params = {}) {
       btn.disabled = false;
       btn.innerHTML = label;
       summary();
+      // 0.3.3 (hunt): the disabled button lost the keyboard focus (e.g. Esc in "End the current game?"): give it back
+      if (alive && !btn.disabled && !document.documentElement.classList.contains('in-game') && (!document.activeElement || document.activeElement === document.body)) btn.focus({ preventScroll: true });
     }
   };
 
@@ -798,6 +813,7 @@ export async function render(view, params = {}) {
   setYouMode(st.youMode);
   drawOpps();
   setFormat(st.format);
+  replayEarly();
   // 2026-12-18: Home's quick start with a deck that has no commander comes here (?pickcmd=1): open the Commander box
   if (params.pickcmd === '1' && st.youMode === 'mine' && st.file && st.format !== 'constructed') needCommander(st.file).catch(() => {});
   // 0.3.3: Home's quick start with a deck that breaks the rules comes here (?check=1): say why no game started
