@@ -14,7 +14,7 @@ final class HuntStopsTests {
 
     static final String[][] TESTS = {
         {"huntManaChangers", "always"}, {"huntResolveAllNew", "always"}, {"huntDrainOther", "always"},
-        {"huntLastChance", "always"}, {"huntAllySpells", "always"},
+        {"huntLastChance", "always"}, {"huntAllySpells", "always"}, {"huntGiftCounter", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -24,6 +24,7 @@ final class HuntStopsTests {
             case "huntDrainOther" -> drainOther();
             case "huntLastChance" -> lastChance();
             case "huntAllySpells" -> allySpells();
+            case "huntGiftCounter" -> giftCounter();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -364,4 +365,26 @@ final class HuntStopsTests {
         LiveTests.check(rival.asked("Hill Giant", "Counterspell can respond"), "a rival's creature still stops you: " + rival.asks);
     }
 
+    // ------------------------------------------------------------------ Long River's Pull
+
+    static void giftCounter() throws Exception {
+        for (String card : new String[] { "Omniscience", "Hill Giant" }) {
+            Function<JsonObject, JsonObject> pull = d -> {
+                if (BoardsQaTests.is(d, "priority") && !BoardsQaTests.stackEmpty(d) && BoardsQaTests.opt(d, "Cast Long River's Pull") >= 0)
+                    return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Long River's Pull"));
+                if (!BoardsQaTests.is(d, "priority") && !BoardsQaTests.is(d, "payMana")) {
+                    System.out.println("    question: " + ScriptPolicy.str(d, "kind") + " " + ScriptPolicy.str(d, "prompt").replace("\n", " / ") + " " + d.get("options").toString().substring(0, Math.min(300, d.get("options").toString().length())));
+                    int gift = card.equals("Omniscience") ? BoardsQaTests.opt(d, "gift") : -1;
+                    if (gift >= 0) return BoardsQaTests.pick(d, gift);
+                    if (BoardsQaTests.is(d, "target") && BoardsQaTests.opt(d, card) >= 0) return BoardsQaTests.pick(d, BoardsQaTests.opt(d, card));
+                }
+                return null;
+            };
+            Seat you = new Seat("{}", pull);
+            duel(board(2, "turn=2", "activeplayer=p1", "p0hand=Long River's Pull", "p0battlefield=Island;Island", "p1hand=" + card, "p1battlefield=" + BoardsQaTests.many("Island", 10) + ";Mountain"), 2, you, bot(card));
+            you.show("Long River's Pull against " + card);
+            LiveTests.check(you.asked(card, "Long River's Pull can respond"), "Long River's Pull gets a window against " + card + ": " + you.asks);
+            LiveTests.check(BoardsQaTests.count(you.lastState, "Opponent", "graveyard", card) == 1, "and it counters " + card);
+        }
+    }
 }
