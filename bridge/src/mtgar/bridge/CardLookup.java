@@ -53,6 +53,12 @@ final class CardLookup {
         return out;
     }
 
+    /** 0.3.3: the card whose name matches up to case, spacing and punctuation, or null (an index lookup, no typo search). */
+    static String exactName(String query) {
+        if (nameByKey == null) ensureIndex();
+        return nameByKey.get(key(query));
+    }
+
     static JsonObject lookup(String query) {
         if (nameByKey == null) ensureIndex();
         JsonObject out;

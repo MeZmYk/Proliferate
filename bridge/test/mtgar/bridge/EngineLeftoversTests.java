@@ -26,11 +26,11 @@ final class EngineLeftoversTests {
      * second Hellkite offering Mind Stone ({5}{R}{R}): one Mountain tapped by hand, then Auto; Elder Deep-Fiend emerging
      * from Grizzly Bears ({3}{U}{U}) paid by Auto. Before the fix Auto paid nothing and the payment question came back
      * forever (Forge's auto-pay preview cleared the sacrifice), and the offered artifact was listed as a mana source.
-     * Also: Patron of the Orochi with Offering and no Snake: Forge takes the cast back silently; now a notice says why.
+     * Also: Patron of the Orochi with no Snake: Offering isn't offered (0.3.3; it used to be, and the cast was taken back).
      */
     static void offeringAutoPay() throws Exception {
         MechanicsQaTests.Recorder you = MechanicsQaTests.rec(
-                "{'kind':'priority','if':{'stack':'empty'},'pick':'Cast Patron of the Orochi'}", "{'kind':'choose','pick':['Offering']}",
+                "{'kind':'priority','if':{'stack':'empty'},'pick':'Cast Patron of the Orochi'}", "{'kind':'payMana','pick':'Cancel'}",
                 "{'kind':'priority','if':{'stack':'empty'},'pick':'Emerge'}", "{'kind':'select','pick':'Grizzly Bears'}",
                 "{'kind':'payMana','pick':'Auto'}",
                 "{'kind':'priority','if':{'stack':'empty'},'pick':'Cast Blast-Furnace Hellkite'}", "{'kind':'choose','pick':['Offering']}",
@@ -58,12 +58,16 @@ final class EngineLeftoversTests {
         check(hellkite == 3, "three Hellkite payment questions (Treasure: 1, Mind Stone: manual tap + Auto), was 31+: " + hellkite);
         check(afterManual == 1, "one payment question after the manual tap: " + afterManual);
         check(fiend == 1, "one Elder Deep-Fiend (emerge) payment question: " + fiend);
-        boolean told = false;
+        // 0.3.3 (new-cards audit #6, on purpose): with no Snake, Patron's Offering is not offered at all (it used to be, and
+        // choosing it took the cast back with a notice); the cast goes straight to the payment, cancelled here
+        boolean offered = false;
         synchronized (you.received()) {
             for (JsonObject m : you.received())
-                if ("notice".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "text").contains("Patron of the Orochi: you have nothing to sacrifice for Offering")) told = true;
+                if ("decision".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "prompt").contains("Patron of the Orochi")
+                        && m.has("options")) for (var o : m.getAsJsonArray("options"))
+                    if (ScriptPolicy.str(o.getAsJsonObject(), "label").startsWith("Offering")) offered = true;   // the optional-cost choice
         }
-        check(told, "Offering with no Snake: a notice says why the cast was taken back");
+        check(!offered, "Offering with no Snake is not offered for Patron of the Orochi");
         JsonObject fin = MechanicsQaTests.last(you);
         check(MechanicsQaTests.count(fin, "You", "hand", "Patron of the Orochi") == 1 || LiveTests.playerIn(fin, "You").has("handSize"), "Patron stays in hand");
         check(MechanicsQaTests.count(fin, "You", "battlefield", "Blast-Furnace Hellkite") == 2, "both Hellkites resolved");

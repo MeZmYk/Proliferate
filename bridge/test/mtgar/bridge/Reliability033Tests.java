@@ -3,6 +3,7 @@ package mtgar.bridge;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import forge.item.PaperCard;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -384,6 +385,23 @@ final class Reliability033Tests {
         java.nio.file.Files.write(ansi, "1 Sol Ring\r\n1 Lim-D\u00fbl's Vault\r\n".getBytes(java.nio.charset.Charset.forName("windows-1252")));
         LiveTests.check(DeckImport.readText(u16).contains("Lim-D\u00fbl's Vault"), "a UTF-16 deck file reads");
         LiveTests.check(DeckImport.readText(ansi).contains("Lim-D\u00fbl's Vault"), "an ANSI deck file reads");
+        // 0.3.3 decks audit §8: one-slash faces, a bare "Goblin", "Forest<tab>10", exact spellings past 30 unknown names
+        LiveTests.check(DeckImport.find("Brazen Borrower/Petty Theft", null) != null && DeckImport.find("Brazen Borrower/Petty Theft", null).getName().startsWith("Brazen Borrower"), "Brazen Borrower/Petty Theft is found");
+        PaperCard sf = DeckImport.find("Start / Fire", null);
+        LiveTests.check(sf == null || !sf.getName().equals("Start // Finish"), "'Start / Fire' is not quietly Start // Finish: " + (sf == null ? null : sf.getName()));
+        PaperCard sf2 = DeckImport.find("Start / Sprint", null);
+        LiveTests.check(sf2 == null, "'Start / Sprint' (no such second face) is unknown, not Start // ...: " + (sf2 == null ? null : sf2.getName()));
+        PaperCard gob = DeckImport.find("Goblin", null);
+        LiveTests.check(gob == null || !gob.getName().contains("_"), "a bare 'Goblin' is not '_____ Goblin': " + (gob == null ? null : gob.getName()));
+        DeckImport.Result tabbed = DeckImport.parse("tab", "Forest\t10\nIsland\t3\n", false);
+        forge.deck.Deck td = tabbed.parsed() != null ? tabbed.parsed() : tabbed.deck();
+        LiveTests.check(td != null && td.getMain().countAll() == 13, "'Forest<tab>10' is 10 Forests: " + (td == null ? null : td.getMain().countAll()));
+        StringBuilder junk = new StringBuilder();
+        for (int i = 0; i < 31; i++) junk.append("1 Zzqx Notacard ").append(i).append('\n');
+        junk.append("1 Lim Duls Vault\n");
+        DeckImport.Result many = DeckImport.parse("junk", junk.toString(), false);
+        forge.deck.Deck md = many.parsed() != null ? many.parsed() : many.deck();
+        LiveTests.check(md != null && md.getMain().countAll() == 1, "past 30 unknown names, 'Lim Duls Vault' is still read: " + (md == null ? null : md.getMain().countAll()));
         // 0.3.3 batch 2: "// Ramp" straight after the commander ends the Commander section
         DeckImport.Result cm = DeckImport.parse("cmt", "Commander\n1 Atraxa, Praetors' Voice\n// Ramp\n1 Sol Ring\n1 Cultivate\n", true);
         forge.deck.Deck cmd = cm.parsed() != null ? cm.parsed() : cm.deck();

@@ -225,6 +225,7 @@ public final class DeckImport {
             }
             if (line.contains("{noDeck}")) continue;   // R14 shell: Archidekt maybeboard/sideboard categories ("[Maybeboard{noDeck}]")
             int count = 1;
+            boolean counted = false;   // 0.3.3: a count was given (prefix or trailing x1)
             String rest = line;
             Matcher c = COUNT.matcher(line);
             if (c.matches()) {
@@ -234,18 +235,25 @@ public final class DeckImport {
                 }
                 count = Integer.parseInt(c.group(1));
                 rest = c.group(2);
+                counted = true;
             } else {
                 Matcher tc = TRAIL_COUNT.matcher(line);   // R14 shell: "Sol Ring x1"
                 if (tc.matches()) {
                     count = Integer.parseInt(tc.group(2));
                     rest = tc.group(1);
+                    counted = true;
                 }
             }
             rest = PRICE.matcher(rest).replaceFirst("");   // 0.2.4 import audit (A4): "1 Sol Ring $1.49"
             DeckSection target = sbLine ? DeckSection.Sideboard : section;
             if (rest.indexOf('\t') > 0) {   // R15 screens-firstrun: spreadsheet columns ("1<tab>Sol Ring<tab>C21"): name, then set
                 String[] cols = rest.split("\\t+");
-                rest = cols[0].trim() + (cols.length > 1 && cols[1].trim().matches("[A-Za-z0-9]{2,6}") ? " (" + cols[1].trim() + ")" : "");
+                // 0.3.3 (decks audit §8): "Forest<tab>10" (name, then count) was 1 Forest of set "10": a plain number after the
+                // name is the count when none was given before it
+                if (!counted && cols.length > 1 && cols[1].trim().matches("\\d{1,3}")) {
+                    count = Integer.parseInt(cols[1].trim());
+                    rest = cols[0].trim() + (cols.length > 2 && cols[2].trim().matches("[A-Za-z0-9]{2,6}") ? " (" + cols[2].trim() + ")" : "");
+                } else rest = cols[0].trim() + (cols.length > 1 && cols[1].trim().matches("[A-Za-z0-9]{2,6}") ? " (" + cols[1].trim() + ")" : "");
             }
             // markers: *CMDR* / [Commander...] / Deckstats "# !Commander" mark a commander; other *F*, *F-Etch*,
             // [categories], ^tags^, <variants>, # comments go
@@ -453,10 +461,16 @@ public final class DeckImport {
     static PaperCard find(String name, String set, boolean fuzzy) {
         var db = FModel.getMagicDb().getCommonCards();
         name = name.replace("\u00C6", "Ae").replace("\u00E6", "ae");   // R14 shell: older lists spell Aether Vial with the AE ligature
-        for (String n : List.of(name, name.split("\\s+//?\\s+")[0])) {
+        // 0.3.3 (decks audit §8): two faces written with one slash, spaces or not ("Brazen Borrower/Petty Theft" was unknown):
+        // the first face, but only when the second half really is the card's other face ("Start / Fire" quietly became
+        // Start // Finish)
+        String[] halves = name.split("\\s*/{1,2}\\s*", 2);
+        for (String n : halves.length == 2 ? List.of(name, halves[0]) : List.of(name)) {
             PaperCard pc = set != null ? db.getCard(n, set) : null;
             if (pc == null) pc = db.getCard(n);
-            if (pc != null) return pc;
+            if (pc == null) continue;
+            if (n != name && !otherFaceIs(pc, halves[1])) continue;
+            return pc;
         }
         // 0.2.4 import audit (C1): a flavour / Universes Within name printed on a card ("Godzilla, Doom Inevitable",
         // "Optimus Prime") that Forge's own flavour index does not know: the real card (DeckImportFlavorNames, from Scryfall)
@@ -466,10 +480,29 @@ public final class DeckImport {
             if (pc == null && real.contains(" // ")) pc = db.getCard(real.substring(0, real.indexOf(" // ")));
             if (pc != null) return pc;
         }
-        if (!fuzzy) return null;
-        JsonObject j = lookup(name);
-        if (j.get("found").getAsBoolean() && "exact".equals(j.get("match").getAsString())) return db.getCard(j.get("name").getAsString());
-        return null;
+        // the same name up to case, spacing and punctuation ("Lim Duls Vault", "Fire/Ice"): a cheap index lookup, so also past
+        // 30 unknown names (0.3.3, decks audit §8: those were refused); only the slow typo search is skipped there
+        String found = CardLookup.exactName(name);
+        if (found == null && fuzzy) {
+            JsonObject j = lookup(name);
+            if (j.get("found").getAsBoolean() && "exact".equals(j.get("match").getAsString())) found = j.get("name").getAsString();
+        }
+        if (found == null) return null;
+        // 0.3.3 (decks audit §8): a bare "Goblin" quietly became "_____ Goblin" (blanks don't count in the match key)
+        if (found.contains("_") && !name.contains("_")) return null;
+        return db.getCard(found);
+    }
+
+    /** The card's other face (split, adventure, transform, MDFC) is this name (case and spacing ignored). */
+    private static boolean otherFaceIs(PaperCard pc, String half) {
+        String want = CardLookup.key(half);
+        if (want.isEmpty()) return false;
+        for (String face : pc.getName().split("\\s*//\\s*")) if (CardLookup.key(face).equals(want)) return true;
+        try {
+            var other = pc.getRules().getOtherPart();
+            if (other != null && CardLookup.key(other.getName()).equals(want)) return true;
+        } catch (RuntimeException e) { /* single-faced */ }
+        return false;
     }
 
     /**
