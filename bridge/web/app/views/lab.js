@@ -10,7 +10,7 @@ import { saveDeckFlow, setDeckMeta, fileHolds } from '../common/decksave.js';
 import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   // R14 final: + the deck choice for Test vs AI; R18 lab: + unseenResults
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
-import { api, get, post } from '../common/api.js';
+import { api, get, post, askAgainIn } from '../common/api.js';
 import { FORMATS, formatOf, hasCommander } from './formats.js';   // R10 formats: Brawl, Brawl 100, Oathbreaker
 import { insights, overviewLine, mountConsent } from '../common/insights.js';   // R13 online deck insights
 
@@ -512,6 +512,7 @@ export async function render(view, params) {
   const bracket = { key: null, result: null, error: null };
   const recent = { file: undefined, data: null, error: null };
   const bracketKey = () => state.format === 'commander' && ed.result ? JSON.stringify([ed.text(), ed.commanders || []]) : null;
+  let bracketWait = 0;   // as labcurve.js waiting
   async function fetchBracket() {
     const key = bracketKey();
     if (!key || key === bracket.key) return;
@@ -519,14 +520,15 @@ export async function render(view, params) {
     let res;
     try {
       res = await post('/api/bracket', { text: ed.text(), commanders: ed.commanders || [], name: $('#deckName').value.trim() || 'Deck' });
-    } catch (e) { res = { ok: false, error: e.message }; }
+    } catch (e) { res = { ok: false, error: e.message, missed: bracketWait > 0 && bracketWait < 5 }; }   // 0.3.3: lost while the cards were loading: ask again
     if (bracket.key !== key) return;
     const failed = !res || res.ok === false;
     bracket.error = failed ? (res && res.error) || 'No answer from the server.' : null;
     bracket.result = failed ? null : res;
     // 0.3.3 (lab audit): an error is shown with a Try again button ("Estimating the bracket…" used to spin for good); while
     // the card database is still loading it asks again by itself
-    if (failed && res && res.loading) setTimeout(() => { if (view.isConnected && bracket.key === key && bracket.error) retryBracket(); }, 3000);
+    const again = ms => setTimeout(() => { if (view.isConnected && bracket.key === key && bracket.error) retryBracket(); }, ms);
+    if (failed && res && res.loading) { bracketWait = 1; again(3000); } else if (failed && res && res.missed) again(askAgainIn(bracketWait++)); else bracketWait = 0;
     drawBracket();
     drawInsightsLine();
   }

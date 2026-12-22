@@ -1,6 +1,6 @@
 // Proliferate: Deck Lab "Simulate a tournament" (0.3.2). Its own screen, opened only from the quiet link under Test vs AI's
 // Run buttons (owner: "available, but not forced"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { decks, get, post } from '../common/api.js';
+import { decks, get, post, askAgainIn } from '../common/api.js';
 import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';
 import { makePicker } from '../common/picker.js';
 import { readJson, writeJson } from '../common/store.js';
@@ -242,11 +242,18 @@ export async function render(view) {
     body.querySelector('[data-new]')?.addEventListener('click', () => { o.seen = st.startedMs; save(); drawSetup(); });
   }
 
+  let missed = 0;   // looks in a row without an answer
   async function poll() {
     clearTimeout(timer);
     let st;
-    try { st = await get('/api/tournament/status'); } catch { if (alive) timer = setTimeout(poll, 3000); return; }
+    try { st = await get('/api/tournament/status'); } catch {
+      clearTimeout(timer);
+      if (alive) timer = setTimeout(poll, askAgainIn(missed++));   // 0.3.3: less often each time (every 3 s, for good)
+      return;
+    }
     if (!alive) return;
+    missed = 0;
+    clearTimeout(timer);
     const active = st.status === 'running' || st.status === 'paused' || st.status === 'starting';
     if (active || (st.standings && st.status !== 'idle' && o.seen !== st.startedMs)) drawRun(st);
     else drawSetup();
