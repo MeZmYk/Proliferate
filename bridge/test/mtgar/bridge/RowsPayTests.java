@@ -17,7 +17,7 @@ final class RowsPayTests {
         {"rowsPayWords", "always"}, {"rowsPayConversions", "always"}, {"rowsPayPain", "always"}, {"rowsPayGone", "always"}, {"rowsPayLife", "always"},
         {"rowsPayKept", "always"}, {"rowsPayColours", "always"}, {"rowsPayAuras", "always"}, {"rowsPayCancel", "always"},
         {"rowsPayHelpers", "always"}, {"rowsPayBack", "always"}, {"rowsPayLeave", "always"},
-        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"},
+        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"}, {"rowsPayEmergeAi", "always"},
     };
 
     /** Failed checks of this test: every board is played and printed, and a test with a wrong one fails at its end. */
@@ -58,11 +58,36 @@ final class RowsPayTests {
             case "rowsPayInner" -> inner();
             case "rowsPayTapOther" -> tapOther();
             case "rowsPayHidden" -> hidden();
+            case "rowsPayEmergeAi" -> emergeAi();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
 
     // ------------------------------------------------------------------ harness
+
+    /**
+     * An AI casts Wretched Gryff for its emerge cost {5}{U} less the 2 of a Grizzly Bears: four Islands, never seven lands for the full
+     * price. One creature goes, not two. An AI that doesn't cast it proves nothing: that is a failure, and says so.
+     */
+    static void emergeAi() throws Exception {
+        int[] most = { 0, 0, 0 };   // Gryff on the battlefield, Bears in the graveyard, turn it came
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> BoardsQaTests.turn(d) >= 4 ? BoardsQaTests.concede() : null) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if (m.has("state")) {
+                    JsonObject s = m.getAsJsonObject("state");
+                    if (BoardsQaTests.count(s, "Opponent", "battlefield", "Wretched Gryff") > 0 && most[0]++ == 0 && "decision".equals(ScriptPolicy.str(m, "type"))) most[2] = BoardsQaTests.turn(m);
+                    most[1] = Math.max(most[1], BoardsQaTests.count(s, "Opponent", "graveyard", "Grizzly Bears"));
+                }
+                return super.onMessage(m);
+            }
+        };
+        LiveGame.play(LiveTests.decksDir(), List.of(new LiveGame.Seat("You", "mono-green.dck", LiveTests.connect(you)), new LiveGame.Seat("Opponent", "mono-red.dck", null)), 7,
+                board("activeplayer=p1", "p1hand=Wretched Gryff", "p1battlefield=Island;Island;Island;Island;Grizzly Bears;Grizzly Bears"), forge.game.GameType.Constructed, 1, 60, Shortcuts.Options.OFF, AiStyles.Setup.NONE, null);
+        System.out.println("  an AI with Wretched Gryff, four Islands and two Grizzly Bears: Gryff " + (most[0] > 0 ? "came, turn " + most[2] : "didn't come") + ", Bears in the graveyard " + most[1]);
+        if (most[0] == 0) check(false, "NOT REACHED: the AI didn't cast Wretched Gryff, so this board shows nothing about its payment");
+        else check(most[1] == 1, "the AI gave up exactly one Grizzly Bears for it: " + most[1]);
+    }
 
     private static List<String> board(String... lines) {
         List<String> b = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true"));
@@ -638,6 +663,12 @@ final class RowsPayTests {
         check(asked >= 2 && option(again, "Mana Confluence") == null && option(again, "Phyrexian Altar") != null, "Goblin Chieftain: asked again, with Mana Confluence tapped: " + ScriptPolicy.str(again, "prompt"));
         check(again.has("options") && !auto(again), "Goblin Chieftain: no Auto from the plan with Mana Confluence: " + again.get("reason"));
         check(coffers.zone("battlefield", "Grizzly Bears") == 1 && coffers.zone("hand", "Goblin Chieftain") == 1, "Goblin Chieftain: nothing was sacrificed: Bears " + coffers.zone("battlefield", "Grizzly Bears"));
+        // Emerge: the creature chosen for it stays chosen when the rest is planned again after a tap by hand. Wretched Gryff {5}{U} less 2
+        Back gryff = back("Wretched Gryff for its emerge cost, the Island by hand, then Auto", board("p0hand=Wretched Gryff", "p0battlefield=Island;Darksteel Ingot;Darksteel Ingot;Darksteel Ingot;Grizzly Bears"),
+                "emerge", "Grizzly Bears", "?^OK", "^Island", "^Auto");
+        check(gryff.zone("battlefield", "Wretched Gryff") == 1 && gryff.zone("graveyard", "Grizzly Bears") == 1 && gryff.pays.size() == 2, "Wretched Gryff: Auto pays the rest at once: " + gryff.pays.size() + " payment questions");
+        gryff = back("Wretched Gryff for its emerge cost, Auto at once", board("p0hand=Wretched Gryff", "p0battlefield=Island;Darksteel Ingot;Darksteel Ingot;Darksteel Ingot;Grizzly Bears"), "emerge", "Grizzly Bears", "?^OK", "^Auto");
+        check(gryff.zone("battlefield", "Wretched Gryff") == 1 && gryff.zone("graveyard", "Grizzly Bears") == 1 && gryff.pays.size() == 1, "Wretched Gryff: Auto pays all of it at once: " + gryff.pays.size() + " payment questions");
         // how long asking Forge's planner again takes with 1,000 Treasures: printed only
         long[] took = { -1 };
         Back rich = new Back("^Cast Trained Armodon", "^Forest", "^Auto") {

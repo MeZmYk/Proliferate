@@ -2490,6 +2490,10 @@ public class ComputerUtilMana {
      */
     private static ChainedFilters activateChainedFilters(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean checkPlayable, final boolean effect) {
+        if (sa.isOffering() || sa.isEmerge()) {
+            // Proliferate (0.3.3): the test below forgets the card chosen to sacrifice, and the real payment would then pay nothing
+            return null;
+        }
         final ChainedFilters usual = new ChainedFilters(false, false, false);
         if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, usual) != null || !usual.retry()) {
             return null;

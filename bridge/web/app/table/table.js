@@ -4331,7 +4331,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
       <h4>Answer for me</h4>
       <label class="tw-field-l" title="Smart: auto-pay leaves untapped the lands your instants and flash cards in hand need (and any card you pin: right-click it, Keep mana open), and says what it keeps open. Forge's plan: Forge's own choice. Let me pick: every payment waits for you to tap lands or press Auto-pay.">Auto-pay <select class="tw-paymode">${[['smart', 'Smart: keep mana for my instants'], ['forge', "Forge's plan"], ['pick', 'Let me pick each time']].map(([v, l]) => `<option value="${v}" ${(!ctx.settings.autoPay ? 'pick' : s.payMode === 'forge' ? 'forge' : 'smart') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${/* R26 mana: one select (was the "Pay mana automatically" checkbox) */ ''}
-      ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts; click sources to pay your own way. Off: auto-pay at once', 'root')}
+      ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts (a plan that says "could" or "may pay life" needs a click); click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked after a short highlight (Esc cancels)', 'root')}
       ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
@@ -4644,7 +4644,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (ctx.isOut() || gameOver || ended) return;
     if (arrows.aiming && decide.pickSnapped()) { ctx.metrics.clicks++; return; }   // R8: Space picks the snapped target
     const b = $('.tw-primary-btn');
-    if (!b.disabled && b.onclick) { ctx.metrics.clicks++; b.click(); }
+    if (!b.disabled && b.onclick && decide.clickHint()) toast(decide.clickHint());   // 0.3.3: a risky Auto-pay needs a click
+    else if (!b.disabled && b.onclick) { ctx.metrics.clicks++; b.click(); }
     else if (!ctx.decision) decide.queuePrimary();     // R2-14: Space in the gap after your own answer
     else if (decide.payHint()) toast(decide.payHint());
     else if (ctx.decision.kind === 'target') toast('Click a highlighted target (Tab moves the arrow, Space picks it) · Esc cancels');

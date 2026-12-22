@@ -1105,16 +1105,22 @@ export function createDialogs(ctx) {
   // R15 table-prompts2 helpers: colour words, long rows, cards named in a "name a card" list
   const colourWord = t => /^[A-Z]+$/.test(t) && MANA_WORDS[t] ? t.charAt(0) + t.slice(1).toLowerCase() : t;
   const LONG_ROW = 110;
-  // R31 (M10): a choice put to you in the card's words ("That player sacrifices...", "you draw" meaning its caster) reads
-  // from your side: "You sacrifice...", "You lose 2 life and Corvina draws two cards" (phone)
+  // R31 (M10): a choice another player's card puts to you, in the card's words ("That player sacrifices...", "you draw" meaning
+  // its caster) reads from your side: "You sacrifice...", "You lose 2 life and Corvina draws two cards" (phone).
+  // 0.3.3 (hunt): only there. Your own card's "that player" is somebody else (Collective Brutality said "You discard that card"),
+  // and so is the caster in Covenant of Minds and Liar's Pendulum: every other text, or an unknown caster, stays as printed.
+  // Only in a list with a row that begins "That player": in Fatal Lore the other row is "You draw three cards", and that "you" is its caster.
+  // While you decide for another player (Mindslaver: "handControlled") the question may be theirs, so nothing is reworded.
+  const NO_VERB = /^(?:this|that|and|or|until|unless|with|at|as|to|from|in|on|for|if|may|can|could|would|must|don)$/;
   function youVoice(text, d) {
-    if (!/\b[Tt]hat player\b/.test(text)) return text;
     const src = d?.source, ctl = (src && (ctx.controllerOf?.(src.id) || src.controller)) || null;
-    const third = v => v === 'have' ? 'has' : /(s|sh|ch|x|z)$/.test(v) ? v + 'es' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ies' : v + 's';
-    const base = v => v === 'has' ? 'have' : /(sses|shes|ches|xes|zes)$/.test(v) ? v.slice(0, -2) : /ies$/.test(v) ? v.slice(0, -3) + 'y' : v.replace(/s$/, '');
-    let t = text;
-    if (ctl && ctl !== ctx.me) t = t.replace(/\b([Yy])our\b/g, `${ctl}'s`).replace(/\b[Yy]ou (\w+)/g, (m, v) => `${ctl} ${third(v)}`);
-    return t.replace(/\b([Tt])hat player's\b/g, (m, c) => c === 'T' ? 'Your' : 'your').replace(/\b([Tt])hat player (\w+)/g, (m, c, v) => `${c === 'T' ? 'You' : 'you'} ${base(v)}`).replace(/\b([Tt])hat player\b/g, (m, c) => c === 'T' ? 'You' : 'you');
+    if (!ctl || ctl === ctx.me || !/\bthat player\b/i.test(text) || !/^(?:That player\b|You (?!may\b))/.test(text) || (ctx.state?.players || []).some(p => p.handControlled)
+      || !(d.options || []).some(o => /(?:^|[:\-\u2013] +)That player\b/.test(o.label || ''))) return text;
+    const third = v => NO_VERB.test(v) ? v : v === 'have' ? 'has' : /(s|sh|ch|x|z)$/.test(v) ? v + 'es' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ies' : v + 's';
+    const base = v => NO_VERB.test(v) ? v : v === 'has' ? 'have' : v === 'is' ? 'are' : /(sses|shes|ches|xes|zes)$/.test(v) ? v.slice(0, -2) : /ies$/.test(v) ? v.slice(0, -3) + 'y' : v.replace(/s$/, '');
+    return text.replace(/\b[Yy]our\b/g, `${ctl}'s`).replace(/\b[Yy]ou (\w+)/g, (m, v) => `${ctl} ${third(v)}`)
+      .replace(/\b([Tt])hat player's\b/g, (m, c) => c === 'T' ? 'Your' : 'your').replace(/\b([Tt])hat player (\w+)/g, (m, c, v) => `${c === 'T' ? 'You' : 'you'} ${base(v)}`)
+      .replace(/\b([Tt])hat player\b/g, (m, c) => c === 'T' ? 'You' : 'you').replace(/\btheir\b/g, 'your');
   }
   const cutRow = t => { if ((ctx.phone?.active || ctx.touchText?.('click') === 'tap')) return t; const end = /\s*\(\+(?:\{[^}]+\})+\)\s*$/.exec(t)?.[0].trimEnd() || ''; const c = t.slice(0, LONG_ROW - 8 - end.length); const sp = c.lastIndexOf(' '); return (sp > 40 ? c.slice(0, sp) : c).replace(/[\s,;:(—-]+$/, '') + '…' + end; };   // 0.3.3 (CA-N1): a Spree mode's "(+{1})" stays
   let lastNamed = '';

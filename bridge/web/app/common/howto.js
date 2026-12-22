@@ -37,7 +37,7 @@ export const BUTTONS_HTML = `
 export const TABLE_KEYS_HTML = `
 <p>You need a mouse or a finger to play a card, attack and block. The keys below do the rest.</p>
 <div class="howto-keys">
-  <span><kbd>Space</kbd></span><span>Press the big button (or the main button of a question window)</span>
+  <span><kbd>Space</kbd></span><span>Press the big button (or the main button of a question window). An Auto-pay that says "could" or "may pay life" needs a click</span>
   <span><kbd>Enter</kbd></span><span>Confirm a question, or pick the target the arrow points at</span>
   <span><kbd>Esc</kbd></span><span>Close a panel or card view; cancel a target or a question that can be cancelled</span>
   <span><kbd>Tab</kbd></span><span>Next target (in a question window: the next button or card)</span>

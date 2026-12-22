@@ -44,6 +44,11 @@ export function unlessSkippable(d, src) {
 /** 0.3.3 (R-1): something was paid by hand and the server names no plan for the rest: Auto is never pressed for the player. */
 export const paidWithoutPlan = d => (d.paidWith || []).length > 0 && !(d.plannedTaps || []).length;
 
+/** 0.3.3: Auto's plan could cost life or poison that nobody can put a number on ("X could deal damage to you when Y is sacrificed",
+ *  "may pay life"): only a click on Auto-pay pays it, not Space or Enter. The server has no field of its own for this, only the
+ *  words of the plan's line (AutoPlans.risks, PayHelp.withLife; riskykey.check.mjs compares them). Asked of the open question each time. */
+export const clickOnlyPay = d => d?.kind === 'payMana' && d.canPay !== false && !!d.autoPaysLife && / could (?:take life from|deal damage to|give) |\bmay pay life\b/.test(d.autoPayText || '');
+
 export function createDecider(ctx) {
   const { root } = ctx;
   // R15 table-polish: the player's "don't pay for <card> for the rest of this game" rules (card names), kept for this
@@ -2346,7 +2351,7 @@ export function createDecider(ctx) {
       // 0.3.3: orange when Auto costs you life or could (City of Brass, Mayhem Devil watching a Treasure go)
       const costs = d.autoPaysLife || d.autoSacrifices;   // life, or a card of yours: said in full
       const c = chip(`${icon(costs ? 'warn' : 'check')} ${esc(d.autoPayText || ('Auto-pay will tap: ' + taps.map(x => x.name).join(', ')))}`, (costs ? 'tw-chip-warn tw-unclamp' : 'tw-chip-ok') + ' tw-chip-hover tw-willtap-chip');
-      c.title = 'Space (or Auto-pay) taps exactly these. Click other sources to pay your own way: the plan updates after each tap. Click a source you tapped again to untap it.';   // R17 mana
+      c.title = (clickOnlyPay(d) ? 'A click on Auto-pay' : 'Space (or Auto-pay)') + ' taps exactly these. Click other sources to pay your own way: the plan updates after each tap. Click a source you tapped again to untap it.';   // R17 mana
       c.onmouseenter = () => tapEls.forEach(e => e.classList.add('tw-willtap-hi'));
       c.onmouseleave = () => tapEls.forEach(e => e.classList.remove('tw-willtap-hi'));
       // R26 mana: the sources left untapped for a held card ("Keeps open: Island ×2 for Counterspell", in the chip's text)
@@ -2442,6 +2447,8 @@ export function createDecider(ctx) {
     chip(`${icon('warn')} ${esc(say)}`, 'tw-chip-warn tw-chip-long tw-unclamp').title = say;
     return say;
   }
+  /** Space or Enter at a payment that only a click on Auto-pay makes ('' = the key presses the big button). */
+  const clickHint = (d = ctx.decision) => clickOnlyPay(d) ? 'Auto-pay is risky here: click it, or click your own mana sources' : '';
   /** Space or Enter at a payment that only you can make: what to do instead ('' = nothing to say). */
   function payHint(d = ctx.decision) {
     if (d?.kind !== 'payMana' || d.canPay !== false || d.unless || d.optional || !cantPay(d).hand) return '';
@@ -2570,7 +2577,7 @@ export function createDecider(ctx) {
     return out;
   }
 
-  return { payHint,
+  return { payHint, clickHint,
     render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, escape, stopPassing,
     closeMenu, pendingArrows, dragStart, dropPlay, dropAttack, passNow, reset, bottomCount, startBottom, replayQueued,
     queuePrimary: () => queueInput({ type: 'primary' }),

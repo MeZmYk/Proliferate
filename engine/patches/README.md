@@ -433,3 +433,4 @@ run don't have the script patches, so those tests put the patched script in plac
   and for each of them walked every card in play for a "can't be sacrificed". A fixed amount now stops counting when it has
   enough, and the cards with such an ability are found once per count. The answers are the same. Tests: `LiveTests
   tokensSacrifice`, times in `tokensReport`. Plain Java.
+- `forge-game/.../trackable/TrackableTypes.java` (GitHub issue 6): the tracker no longer keeps every CombatView of a game. One is made for each change of the combat and nothing removed them, so an attack with 6,144 creatures ran out of memory.

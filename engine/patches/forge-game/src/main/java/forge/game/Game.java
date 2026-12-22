@@ -527,7 +527,28 @@ public class Game {
         return getPhaseHandler().getCombat();
     }
     public final void updateCombatForView() {
+        if (combatViewHeld) {
+            return;
+        }
         view.updateCombat(getCombat());
+    }
+
+    private boolean combatViewHeld;
+    /**
+     * Proliferate (GitHub issue 6): while this is open the combat's view waits, and closing it makes the view once. For adding or
+     * taking back many attackers or blockers in a row, which made the whole view again for each of them. Never ask a player inside.
+     */
+    public final CombatViewHold holdCombatView() {
+        final boolean outer = combatViewHeld;
+        combatViewHeld = true;
+        return () -> {
+            combatViewHeld = outer;
+            updateCombatForView();
+        };
+    }
+    public interface CombatViewHold extends AutoCloseable {
+        @Override
+        void close();
     }
 
     public final GameLog getGameLog() {

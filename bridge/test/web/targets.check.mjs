@@ -326,6 +326,29 @@ export default async ({ eq, page, root }) => {
       eq('Spree: a short row, and a long one without a price', [b?.[0], /\u2026$/.test(c?.[0])], ['Short one. (+2R)', true]);
       eq('Spree: a phone cuts nothing', rows(true, `${fire} (+{1})`, 'Short one.')[0]?.[0], `${fire} (+1)`);
     }
+    { // "that player" in a row on the phone: you only where another player's card asks you; else as printed
+      const row = (by, text, phone = true, slave = false, other = 'That player sacrifices a creature.') => { const t = table(); if (slave) t.ctx.state.players[1].handControlled = true; if (phone) t.ctx.phone = { active: true }; t.ctx.controllerOf = () => by;
+        t.ask({ type: 'decision', kind: 'choose', seq: ++seq, min: 1, max: 1, prompt: 'Choose one', source: t.src, options: [text, other].map((label, id) => ({ id, label })) });
+        const seen = [], walk = n => { if (n.cls?.has('tw-opt')) seen.push(n.textContent); (n.kids || []).forEach(walk); }; walk(t.ctx.root.at['.tw-modal'].at['.tw-dlg-body']); return seen[0]; };
+      const printed = { 'Collective Brutality': 'Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.',
+        'Disciple of Perdition': "Exile target opponent's graveyard. That player loses 1 life.",
+        'Great Train Heist': 'Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, create a tapped Treasure token.' };
+      for (const [name, text] of Object.entries(printed)) for (const by of ['You', 'Alice', null]) eq(`that player: ${name}, cast by ${by}`, row(by, text), text);
+      eq('that player: no such words', ['You', 'Alice'].map(by => row(by, 'You draw two cards.')), ['You draw two cards.', 'You draw two cards.']);
+      const LOSE = 'That player loses 2 life and you draw two cards.';
+      eq('that player: another player\'s card asks you', row('Alice', LOSE), 'You lose 2 life and Alice draws two cards.');
+      eq('that player: your own card, an unknown caster, a computer', [row('You', LOSE), row(null, LOSE), row('Alice', LOSE, false)], [LOSE, LOSE, LOSE]);
+      eq('that player: your own library', row('Alice', 'That player exiles the top four cards of their library and it deals damage to that player.'), 'You exile the top four cards of your library and it deals damage to you.');
+      eq('that player: creatures you control', row('Alice', "You gain control of a creature of your choice that player controls until end of turn. If you gain control of a creature this way, tap it, and it's attacking that player."),
+        "Alice gains control of a creature of Alice's choice you control until end of turn. If Alice gains control of a creature this way, tap it, and it's attacking you.");
+      // an opponent of the caster chooses the mode, and "you" in the other row is the caster: both rows as printed
+      const LORE = "You destroy up to two target creatures that opponent controls and that player draws up to three cards. Those creatures can't be regenerated.", LUCK = 'You put a -1/-1 counter on each creature that player controls and Misfortune deals 4 damage to that player.';
+      eq('that player: Fatal Lore', ['Alice', 'You', null].map(by => row(by, LORE, true, false, 'You draw three cards.')), [LORE, LORE, LORE]);
+      eq('that player: Misfortune', ['Alice', 'You', null].map(by => row(by, LUCK, true, false, 'Put a +1/+1 counter on each creature you control. You gain 4 life.')), [LUCK, LUCK, LUCK]);
+      eq('that player: you decide for Alice (Mindslaver)', ['Alice', 'Bob'].map(by => row(by, LOSE, true, true)), [LOSE, LOSE]);
+      const MINDS = "You may choose to put those cards into that player's hand.", ELSE = "If you don't, put those cards into that player's graveyard and that player draws five cards.";
+      eq('that player: the caster is meant (Covenant of Minds)', [row('Alice', MINDS), row('Alice', ELSE)], [MINDS, ELSE]);
+    }
     // the price now is the usual one: said once
     eq('costNow: the usual price', [priceHtml({ cost: '{3}{U}', costNow: '{3}{U}' }), priceHtml({ cost: '{2}, {T}', costNow: '{2}' })], [manaPips('{3}{U}'), manaPips('{2}, {T}')]);
   } finally { for (const k in stand) if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; }

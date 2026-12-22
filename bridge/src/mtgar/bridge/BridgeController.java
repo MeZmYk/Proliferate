@@ -2854,7 +2854,7 @@ public class BridgeController extends PlayerControllerHuman {
             for (Card c : combat.getAttackers()) if (c.getController() == attacker) before.add(c);
             if (!before.isEmpty()) {
                 lastRefused = teamAttackWhy(combat, before);
-                for (Card c : before) combat.removeFromCombat(c);
+                try (var view = getGame().holdCombatView()) { for (Card c : before) combat.removeFromCombat(c); }
                 combat.initConstraints();
             }
         } catch (RuntimeException e) {
@@ -2949,11 +2949,14 @@ public class BridgeController extends PlayerControllerHuman {
             List<Integer> chosen = decider.ask("attack", prompt, options, 0, options.size(), false, why);
             List<Card> added = new ArrayList<>();
             error = null;
-            for (int id : chosen) {
-                Card c = creatures.get(id);
-                if (added.contains(c)) { error = c.getName() + " can only attack once"; break; }
-                combat.addAttacker(c, defenders.get(id));
-                added.add(c);
+            java.util.Set<Card> once = new java.util.HashSet<>();
+            try (var view = getGame().holdCombatView()) {   // GitHub issue 6: the view of the combat is made once, not once per attacker
+                for (int id : chosen) {
+                    Card c = creatures.get(id);
+                    if (!once.add(c)) { error = c.getName() + " can only attack once"; break; }
+                    combat.addAttacker(c, defenders.get(id));
+                    added.add(c);
+                }
             }
             // 0.3.3 (hunt variants B): in Team battle what an ally can't fix is refused at once (Master of Cruelties attacking
             // with another of your creatures); "can't attack alone" is left to the team's check (the ally may attack too)
@@ -2971,7 +2974,7 @@ public class BridgeController extends PlayerControllerHuman {
                 attackAnswer = AttackAnswer.of(combat, attacker, added);   // 0.3.3 (D205)
                 return;
             }
-            for (Card c : added) combat.removeFromCombat(c);   // undo and ask again
+            try (var view = getGame().holdCombatView()) { for (Card c : added) combat.removeFromCombat(c); }   // undo and ask again
             // conceded at this very question, or refused over and over (0.3.3, hunt variants #2: the net used to count only on
             // entry, so it never stopped a loop inside this method)
             if (decider.hasConceded() || attackAskedTooOften(combat)) {
@@ -3263,6 +3266,7 @@ public class BridgeController extends PlayerControllerHuman {
             List<Integer> chosen = decider.ask("block", prompt, options, 0, options.size(), false, blockExtra);
             List<Integer> added = new ArrayList<>();
             error = null;
+            try (var view = getGame().holdCombatView()) {   // GitHub issue 6
             for (int id : chosen) {
                 if (combat.isBlocking(blockers.get(id), attackers.get(id)) || !mayBlock(attackers.get(id), blockers.get(id), combat)) {   // e.g. already blocking
                     error = blockers.get(id).getName() + " can't also block " + attackers.get(id).getName();
@@ -3270,6 +3274,7 @@ public class BridgeController extends PlayerControllerHuman {
                 }
                 combat.addBlocker(attackers.get(id), blockers.get(id));
                 added.add(id);
+            }
             }
             if (error == null) {
                 error = CombatUtil.validateBlocks(combat, defender);   // null = legal

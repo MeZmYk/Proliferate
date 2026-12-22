@@ -42,6 +42,7 @@ import forge.game.Game;
  *                  tokens), and Elspeth, Sun's Champion makes her three
  *   tokensSacrifice Mondrak's "sacrifice two others" is offered exactly when it can be paid, with Angel of Jubilation, Sigarda or
  *                  neither, and the quick count says the same as asking card by card
+ *   tokensAttackView 21 creatures attack: the view of the combat has them all, and the game keeps none of the older views
  *   tokensReport   (named) his numbers: Elspeth with 7 Mondraks, Elspeth Tirel once, and his 11 from two combats = 6,144 Soldiers,
  *                  with two players and in Commander with four
  *   tokensReport11 (named) only his 11 Mondraks with two players, for the old code: TOKENS_LIMIT_S stops the game, the tokens so far are printed
@@ -54,7 +55,7 @@ final class TokenBatchTests {
     private TokenBatchTests() {}
 
     static final String[][] TESTS = {
-        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
+        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensAttackView", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
     };
 
     static void run(String name) throws Exception {
@@ -65,6 +66,7 @@ final class TokenBatchTests {
             case "tokensPause" -> pause();
             case "tokensHelm" -> helm(false, false);
             case "tokensSacrifice" -> sacrifice();
+            case "tokensAttackView" -> attackView();
             case "tokensReport" -> report();
             case "tokensReport11" -> helm(true, false);
             case "tokensBig" -> big();
@@ -131,6 +133,37 @@ final class TokenBatchTests {
     public static final class Entered {
         final List<Long> at = new ArrayList<>();
         final Sampler sampler;
+        int inView = -1, kept = -1, keptAtEnd = -1;
+        private int first;
+
+        @com.google.common.eventbus.Subscribe
+        public void on(forge.game.event.GameEventAttackersDeclared e) {
+            Game g = game();
+            forge.game.combat.CombatView v = g == null ? null : g.getView().getCombat();
+            if (v == null) return;
+            inView = v.getNumAttackers();
+            first = v.getId() + 200;   // each view has the next lower id
+            kept = views(g);
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void on(forge.game.event.GameEventGameFinished e) {
+            Game g = game();
+            if (g != null && inView >= 0) keptAtEnd = views(g);
+        }
+
+        private static Game game() {
+            Bot b = latest == null ? null : latest.bot;
+            Decider dec = b == null || b.server == null ? null : Decider.forChannel(b.server);
+            return dec == null ? null : dec.game();
+        }
+
+        /** How many views of the combat the game's tracker still holds. */
+        private int views(Game g) {
+            int n = 0;
+            for (int id = first; id > first - 2000; id--) if (id < 0 && g.getTracker().hasObj(forge.trackable.TrackableTypes.CombatViewType, id)) n++;
+            return n;
+        }
 
         Entered(Sampler sampler) { this.sampler = sampler; }
 
@@ -539,6 +572,15 @@ final class TokenBatchTests {
     private static int life(JsonObject state, String who) { return player(state, who).get("life").getAsInt(); }
 
     static String heap() { return MemoryTests.mb(MemoryTests.liveNow()) + " MB live"; }
+
+    static void attackView() throws Exception {
+        Run r = cast(board(1, ";" + many("Grizzly Bears", 20), "Plains"), 60, null, "");
+        System.out.println("  attackers in the view: " + r.entered.inView + "; views the game still holds: " + r.entered.kept + ", at the end " + r.entered.keptAtEnd + "; " + r.ms);
+        check(r.entered.inView == 21, "the view has every attacker: " + r.entered.inView);
+        check(r.entered.kept == 0, "no older view of the combat is kept: " + r.entered.kept);
+        check(r.entered.keptAtEnd == 0, "nor when the game is over: " + r.entered.keptAtEnd);
+        check(1_000_000 - life(r, "Opponent") == 20 * 2 + 4, "the attack hit: " + life(r, "Opponent"));
+    }
 
     static void big() throws Exception {
         int n = Integer.parseInt(env("TOKENS_BIG", "11"));

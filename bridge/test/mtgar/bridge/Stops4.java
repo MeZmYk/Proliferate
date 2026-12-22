@@ -61,7 +61,9 @@ final class Stops4 {
         System.out.println("  " + title + ": " + seen.asks.size() + " questions");
         for (String a : seen.asks) System.out.println("    " + a);
         if (!seen.why.isEmpty()) System.out.println("    can't cast: " + seen.why.get(0));
-        if (aim.length > 0 && (seen.oppPlayed.isEmpty() || BoardsQaTests.count(you.lastState, "Opponent", "hand", null) < 0)) throw new AssertionError(title + ": BOARD NOT REACHED, " + aim[0] + " wasn't cast");
+        // cast and resolved (you never answer it): a permanent is on the battlefield, a sorcery in the graveyard, as the opponent sees it
+        if (aim.length > 0 && (seen.oppPlayed.isEmpty() || (BoardsQaTests.count(opp.lastState, "Opponent", "battlefield", aim[0]) <= 0
+                && BoardsQaTests.count(opp.lastState, "Opponent", "graveyard", aim[0]) <= 0))) throw new AssertionError(title + ": BOARD NOT REACHED, " + aim[0] + " wasn't cast");
         return seen;
     }
 }
