@@ -1799,6 +1799,20 @@ public final class HeadlessGui implements InvocationHandler {
                         extra = new JsonObject();
                         extra.addProperty("useless", true);
                         extra.addProperty("hint", "That mana can't pay anything still owed");
+                    } else if (field(pay, "saPaidFor") instanceof SpellAbility paidFor) {
+                        // 0.3.3 (new-cards audit #9: Secluded Courtyard's mana for the wrong creature type was offered, and each
+                        // click did nothing): mana whose own restriction doesn't allow this spell can't pay it
+                        boolean any = false, allowed = false;
+                        for (forge.game.mana.Mana m : me.getManaPool()) {
+                            if ((m.isColorless() ? ManaAtom.COLORLESS : (m.getColor() & 0xFF)) != (color & 0xFF)) continue;
+                            any = true;
+                            try { if (m.meetsManaRestrictions(paidFor)) { allowed = true; break; } } catch (RuntimeException e) { allowed = true; break; }
+                        }
+                        if (any && !allowed) {
+                            extra = new JsonObject();
+                            extra.addProperty("useless", true);
+                            extra.addProperty("hint", "That mana can only be spent on certain spells, not this one");
+                        }
                     }
                     options.add("Use {" + MagicColor.toShortString(color) + "} from mana pool", extra);
                     clicks.add(() -> pay.useManaFromPool(color));

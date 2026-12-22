@@ -695,6 +695,17 @@ final class Reliability033Tests {
         if (pm == null) dump("altar", al, 6);
         LiveTests.check(pm != null && pm.has("autoSacrifices") && ScriptPolicy.str(pm, "autoPayText").contains("sacrifice"),
                 "Phyrexian Altar in the Auto plan: named, and never auto-accepted: " + (pm == null ? null : ScriptPolicy.str(pm, "autoPayText")));
+        // new-cards audit #9: restricted mana in the pool that can't pay this spell is marked useless
+        MechanicsQaTests.Recorder rp = seat(null, "{'kind':'choose','pick':'Elf'}", "{'kind':'priority','pick':'Spend this m'}", "{'kind':'choose','pick':'Red'}",
+                "{'kind':'priority','pick':'Cast Lightning Bolt'}", "{'kind':'target','pick':'Opponent'}", "{'kind':'payMana','pick':'Cancel'}");
+        MechanicsQaTests.play("pay-restricted-pool.state", false, null, null, rp, MechanicsQaTests.rec(), 30);
+        JsonObject pool = null;
+        synchronized (rp.received()) {
+            for (JsonObject m : rp.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind")))
+                for (var e : m.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").contains("from mana pool")) pool = e.getAsJsonObject();
+        }
+        if (pool == null) dump("restricted", rp, 8);
+        LiveTests.check(pool != null && pool.has("useless"), "Secluded Courtyard's {R} for Lightning Bolt is marked useless: " + pool);
     }
 
     static void unfinishedDeck() throws Exception {
