@@ -1099,7 +1099,10 @@ export function createDialogs(ctx) {
       else { const ab = (/\n([^\n]+?) - (\{[^}]+\}[^\n]*?):\s*([^\n]+)/.exec(p) || [])[3]; if (ab) ifPay = ab.replace(/\.\s*$/, ''); }
     }
     const title = d.unless ? `Pay ${cost || 'the cost'} for ${who}'s ${what}?` : `Pay ${cost || 'the cost'}${src && src.name ? ` for ${src.name}` : ''}?`;
-    const prompt = d.unless ? `${who}'s ${what} asks you to pay ${cost || 'a cost'}. You choose: pay, or let its effect happen.` : `You may pay ${cost || 'a cost'}. It is optional.`;
+    // 0.3.3 (staples audit #8: Pact of Negation said "It is optional." right above "If you don't pay: You lose the game")
+    const loses = /lose the game/i.test(ifNot || '');
+    const prompt = d.unless ? `${who}'s ${what} asks you to pay ${cost || 'a cost'}. You choose: pay, or let its effect happen.`
+      : loses ? `Pay ${cost || 'the cost'}, or you lose the game.` : `You may pay ${cost || 'a cost'}. It is optional.`;
     return { cost, src, who, what, text, textLines, ifNot, ifPay, title, prompt };
   }
   function payAsk(d, f, a) {

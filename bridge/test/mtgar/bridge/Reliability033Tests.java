@@ -63,6 +63,7 @@ import java.util.List;
  *                      and attacking Opponent 2's hits hers only
  *   attackLimitSaid    combat audit #8: three attackers into Crawlspace are refused with "At most 2 creatures can attack ..."
  *   theirStepTicked    formats audit #9: a step ticked for opponents' turns stops even when nothing looks affordable
+ *   titheNoMana        staples audit #8: Smothering Tithe's "Pay {2}?" with nothing to pay with is declined with a note
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -1120,5 +1121,20 @@ final class Reliability033Tests {
         JsonObject d = stopIn(you, "UPKEEP", "Upkeep");
         if (d == null) dump("their-upkeep", you, 6);
         LiveTests.check(d != null && d.getAsJsonObject("state").get("turn").getAsInt() == 2, "the opponent's upkeep (ticked) stops: " + (d == null ? null : ScriptPolicy.str(d, "stop")));
+    }
+
+    static void titheNoMana() throws Exception {
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Divination'}", "{'kind':'payMana','pick':'Auto'}");
+        MechanicsQaTests.play("tithe-no-mana.state", false, null, null, you, MechanicsQaTests.rec(), 30);
+        int asked = 0, notes = 0;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                // turn 1 only: later draws come with untapped Islands, and those are asked (they can be paid)
+                if ("decision".equals(ScriptPolicy.str(m, "type")) && m.has("unless") && m.has("state") && m.getAsJsonObject("state").get("turn").getAsInt() == 1) asked++;
+                if (ScriptPolicy.str(m, "text").startsWith("No mana to pay for Smothering Tithe")) notes++;
+            }
+        }
+        if (notes < 2) dump("tithe", you, 8);
+        LiveTests.check(asked == 0 && notes == 2, "two Tithe triggers, no question, two notes: asked=" + asked + " notes=" + notes);
     }
 }

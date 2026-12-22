@@ -1256,6 +1256,24 @@ public final class HeadlessGui implements InvocationHandler {
             }
             refusedIn = null;
             refusal = null;
+            // 0.3.3 (staples audit #8: a wheel into Smothering Tithe asked "Pay {2}?" seven times with no mana at all): another
+            // player's "unless you pay" that offers nothing to pay with (no source, no floating mana) is declined for you, with
+            // a note. Anything that could pay, and your own "you may pay", is still asked.
+            if (extra != null && extra.has("unless") && input instanceof InputPayMana) {
+                int cancel = -1;
+                boolean source = false;
+                for (int i = 0; i < options.json.size(); i++) {
+                    JsonObject o = options.json.get(i).getAsJsonObject();
+                    if (o.has("button")) { if ("cancel".equals(o.get("button").getAsString())) cancel = i; }
+                    else source = true;
+                }
+                if (!source && cancel >= 0) {
+                    decider.note("notice", "No mana to pay for " + str(extra.has("unlessCard") ? extra.get("unlessCard").getAsString() : "it")
+                            + (extra.has("payFor") ? " (" + extra.get("payFor").getAsString() + ")" : "") + ": not paid.");
+                    clicks.get(cancel).run();
+                    continue;
+                }
+            }
             int choice = decider.askOne(kindOf(input), ask, options, extra);   // R15 boards-c: ask (was prompt)
             if (decider.hasConceded()) break;
             clickRefused = false;
@@ -1300,6 +1318,11 @@ public final class HeadlessGui implements InvocationHandler {
             String cost = m.find() ? m.group(1).trim() : "the cost";
             if (!other) {
                 extra.addProperty("optional", true);
+                // 0.3.3 (staples audit #8): Pact of Negation's upkeep payment is not "optional" in any useful sense
+                Card h = psa.getHostCard();
+                String oracle = h == null ? "" : String.valueOf(h.getOracleText());
+                if (oracle.toLowerCase(java.util.Locale.ROOT).contains("lose the game"))
+                    return "Pay " + cost + ", or you lose the game (" + (h == null ? "" : h.getName()) + ").\n" + prompt;
                 return "You may pay " + cost + " (optional: Don't pay to decline).\n" + prompt;
             }
             Card host = psa.getHostCard();
