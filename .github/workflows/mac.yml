@@ -44,6 +44,11 @@ on:
         required: false
         default: ''
         type: string
+      big:
+        description: 'Windows, with only = tokensBig: sizes of its large board, one machine each (9 10 11), with the memory the app has'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -387,6 +392,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}   # typed by a person: only ever read as variables, never part of the script
           ALSO: ${{ inputs.also }}
+          BIG: ${{ inputs.big }}
         run: |
           bad="$(printf '%s' "$ONLY$ALSO" | LC_ALL=C tr -d 'A-Za-z0-9_ '; echo x)"
           if [ "$bad" != x ]; then echo "Only letters, digits, _ and spaces are allowed in the names"; exit 1; fi
@@ -398,6 +404,11 @@ jobs:
           grep . names.txt | awk '!seen[$0]++' > all.txt
           awk -v n=$n '{ print > ("parts/part-" ((NR - 1) % n + 1) ".txt") }' all.txt
           if [ $n = 1 ]; then cp parts/part-1.txt parts/part-2.txt; fi   # a short run: twice, each time on a machine of its own
+          if [ -n "${BIG// /}" ]; then   # large boards: each size on a machine of its own
+            case "$BIG" in *[!0-9\ ]*) echo "Only numbers and spaces in big"; exit 1;; esac
+            rm parts/*; for b in $BIG; do echo tokensBig > "parts/part-$b.txt"; done
+            echo "parts=[$(echo $BIG | tr ' ' ',')]" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           wc -l all.txt parts/*
           echo "In the tests but not on this list: $(grep -vxFf all.txt known.txt | tr '\n' ' ')"
           if [ $n = 1 ]; then echo "parts=[1,2]" >> "$GITHUB_OUTPUT"; else echo "parts=[1,2,3,4,5,6,7,8,9,10,11,12]" >> "$GITHUB_OUTPUT"; fi
@@ -447,7 +458,26 @@ jobs:
           name: windows-test-names
           path: parts
 
+      - name: Large boards, with the memory the app has
+        if: inputs.big != ''
+        env:
+          TOKENS_BIG: ${{ matrix.part }}
+          _JAVA_OPTIONS: '-Xmx2560m'
+        run: |
+          set +e
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          timeout 720 java bridge/Launcher.java test tokensBig > live-tests.txt 2>&1; code=$?
+          taskkill //F //IM java.exe > /dev/null 2>&1   # what a stopped run leaves behind
+          sed -i 's/\r$//' live-tests.txt; cat live-tests.txt
+          p=0; f=1; how=FAILED
+          if [ $code = 124 ]; then how="STOPPED after 12 minutes"; elif grep -q "^PASS tokensBig" live-tests.txt; then p=1; f=0; how=passed; fi
+          if grep -qs "OutOfMemoryError" live-tests.txt bridge/out/test-live-forge.log; then how="$how, OutOfMemoryError"; fi
+          echo "1 $p $f 0 0" > counts.txt
+          say "Large board $TOKENS_BIG: $how"
+          grep -E "Mondraks, |MB live|^FAIL tokensBig" live-tests.txt | cut -c1-500 | while IFS= read -r l; do say "Large board $TOKENS_BIG: $l"; done
+          [ $p = 1 ]
       - name: Run them
+        if: inputs.big == ''
         env:
           PART: ${{ matrix.part }}
           TOKENS_WARDEN: '6'
