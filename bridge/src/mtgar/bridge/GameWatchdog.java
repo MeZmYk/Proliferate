@@ -207,6 +207,8 @@ final class GameWatchdog {
                     memWarned = true;
                     tell("This board is getting very big (" + permanents + " permanents) and uses most of the memory set aside"
                             + " for the game. You can keep playing; if it grows much more, the game will end as a draw to keep the app running.");
+                    // 0.3.3 (endgame audit #5): a repeating loop ran straight past this warning into the draw: pause it
+                    for (Decider d : deciders) d.stopLoopForMemory();
                 }
                 return;
             }

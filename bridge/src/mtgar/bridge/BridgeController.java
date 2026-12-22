@@ -870,9 +870,17 @@ public class BridgeController extends PlayerControllerHuman {
         int extra = 0, avail = -1;
         try {
             for (forge.game.cost.CostPart c : outlet.getPayCosts().getCostParts())
-                if ((c instanceof forge.game.cost.CostSacrifice || c instanceof forge.game.cost.CostExile) && !c.payCostFromSource())
-                    extra = Math.max(extra, forge.game.card.CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
-                            c.getType().split(";"), player, outlet.getHostCard(), outlet).size());
+                if ((c instanceof forge.game.cost.CostSacrifice || c instanceof forge.game.cost.CostExile) && !c.payCostFromSource()) {
+                    forge.game.card.CardCollection can = forge.game.card.CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                            c.getType().split(";"), player, outlet.getHostCard(), outlet);
+                    extra = Math.max(extra, can.size());
+                    // a card that comes back from where the outlet sends it (Misthollow Griffin from exile with Food Chain,
+                    // Gravecrawler from the graveyard): the outlet starts a combo by itself
+                    String to = c instanceof forge.game.cost.CostExile ? "Exile" : "Graveyard";
+                    for (Card k : can)
+                        for (forge.game.staticability.StaticAbility st : k.getStaticAbilities())
+                            if (st.hasParam("MayPlay") && "Card.Self".equals(st.getParam("Affected")) && st.getParamOrDefault("AffectedZone", "").contains(to)) return true;
+                }
         } catch (RuntimeException e) {
             extra = 1;
         }

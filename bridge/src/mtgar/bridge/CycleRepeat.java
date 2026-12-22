@@ -1,0 +1,381 @@
+// mtg-ar bridge. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import forge.game.Game;
+import forge.game.event.GameEvent;
+import forge.game.event.GameEventGameOutcome;
+import forge.game.event.GameEventSpellResolved;
+import forge.game.player.Player;
+
+/**
+ * 0.3.3 (combos audit #2: "activated and cast combos are never offered a repeat"; 10 of 12 combos took 3 to 8 answers per
+ * loop and any activation reset LoopRepeat's streak). Combos the player drives: Kiki-Jiki + Zealous Conscripts, Gravecrawler
+ * + Phyrexian Altar, Isochron Scepter + Dramatic Reversal, Basalt Monolith + Rings of Brighthearth, Food Chain, Heliod +
+ * Walking Ballista, Mikaeus + Triskelion. One per Decider (one seat), on the game thread, beside LoopRepeat (which keeps
+ * the single-question trigger loops).
+ *
+ * 1. Record. Every answer of this player in one step is a Step: the question (kind + prompt, numbers and card ids blanked)
+ *    and the answer (the chosen options' labels, ids blanked, or the reply itself for a number). The list ends with the
+ *    step, an opponent's spell or ability, or 400 answers.
+ * 2. Detect. After each answer: the shortest L (1..40) for which the last 3L answers are the same L answers three times,
+ *    with at least one of your own activated abilities in it (casting the same spell three times is no combo), and
+ *    something resolving in each round. A repeating question with no activation is LoopRepeat's (not offered here).
+ * 3. Offer. When the next question is the first of the cycle, it carries "cycleOffer" ({source, steps, rounds, cap,
+ *    answer, summary}). The reply {"choose":[answer], "cycle":{"n":N}} starts it (the player types N); {"cycle":{"decline":
+ *    true}} stops offering until the step ends.
+ * 4. Run. Each question of the cycle is answered here with the recorded answer (the same card when it's still there, else
+ *    the one option with that label; tokens of one name are interchangeable). It stops, and the question goes to the
+ *    player, on: Stop (Decider.stopLoop, also the memory warning), any question that isn't the next one of the cycle (a
+ *    new choice, a different prompt), an answer that is no longer possible or not clear, an opponent's spell or ability,
+ *    a new step, N rounds done, the game ending, and before a round that could cost your last life (the recorded rounds
+ *    cost life, or a step pays life you don't have). Progress and the end are {"type":"loop"} messages, so the dock's
+ *    counter and Stop work as for LoopRepeat.
+ */
+final class CycleRepeat {
+    static final int ROUNDS = 3, MAX_LEN = 40, MAX_STEPS = 400;
+    static final int CAP = Integer.getInteger("mtgar.cycleCap", 500);
+    static final long PROGRESS_MS = 250;
+
+    private final Decider decider;
+
+    CycleRepeat(Decider decider) { this.decider = decider; }
+
+    /** One answer: the question's and the answer's signatures, the reply to replay, the chosen cards' ids. */
+    private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, boolean act, int tick, int life) {}
+
+    private final List<Step> steps = new ArrayList<>();
+    private String step = "";
+    private boolean declined = false;
+    private int resolvedTick = 0;
+    private int cycleLen = 0;      // > 0: the last 3 * cycleLen answers repeat (an offer is due at the cycle's first question)
+
+    private static final class Plan {
+        List<Step> cycle;
+        int pos, rounds, limit, lifeCost;
+        String source;
+        long lastProgress;
+    }
+
+    private Plan plan;
+    private volatile boolean stopRequested = false;
+
+    void requestStop() { requestStop(null); }
+
+    void requestStop(String why) { if (plan != null) { stopWhy = why; stopRequested = true; } }
+
+    private volatile String stopWhy = null;
+
+    boolean running() { return plan != null; }
+
+    void abort(String reason) { end(reason); }
+
+    /** Rounds done by the plan running now (tests). */
+    int rounds() { Plan p = plan; return p == null ? 0 : p.rounds; }
+
+    // ---------------------------------------------------------------- hooks
+    void onEvent(GameEvent event, Game game, Player me) {
+        if (event instanceof GameEventSpellResolved) resolvedTick++;
+        if (event instanceof GameEventGameOutcome) { end("The game is over"); return; }
+        if (event instanceof forge.game.event.GameEventSpellAbilityCast e && e.si() != null && !e.si().isTrigger()) {
+            forge.game.player.PlayerView who = e.si().getActivatingPlayer();
+            if (who != null && me != null && who.getId() != me.getId()) {
+                reset();   // an opponent acted: the recorded rounds are no longer one uninterrupted combo
+                var host = e.sa() == null ? null : e.sa().getHostCard();
+                end(who.getName() + (e.sa() != null && e.sa().isSpell() ? " cast " : " activated ") + (host == null ? "something" : host.getName()));
+            }
+        }
+    }
+
+    /** While a plan runs: the reply for the player, or null (ask them; the plan has ended with a reason). */
+    JsonObject autoReply(String kind, JsonObject q, Game game, Player me) {
+        Plan p = plan;
+        if (p == null) return null;
+        if (stopRequested) { declined = true; String w = stopWhy; stopWhy = null; end(w != null ? w : "You stopped it"); return null; }
+        if (game == null || game.isGameOver()) { end("The game is over"); return null; }
+        if (!step.equals(LoopRepeat.stepOf(game))) { end("A new step began"); return null; }
+        Step want = p.cycle.get(p.pos);
+        if (!want.q.equals(questionSig(kind, q))) { end("A different question came: " + shortPrompt(q)); return null; }
+        if (p.pos == 0) {
+            if (p.rounds >= p.limit) { end(p.rounds >= CAP ? "Safety cap reached (" + CAP + " rounds)" : "Repeated " + p.rounds + " times"); return null; }
+            int life = me == null ? Integer.MAX_VALUE : me.getLife();
+            if (p.lifeCost > 0 && life <= p.lifeCost) { end("Another round could cost your last life (" + p.lifeCost + " a round, you have " + life + ")"); return null; }
+        }
+        String lifePay = lifePayment(want.labels);
+        if (lifePay != null && me != null && me.getLife() <= Integer.parseInt(lifePay)) { end("Paying " + lifePay + " life now could cost your last life"); return null; }
+        JsonObject r = replay(want, q);
+        if (r == null) { end("The same answer isn't possible (or isn't clear) any more: " + String.join(", ", want.labels)); return null; }
+        p.pos++;
+        if (p.pos == p.cycle.size()) { p.pos = 0; p.rounds++; }
+        long now = System.currentTimeMillis();
+        if (now - p.lastProgress >= PROGRESS_MS) { p.lastProgress = now; decider.send(progress(p, true, null)); }
+        return r;
+    }
+
+    /** Before a question goes to the player: "cycleOffer" when the next round of a repeating combo starts here. */
+    JsonObject decorate(String kind, JsonObject q, Game game) {
+        if (game == null || q == null) return q;
+        String now = LoopRepeat.stepOf(game);
+        if (!now.equals(step)) { step = now; reset(); }
+        if (declined || cycleLen == 0 || plan != null || steps.size() < ROUNDS * cycleLen) return q;
+        List<Step> cycle = steps.subList(steps.size() - cycleLen, steps.size());
+        Step first = cycle.get(0);
+        if (!first.q.equals(questionSig(kind, q))) return q;
+        JsonObject r = replay(first, q);
+        if (r == null || !r.has("choose")) return q;
+        JsonObject offer = new JsonObject();
+        offer.addProperty("source", sourceOf(cycle));
+        offer.addProperty("steps", cycleLen);
+        offer.addProperty("rounds", roundsSoFar());
+        offer.addProperty("cap", CAP);
+        offer.add("answer", r.get("choose"));
+        offer.addProperty("summary", summary(cycle));
+        int cost = lifeCost();
+        if (cost > 0) offer.addProperty("lifeCost", cost);
+        q = q.deepCopy();
+        q.add("cycleOffer", offer);
+        return q;
+    }
+
+    /** After the player's valid reply: record it, start or decline a repeat. */
+    void answered(String kind, JsonObject q, JsonObject reply, Game game, Player me) {
+        if (game == null || q == null || reply == null) return;
+        JsonObject c = reply.has("cycle") && reply.get("cycle").isJsonObject() ? reply.getAsJsonObject("cycle") : null;
+        if (c != null && c.has("decline")) declined = true;
+        Step s = stepOf(kind, q, reply, me);
+        if (s == null) { reset(); return; }
+        if (steps.size() >= MAX_STEPS) steps.remove(0);
+        steps.add(s);
+        int lenBefore = cycleLen;
+        cycleLen = detect();
+        if (c != null && c.has("n") && lenBefore > 0 && cycleLen == 0 && plan == null) {
+            // the reply was the first answer of the next round: the cycle is the one offered, now shifted by one answer
+            cycleLen = lenBefore;
+        }
+        if (c == null || !c.has("n") || plan != null || cycleLen == 0) return;
+        int n = Math.max(1, Math.min(CAP, intOf(c.get("n"), 10)));
+        // the offered cycle starts with the answer just given: the plan goes on from its second answer
+        List<Step> rec = steps.subList(steps.size() - 1 - cycleLen, steps.size() - 1);
+        Plan p = new Plan();
+        p.cycle = new ArrayList<>(rec);
+        p.pos = 1 % p.cycle.size();
+        p.rounds = p.pos == 0 ? 1 : 0;
+        p.limit = n;
+        p.source = sourceOf(p.cycle);
+        p.lifeCost = lifeCost();
+        p.lastProgress = System.currentTimeMillis();
+        stopRequested = false;
+        plan = p;
+        decider.send(progress(p, true, null));
+    }
+
+    // ---------------------------------------------------------------- detection
+    private int detect() {
+        int n = steps.size();
+        for (int len = 1; len <= MAX_LEN && ROUNDS * len <= n; len++) {
+            boolean same = true;
+            for (int i = n - (ROUNDS - 1) * len; i < n && same; i++) {
+                Step a = steps.get(i), b = steps.get(i - len);
+                if (!a.q.equals(b.q) || !a.a.equals(b.a)) same = false;
+            }
+            if (!same) continue;
+            boolean act = false;
+            for (int i = n - len; i < n; i++) if (steps.get(i).act) act = true;
+            if (!act) return 0;   // a question with no activation repeating: LoopRepeat's
+            for (int r = 0; r < ROUNDS - 1; r++)   // something resolved in each round (not just mana tapped again and again)
+                if (steps.get(n - 1 - r * len).tick <= steps.get(n - 1 - (r + 1) * len).tick) return 0;
+            return len;
+        }
+        return 0;
+    }
+
+    private int roundsSoFar() {
+        int n = steps.size(), r = 1;
+        while ((r + 1) * cycleLen <= n) {
+            boolean same = true;
+            for (int i = n - (r + 1) * cycleLen; i < n - r * cycleLen && same; i++) {
+                Step a = steps.get(i), b = steps.get(i + cycleLen);
+                if (!a.q.equals(b.q) || !a.a.equals(b.a)) same = false;
+            }
+            if (!same) break;
+            r++;
+        }
+        return r;
+    }
+
+    /** Life lost per round in the recorded rounds (0 when none was lost). */
+    private int lifeCost() {
+        int n = steps.size();
+        if (cycleLen == 0 || n < 2 * cycleLen) return 0;
+        int lost = steps.get(n - 1 - cycleLen).life - steps.get(n - 1).life;
+        return Math.max(0, lost);
+    }
+
+    private void reset() { steps.clear(); cycleLen = 0; declined = false; }
+
+    private void end(String reason) {
+        Plan p = plan;
+        if (p == null) return;
+        plan = null;
+        stopRequested = false;
+        steps.clear();
+        cycleLen = 0;
+        // N rounds done at a round's start: the same combo is offered again at once ("Repeat 10 more"); after any other stop
+        // the player answers by hand and three new rounds are needed
+        if (p.pos == 0 && p.rounds >= p.limit && p.limit < CAP) {
+            for (int r = 0; r < ROUNDS; r++) steps.addAll(p.cycle);
+            cycleLen = p.cycle.size();
+        }
+        decider.send(progress(p, false, reason));
+    }
+
+    private static JsonObject progress(Plan p, boolean running, String reason) {
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "loop");
+        m.addProperty("running", running);
+        m.addProperty("source", p.source);
+        m.addProperty("mode", "count");
+        m.addProperty("done", p.rounds);
+        m.addProperty("limit", p.limit);
+        m.addProperty("combo", true);
+        if (reason != null) m.addProperty("reason", reason);
+        return m;
+    }
+
+    // ---------------------------------------------------------------- steps
+    private Step stepOf(String kind, JsonObject q, JsonObject reply, Player me) {
+        String qs = questionSig(kind, q);
+        if (qs == null) return null;
+        JsonObject r = reply.deepCopy();
+        r.remove("seq");
+        r.remove("cycle");
+        r.remove("loop");
+        r.remove("smartStops");
+        List<Integer> ids = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        boolean act = false;
+        if (r.has("choose") && r.get("choose").isJsonArray()) {
+            JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
+            for (JsonElement x : r.getAsJsonArray("choose")) {
+                if (!x.isJsonPrimitive()) return null;
+                int id = x.getAsInt();
+                JsonObject o = null;
+                for (JsonElement e : opts) if (e.getAsJsonObject().has("id") && e.getAsJsonObject().get("id").getAsInt() == id) o = e.getAsJsonObject();
+                if (o == null) return null;
+                labels.add(norm(str(o, "label")));
+                ids.add(o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1);
+                // an activated ability (not only casting the same spell again: three Lightning Bolts are no combo)
+                String l = str(o, "label");
+                if ("priority".equals(kind) && !o.has("button") && (l.startsWith("Activate") || l.startsWith("Tap for mana"))) act = true;
+            }
+        } else if (r.has("undo") || r.has("concede")) return null;
+        String a = labels.isEmpty() ? norm(r.toString()) : String.join(" + ", labels);
+        return new Step(qs, a, r, ids, labels, act, resolvedTick, me == null ? 0 : me.getLife());
+    }
+
+    /** The recorded reply for this question, its option ids mapped to the same cards (null: not possible or not clear). */
+    private static JsonObject replay(Step s, JsonObject q) {
+        JsonObject r = s.reply.deepCopy();
+        if (!r.has("choose")) return r;
+        JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
+        JsonArray pick = new JsonArray();
+        List<Integer> used = new ArrayList<>();
+        for (int i = 0; i < s.labels.size(); i++) {
+            String want = s.labels.get(i);
+            int wantCard = s.ids.get(i);
+            Integer exact = null;
+            List<JsonObject> same = new ArrayList<>();
+            for (JsonElement e : opts) {
+                JsonObject o = e.getAsJsonObject();
+                int id = o.get("id").getAsInt();
+                if (used.contains(id) || !want.equals(norm(str(o, "label")))) continue;
+                same.add(o);
+                int card = o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1;
+                if (card >= 0 && card == wantCard) exact = id;
+            }
+            Integer chosen = exact;
+            if (chosen == null && same.size() == 1) chosen = same.get(0).get("id").getAsInt();
+            if (chosen == null && same.size() > 1) {
+                boolean tokens = true;   // tokens of one name are interchangeable; other same-name cards are not
+                for (JsonObject o : same) if (!(o.has("card") && o.getAsJsonObject("card").has("token") && o.getAsJsonObject("card").get("token").getAsBoolean())) tokens = false;
+                if (tokens) chosen = same.get(0).get("id").getAsInt();
+            }
+            if (chosen == null) return null;
+            used.add(chosen);
+            pick.add(chosen);
+        }
+        r.add("choose", pick);
+        return r;
+    }
+
+    /** kind + prompt with numbers, card ids and the "Triggered by" line blanked; null for questions never recorded. */
+    static String questionSig(String kind, JsonObject q) {
+        if (kind == null || q == null || "mulligan".equals(kind) || "confirm".equals(kind) && str(q, "prompt").contains("coin toss")) return null;
+        String prompt = "priority".equals(kind) ? "" : str(q, "prompt");
+        return kind + "|" + norm(prompt.replaceAll("(?m)^Triggered by: .*$", ""));
+    }
+
+    /** "Zealous Conscripts (You, #145)" -> "Zealous Conscripts (You, #)"; numbers -> # ; spaces folded. */
+    static String norm(String s) {
+        return String.valueOf(s).replaceAll("#\\d+", "#").replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
+    }
+
+    private static String lifePayment(List<String> labels) {
+        for (String l : labels) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)pay (\\d+) life").matcher(l);
+            if (m.find()) return m.group(1);
+        }
+        return null;
+    }
+
+    /** The card the combo is named after: the first activated ability's card (Kiki-Jiki, Isochron Scepter), else a mana source's. */
+    private String sourceOf(List<Step> cycle) {
+        String mana = null;
+        for (Step s : cycle) if (s.act && !s.labels.isEmpty()) {
+            String l = s.labels.get(0);
+            boolean tap = l.startsWith("Tap for mana: ");
+            l = l.replaceFirst("^(Activate|Cast|Play|Tap for mana:) ", "");
+            int cut = l.indexOf(" (");
+            l = cut > 0 ? l.substring(0, cut) : l;
+            if (!tap) return l;
+            if (mana == null) mana = l;
+        }
+        return mana != null ? mana : "Combo";
+    }
+
+    private static String summary(List<Step> cycle) {
+        List<String> parts = new ArrayList<>();
+        for (Step s : cycle) {
+            if (s.labels.isEmpty()) continue;
+            String l = s.labels.get(0).replaceFirst("^Tap for mana: ", "Tap ");
+            int cut = l.indexOf(':');
+            if (cut > 0) l = l.substring(0, cut);
+            l = l.replaceAll(" \\((You|[^)]*), #\\)", "").trim();
+            if (l.equalsIgnoreCase("Pass") || l.isEmpty()) continue;
+            parts.add(l.length() > 40 ? l.substring(0, 37) + "..." : l);
+            if (parts.size() == 4) { parts.add("..."); break; }
+        }
+        return String.join(" → ", parts);
+    }
+
+    private static String shortPrompt(JsonObject q) {
+        String p = str(q, "prompt");
+        String line = "";
+        for (String l : p.split("\n")) if (!l.isBlank()) line = l.trim();
+        return line.length() > 80 ? line.substring(0, 77) + "..." : line;
+    }
+
+    private static int intOf(JsonElement e, int dflt) {
+        try { return e == null ? dflt : e.getAsInt(); } catch (RuntimeException x) { return dflt; }
+    }
+
+    private static String str(JsonObject o, String k) {
+        return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
+    }
+}

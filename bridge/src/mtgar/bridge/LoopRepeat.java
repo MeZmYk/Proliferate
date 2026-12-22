@@ -79,7 +79,12 @@ final class LoopRepeat {
     private volatile boolean stopRequested = false;
 
     /** Stop the running plan at its next question (the Stop button; any thread). */
-    void requestStop() { if (plan != null) stopRequested = true; }
+    void requestStop() { requestStop(null); }
+
+    /** 0.3.3 (endgame audit #5): stop with a reason other than "You stopped it" (the memory warning). */
+    void requestStop(String why) { if (plan != null) { stopWhy = why; stopRequested = true; } }
+
+    private volatile String stopWhy = null;
 
     boolean running() { return plan != null; }
 
@@ -110,7 +115,7 @@ final class LoopRepeat {
     JsonObject autoReply(String kind, JsonObject q, Game game, Player me) {
         Plan p = plan;
         if (p == null) return null;
-        if (stopRequested) { declined = true; end("You stopped it"); return null; }
+        if (stopRequested) { declined = true; String w = stopWhy; stopWhy = null; end(w != null ? w : "You stopped it"); return null; }
         if (game == null || game.isGameOver()) { end("The game is over"); return null; }
         if (!step.equals(stepOf(game))) { end("A new step began"); return null; }
         if ("priority".equals(kind)) {
@@ -285,7 +290,7 @@ final class LoopRepeat {
         return top != null && top.getActivatingPlayer() != null && me != null && top.getActivatingPlayer().getId() == me.getId();
     }
 
-    private static String stepOf(Game game) {
+    static String stepOf(Game game) {
         try {
             return game.getPhaseHandler().getTurn() + "|" + game.getPhaseHandler().getPhase();
         } catch (RuntimeException e) {

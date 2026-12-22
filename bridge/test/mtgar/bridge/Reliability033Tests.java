@@ -54,6 +54,8 @@ import java.util.List;
  *   undoCancel         undo audit #1-3: a misclicked land doesn't pass the turn while another land was possible; a cancel that
  *                      cost life (pain land) can be undone; cancelling a response keeps your priority
  *   sagaLastChance     staples audit #5: Urza's Saga's chapter III on the stack asks once, with the Construct ability offered
+ *   comboRepeat        combos audit #2: Kiki-Jiki + Zealous Conscripts run three times by hand is offered "Repeat"; 5 more
+ *                      rounds run on the server and stop by themselves
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -845,5 +847,84 @@ final class Reliability033Tests {
             if (l.contains("Urza's Saga") && !l.startsWith("Tap for mana") && !e.getAsJsonObject().has("affordable")) construct = true;
         }
         LiveTests.check(d != null && construct, "chapter III on the stack: asked, with the Saga's Construct ability affordable");
+    }
+
+    static void comboRepeat() throws Exception {
+        List<String> intents = new ArrayList<>();
+        for (int r = 0; r < 3; r++) {
+            intents.add("{'kind':'priority','pick':'Kiki-Jiki'}");
+            intents.add("{'kind':'target','pick':'Zealous Conscripts'}");
+            intents.add("{'kind':'target','pick':'Kiki-Jiki'}");
+        }
+        JsonObject[] offer = { null };
+        List<JsonObject> list = new ArrayList<>();
+        for (String i : intents) list.add(com.google.gson.JsonParser.parseString(i.replace('\'', '"')).getAsJsonObject());
+        MechanicsQaTests.Recorder you = new MechanicsQaTests.Recorder(list) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject msg) {
+                if (offer[0] == null && "decision".equals(ScriptPolicy.str(msg, "type")) && msg.has("cycleOffer")) {
+                    offer[0] = msg;
+                    received().add(msg);
+                    JsonObject r = new JsonObject();
+                    r.addProperty("seq", msg.get("seq").getAsInt());
+                    r.add("choose", msg.getAsJsonObject("cycleOffer").get("answer"));
+                    JsonObject c = new JsonObject();
+                    c.addProperty("n", 5);
+                    r.add("cycle", c);
+                    JsonObject st = new JsonObject();
+                    st.addProperty("enabled", true);
+                    st.addProperty("autoEndTurn", false);
+                    r.add("smartStops", st);
+                    return r;
+                }
+                JsonObject r = super.onMessage(msg);
+                if (r != null && !r.has("concede") && "decision".equals(ScriptPolicy.str(msg, "type"))) {
+                    JsonObject st = new JsonObject();
+                    st.addProperty("enabled", true);
+                    st.addProperty("autoEndTurn", false);
+                    r.add("smartStops", st);
+                }
+                return r;
+            }
+        };
+        JsonObject end = MechanicsQaTests.play("combo-kiki.state", false, null, null, you, null, 60);
+        if (offer[0] == null) dump("kiki", you, 14);
+        LiveTests.check(offer[0] != null && offer[0].getAsJsonObject("cycleOffer").get("steps").getAsInt() == 3,
+                "after three rounds by hand the 4th round's first question offers a repeat of 3 steps: " + (offer[0] == null ? null : offer[0].get("cycleOffer")));
+        JsonObject stopped = null;
+        int tokens = 0;
+        synchronized (you.received()) {
+            for (JsonObject m : you.received()) {
+                if ("loop".equals(ScriptPolicy.str(m, "type")) && m.has("running") && !m.get("running").getAsBoolean()) stopped = m;
+                if (m.has("state")) {
+                    for (var pl : m.getAsJsonObject("state").getAsJsonArray("players")) {
+                        JsonObject po = pl.getAsJsonObject();
+                        if (!"You".equals(ScriptPolicy.str(po, "name"))) continue;
+                        int t = 0;
+                        for (var c : po.getAsJsonArray("battlefield")) if (c.toString().contains("Zealous Conscripts") && c.toString().contains("\"token\":true")) t++;
+                        tokens = Math.max(tokens, t);
+                    }
+                }
+            }
+        }
+        LiveTests.check(stopped != null && stopped.get("done").getAsInt() == 5 && ScriptPolicy.str(stopped, "reason").startsWith("Repeated 5"),
+                "the repeat ran 5 rounds and stopped by itself: " + stopped);
+        LiveTests.check(tokens >= 8, "3 rounds by hand + 5 repeated = 8 Conscripts tokens: " + tokens);
+        // casting the same spell again and again is no combo: no offer
+        String[] bolts = new String[6];
+        for (int i = 0; i < 6; i += 2) { bolts[i] = "{'kind':'priority','pick':'Cast Lightning Bolt'}"; bolts[i + 1] = "{'kind':'target','pick':'Opponent'}"; }
+        MechanicsQaTests.Recorder b = seat(null, bolts);
+        MechanicsQaTests.play("combo-three-bolts.state", false, null, null, b, null, 30);
+        boolean offered = false;
+        int oppLife = 20;
+        synchronized (b.received()) {
+            for (JsonObject m : b.received()) {
+                if (m.has("cycleOffer")) offered = true;
+                if (m.has("state")) for (var pl : m.getAsJsonObject("state").getAsJsonArray("players"))
+                    if ("Opponent".equals(ScriptPolicy.str(pl.getAsJsonObject(), "name"))) oppLife = Math.min(oppLife, pl.getAsJsonObject().get("life").getAsInt());
+            }
+        }
+        LiveTests.check(oppLife <= 11, "the three Bolts were cast: opponent at " + oppLife);
+        LiveTests.check(!offered, "three Lightning Bolts in a row: no combo repeat offered");
     }
 }

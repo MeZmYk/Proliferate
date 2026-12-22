@@ -1,0 +1,13 @@
+# 0.3.3 (combos audit #2): three Lightning Bolts cast at the opponent one after another: no combo repeat is offered.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Lightning Bolt;Lightning Bolt;Lightning Bolt;Lightning Bolt
+p0battlefield=Mountain;Mountain;Mountain;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

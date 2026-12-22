@@ -349,6 +349,8 @@ export function createDecider(ctx) {
     // R26 loops: "Keep choosing" tells the server with this answer, so it stops offering for this loop
     if (d.loopOffer && !msg.loop && loopHide && loopHide === offerKey(d)) { msg.loop = { mode: 'decline' }; loopHide = null; }
     if (msg.loop) loopPick = null;
+    // 0.3.3: "No thanks" to a combo repeat tells the server with this answer (no more offers for it this step)
+    if (d.cycleOffer && !msg.cycle && cycleHide && cycleHide === cycleKey(d)) msg.cycle = { decline: true };
     // QA3 N3: remember what each source card targeted last, to offer "Always target <it>" next time
     if (d.kind === 'target' && Array.isArray(body.choose) && body.choose.length === 1) {
       const o = d.options.find(x => x.id === body.choose[0]);
@@ -739,6 +741,7 @@ export function createDecider(ctx) {
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
     if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
+    else if (d.cycleOffer) renderCycleOffer(d);   // 0.3.3: combos the player drives
     ctx.arrows.follow(30);
   }
 
@@ -1319,6 +1322,7 @@ export function createDecider(ctx) {
     const n = Number(m.done) || 0;
     const tgt = m.target ? `, targeting ${who(m.target)}` : '';
     const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
+    if (m.combo) return `${firstWord(m.source)} combo: round ${n}${lim}…`;
     return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
   }
   function stopLoop() {
@@ -1384,6 +1388,44 @@ export function createDecider(ctx) {
     render();
     return true;
   }
+  /**
+   * 0.3.3 (combos audit #2): a combo you drive yourself (Kiki-Jiki + Zealous Conscripts, Food Chain, Gravecrawler + Altar)
+   * repeated three times the same way: the server (CycleRepeat.java) marks the first question of the next round
+   * ("cycleOffer": source, steps, rounds, summary, answer, cap, lifeCost). Type how many more rounds and press Repeat: the
+   * server answers each question of the round itself and stops on any difference, a new question, an opponent acting,
+   * Stop, or before a round that could cost your last life. The dock then shows the same counter and Stop as a loop.
+   */
+  let cycleHide = null;                   // cycleKey of the offer answered "No thanks"
+  let lastCycleN = 10;
+  const cycleKey = d => d?.cycleOffer ? `${d.cycleOffer.source}|${d.cycleOffer.steps}` : null;
+  function renderCycleOffer(d) {
+    const co = d.cycleOffer;
+    if (!co || cycleHide === cycleKey(d) || loopRun || (ctx.isOut && ctx.isOut())) return;
+    const cap = Number(co.cap) || 500;
+    const box = el('div', 'tw-loop-offer tw-cycle-offer');
+    const life = co.lifeCost ? ` Each round costs ${Number(co.lifeCost)} life: it stops before your last.` : '';
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you?${life}`));
+    box.title = `Answered for you on the server: it stops by itself on any difference, a new question, an opponent acting, or after ${cap} rounds. Stop is in the dock while it runs.`;
+    const n = el('input', 'tw-cycle-n');
+    n.type = 'number'; n.min = '1'; n.max = String(cap); n.step = '1'; n.value = String(lastCycleN);
+    n.setAttribute('aria-label', 'How many more rounds');
+    for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) n.addEventListener(ev, e => e.stopPropagation());
+    const go = () => {
+      const v = Math.floor(Number(n.value));
+      if (!(v >= 1)) { ctx.toast('Type how many rounds (1 or more).'); n.focus(); return; }
+      const times = Math.min(cap, v);
+      lastCycleN = times;
+      loopRun = { source: co.source, mode: 'count', done: 0, limit: times, combo: true };
+      reply({ choose: co.answer, cycle: { n: times } });
+    };
+    n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
+    box.append(el('span', 'tw-dim', 'Times'), n);
+    add('Repeat', go, 'tw-loop-go', 'Repeat the combo this many more times');
+    add('No thanks', () => { cycleHide = cycleKey(d); render(); }, 'tw-loop-no', 'Keep doing it yourself (not offered again this step)');
+    (els.optrow || els.dyn).append(box);
+  }
+
   /** A {"type":"loop"} message: progress while the server repeats a loop, or why it stopped. */
   function onLoop(m) {
     if (m.running) {
