@@ -22,7 +22,7 @@ export default async ({ eq, page, root }) => {
     localStorage: store, sessionStorage: store, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, CSS: { escape: s => s } }, was = {};
   for (const k in stand) { was[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: stand[k], configurable: true, writable: true }); }
   try {
-    const { createDecider } = await page('table/decide.js'), { createDialogs } = await page('table/dialogs.js'), { DEFAULTS, priceHtml, manaPips } = await page('table/util.js');
+    const { createDecider, rememberKey } = await page('table/decide.js'), { createDialogs } = await page('table/dialogs.js'), { DEFAULTS, priceHtml, manaPips } = await page('table/util.js');
     /** A freshly loaded table with one spell being cast; feed(question) as table.js does it. */
     const table = rule => {
       const at = {}, root = new Node_(), modal = at['.tw-modal'] = new Node_(); root.at = at; modal.at = {};
@@ -62,6 +62,36 @@ export default async ({ eq, page, root }) => {
     eq('always target: the same question at most twice by itself', blind.sent.length, 2);
     const drain = table(alice); for (let i = 0; i < 5; i++) { drain.ctx.state.players[1].life--; drain.feed(ask(drain)); }
     eq('always target: a trigger that comes again is still answered', drain.sent.length, 5);
+    // the next draws could lose the game: a kept Yes and "Always target" are asked again when the question is about drawing
+    const few = "Drawing could run you out of cards, so you're asked again.", weak = "Your life is low, so you're asked again.";
+    const niv = { id: 60, name: 'Niv-Mizzet, Parun', text: 'Whenever you draw a card, Niv-Mizzet, Parun deals 1 damage to any target.' }, curio = { id: 61, name: 'Curiosity', text: 'Whenever enchanted creature deals damage to an opponent, you may draw a card.' };
+    const pinger = { id: 62, name: 'Pinger', text: 'Pinger deals 1 damage to any target.' }, soul = { id: 63, name: 'Soul Warden', text: 'Whenever another creature enters, you may gain 1 life.' };
+    const low = (left, life = 40, stack = 0, text = niv.text) => { const t = table(), [me, alice] = t.ctx.state.players; Object.assign(me, { librarySize: left, life }); Object.assign(alice, { librarySize: 3, life: 2 }); t.ctx.state.stack = Array.from({ length: stack }, (_, i) => ({ id: 900 + i, controller: 'You', ...(text ? { text } : {}) })); return t; };
+    const always = (left, life, stack, source = niv) => { const t = low(left, life, stack); t.ctx.settings.rememberedTargets = { [source.name]: { player: 'Bob' } }; t.feed({ ...ask(t), source, prompt: `${source.name} - Select any target` }); return [t.last(), ...t.toasts.filter(x => x === few || x === weak)]; };
+    eq('always target, 30 cards and 40 life: answered', always(30), ['Bob']);
+    eq('always target, 3 cards: asked, and why', always(3), [null, few]);
+    eq('always target, 5 cards, 6, and 6 with one more draw waiting', [always(5)[0], always(6)[0], always(6, 40, 1)[0]], [null, 'Bob', null]);
+    eq('always target, 5 life: asked, and why; 6 life: answered', [always(30, 5), always(30, 6)], [[null, weak], ['Bob']]);
+    eq('always target, nothing about drawing: answered', [always(3, 40, 0, pinger), always(30, 2, 0, pinger)], [['Bob'], ['Bob']]);
+    const yes = (source, more) => ({ type: 'decision', kind: 'confirm', seq: ++seq, min: 1, max: 1, source, prompt: 'Use triggered ability?', abilityText: source.text, options: [{ id: 0, label: 'Yes' }, { id: 1, label: 'No' }], ...more });
+    const kept = (left, life, label = 'Yes', source = curio, me = 'You', ...stack) => { const t = low(left, life, ...stack), d = yes(source); t.ctx.me = me; t.ctx.settings.remembered[rememberKey(d)] = label; t.feed(d); return [t.sent.length ? d.options.find(o => o.id === t.sent[0].choose[0]).label : null, ...t.toasts.filter(x => x === few || x === weak)]; };
+    eq('a kept Yes, 30 cards and 40 life: answered', kept(30, 40), ['Yes']);
+    eq('a kept Yes, 3 cards: asked, and why', kept(3, 40), [null, few]);
+    eq('a kept Yes, 5 life: asked, and why', kept(30, 5), [null, weak]);
+    eq('a kept No is still answered', [kept(3, 40, 'No'), kept(30, 5, 'No')], [['No'], ['No']]);
+    eq('a kept Yes that draws nothing is still answered', [kept(3, 40, 'Yes', soul), kept(30, 5, 'Yes', soul)], [['Yes'], ['Yes']]);
+    eq('your own cards and life count, not a rival\'s', [kept(30, 40), kept(30, 40, 'Yes', curio, 'Alice')[0]], [['Yes'], null]);
+    // only what draws counts on the stack
+    const with20 = (left, text) => kept(left, 40, 'Yes', curio, 'You', 20, text);
+    eq('45 cards, 20 triggers waiting that draw nothing: answered', with20(45, soul.text), ['Yes']);
+    eq('45 cards, 20 waiting that draw: asked; 46 cards: answered', [with20(45, curio.text), with20(46, curio.text)], [[null, few], ['Yes']]);
+    eq('45 cards, 20 waiting without a text: asked', with20(45, ''), [null, few]);
+    eq('5 cards, 20 triggers waiting that draw nothing: still asked', with20(5, soul.text), [null, few]);
+    // said once a game, asked every time
+    const again = low(3), key = yes(curio); again.ctx.settings.remembered[rememberKey(key)] = 'Yes'; again.ctx.settings.rememberedTargets = { [niv.name]: { player: 'Bob' } };
+    const said = () => again.toasts.filter(x => x === few).length; again.feed(key); again.ctx.state.turn = 9; again.feed(yes(curio)); again.feed({ ...ask(again), source: niv });
+    eq('asked every time, said once a game', [again.sent.length, said()], [0, 1]);
+    again.decide.reset(); again.feed(yes(curio)); eq('and once more in the next game', [again.sent.length, said()], [0, 2]);
     // K-3: after a reload
     const one = table(); one.feed(ask(one, ['Alice']));
     eq('reload, one of two chosen: the chip and the mark', [one.chip(), one.lit('pAlice'), one.lit('pBob')], ['Chosen: Alice', true, false]);

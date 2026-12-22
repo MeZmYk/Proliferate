@@ -78,15 +78,17 @@ async function quiet() { return calm() && (await gameState()).kind !== 'running'
 
 let returning = false;   // read at the start, before the tour's question can be answered (that sets app.tourSeen)
 
-async function check(tries = 0) {
+// 0.3.3: it waits as long as it takes (it stopped after 15 minutes: a longer game, and the panel came one start later).
+// One chain: every check ends it or sets the one next check. missed: answers missed in a row; they end it only at the start
+async function check(tries = 0, missed = 0) {
   let info;
-  try { info = await get('/api/whatsnew'); } catch { if (tries < 5) setTimeout(() => check(tries + 1), 5000); return; }
+  try { info = await get('/api/whatsnew'); } catch { if (tries || missed < 5) setTimeout(() => check(tries, missed + 1), tries ? 30000 : 5000); return; }
   const version = info && info.version, notes = info && info.notes;
   const seen = store.get(SEEN_KEY);
   const what = decide({ version, seen, returning, notes });
   if (what === 'none') return;
   if (what === 'record') { store.set(SEEN_KEY, version); return; }
-  if (!(await quiet())) { if (tries < 60) setTimeout(() => check(tries + 1), 15000); return; }
+  if (!(await quiet())) { setTimeout(() => check(tries + 1), tries < 60 ? 15000 : 30000); return; }
   // seen as soon as it is on screen: once means once, also when the app is quit with the panel open (and no reliance on
   // the dialog's close event, which a browser may hold back for a background tab)
   store.set(SEEN_KEY, version);

@@ -886,6 +886,22 @@ final class Reliability033Tests {
         MechanicsQaTests.Recorder one = seat(auto, "{'kind':'priority','pick':'Play Forest'}");
         MechanicsQaTests.play("undo-one-land.state", false, null, null, one, MechanicsQaTests.rec(), 30);
         LiveTests.check(stopIn(one, "MAIN1", "You played") == null, "with no other land in hand, no extra question");
+        // the last land played, the turn passes by itself, and the next turn's draw is a land with another name: "You played Forest.
+        // Pass, or press Z to take it back" stopped the draw step then, two turns late, and Z was refused
+        MechanicsQaTests.Recorder next = seat(auto, "{'kind':'priority','pick':'Play Forest'}");
+        MechanicsQaTests.play("undo-land-next-turn.state", false, null, null, next, MechanicsQaTests.rec("{'concede':true,'if':{'turn':4}}"), 30);
+        boolean drew = false;
+        List<String> late = new ArrayList<>();
+        synchronized (next.received()) {
+            for (JsonObject m : next.received()) {
+                if (!"priority".equals(ScriptPolicy.str(m, "kind")) || !m.has("state")) continue;
+                if (m.getAsJsonObject("state").get("turn").getAsInt() == 3 && m.get("options").toString().contains("Play Island")) drew = true;
+                if (ScriptPolicy.str(m, "stop").contains("You played")) late.add(ScriptPolicy.str(m.getAsJsonObject("state"), "phase") + ": " + ScriptPolicy.str(m, "stop") + " " + m.get("undo"));
+            }
+        }
+        if (!drew) dump("land next turn", next, 8);
+        LiveTests.check(drew, "the next turn's draw was an Island, and it is offered");
+        LiveTests.check(late.isEmpty(), "no word about last turn's land: " + late);
         // #2: {G} from a pain land for the Bears (1 life), then Cancel: Z can take it back. (A Treasure's "any colour" choice is
         // Forge's own reveal barrier, the known any-colour limit, so it isn't used here.)
         MechanicsQaTests.Recorder t = seat(null, "{'kind':'priority','pick':'Cast Kalonian Tusker'}", "{'kind':'payMana','pick':'Karplusan Forest'}",

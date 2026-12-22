@@ -45,6 +45,8 @@ import forge.game.Game;
  *   tokensAttackView 21 creatures attack: the view of the combat has them all, and the game keeps none of the older views
  *   tokensDamageCards Butcher Orgg and Cunning Giant ask about their combat damage and do it, and ask nothing without a creature
  *                  to deal it to (Combat asks for their ability first, so that thousands of attackers don't take minutes)
+ *   tokensStillWorking a step that takes long on a big board, with no AI thinking: you are told that the game is working, and again later, no
+ *                  AI is blamed, and the game goes on
  *   tokensReport   (named) his numbers: Elspeth with 7 Mondraks, Elspeth Tirel once, and his 11 from two combats = 6,144 Soldiers,
  *                  with two players and in Commander with four
  *   tokensReport11 (named) only his 11 Mondraks with two players, for the old code: TOKENS_LIMIT_S stops the game, the tokens so far are printed
@@ -58,7 +60,7 @@ final class TokenBatchTests {
     private TokenBatchTests() {}
 
     static final String[][] TESTS = {
-        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensAttackView", "always"}, {"tokensDamageCards", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
+        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensAttackView", "always"}, {"tokensDamageCards", "always"}, {"tokensStillWorking", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
     };
 
     static void run(String name) throws Exception {
@@ -71,6 +73,7 @@ final class TokenBatchTests {
             case "tokensSacrifice" -> sacrifice();
             case "tokensAttackView" -> attackView();
             case "tokensDamageCards" -> damageCards();
+            case "tokensStillWorking" -> stillWorking();
             case "tokensReport" -> report();
             case "tokensReport11" -> helm(true, false);
             case "tokensBig" -> big();
@@ -593,6 +596,46 @@ final class TokenBatchTests {
         check(r.entered.kept == 0, "no older view of the combat is kept: " + r.entered.kept);
         check(r.entered.keptAtEnd == 0, "nor when the game is over: " + r.entered.keptAtEnd);
         check(1_000_000 - life(r, "Opponent") == 20 * 2 + 4, "the attack hit: " + life(r, "Opponent"));
+    }
+
+    /** Holds up the game's own thread when attackers are declared, as thousands of them do. */
+    public static final class Slow {
+        @com.google.common.eventbus.Subscribe
+        public void on(forge.game.event.GameEventAttackersDeclared e) {
+            try { Thread.sleep(23_000); } catch (InterruptedException x) { Thread.currentThread().interrupt(); }
+        }
+    }
+
+    static void stillWorking() throws Exception {
+        Map<String, String> fast = Map.of("mtgar.watchdog.bigMs", "2000", "mtgar.watchdog.bigBoard", "20", "mtgar.watchdog.noticeMs", "5000", "mtgar.watchdog.endMs", "60000");
+        fast.forEach(System::setProperty);
+        try {
+            List<String> said = java.util.Collections.synchronizedList(new ArrayList<>());
+            boolean[] did = { false, false };   // attacked, asked again after it
+            Bot[] me = { null };
+            me[0] = new Bot(d -> {
+                if (is(d, "attack") && !did[0]) {
+                    did[0] = true;
+                    Decider.forChannel(me[0].server).game().subscribeToEvents(new Slow());
+                    return pick(d, opt(d, "Mondrak"));
+                }
+                if (did[0]) { did[1] = true; return concede(); }
+                return null;
+            }) {
+                @Override public synchronized JsonObject onMessage(JsonObject m) {
+                    String type = ScriptPolicy.str(m, "type");
+                    if (did[0] && !did[1] && ("info".equals(type) || "notice".equals(type))) said.add(type + ": " + ScriptPolicy.str(m, "text"));
+                    return super.onMessage(m);
+                }
+            };
+            JsonObject r = play(board(1, "", "Plains"), 0, new S("You", me[0]), new S("Opponent", null));   // 0: the watchdog runs, as in the app
+            System.out.println("  said: " + said);
+            check(did[1] && !r.has("stoppedBy"), "the game went on after it: " + r.get("stoppedBy"));
+            check(said.stream().filter(s -> s.startsWith("info: ") && s.contains("still working")).count() == 2, "told that the game is working, and once more 8 s later: " + said);
+            check(said.stream().noneMatch(s -> s.contains("AI")), "no AI is blamed: " + said);
+        } finally {
+            fast.keySet().forEach(System::clearProperty);
+        }
     }
 
     static void damageCards() throws Exception {

@@ -77,6 +77,23 @@ async function panel(eq, initWhatsNew, notes) {
     }
     await start({ keys: old, page: [{ is: '#start', spinner: false, disabled: true }, { is: '[data-quick]', spinner: false, disabled: true }] }); await tick();
     eq('a button that is only off (no deck yet) does not hold it back', shown.length, 1);
+    // a long game: it keeps asking, one check at a time, and stops once it was shown
+    const game = [{ is: '#start', spinner: true, disabled: true }], waits = [], pending = new Set();
+    await start({ keys: old, page: game }); await tick();
+    for (let i = 0; i < 200; i++) { pending.add(timers.length); waits.push((timers[0] || {}).ms); await tick(); }
+    eq('a long game: one next check, always', [...pending], [1]);
+    eq('a long game: every 15 s, after 15 minutes every 30 s', [waits[0], waits[59], waits[60], waits[199]], [15000, 15000, 30000, 30000]);
+    eq('a long game: still not seen', [shown.length, localStorage.getItem('app.whatsNewSeen')], [0, '9.8']);
+    down = true; for (let i = 0; i < 8; i++) await tick();
+    eq('missed answers meanwhile do not end it', [shown.length, timers.length], [0, 1]);
+    down = false; buttons = []; await tick();
+    eq('after a long game the panel comes', [shown.length, localStorage.getItem('app.whatsNewSeen'), timers.length], [1, '9.9', 0]);
+    shown[0].close(); await flush(); await tick();   // one tick: the dialog's own clean-up
+    eq('closed: nothing asks again', [shown.length, timers.length], [1, 0]);
+    await start({ keys: old, page: game }); await tick(); localStorage.setItem('app.whatsNewSeen', '9.9'); buttons = []; await tick();
+    eq('shown in another window meanwhile: not here too', [shown.length, timers.length], [0, 0]);
+    await start({ keys: old, offline: true }); for (let i = 0; i < 9; i++) await tick();
+    eq('no server at the start: it gives up after a few tries', [shown.length, timers.length], [0, 0]);
     // 2. clicks
     const click = async (wait, from, to) => { await start({ keys: old }); await tick(); const d = shown[0], at = x => x === 'beside' ? d : {}; clock += wait; d.fire('pointerdown', at(from)); d.fire('click', at(to)); return d.open; };
     eq('a click meant for the screen under it leaves it open', await click(300, 'beside', 'beside'), true);

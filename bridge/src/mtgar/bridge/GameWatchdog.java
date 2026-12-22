@@ -31,6 +31,10 @@ import forge.game.zone.ZoneType;
  *     outside Forge's AI in STUCK_LOOKS looks: a loop that waits for the player who left. No word about an AI; the game is
  *     stopped. Who left has conceded, for the others it doesn't count ("stuck"). The same after STALL_END_MS for a loop with
  *     events, when no priority, step or resolution came in all that time.
+ *   - A very big board (0.3.3, GitHub issue 6): an attack with thousands of tokens is worked out for minutes, and no AI is thinking.
+ *     After BIG_MS without a question every seat is told that the game is still working, again 4 x BIG_MS later, then every
+ *     10 x BIG_MS (counted from the last time it was said, so your answers in between don't bring it back sooner). No AI is
+ *     blamed, and while no AI is thinking the two limits that stop a game wait BIG_PATIENCE times as long.
  * Every event is logged to stderr ("[watchdog] ...").
  */
 final class GameWatchdog {
@@ -40,6 +44,9 @@ final class GameWatchdog {
     private static final long STALL_ABANDON_MS = 60_000;
     private final long STUCK_MS = Long.getLong("mtgar.watchdog.stuckMs", 180_000);   // 0.3.3 (E-1)
     private static final int STUCK_LOOKS = 10;
+    private final long BIG_MS = Long.getLong("mtgar.watchdog.bigMs", 6_000);
+    private final int BIG_BOARD = Integer.getInteger("mtgar.watchdog.bigBoard", 500);   // permanents
+    private static final int BIG_PATIENCE = 3;
     private final int LOOP_RESOLUTIONS = Integer.getInteger("mtgar.watchdog.loopResolutions", 3000);
     private final long LOOP_MS = Long.getLong("mtgar.watchdog.loopMs", 60_000);
 
@@ -284,24 +291,26 @@ final class GameWatchdog {
                 long idle = now() - lastEvent;
                 // 0.3.3 (E-1): somebody left, and the game's thread is busy with something else than an AI player's choice
                 Thread gt = gameThread;
-                boolean noMove = now() - lastMove > STALL_END_MS;
+                int patience = bigBoard() && !aiThinks() ? BIG_PATIENCE : 1;   // an AI that hangs is ended as before
+                boolean noMove = now() - lastMove > STALL_END_MS * patience;
                 boolean look = gt != null && gt.isAlive() && (noMove || idle > Math.min(STALL_NOTICE_MS, STUCK_MS) / 2) && someoneLeft();
                 boolean other = look && !inAi(gt.getStackTrace());
                 if (other) looks++;
                 else if (look) looks = 0;   // an AI player is thinking after all
                 boolean silent = looks >= STUCK_LOOKS;
-                if ((silent && idle > STUCK_MS || noMove && other) && endedBecause == null) {
+                if ((silent && idle > STUCK_MS * patience || noMove && other) && endedBecause == null) {
                     stuck = true;
                     end("The game got stuck after a player left or was out, so it was stopped. It doesn't count for those who were still playing");
                 }
                 String busy = other || endedBecause != null ? null : longStep(now());   // 0.3.3 (F-5)
-                if (busy != null) tell(busy);
+                if (busy != null) light("notice", busy);
                 if (idle > STALL_NOTICE_MS && !noticeSent && !silent && !other) {   // other: this very look found no AI thinking
                     noticeSent = true;
-                    tell("An AI player is taking a long time (" + idle / 1000 + " s). The game goes on as soon as it decides.");
+                    light("notice", gameThread == null || aiThinks() ? "An AI player is taking a long time (" + idle / 1000 + " s). The game goes on as soon as it decides."
+                            : "The game is still working on this step (" + idle / 1000 + " s so far). It goes on by itself.");   // GitHub issue 6: your own big attack
                 }
-                if (idle > STALL_END_MS && endedBecause == null) {
-                    end("An AI player stopped responding for " + idle / 60000 + " minutes: the game was ended as a draw");
+                if (idle > STALL_END_MS * patience && endedBecause == null) {
+                    end((gameThread == null || aiThinks() ? "An AI player" : "The game") + " stopped responding for " + idle / 60000 + " minutes: the game was ended as a draw");
                 }
             }
         }, "game-watchdog");
@@ -330,9 +339,16 @@ final class GameWatchdog {
             long since = Math.max(stepStart, busySince);
             if (since != busyFrom) { busyFrom = since; busyHeld = held; }
             long busy = now - since - (held - busyHeld);
+            boolean loops = stepResolutions > 100 && stepStates.size() * 4L <= stepResolutions;   // the same few boards again and again
+            if (busy > BIG_MS && now - bigSaidAt > bigGap && !loops && gameThread != null && endedBecause == null && bigBoard() && !aiThinks()) {
+                bigGap = since == bigSince ? 10 * BIG_MS : 4 * BIG_MS;   // the page shows it for 5 s only
+                bigSince = since;
+                bigSaidAt = now;
+                light("info", "This board is very big, so the game is still working on this step. It goes on by itself.");
+            }
             int turn = game.getPhaseHandler().getTurn();
             if (busy <= STALL_NOTICE_MS || turn == busyToldTurn || endedBecause != null) return null;
-            if (stepResolutions > 100 && stepStates.size() * 4L <= stepResolutions) return null;   // the same few boards again and again: a loop
+            if (loops) return null;
             // 0.3.3 (E-1): a loop that waits for who left, with an event now and then: no AI's fault. The game's thread not known: only then a guess
             if ((gameThread != null || someoneLeft()) && !aiThinks()) return null;
             busyToldTurn = turn;
@@ -343,6 +359,17 @@ final class GameWatchdog {
         }
     }
     private long busyFrom = -1, busyHeld = 0;
+    private long bigSince = -1, bigSaidAt = 0, bigGap = 0;   // the wait it was last said in, when, and how long it rests
+
+    private boolean bigBoard() {
+        try {
+            int n = 0;
+            for (Player p : game.getPlayers()) n += p.getZone(ZoneType.Battlefield).size();
+            return n >= BIG_BOARD;
+        } catch (RuntimeException e) {
+            return false;   // the game is changing: the next look says it
+        }
+    }
     private int keptSeen = 0;
 
     private long pacedMs() {
@@ -366,6 +393,21 @@ final class GameWatchdog {
     /** The game thread did not stop after the watchdog ended the game: LiveGame.play should stop waiting for it. */
     boolean abandoned() {
         return endedAt > 0 && System.currentTimeMillis() - endedAt > (stuck ? 3000 : STALL_ABANDON_MS);
+    }
+
+    /** From this thread while the game's own thread is busy: sent as it is. Decider.note may build the board first, which only the game's thread may do. */
+    private void light(String type, String text) {
+        System.err.println("[watchdog] " + text);
+        for (Decider d : deciders) {
+            com.google.gson.JsonObject m = new com.google.gson.JsonObject();
+            m.addProperty("type", type);
+            m.addProperty("text", text);
+            try {
+                d.sendLight(m);
+            } catch (RuntimeException e) {
+                // a seat that is gone
+            }
+        }
     }
 
     private void tell(String text) {

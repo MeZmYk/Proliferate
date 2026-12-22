@@ -26,6 +26,16 @@ export function rememberKey(d) {
   return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
 }
 
+/** 0.3.3: the next draws could lose you the game (your library is nearly empty, or your life is low: a rival's Sheoldred takes 2
+ *  for each card) and this question is about drawing: no kept Yes and no "Always target" answers it for you (Curiosity drew the
+ *  last cards; Niv-Mizzet, Parun went on by itself). What waits on the stack counts when
+ *  its own text draws, or it has none. "library", "life" or "". */
+export const fewCards = (d, st, me) => {
+  const p = (st?.players || []).find(p => p.name === me), left = p?.librarySize, waiting = (st?.stack || []).filter(it => !it.text || /\bdraw/i.test(it.text)).length;
+  const why = typeof left === 'number' && left <= 5 + 2 * waiting ? 'library' : typeof p?.life === 'number' && p.life <= 5 ? 'life' : '';
+  return why && /\bdraw/i.test([d.prompt, d.abilityText, d.abilityTrigger, d.source?.text, d.source?.oracleText].join(' ')) ? why : '';
+};
+
 /**
  * R15 table-polish (table-prompts2 "still risky": a Rhystic Study window for every spell): may this pay-or-else question
  * offer "Don't pay for <card> for the rest of this game"? Only when declining costs the player nothing and only gives the
@@ -498,6 +508,7 @@ export function createDecider(ctx) {
       const saved = noRemember(d) ? null : s.remembered[rememberKey(d)]
         ?? (who ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
       const o = saved && d.options.find(x => x.label === saved);
+      if (o && /^(yes|ok)\b/i.test(o.label) && fewSaid(d)) return false;
       if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); ctx.toast(`Remembered answer: ${o.label}`); return true; }
     }
     // QA3 N7: an opponent's "Looking at cards in X's hand" (reveal:true) needs only an OK: answer it and show the
@@ -674,6 +685,13 @@ export function createDecider(ctx) {
     return (String(c.text || c.oracleText || '').match(/\btarget\b/gi) || []).length > 1;
   }
   const autoTargets = autoLimit();
+  let fewTold = new Set();
+  /** fewCards, and why you are asked again: each reason is said once a game. */
+  function fewSaid(d) {
+    const why = fewCards(d, ctx.state, ctx.me);
+    if (why && !fewTold.has(why)) { fewTold.add(why); ctx.toast(why === 'life' ? "Your life is low, so you're asked again." : "Drawing could run you out of cards, so you're asked again."); }
+    return why;
+  }
   function rememberedTarget(d) {
     if (someTargeted(d) || !autoTargets.ok(d, ctx.state)) return null;   // 0.3.3 (K-5): choosing it again would take it back
     if (ok(d) || (d.max ?? 1) > 1 || d.retarget || multiTargetSource(d)) return null;   // R15 table-prompts2: never on a retarget
@@ -688,6 +706,7 @@ export function createDecider(ctx) {
       if (ctl.size > 1) return null;
     }
     const option = d.options.find(o => !o.button && (rule.player ? o.player === rule.player : o.card && o.card.name === rule.card));
+    if (option && fewSaid(d)) return null;
     return option ? { option, name: rule.player ? (rule.player === ctx.me ? 'yourself' : rule.player) : rule.card, source: src } : null;
   }
   const ok = d => d.options.find(o => o.button === 'ok');
@@ -2533,7 +2552,7 @@ export function createDecider(ctx) {
   }
   /** Forget everything about the last game's decisions (rematch). */
   function reset() {
-    stopsSaid = false;
+    stopsSaid = false; fewTold = new Set();
     atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
     pending = {}; bottomPlan = null; confirmLethal = 0; confirmSure = false; lastTap = null; queued = null; cancelAutoPick();

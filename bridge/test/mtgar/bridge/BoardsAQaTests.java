@@ -217,7 +217,7 @@ final class BoardsAQaTests {
                     forge.game.GameType.Constructed, 0, 0);
             Thread.sleep(300);
             boolean notice = false;
-            synchronized (you) { for (JsonObject m : you.received()) if (ScriptPolicy.str(m, "text").contains("taking a long time") || ScriptPolicy.str(m, "text").contains("stopped responding")) notice = true; }
+            synchronized (you) { for (JsonObject m : you.received()) if (ScriptPolicy.str(m, "text").contains("taking a long time") || ScriptPolicy.str(m, "text").contains("still working") || ScriptPolicy.str(m, "text").contains("stopped responding")) notice = true; }
             System.out.println("  slow human: slept=" + slept[0] + " stoppedBy=" + r.get("stoppedBy") + " winner=" + r.get("winner") + " stallNotice=" + notice
                     + " in " + (System.currentTimeMillis() - t0) + " ms");
             check(slept[0], "the human did think 9 s");

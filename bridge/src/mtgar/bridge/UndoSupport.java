@@ -305,8 +305,11 @@ final class UndoSupport {
      * 0.3.3 (E-8): could the cast being made now be taken back to the moment before it? Forge's checkpoint of the last priority
      * question is there, it is this player's, and nothing random or hidden happened since (a barrier empties the history).
      */
-    boolean canTakeBackCast() {
-        if (!ENABLED || game == null || out() || pausedAt > 0 || before == null || pendingLabel == null) return false;
+    boolean canTakeBackCast() { return before != null && lastCheckpointStands(); }
+
+    /** Is the checkpoint from before the player's last choice still there, with nothing random or hidden since? Asked before the next checkpoint(). */
+    private boolean lastCheckpointStands() {
+        if (!ENABLED || game == null || out() || pausedAt > 0 || pendingLabel == null) return false;
         try {
             UndoManager um = um();
             return um.mode() != UndoManager.Mode.OFF && um.isOwner(player)
@@ -371,8 +374,8 @@ final class UndoSupport {
     private String landPlayed = null;   // 0.3.3 (undo audit #1): the land just played (until the next choice)
     private String before = null;       // 0.3.3 (undo audit #2): the board before this cast
 
-    /** 0.3.3 (undo audit #1): the name of the land the player's last choice played, or null. */
-    String landJustPlayed() { return ENABLED && landPlayed != null && pendingLabel != null && !pendingNoop ? landPlayed : null; }
+    /** 0.3.3 (undo audit #1): the name of the land the player's last choice played, while Z can still take it back; or null. */
+    String landJustPlayed() { return landPlayed != null && !pendingNoop && lastCheckpointStands() ? landPlayed : null; }
 
     /**
      * 0.3.3 (undo audit #2): what a cancelled cast can leave behind: discarded, sacrificed or exiled cards, tapped sources,

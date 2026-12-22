@@ -123,7 +123,7 @@ final class PauseTests {
             System.out.println("  paused at turn " + turn0 + ": " + n0 + " -> " + after.size() + " messages over 8 s; game alive=" + game.isAlive());
             check(after.size() == n0, "nothing happens while paused (" + n0 + " -> " + after.size() + ")");
             check(game.isAlive() && result[0] == null, "the game is still on");
-            check(after.stream().noneMatch(m -> ScriptPolicy.str(m, "text").contains("taking a long time")
+            check(after.stream().noneMatch(m -> ScriptPolicy.str(m, "text").contains("taking a long time") || ScriptPolicy.str(m, "text").contains("still working")
                     || ScriptPolicy.str(m, "text").contains("stopped responding")), "the stall watchdog never counts paused time");
             check(p.request(p.host(), false), "Play");
             game.join(120_000);
