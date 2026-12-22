@@ -128,6 +128,7 @@ final class LoopRepeat {
             end(top == null ? "The chain ended" : "Something else is on the stack");
             return null;
         }
+        if (sameOrder(kind, q)) return keepOrder(q);   // 0.3.3 (combos audit #3)
         String sig = signature(kind, q);
         JsonObject want = sig == null ? null : p.answers.get(sig);
         if (want == null) { end("A new question needs your answer"); return null; }
@@ -213,7 +214,7 @@ final class LoopRepeat {
 
     /** After the player's valid reply to q: remember the answer, start / decline a plan. */
     void answered(String kind, JsonObject q, JsonObject reply, Game game, Player me) {
-        if (game == null) return;
+        if (game == null || sameOrder(kind, q)) return;   // 0.3.3 (combos audit #3): ordering look-alike triggers is no new question
         JsonObject loop = reply.has("loop") && reply.get("loop").isJsonObject() ? reply.getAsJsonObject("loop") : null;
         String sig = signature(kind, q);
         JsonObject ans = sig == null ? null : answerOf(q, reply);
@@ -305,8 +306,31 @@ final class LoopRepeat {
         if (q.has("max") && q.get("max").isJsonPrimitive() && q.get("max").getAsInt() > 1) return null;
         String src = sourceName(q);
         if (src.isEmpty()) return null;
-        String prompt = str(q, "prompt").replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
+        // 0.3.3 (combos audit #3: Bloodchief + Mindcrank's "Triggered by: <the milled card>" made every question look new)
+        String prompt = str(q, "prompt").replaceAll("(?m)^Triggered by: .*$", "").replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
         return kind + "|" + src + "|" + prompt;
+    }
+
+    /**
+     * 0.3.3 (combos audit #3: Bloodchief Ascension + Mindcrank got the offer only near the end, because the "order your
+     * triggers" question between loops reset the count): ordering several triggers that read the same can't matter, so it
+     * never ends a streak or a running plan (the plan answers it in the order given).
+     */
+    private static boolean sameOrder(String kind, JsonObject q) {
+        if (!"order".equals(kind) || q == null || !q.has("options")) return false;
+        JsonArray o = q.getAsJsonArray("options");
+        if (o.size() < 2 || !q.has("min") || q.get("min").getAsInt() != o.size()) return false;
+        String l = str(o.get(0).getAsJsonObject(), "label");
+        for (JsonElement e : o) if (e.getAsJsonObject().has("button") || !l.equals(str(e.getAsJsonObject(), "label"))) return false;
+        return l.contains(":");
+    }
+
+    private static JsonObject keepOrder(JsonObject q) {
+        JsonObject r = new JsonObject();
+        JsonArray a = new JsonArray();
+        for (int i = 0; i < q.getAsJsonArray("options").size(); i++) a.add(i);
+        r.add("choose", a);
+        return r;
     }
 
     private static String sourceName(JsonObject q) {

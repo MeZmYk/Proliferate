@@ -1,0 +1,16 @@
+# 0.3.3 (combos audit #3): Bloodchief Ascension (3 quest counters) + Mindcrank, 1v1, a real library (every card different):
+# Shock starts it; each Bloodchief "lose 2 life?" question is the same loop, so the repeat offer comes early (it came only
+# near the end, or never in 1v1: the order question between loops reset the count, and "Triggered by: <milled card>" made
+# every question look different).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Shock
+p0battlefield=Bloodchief Ascension|Counters:QUEST=3;Mindcrank;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1life=30
+p1hand=
+p1battlefield=Plains
+p1library=Grizzly Bears;Sol Ring;Opt;Shock;Llanowar Elves;Counterspell;Giant Growth;Divination;Island;Forest;Swamp;Plains;Mountain;Arcane Signet;Lightning Bolt;Doom Blade;Rampant Growth;Cultivate;Serra Angel;Air Elemental;Craw Wurm;Hill Giant;Savannah Lions;Duress;Ponder;Brainstorm;Naturalize;Disenchant;Shivan Dragon;Mind Stone;Grizzly Bears;Sol Ring;Opt;Shock;Llanowar Elves;Counterspell;Giant Growth;Divination;Island;Forest;Swamp;Plains;Mountain;Arcane Signet;Lightning Bolt;Doom Blade;Rampant Growth;Cultivate;Serra Angel;Air Elemental;Craw Wurm;Hill Giant;Savannah Lions;Duress;Ponder;Brainstorm;Naturalize;Disenchant;Shivan Dragon;Mind Stone

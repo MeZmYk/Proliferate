@@ -34,6 +34,7 @@ final class LoopTests {
     static final String[][] TESTS = {
         {"loopVitoOffer", "always"}, {"loopVitoNoStops", "always"}, {"loopVitoCount", "always"}, {"loopVitoStop", "always"},
         {"loopNoNagSeparate", "always"}, {"loopNoNagSimultaneous", "always"}, {"loopVitoCap", "always"},
+        {"loopBloodchief", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -45,6 +46,7 @@ final class LoopTests {
             case "loopVitoCap" -> vitoCap();
             case "loopNoNagSeparate" -> noNagSeparate();
             case "loopNoNagSimultaneous" -> noNagSimultaneous();
+            case "loopBloodchief" -> bloodchief();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -353,5 +355,35 @@ final class LoopTests {
         check(targets.size() == 5, "five Bloodlord target questions: " + targets.size());
         for (JsonObject t : targets) check(!t.has("loopOffer"), "no loop offer for simultaneous triggers");
         check(you.stats.errors == 0, "no protocol errors");
+    }
+
+    /**
+     * 0.3.3 (combos audit #3): Bloodchief Ascension + Mindcrank in 1v1 with a real library. Every "lose 2 life?" answer is the
+     * same loop; the repeat offer must come by the 5th question (it came at answer 46 of 48 in a pod, and never in 1v1).
+     */
+    static void bloodchief() throws Exception {
+        List<JsonObject> asked = new ArrayList<>();
+        List<String> kinds = new ArrayList<>();
+        boolean[] cast = { false };
+        java.util.function.Function<JsonObject, JsonObject> brain = d -> {
+            if (!cast[0] && is(d, "priority") && stackEmpty(d) && opt(d, "Cast Shock") >= 0) { cast[0] = true; return pick(d, opt(d, "Cast Shock")); }
+            if (cast[0]) kinds.add(ScriptPolicy.str(d, "kind"));
+            if (is(d, "target") && cast[0] && asked.isEmpty()) { int o = playerOpt(d, "Opponent"); if (o >= 0) return pick(d, o); }
+            if (ScriptPolicy.str(d, "prompt").contains("Bloodchief")) {
+                asked.add(d);
+                int yes = opt(d, "Yes");
+                return yes >= 0 ? pick(d, yes) : null;
+            }
+            return null;
+        };
+        Bot you = new Bot(brain);
+        JsonObject r = play(scenarioFile("loop-bloodchief.state"), 120, new S("You", you), new S("Opponent", null));
+        int first = -1;
+        for (int i = 0; i < asked.size(); i++) if (asked.get(i).has("loopOffer")) { first = i + 1; break; }
+        System.out.println("  Bloodchief questions: " + asked.size() + ", first offer at " + first + "; winner " + r.get("winner")
+                + "; question kinds after Shock: " + new java.util.LinkedHashSet<>(kinds));
+        check(cast[0], "Shock was cast");
+        check(asked.size() >= 6, "the loop ran (6+ Bloodchief questions): " + asked.size());
+        check(first > 0 && first <= 5, "the repeat offer comes by the 5th Bloodchief question: " + first + " of " + asked.size());
     }
 }
