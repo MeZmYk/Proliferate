@@ -983,6 +983,15 @@ export function createDecider(ctx) {
     choose(o.id);
   }
 
+  /** 0.3.3 (hunt): a Mount's row said only "Activate: Tap any number of untapped creatures...": "Saddle 3" (a Vehicle's too, unless it says Crew). */
+  function tapPower(o, cardId) {
+    const t = String(o.ability || o.label || '');
+    if (!/\btap any number of\b[^:]*\btotal power\b/i.test(t) || /\b(?:saddle|crew)\b/i.test(t)) return '';
+    const c = ctx.findCard(cardId) || o.card || {}, all = `${(c.keywords || []).join('\n')}\n${c.text || c.oracleText || ''}`;
+    const need = (/\btotal power (\d+)/i.exec(t) || [])[1];
+    for (const w of ['Saddle', 'Crew']) for (const k of all.matchAll(new RegExp(`\\b${w}[ :](\\d+)`, 'gi'))) if (!need || k[1] === need) return `${w} ${k[1]}`;
+    return '';
+  }
   function openMenu(ev, opts, cardId) {
     const m = els.menu;
     const seq = ctx.decision?.seq;
@@ -1002,7 +1011,7 @@ export function createDecider(ctx) {
       // R15 live-practice: Force of Will's cost text is Forge's "Pay 1 life, Exile a Card.Blue+Other card from your hand"
       const costWords = t => cleanForge(String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`));   // 0.3.3: web-slinging's "Return a Creature.tapped you control" in words
       const alt = o.kindOf === 'spell' ? (o.altCostText ? `instead pay ${costWords(o.altCostText)}` : o.altCost ? spaced(o.altCost) : '') : '';
-      const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : 'Activate';
+      const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : tapPower(o, cardId) || 'Activate';
       // two ways to play the same card (pathways, adventures, split cards): say which face
       const twins = opts.filter(x => x.kindOf === o.kindOf).length > 1;
       // R15 table-prompts: when the server names the face or the alternative cost, that is the difference: no reminder text
@@ -2003,8 +2012,11 @@ export function createDecider(ctx) {
       return row ? [row[1], row[2]] : [n, Math.max(0, ...c.hits.filter(h => h[0] < n).slice(-1).map(h => h[2]))];
     };
     const cmdHits = new Map();   // commander id -> damage this combat
+    // 0.3.3 (hunt): the screen said nothing when an attack kills your planeswalker
+    const pwHits = new Map();   // your planeswalker -> [damage shown, sure]
     for (const c of ctx.state.combat || []) {
-      if (c.attacking !== ctx.me) continue;
+      const pw = c.attacking !== ctx.me && c.attackingId != null ? (me?.battlefield || []).find(x => x.id === c.attackingId && x.loyalty != null) : null;
+      if (c.attacking !== ctx.me && !pw) continue;
       const card = ctx.findCard(c.id);
       const power = Math.max(0, c.hitPower ?? card?.power ?? c.power ?? 0);
       const kw = (card?.keywords || []).map(k => String(k).toLowerCase());
@@ -2022,6 +2034,7 @@ export function createDecider(ctx) {
       const hits = assigned.map((n, i) => sureOf ? [hitOf(c, n)[0], hitOf(c, sureOf[i])[1]] : hitOf(c, n));
       const dealt = hits.reduce((n, h) => n + h[0], 0), sure = hits.reduce((n, h) => n + h[1], 0);
       if (dealt <= 0) continue;
+      if (pw) { const h = pwHits.get(pw) || [0, 0]; pwHits.set(pw, [h[0] + dealt, h[1] + sure]); continue; }
       if (infect) { poison += dealt; surePoison += sure; }
       else { if (bl) trample += dealt; else unblocked += dealt; sureLife += sure; }
       if (toxic) { poison += toxic * hits.filter(h => h[0] > 0).length; surePoison += toxic * hits.filter(h => h[1] > 0).length; }   // each hit that damages you gives the poison
@@ -2042,6 +2055,10 @@ export function createDecider(ctx) {
       if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of ${poisonMax})`);
       if (cmdLethal) parts.push(`${cmdLethal.total} commander damage from ${esc(cmdLethal.name)}`);
       chip(`${icon(lethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
+    }
+    for (const [pw, [n, sure]] of pwHits) {
+      const dead = sure >= pw.loyalty;
+      chip(`${icon(dead ? 'warn' : 'shield')} ${n} damage to ${esc(pw.name)} (loyalty ${pw.loyalty})${dead ? ' \u2014 it would die' : ''}`, dead ? 'tw-chip-bad' : 'tw-chip-warn');
     }
     if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });
     // same-named creatures get a number (Rat Token #1 / #2); hovering a chip lights up both cards
@@ -2233,10 +2250,13 @@ export function createDecider(ctx) {
     const p = String(d.prompt || '');
     // "<name> - <text> Pay Mana Cost: {2}" or "<name>\nPay Mana Cost: {2}" (an artifact like Talisman of Progress)
     const m = /^([\s\S]*?)Pay Mana Cost:\s*([^\n]+)([\s\S]*)$/.exec(p);
-    const name = m ? m[1].split(/ - |\n/)[0].trim() : '';
+    // 0.3.3 (hunt): a door of a Room is unlocked under the name of the other one, and the name can already say (X=2)
+    const door = m ? /\bUnlock ([^\n.]+?)\s*\.?\s*(?:\n|$)/.exec(m[1]) : null;
+    const name = door ? '' : m ? m[1].split(/ - |\n/)[0].replace(/\s*\(X=\d+\)/g, '').trim() : '';
+    if (door) return `Pay ${joinGeneric(m[2].trim())} to unlock ${door[1]}`;
     if (!m || !name || name.length > 80) return p;
     const x = /\(X=(\d+)\)/.exec(m[1]);
-    const rest = m[3].replace(/\s+/g, ' ').trim();
+    const rest = m[3].replace(x ? /\(X=\d+\)/g : /$^/, ' ').replace(/\s+/g, ' ').trim();
     return `Pay ${joinGeneric(m[2].trim())} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
   }
   /** Paying for an ability of something already in play (or the planar die): there is no card to take back. */

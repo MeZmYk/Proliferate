@@ -107,7 +107,7 @@ function titleFor(d) {
   if (/\bchoose a source\b/i.test(p)) return 'Choose a source';
   if (/\bproliferate\b/i.test(p)) return 'Proliferate';
   if (/\boptional costs?\b/i.test(p)) return 'Optional costs';
-  if (/\bchoose an? (player|opponent)\b/i.test(p)) return 'Choose a ' + RegExp.$1.toLowerCase();
+  if (/\bchoose an? (player|opponent)\b/i.test(p)) { const w = RegExp.$1.toLowerCase(); return `Choose ${w === 'opponent' ? 'an' : 'a'} ${w}`; }
   return null;
 }
 
@@ -891,7 +891,9 @@ export function createDialogs(ctx) {
       const srcName = (d.source && d.source.name) || (/^(.{2,60}?) - /.exec(d.prompt || '') || [])[1] || '';
       if (m && named.every(o => cleanLabel(shortLabel(o.label)).startsWith(m[0])) && (named.length > 1 || m[1] === srcName)) prefix = m[0];
     }
-    const rowText = o => { const t = cleanLabel(shortLabel(o.label)); const r = colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); return (ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? youVoice(r, d) : r; };   // R31 (M10)   // R15 table-prompts2: "WHITE" -> "White"
+    // 0.3.3 (hunt): "Promise Gift - Gift something" never said what they get: the card's own "Gift a card" does
+    const giftOf = () => { const c = sourceCard(d) || {}, m = /(?:^|\n)\s*Gift (an? [^(\n]+?)\s*(?:\(|\n|$)/i.exec(c.text || c.oracleText || ctx.inspect?.textFor?.(c) || ''); return m ? `Promise a gift: they get ${m[1]}` : ''; };
+    const rowText = o => { const g = /\bGift something\b/i.test(o.label || '') ? giftOf() : ''; if (g) return g; const t = cleanLabel(shortLabel(o.label)); const r = colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); return (ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? youVoice(r, d) : r; };   // R31 (M10)   // R15 table-prompts2: "WHITE" -> "White"
     // R2-13: one pick = click to select (clear highlight), then confirm with OK / Enter (double-click = both).
     // Only short, obvious text lists answer on the first click: no cards, at most 8 rows of a few words, and
     // not a spell's modes (e.g. "who goes first", a colour, a creature type, Play / Draw).
@@ -1121,7 +1123,7 @@ export function createDialogs(ctx) {
       else if (/counter target (?:spell|activated|triggered)|counter (?:it|that spell)/i.test(text)) ifNot = 'your spell is countered';
       else if (/\bmay draw (?:a|one) card/i.test(text)) ifNot = `${who} may draw a card`;
       else if (/\bdraws? (?:a|one) card/i.test(text)) ifNot = `${who} draws a card`;
-      else if (/create[s]? (?:a|an|one) ([A-Za-z ]+?) token/i.test(text)) ifNot = `${who} creates a ${RegExp.$1.trim()} token`;
+      else if (/create[s]? (?:a|an|one) ([A-Za-z ]+?) token/i.test(text)) { const w = RegExp.$1.trim(); ifNot = `${who} creates ${/^[aeio]/i.test(w) ? 'an' : 'a'} ${w} token`; }
       else ifNot = `${what} does what its text says (below)`;
       ifPay = `${what}'s effect does not happen`;
     } else {
