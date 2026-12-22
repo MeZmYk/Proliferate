@@ -94,6 +94,7 @@ public class LiveTests {
         run("modalAnswers", only, Reliability033Tests::modalAnswers);
         run("journalsReleased", only, Reliability033Tests::journalsReleased);
         run("offeringAffordable", only, Reliability033Tests::offeringAffordable);
+        run("undoLandColours", only, Reliability033Tests::undoLandColours);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);

@@ -2146,7 +2146,21 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public void notifyOfValue(SpellAbility sa, forge.game.GameObject target, String value) {
         if (sa == null && target == null && value != null && teamBlockRefused(value)) return;
+        if (publicColour(sa)) {
+            // 0.3.3 (B-76: with another person at the table, tapping Mana Confluence or playing Thriving Isle couldn't be undone,
+            // "you saw hidden cards"): Forge marks every such notice as hidden information; a colour chosen for mana or for a
+            // land as it enters is not. The same log line or message, without that mark.
+            String message = forge.util.MessageUtil.formatNotificationMessage(sa, player, target, value);
+            if (sa.isManaAbility()) getGame().fireEvent(new forge.game.event.GameEventAddLog(forge.game.GameLogEntryType.LAND, message));
+            else getGui().message(message, forge.game.card.CardView.get(sa.getHostCard()).toString());
+            return;
+        }
         super.notifyOfValue(sa, target, value);
+    }
+
+    private static boolean publicColour(SpellAbility sa) {
+        return sa != null && sa.getHostCard() != null
+                && (sa.isManaAbility() || (sa.getApi() == forge.game.ability.ApiType.ChooseColor && sa.getHostCard().isLand() && !sa.isTrigger()));
     }
 
     private volatile String teamBlockWhy = null;

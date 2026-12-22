@@ -326,6 +326,9 @@ final class UndoSupport {
         }
         if (!steps.isEmpty() && r == null) return "Nothing to take back: your last cast was cancelled";
         if (r != null && r.startsWith("randomness") && trueReason != null) r = trueReason;   // R15 table-polish (LO-13)
+        // 0.3.3 (B-70: Gruul Turf, a Temple, any land with Courser of Kruphix out: Undo refused without a useful reason)
+        if (r != null && r.toLowerCase().contains("resolved") && landPlayed != null)
+            return "A trigger resolved after you played " + landPlayed + ", so the land can't be taken back";
         return friendly(r);
     }
 
