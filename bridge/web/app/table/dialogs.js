@@ -108,13 +108,13 @@ function titleFor(d) {
 
 /**
  * 0.3.3: the warning under "Put your commander into the command zone?". It only says what the server's "No:" text says: the
- * commander may come back to the hand, or for a cost (Squee, Jarad), or to an opponent (Grave Betrayal). '' = nothing to warn of.
+ * commander may come back to the hand, or for a cost (Squee, Jarad), or to another player, a teammate too (Grave Betrayal). '' = nothing to warn of.
  */
 export function commanderWarning(d, ifNot) {
   const t = String(ifNot || '');
   const never = d.important ? ' This question is never answered for you.' : '';
   // the end of the sentence only (a player's name comes before it and can hold any words); the server doesn't mark this one important
-  if (/\bunder their control\.?\s*$/i.test(t)) return `Careful: if you say No, an opponent can take your commander.${never}`;
+  if (/\bunder their control\.?\s*$/i.test(t)) return `Careful: if you say No, another player can take your commander.${never}`;
   if (!d.important) return '';
   if (/\bcast it\b|goes to your hand\.?$/i.test(t)) return `Choose carefully: it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}.${never}`;
   if (/comes? back|returns it/i.test(t)) return `Choose carefully: No leaves it where it can still come back.${never}`;
