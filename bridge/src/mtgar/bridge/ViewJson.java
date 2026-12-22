@@ -154,6 +154,8 @@ public final class ViewJson {
                 commanderDamage.add(d);
             }
             pj.add("commanderDamage", commanderDamage);
+            // 0.3.3 (hunt batch 2 #15): Platinum Emperion: damage doesn't lower this life total, so it isn't lethal (as SmartStops says it)
+            if (p == viewer && game.getCombat() != null && !p.canLoseLife()) pj.addProperty("cantLoseLife", true);
             if (commanderDamageCounts) pj.addProperty("commanderDamageKills", true);   // 0.3.3 (combat audit #3): the block screen's lethal check
             players.add(pj);
         }
@@ -196,12 +198,15 @@ public final class ViewJson {
         Combat combat = game.getCombat();
         if (combat != null && !combat.getAttackers().isEmpty()) {
             JsonArray attackers = new JsonArray();
+            CombatDamage damage = null;
             for (Card a : combat.getAttackers()) {
                 JsonObject aj = card(a, pv);
                 forge.game.GameEntity defender = combat.getDefenderByAttacker(a);
                 // a player's name, or a planeswalker/battle as "Name (id)"; attackingId for the card defenders
                 aj.addProperty("attacking", defender instanceof Player dp ? dp.getName() : String.valueOf(defender));
                 if (defender instanceof Card dc) aj.addProperty("attackingId", dc.getId());
+                // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12): what its damage to you comes to
+                if (defender == viewer) try { if (damage == null) damage = new CombatDamage(game); damage.addTo(aj, a, viewer); } catch (RuntimeException e) { /* the table counts its power */ }
                 aj.add("blockedBy", cards(combat.getBlockers(a), pv));
                 attackers.add(aj);
             }
