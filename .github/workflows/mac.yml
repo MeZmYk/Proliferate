@@ -544,6 +544,10 @@ jobs:
   # doesn't have can't be compared: tools/ci/OldCode.java makes it say so, and it is listed by name. Green = every name has its answer.
   old-tests:
     if: ${{ (inputs.where == 'both' || inputs.where == 'windows') && inputs.old != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: windows-latest
     timeout-minutes: 150
     continue-on-error: true
@@ -608,6 +612,7 @@ jobs:
       - name: Run them
         working-directory: old
         env:
+          PART: ${{ matrix.part }}
           OLD: ${{ inputs.old }}   # typed by a person: only ever read as a variable
           ROWS_SOFT: '1'
           ROWS_UNPATCHED: '1'
@@ -618,6 +623,8 @@ jobs:
           bad="$(printf '%s' "$OLD" | LC_ALL=C tr -d 'A-Za-z0-9_ '; echo x)"
           if [ "$bad" != x ]; then echo "Only letters, digits, _ and spaces are allowed in the names"; exit 1; fi
           mkdir -p ../old-logs
+          OLD="$(printf '%s\n' $OLD | awk '!seen[$0]++' | awk -v p=$PART '(NR - 1) % 4 + 1 == p' | tr '\n' ' ')"   # every fourth name
+          if [ -z "${OLD// /}" ]; then echo "No names for this part"; exit 0; fi
           fails=0; passes=0; cannot=0; none=0; all=0
           for t in $OLD; do
             all=$((all + 1)); log=../old-logs/$t.txt
@@ -639,7 +646,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: old-tests-0.3.2
+          name: old-tests-0.3.2-${{ matrix.part }}
           path: |
             old-results.txt
             old-code.txt
