@@ -18,6 +18,7 @@ import forge.game.zone.ZoneType;
  *                         still wipes two big rival boards when its own team has nothing
  *   huntWipeNoTeams       the same AI without teams: wipes four Dreadmaws, keeps Wrath with its own four out against a Bear, still
  *                         wipes in a free-for-all; there "your team" is the AI alone and its cards are the same list in the same order
+ *   huntAllyMassMove      the same for the ally's mass exile (Final Judgment) and mass bounce (Devastation Tide), and unchanged without teams
  *   huntDiscover          batch 2 #19: "Cast" on a discovered card that can't be cast (Counterspell, Thrill of Possibility with no
  *                         hand) puts it into your hand; a Lightning Bolt is cast as before, and "Hand" still works
  *   huntFreeCastCancel    batch 2 #20: Cancel while aiming a cascaded Lightning Bolt offers the cast again and says it goes to the
@@ -40,6 +41,7 @@ final class HuntCardsTests {
         { "huntCommanderReturns", "always" },
         { "huntCommanderStays", "always" },
         { "huntDisturbAura", "always" },
+        { "huntAllyMassMove", "always" },
     };
 
     static void run(String name) throws Exception {
@@ -52,6 +54,7 @@ final class HuntCardsTests {
             case "huntCommanderReturns" -> commanderReturns();
             case "huntCommanderStays" -> commanderStays();
             case "huntDisturbAura" -> disturbAura();
+            case "huntAllyMassMove" -> allyMassMove();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -168,6 +171,7 @@ final class HuntCardsTests {
             compared = b.toString();
         }
 
+        boolean used(String who, String card) { return BoardsQaTests.count(seen, who, "graveyard", card) > 0; }
         boolean wrathCast(String who) { return BoardsQaTests.count(seen, who, "graveyard", "Wrath of God") > 0; }
         int dreadmaws(String who) { return BoardsQaTests.count(seen, who, "battlefield", "Colossal Dreadmaw"); }
     }
@@ -187,6 +191,31 @@ final class HuntCardsTests {
         Watcher you2 = new Watcher(6);
         game(board(4, "p0battlefield=Forest", WRATH, "p1battlefield=" + PLAINS, "p2battlefield=" + maws(3), "p3battlefield=" + maws(3)), false, true, 90, you2, null, null, null);
         LiveTests.check(you2.wrathCast("Ally"), "the ally still wipes the rivals' six Dreadmaws when your team has no creatures");
+    }
+
+    private static void allyMassMove() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (String[] c : new String[][] { { "Final Judgment", "Plains", "6" }, { "Devastation Tide", "Island", "5" } }) {
+            String hand = "p1hand=" + c[0], lands = BoardsQaTests.many(c[1], Integer.parseInt(c[2]));
+            Watcher keep = new Watcher(10);   // the AI also rolls a die (80%) each time: several turns
+            game(board(4, "p0battlefield=" + maws(4), hand, "p1battlefield=" + lands, "p2battlefield=Grizzly Bears;Grizzly Bears", "p3battlefield=Grizzly Bears"),
+                    false, true, 90, keep, null, null, null);
+            if (keep.used("Ally", c[0]) || keep.dreadmaws("You") != 4) bad.add("the ally used " + c[0] + " on your four Dreadmaws (left " + keep.dreadmaws("You") + ")");
+            Watcher wipe = new Watcher(10);
+            game(board(4, "p0battlefield=Forest", hand, "p1battlefield=" + lands, "p2battlefield=" + maws(3), "p3battlefield=" + maws(3)), false, true, 90, wipe, null, null, null);
+            if (!wipe.used("Ally", c[0])) bad.add("the ally no longer uses " + c[0] + " on six rival Dreadmaws");
+            // without teams: used on your board, kept with its own board out, used in a free-for-all
+            Watcher one = new Watcher(8), own = new Watcher(3), ffa = new Watcher(10);
+            game(board(2, "activeplayer=p1", "p0battlefield=" + maws(4), hand, "p1battlefield=" + lands), false, false, 60, one, null);
+            if (!one.used("Opponent", c[0])) bad.add("1v1: " + c[0] + " isn't used on four Dreadmaws");
+            game(board(2, "activeplayer=p1", "p0battlefield=Grizzly Bears", hand, "p1battlefield=" + lands + ";" + maws(4)), false, false, 60, own, null);
+            if (own.used("Opponent", c[0])) bad.add("1v1: " + c[0] + " is used on the AI's own four Dreadmaws");
+            game(board(4, "activeplayer=p1", "p0battlefield=" + maws(4), hand, "p1battlefield=" + lands, "p2battlefield=" + maws(2), "p3battlefield=" + maws(2)), false, false, 90, ffa, null, null, null);
+            if (!ffa.used("Opponent", c[0])) bad.add("free-for-all: " + c[0] + " isn't used on three boards");
+            for (Watcher w : new Watcher[] { one, own, ffa }) if (w.compared == null || w.wrong != null) bad.add("without teams the lists differ: " + w.compared + " " + w.wrong);
+            System.out.println("  " + c[0] + ": your board kept " + (keep.dreadmaws("You") == 4) + ", rivals " + wipe.used("Ally", c[0]) + ", 1v1 " + one.used("Opponent", c[0]) + "/" + own.used("Opponent", c[0]) + ", free-for-all " + ffa.used("Opponent", c[0]));
+        }
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
     }
 
     private static void wipeNoTeams() throws Exception {

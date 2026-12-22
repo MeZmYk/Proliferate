@@ -189,6 +189,7 @@ final class CastWhy {
 
     static boolean targetable(SpellAbility sa) {
         if (ComputerUtilAbility.isFullyTargetable(sa)) return true;
+        if (sa.isDisturb() && disturbTargetable(sa)) return true;
         // 0.3.3 (hunt batch 1 #7): either the kicked / gifted version or the plain one has its targets
         if (Boolean.TRUE.equals(flagBranchTargetable(sa, true)) || Boolean.TRUE.equals(flagBranchTargetable(sa, false))) return true;
         try {
@@ -200,6 +201,25 @@ final class CastWhy {
             // Forge's answer stands
         }
         return false;
+    }
+
+    /**
+     * 0.3.3 (found with hunt batch 2 #24: Dorothea in the graveyard was never offered with disturb): a card disturbed as an Aura
+     * was asked for targets while it still showed its creature side, which can't enchant anything. Asked again with the side
+     * that is cast (Forge's own look-ahead copy of the card); the ability gets its real card back at once.
+     */
+    private static boolean disturbTargetable(SpellAbility sa) {
+        Card real = sa.getHostCard();
+        try {
+            Card back = sa.getAlternateHost(real);
+            if (back == null) return false;
+            sa.setHostCard(back);
+            return ComputerUtilAbility.isFullyTargetable(sa);
+        } catch (RuntimeException e) {
+            return false;
+        } finally {
+            sa.setHostCard(real);
+        }
     }
 
     static boolean noLegalMode(SpellAbility sa) {
