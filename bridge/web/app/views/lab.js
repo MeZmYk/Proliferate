@@ -1,6 +1,6 @@
 // Proliferate: Deck Lab for one deck. Editable list with live check on the left; Overview, Sample hand and
 // Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent } from '../common/store.js';
+import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent, recentEditSaved } from '../common/store.js';
 import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
 import { makeDeckEditor, deckCards, deckCount, markCommanders, textWithCommanders, pickLost } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
@@ -224,6 +224,7 @@ export async function render(view, params) {
     if (file && alive) {
       draft.file = file;
       draft.name = deckTitle(file);
+      recentEditSaved(file, draft.name);
       $('#deckName').value = draft.name;
       fitName();   // R19 finish (#8)
       drawCrumb();
@@ -247,7 +248,7 @@ export async function render(view, params) {
     }
     const lobby = loadLobby() || {};
     if (saved && kept) Object.assign(lobby, { youMode: 'mine', file: draft.file });
-    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: kept ? [] : [...ed.commanders] });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
+    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: kept ? [] : [...ed.commanders], textFrom: draft.file ? { file: draft.file, text } : null });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
     // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is

@@ -176,7 +176,7 @@ export async function render(view) {
     const rec = (mine ? pruneRecent(mine) : recentDecks()).slice(0, MAX_TILES);
     if (data) drawCounts(data);
     drawLast();
-    const have = new Set(rec.map(x => x.file).filter(Boolean));
+    const have = new Set(rec.map(x => x.file || x.from).filter(Boolean));
     const more = (mine || []).filter(f => !have.has(f)).slice(0, Math.max(0, MAX_TILES - rec.length)).map(f => ({ file: f }));
     const list = [...rec, ...more];
     view.querySelector('#recentTitle').textContent = rec.length ? 'Recent decks' : 'Your decks';
@@ -232,7 +232,7 @@ const quickRivals = () => 3;
 function openSetup(last, query = '') {
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
-  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [], textFrom: last.from ? { file: last.from, text: last.text } : null });   // 0.3.3: + the picked commander
   lobby.practice = false;
   saveLobby(lobby);
   location.hash = '#/play' + query;
@@ -244,7 +244,7 @@ function noCommander(last) {
   if (!last.file) toast(`Pick a commander for ${last.name || 'this deck'} first.`, 'bad', 3500);
   const lobby = loadLobby() || {};
   if (last.file) Object.assign(lobby, { youMode: 'mine', file: last.file });
-  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [] });   // 0.3.3: + the picked commander
+  else if (last.text) Object.assign(lobby, { youMode: 'paste', text: last.text, textCommanders: last.commanders || [], textFrom: last.from ? { file: last.from, text: last.text } : null });   // 0.3.3: + the picked commander
   lobby.practice = false;
   saveLobby(lobby);
   location.hash = '#/play?pickcmd=1';
@@ -302,7 +302,9 @@ export async function openInLab(d) {
       // recent precon opened as an empty list
       const r = !d.text && d.precon ? await api.deckFile('precon:' + d.precon) : null;
       if (r && r.error) throw new Error(r.error);
-      saveDraft({ name: d.name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
+      // 0.3.3: a saved deck's list with unsaved changes opens as that deck, so Save puts the changes into it
+      const own = d.from ? await api.deckFile(d.from).then(f => !f.error, () => false) : false;
+      saveDraft({ ...(own ? { file: d.from } : {}), name: own ? deckTitle(d.from) : d.name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
     }
     location.hash = '#/lab';
   } catch (e) {

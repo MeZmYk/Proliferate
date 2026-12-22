@@ -7,7 +7,7 @@
 import { h, esc, pips, identityGradient, deckTitle, icon, glyph, toast } from './ui.js';
 import { textWithCommanders, pickLost } from './deckeditor.js';
 import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
-import { removeRecent, recentSaved } from './store.js';
+import { removeRecent, recentSaved, recentEditSaved } from './store.js';
 import { cardImage } from './images.js';
 import { get, decksSnapshot } from './api.js';
 import { longPress } from './mobile.js';   // R21 mscreens: a long-press on a tile opens its menu (phones have no hover or right-click)
@@ -135,7 +135,7 @@ export function deckTile(input, opts = {}) {
   if (d.file) el.dataset.file = d.file;
   const key = d.file ? 'file:' + d.file : d.precon ? 'precon:' + d.precon : null;   // R10: bracket + win-loss badges
   if (key) { el.dataset.key = key; paintBadges(el); ensureExtras(); }
-  el.dataset.sig = JSON.stringify([d.file, name, pic.names, d.colors, d.cards, !!opts.selected]);
+  el.dataset.sig = JSON.stringify([d.file, name, pic.names, d.colors, d.cards, !!opts.selected, d.file ? undefined : d.text]);
   const main = el.querySelector('.dtile-main');
   main.title = pic.kind === 'commander' ? `${name} · ${pic.names.join(' + ')}` : noCmd ? `${name} · No commander set${fixHint ? `: ${fixHint.toLowerCase()}` : ''}` : name;
   main.setAttribute('aria-label', opts.label ? opts.label(d) : `Open ${name} in the Deck Lab`);
@@ -180,9 +180,9 @@ async function recentRun(el, d, opts, m) {
   if (m === 'save') {
     // 0.3.3 (hunt): the commander picked for this list was saved nowhere, so the new deck had none
     const c = await textWithCommanders(d.text, d.commanders);
-    const file = await saveDeckFlow(c.text, d.name || 'My deck');
+    const file = await saveDeckFlow(c.text, d.from ? deckTitle(d.from) : d.name || 'My deck');
     if (file && !c.kept) toast(pickLost(d.commanders), 'bad', 9000);
-    if (file) { recentSaved(d, file); opts.onChange && opts.onChange(); }
+    if (file) { if (d.from === file) recentEditSaved(file, deckTitle(file)); else recentSaved(d, file); opts.onChange && opts.onChange(); }
   } else if (m === 'forget') {
     removeRecent(d);
     el.remove();

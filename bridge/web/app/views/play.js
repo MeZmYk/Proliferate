@@ -1,7 +1,7 @@
 // Proliferate: Play setup (lobby). Your deck, format, opponents, options; validate with /api/check; start a game.
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, get, post } from '../common/api.js';
-import { loadLobby, saveLobby, pushRecent } from '../common/store.js';
+import { loadLobby, saveLobby, pushRecent, editedName } from '../common/store.js';
 import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, dialog } from '../common/ui.js';
 import { deckMeta, fillDeckMeta } from '../common/decksave.js';
 import { deckTile, keepTiles, tileBracket } from '../common/decktile.js';
@@ -70,6 +70,7 @@ export async function render(view, params = {}) {
     text: saved.text || '',
     // 0.3.3 (formats audit #11): the commander picked for a pasted list comes back with it (it "had no commander" next visit)
     textCommanders: Array.isArray(saved.textCommanders) ? saved.textCommanders.filter(x => typeof x === 'string') : [],
+    textFrom: saved.textFrom && typeof saved.textFrom.file === 'string' ? saved.textFrom : null,   // 0.3.3: the saved deck the pasted list came from {file, text}
     oppCount: saved.oppCount || (saved.format === 'constructed' ? 1 : 3),
     opps: saved.opps || [],
     seed: '',   // 0.3.3 (formats audit #11): a seed is for one setup (it stayed, so every later game had the same shuffles)
@@ -461,10 +462,21 @@ export async function render(view, params = {}) {
   }
 
   // ---------------------------------------------------------------- summary + start
+  // 0.3.3 (hunt): a saved deck with changes that are not saved played as "Pasted list": it keeps its name, for as long as the box
+  // still holds mostly that list (another list pasted over it is a pasted list again). Its games do not count for the saved deck
+  const editedFrom = () => {
+    const from = st.textFrom;
+    if (!from || !from.file) return null;
+    const lines = t => new Set(String(t || '').split('\n').map(l => l.trim().toLowerCase()).filter(Boolean));
+    const was = lines(from.text), now = lines(youEd.text());
+    let same = 0;
+    for (const l of was) if (now.has(l)) same++;
+    return same * 2 >= Math.max(was.size, now.size) && same ? from.file : null;
+  };
   function youLabel() {
     if (st.youMode === 'mine') return st.file ? deckTitle(st.file) : null;
     if (st.youMode === 'precon') return st.precon;
-    return youEd.text().trim() ? 'Pasted list' : null;
+    return youEd.text().trim() ? (editedFrom() ? editedName(deckTitle(editedFrom())) : 'Pasted list') : null;
   }
   // R15 live-modes: a start error ("Team battle ... not Standard Brawl") stayed on screen after the setup was changed to one
   // it no longer applies to; it is cleared once format, variant, rivals or Practice change
@@ -561,6 +573,7 @@ export async function render(view, params = {}) {
   async function needCommander(file, text = null) {
     if (text == null) { const f = await api.deckFile(file); if (f.error) throw new Error(f.error); text = f.text; }
     setYouMode('paste');
+    st.textFrom = { file, text };
     youEd.setText(text);
     await youEd.check();
     $('#youNote').innerHTML = `<div class="notice warn" data-nocmd-note>${icon('crown')}<div><b>${esc(deckTitle(file))} has no commander.</b> ${/^[AEIOU]/.test(fullLabel(st.format)) ? 'An' : 'A'} ${esc(fullLabel(st.format))} game needs one: pick it in the Commander box under the list above, then press Start. To keep the choice for later, pick it in the Deck Lab and Save there.</div></div>`;
@@ -646,6 +659,7 @@ export async function render(view, params = {}) {
         if (lacksCommander(r)) { await needCommander(st.file, f.text); throw new Error(`${deckTitle(st.file)} has no commander. Pick it in the Commander box under the list, then start again.`); }
         // show the problems where they can be fixed: load the file into the paste box
         setYouMode('paste');
+        st.textFrom = { file: st.file, text: f.text };
         youEd.setText(f.text);
         await youEd.check();
         $('#youNote').innerHTML = `<div class="notice warn">${icon('warn')}<div><b>${esc(deckTitle(st.file))}</b> has problems. It's loaded into the paste box above — fix the lines (click a suggestion), then start again. Save the fixed list from the Deck Lab to update the file.</div></div>`;
@@ -675,6 +689,8 @@ export async function render(view, params = {}) {
     await legalOk(r, 'Your pasted list');   // R15 screens-settings
     // R15 shell-polish: Recent decks names a pasted list after its commander(s) (every one read "Pasted list")
     const cmds = (r.commanders || []).filter(Boolean);
+    const from = editedFrom();
+    if (from) return { deck: { name: editedName(deckTitle(from)), text: youEd.text(), commanders: youEd.commanders }, name: editedName(deckTitle(from)), from, text: youEd.text(), commander: cmds[0], shown: cmds };
     return { deck: { text: youEd.text(), commanders: youEd.commanders }, name: cmds.length ? cmds.join(' + ') : 'Pasted list', text: youEd.text(), commander: cmds[0], shown: cmds };
   }
 
@@ -779,7 +795,7 @@ export async function render(view, params = {}) {
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded
       const started = await startGame(body);
       if (!started) { gameState().then(showGame); return; }   // the player kept the running game
-      pushRecent({ file: you.deck.file, precon: you.deck.precon, text: you.text, commanders: you.deck.commanders || undefined, name: you.name, format: st.format, commander: you.commander, shown: you.shown, colors: you.colors });   // 0.3.3: + commanders
+      pushRecent({ file: you.deck.file, from: you.from, precon: you.deck.precon, text: you.text, commanders: you.deck.commanders || undefined, name: you.name, format: st.format, commander: you.commander, shown: you.shown, colors: you.colors });   // 0.3.3: + commanders
     } catch (e) {
       err.textContent = e.message;
       errSig = setupSig();   // R15 live-modes
