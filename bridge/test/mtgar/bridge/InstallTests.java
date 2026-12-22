@@ -101,7 +101,10 @@ final class InstallTests {
                     say.put("/api/decks", "{\\"folder\\":\\"" + esc(o.get("--my-decks")) + "\\"}");
                     say.put("/api/game/status", "{\\"running\\":" + (System.getenv("FAKE_GAME") != null) + "}");
                     for (var e : say.entrySet()) s.createContext(e.getKey(), x -> { byte[] b = e.getValue().getBytes("UTF-8"); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
-                    for (var e : Map.of("/api/app/quit", 0, "/api/app/restart", 75).entrySet()) s.createContext(e.getKey(), x -> { x.sendResponseHeaders(204, -1); x.close(); System.exit(e.getValue()); });
+                    for (var e : Map.of("/api/app/quit", 0, "/api/app/restart", 75).entrySet()) s.createContext(e.getKey(), x -> { x.sendResponseHeaders(204, -1); x.close(); new Thread(() -> {
+                        String slow = System.getenv("FAKE_SLOW_EXIT");   // the real one also closes its port first and ends later
+                        if (slow != null) { s.stop(0); try { Thread.sleep(Long.parseLong(slow)); } catch (InterruptedException i) { } }
+                        System.exit(e.getValue()); }).start(); });
                     s.start();
                     System.out.println("SERVER UP");
                 }
@@ -305,13 +308,18 @@ final class InstallTests {
      * server start and an 8 s pause: 13 to 18 s on a quiet PC.)
      */
     static void startClickDuringRestart() throws Exception {
+        clickDuringRestart(false);
+        clickDuringRestart(true);   // the old server ends 15 s after its port is free: the click has started the app by then
+    }
+
+    private static void clickDuringRestart(boolean slowExit) throws Exception {
         try (Fake f = new Fake("Proliferate")) {
-            Click a = f.click("anna", "FAKE_DELAY", "4000");
+            Click a = slowExit ? f.click("anna", "FAKE_DELAY", "1000", "FAKE_SLOW_EXIT", "15000") : f.click("anna", "FAKE_DELAY", "4000");
             String before = f.waitFor(f.port);
             f.get(f.port, "/api/app/restart");
             for (int i = 0; i < 100 && !ProliferateMain.portFree(f.port); i++) Thread.sleep(50);
             Thread.sleep(300);
-            Click b = f.click("anna", "FAKE_DELAY", "4000");
+            Click b = f.click("anna", "FAKE_DELAY", slowExit ? "1000" : "4000");
             for (int i = 0; i < 600 && a.p.isAlive() && b.p.isAlive(); i++) Thread.sleep(200);
             boolean clickLeft = !b.p.isAlive();
             Click left = clickLeft ? b : a, stays = clickLeft ? a : b;
@@ -321,7 +329,8 @@ final class InstallTests {
             String after = f.waitFor(f.port);
             check(!after.isEmpty() && !after.equals(before), "the restarted server runs: " + after + both);
             check(!both.contains("stopped unexpectedly"), both);
-            if (!clickLeft) System.out.println("  the click was first this time");
+            if (!clickLeft) System.out.println("  the click was first this time" + (slowExit ? " (slow end)" : ""));
+            if (slowExit) return;   // the old server still wrote to the log when the new one started
             String log = Files.readString(f.log());
             check(log.indexOf("SERVER UP") == log.lastIndexOf("SERVER UP"), "one server in the log: " + log);
         }
