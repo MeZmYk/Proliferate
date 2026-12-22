@@ -1,7 +1,8 @@
 // Decisions answered on the table itself: priority, targets, attacks, blocks, manual mana payment.
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
-import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, offerVerb, PHASES } from './util.js';
+import { whoDies, trampleSteps } from './combatmath.js';
+import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, readableTypes, joinGeneric, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -12,6 +13,17 @@ export const capFirst = s => { const t = String(s ?? ''); const i = t.search(/\S
  *  unless / optional (pay-or-else), an offer to cast a card, a commander move, or a reveal. */
 export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unless || d.optional || d.reveal || offerVerb(d)
   || /\bpay|\blife\b|\{[^}]*\}|\d/i.test(String(d.prompt || '').replace(/\(\s*#?\d+\s*\)|#\d+/g, ''))));
+
+/**
+ * The key a remembered answer is saved under: the card the question is about (else its source), what the asking ability does,
+ * and the question. 0.3.3 (split B #65: Dire Undercurrents has two "you may" triggers that Forge asks with the same words, and
+ * "Always give this answer" for one answered the other too): the ability's own text (server "abilityText") is part of it.
+ */
+export function rememberKey(d) {
+  const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
+  const what = String(d.abilityTrigger || d.abilityText || '').replace(/\s+/g, ' ').trim();
+  return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
+}
 
 /**
  * R15 table-polish (table-prompts2 "still risky": a Rhystic Study window for every spell): may this pay-or-else question
@@ -69,6 +81,17 @@ export function createDecider(ctx) {
     set.add(optionId); extraBlocks.set(bid, set);
     return true;
   }
+  /** 0.3.3 (split A #39): "−" on a stack takes back ONE block of a member that blocks several: the one on the picked
+   *  attacker(s), else the last one set. The first block taken back leaves its place to the next one. */
+  function takeBackBlock(d, bid, focusPile) {
+    const attackerOf = oid => d.options.find(o => o.id === oid)?.attacker.id;
+    const extra = [...(extraBlocks.get(bid) || [])], every = [blocks.get(bid), ...extra];
+    const oid = [...every].reverse().find(x => focusPile.includes(attackerOf(x))) ?? every[every.length - 1];
+    const rest = every.filter(x => x !== oid);
+    if (!rest.length) { blocks.delete(bid); extraBlocks.delete(bid); return; }
+    blocks.set(bid, rest[0]);
+    if (rest.length > 1) extraBlocks.set(bid, new Set(rest.slice(1))); else extraBlocks.delete(bid);
+  }
   let blockFocus = null;                  // block mode: attacker id chosen first
   let blockGang = false;                  // 0.3.3 (hunt batch 1 #8): the next blockers join the attacker of the picked pile blocked last
   let targetSession = null;               // {sourceId, picked: [elements]} while choosing several targets
@@ -76,7 +99,11 @@ export function createDecider(ctx) {
   let optOf = new Map();                  // element -> option id (targets, mana sources)
   let pending = {};                       // one-shot smart stop flags for the next reply
   let bottomPlan = null;                  // mulligan: {ids: card ids to put on the bottom, sent: Set}
-  let confirmLethal = false;
+  let confirmLethal = 0;                  // when the first "take lethal damage" press came (0 = none)
+  // 0.3.3 (split B #43): "Press again to ..." is a warning to read: the second half of a double-click is not that second press
+  const REPRESS_MS = 500;
+  const tooSoon = at => performance.now() - at < REPRESS_MS;
+  let lastTap = null;                     // split B #48: {id, at} of the mana source just tapped for a payment
   let manualPay = null;                   // R15 table-prompts2: the pay-or-else question the player chose to pay by hand (key)
   // R2-14: an input that lands in the short gap between your reply and the next question (the table has no
   // open decision for ~100-500 ms) is kept for a moment and replayed when the next question arrives.
@@ -183,6 +210,8 @@ export function createDecider(ctx) {
     return name ? `${name}: ${what.charAt(0).toLowerCase()}${what.slice(1)}` : what;
   }
   function setPrompt(why, text, cls = '', what = null) {
+    if (text) text = readableTypes(text);   // 0.3.3: Forge's codes and tags in words here too, as in the question windows
+    if (what && typeof what.text === 'string') what = { ...what, text: readableTypes(what.text) };
     if (ctx.touchText) text = ctx.touchText(text);   // R21 mtable: "Tap the attacker…" on a phone
     if (ctx.touchText && ctx.phone?.active) { if (typeof why === 'string') why = ctx.touchText(why); if (what && typeof what.text === 'string') what = { ...what, text: ctx.touchText(what.text) }; }   // R31 (6)
     els.prompt.className = 'tw-prompt ' + cls + (what ? ' tw-has-what' : '');
@@ -445,14 +474,16 @@ export function createDecider(ctx) {
       // important is ALWAYS asked: no remembered answer, no rule ever answers it for you
       if (offerVerb(d) || d.important) return false;
       // 0.3.3 (audit): the setting promises graveyard / exile (and library); never a commander going to your hand
-      if (s.commanderHome && /command zone/i.test(d.prompt) && !(d.commanderMove && !/^(Graveyard|Exile)$/.test(String(d.from || '')))) {
+      // 0.3.3 (split A #173, C CO-26): only the real "commander to the command zone?" question ("commanderMove"): any other
+      // question that merely names the command zone (Hellkite Courser: put a commander from there onto the battlefield) is yours
+      if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
         ctx.metrics.autoAnswered++; choose(yes.id, false); ctx.toast('Commander sent to the command zone'); return true;
       }
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
       // the question is about, else its source; an old answer saved without a card name only applies when there is neither
       const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
-      const saved = noRemember(d) ? null : s.remembered[d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt)]
+      const saved = noRemember(d) ? null : s.remembered[rememberKey(d)]
         ?? (who ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
       const o = saved && d.options.find(x => x.label === saved);
       if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); ctx.toast(`Remembered answer: ${o.label}`); return true; }
@@ -471,7 +502,8 @@ export function createDecider(ctx) {
     }
     if (d.kind === 'order' && d.min === d.options.length) {
       // QA4 A2: a saved order matches the same source cards / trigger kinds in any count, not just the exact group
-      const ids = applySavedOrder(s, d);
+      // 0.3.3: never when the wrong order could kill you right now (server "lifeOrder":"lethal"): that one is asked
+      const ids = d.lifeOrder === 'lethal' ? null : applySavedOrder(s, d);
       if (ids && ids.length === d.options.filter(o => !o.button).length) { ctx.metrics.autoAnswered++; keepEndTurn(); choose(ids, false); ctx.toast('Ordered the way you saved'); return true; }
       // QA3 N3 / N6: orders that cannot change anything are answered at once (setting "Auto-order identical triggers")
       // 0.3.3 (audit: two Hero of Bladeholds ordered tokens/cry/tokens/cry, not lethal): "my triggers without choices" is a
@@ -479,7 +511,7 @@ export function createDecider(ctx) {
       const why = (s.autoOrderTriggers ? orderDoesNotMatter(d) : null) || (s.autoOrderMine ? noChoiceOrder(d) : null);
       if (why) {
         ctx.metrics.autoAnswered++; keepEndTurn();
-        choose(d.options.filter(o => !o.button).map(o => o.id), false);
+        choose(gainLifeFirst(d.options.filter(o => !o.button)), false);
         ctx.toast(why);
         return true;
       }
@@ -527,13 +559,19 @@ export function createDecider(ctx) {
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
     // 0.3.3 (hunt batch 2 #23: at 1 life Phyrexian Arena was put ahead of Fountain of Renewal, and you died): the server says
-    // when these triggers' life changes make the order matter: life loss and gain mixed, or a loss that could kill you
-    if (d.lifeOrder) return null;
+    // when a loss among them could kill you before the rest resolves: then it is your call. Gain and loss merely mixed
+    // (Arena and Fountain at 40 life) is ordered for you, the gain first (gainLifeFirst)
+    if (d.lifeOrder === 'lethal') return null;
     // 0.3.3 (audit): "all from one card" is gone: Hero of Bladehold's battle cry and tokens come from one card and their
     // order decides the damage (srcs stays for the identical-text case above)
     void srcs;
     const harmless = t => /\b(gains?|loses?|draws?)\b/.test(t) && /\b(life|cards?)\b/.test(t)
       && !/\b(sacrific\w*|destroy\w*|exile\w*|counter\w*|return\w*|search\w*|create\w*|copy|copies|tap|untap|discard\w*|mill\w*|shuffle\w*|attach\w*|damage|choose|chooses|if you do|instead|reveal\w*|put\w*|token|target (creature|permanent|artifact|enchantment|land|spell|card))\b/.test(t);
+    // 0.3.3: Zndrsplt and Okaun (twelve of each after a lucky flip): cards drawn and one card doubling its own power, over and
+    // over: the doublings are all the same one, and nothing drawn changes them
+    const pumps = [...new Set(items.map(text).filter(t => !harmless(t)))];
+    const selfPump = t => !/\b(?:target|choose|each|other|may)\b/.test(t) && /\bdouble\b[^.]*\bpower and toughness until end of turn\.?$/.test(t);
+    if (pumps.length === 1 && selfPump(pumps[0])) return `Ordered ${items.length} triggers for you (order can't matter)`;
     if (items.every(o => harmless(text(o)))) return `Ordered ${items.length} life/draw triggers for you (order can't matter)`;
     return null;
   }
@@ -680,7 +718,7 @@ export function createDecider(ctx) {
     } else if (!passing && et.dataset.stopTxt != null) {
       et.textContent = et.dataset.stopTxt; et.title = et.dataset.stopTitle || ''; delete et.dataset.stopTxt; delete et.dataset.stopTitle;
     }
-    els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold && !aiActs;   // an armed hold can always be switched off
+    els.hold.disabled = !(d && ['priority', 'attack', 'block'].includes(d.kind)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     // 0.3.3 (combos audit #6): also when the same opponent trigger stopped you again (a drain loop: one item at a time)
     els.resolveAll.hidden = !(d && d.kind === 'priority' && ((st?.stack?.length || 0) >= 2 || (d.repeatStop >= 2 && st?.stack?.length)));
@@ -787,7 +825,7 @@ export function createDecider(ctx) {
     primary(label, pass ? () => choose(pass.id) : null);
     if (label === 'End turn') els.endTurn.style.visibility = 'hidden';   // R15 table-polish (N6): one "End turn" button, not two (E still works)
     const why = capFirst(d.stop || '');
-    const can = playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
+    const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
     setPrompt(why, `${can}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here
@@ -866,6 +904,7 @@ export function createDecider(ctx) {
         if (!real.length) { const why = whyNot(id); if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); } return; }
         // #17 / N11: a card Forge thinks you cannot pay for does not open a dead payment screen on a misclick:
         // the first click says why, a second click within 4 s tries anyway (Forge's check can be wrong)
+        if (real.every(o => o.affordable === false) && unaffArmed && unaffArmed.id === id && tooSoon(unaffArmed.at)) return;
         if (real.every(o => o.affordable === false) && !(unaffArmed && unaffArmed.id === id && performance.now() - unaffArmed.at < 4000)) {
           unaffArmed = { id, at: performance.now() };
           ctx.anim.shake(cardEl(id), 0.4);
@@ -880,12 +919,14 @@ export function createDecider(ctx) {
         // R17 mana (owner: "a click taps the mana and a click untaps it"): a source you tapped for THIS payment, clicked
         // again, untaps and its mana comes off the cost (server option "untap":true). A pile: the card itself first.
         const self = opts.find(x => x.untap && x.card?.id === id);
+        // 0.3.3 (split B #48): a double-click tapped the land and untapped it again: the second click is not a change of mind
+        if (self && lastTap && lastTap.id === id && performance.now() - lastTap.at < 400) return;
         if (self) { choose(self.id); return; }
         // a pile: tap the hidden members first, so the card you see stays where it is (QA #21)
         // soak B6: sources that can't pay anything still owed ("useless") are not tapped: their mana would only float
         const taps = opts.filter(x => !x.untap && !x.useless);
         const o = taps.find(x => x.card?.id !== id) || taps[0] || opts.find(x => x.untap);
-        if (o) { choose(o.id); return; }
+        if (o) { if (!o.untap) lastTap = { id: o.card?.id, at: performance.now() }; choose(o.id); return; }
         const idle = opts.find(x => x.useless);
         if (idle) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(`${ctx.findCard(id)?.name || 'That'}: ${idle.hint || "its mana can't pay anything still owed"}`); return; }
         // tapped for this payment but not reversible (a sacrificed Treasure, life paid...): say why
@@ -933,7 +974,7 @@ export function createDecider(ctx) {
     // 0.3.3 (table audit): a pile of 20 identical Clues listed 20 identical "Activate" rows: one row per distinct action
     const seen = new Set();
     opts = opts.filter(o => {
-      const k = [o.kindOf, o.ability, o.altCost, o.altCostText, o.face, o.affordable, o.mana ? 1 : 0, o.card?.name].join('\u0001');
+      const k = [o.kindOf, o.ability, o.altCost, o.altCostText, o.face, o.cost, o.affordable, o.mana ? 1 : 0, o.card?.name].join('\u0001');
       if (seen.has(k)) return false;
       seen.add(k); return true;
     });
@@ -943,7 +984,7 @@ export function createDecider(ctx) {
       // alternative cost (o.altCost / o.altCostText: Overload, Evoke, Force of Will's "instead pay"); both read "Cast" before
       const spaced = t => String(t).replace(/([a-z])([A-Z])/g, '$1 $2');
       // R15 live-practice: Force of Will's cost text is Forge's "Pay 1 life, Exile a Card.Blue+Other card from your hand"
-      const costWords = t => String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`);
+      const costWords = t => cleanForge(String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`));   // 0.3.3: web-slinging's "Return a Creature.tapped you control" in words
       const alt = o.kindOf === 'spell' ? (o.altCostText ? `instead pay ${costWords(o.altCostText)}` : o.altCost ? spaced(o.altCost) : '') : '';
       const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : 'Activate';
       // two ways to play the same card (pathways, adventures, split cards): say which face
@@ -1008,7 +1049,8 @@ export function createDecider(ctx) {
       d._rtLine = nl > 0 ? p.slice(0, nl).trim() : p.trim();
       if (nl > 0) d.prompt = p.slice(nl + 1);
     }
-    const targets = [];
+    const targets = [], placed = new Set();
+    ctx.splitPiles(d.options.filter(o => o.card && !o.button).map(o => o.card.id), (targetSession && (targetSession.srcCard == null || d.source?.id == null || targetSession.srcCard === d.source.id) ? targetSession.picked : []).map(t => Number(t?.dataset?.cid)).filter(Number.isFinite));
     for (const o of d.options) {
       let e = null;
       // R3: an item on the stack (Counterspell): "stackId" names it in state.stack; its "card" is only the
@@ -1016,14 +1058,19 @@ export function createDecider(ctx) {
       if (o.stackId != null && ctx.stackEl(o.stackId)) {
         e = ctx.stackEl(o.stackId);
         mark(e.closest('.tw-sitem'), 'tw-stack-target');
-      } else if (o.card) { ctx.expandFor(o.card.id); e = cardEl(o.card.id); }
+      } else if (o.card) e = cardEl(o.card.id);
       else if (o.player) e = playerEl(o.player);
       // R26 targeting: an opponent whose board is not shown is reached through their tab, and during a target question a tab
       // only opens that board (table.js onTab): it is not marked as a target. Tab / Space can still pick that player.
       // R29 phone: there the chip IS the player (ctx.playerAnchor): it is marked and one tap on it picks them
       const p2 = !!ctx.phone?.active;
       const inTab = !p2 && !!e?.closest?.('.tw-otab');
-      if (e) { if (!inTab) mark(e, 'tw-choosable'); optOf.set(e, o.id); targets.push(e); }
+      if (e) {
+        placed.add(o.id);
+        const again = optOf.has(e) && targets.includes(e);   // another card of the same pile: its first card is the one a click picks
+        if (!again) { if (!inTab) mark(e, 'tw-choosable'); targets.push(e); }
+        if (!again || o.card && Number(e.dataset.cid) === o.card.id) optOf.set(e, o.id);
+      }
       if (o.player) { const p = panelOf(o.player); if (p && (p2 || !p.classList.contains('tw-otab'))) mark(p, 'tw-targetable'); }
     }
     const ok = d.options.find(o => o.button === 'ok');
@@ -1031,7 +1078,7 @@ export function createDecider(ctx) {
     const onStack = d.options.some(o => o.stackId != null && ctx.stackEl(o.stackId));
     // R8 (owner): cards the table does not show (graveyard, exile, library, someone's hand, command zone) are chosen
     // in a card gallery with full, readable images; cards on the battlefield keep the click-on-the-table arrow
-    const off = d.options.filter(o => o.card && !o.button && !targets.some(t => optOf.get(t) === o.id));
+    const off = d.options.filter(o => o.card && !o.button && !placed.has(o.id));
     if (targetSession && d.source?.id != null && targetSession.srcCard != null && targetSession.srcCard !== d.source.id) targetSession = null;   // another spell
     // R26 loops (owner: "Chosen: Ashling, Ashling, Ashling, …"): the server's "chain" counts stack resolutions, so the next
     // trigger of the same card (Vito, once per drain) starts its own question instead of adding to the last one's picks
@@ -1128,7 +1175,7 @@ export function createDecider(ctx) {
     const skipSlot = ok && d._okMeans !== 'done';
     if (skipSlot) dyn(d._okMeans === 'none' ? 'None: no targets' : 'Skip this one (no target)', () => { targetSession?.names.push('(none)'); choose(ok.id); }, 'tw-btn-skip').title = d._okMeans === 'none' ? 'Choose no targets and go on' : 'Choose no target for this part and go on';
     const basePrimary = () => {
-      if (ok && !skipSlot) primary(d._doneN ? `Done: ${d._doneN} chosen` : 'Done: no more targets', () => choose(ok.id));   // R15 table-prompts (was "Done (OK)")
+      if (ok && !skipSlot) primary(d._doneN ? `Done (${d._doneN})` : 'Done: no more targets', () => choose(ok.id));   // R15 table-prompts (was "Done (OK)")
       else if (off.length && !targets.length) primary('Choose a card above', null, { quiet: true });
       else primary('Click a target', null, { quiet: true });
     };
@@ -1224,7 +1271,7 @@ export function createDecider(ctx) {
     if (dropped) {
       ctx.dropTarget = null;
       const t = targets.find(x => { const o = d.options.find(o => o.id === optOf.get(x)); return dropped.player ? o?.player === dropped.player && !o.card : o?.card?.id === dropped.id; });   // R31 (B1): or a player
-      if (t) { pickTarget(t); return; }
+      if (t) { pickTarget(t, true); return; }
     }
     autoPickSingle(d, targets, ok);
   }
@@ -1240,10 +1287,13 @@ export function createDecider(ctx) {
   }
   let targetSrcEl = null;
   /** R8: pick a target element: the arrow settles on it at once, then the answer goes out. */
-  function pickTarget(t) {
+  function pickTarget(t, dropped = false) {
     const d = ctx.decision;
     if (!d || d.kind !== 'target' || !optOf.has(t)) return;
     const o = d.options.find(x => x.id === optOf.get(t));
+    // 0.3.3 (split B #47): a double-click on a pinger: its second click landed on the target question it had just opened and
+    // the pinger shot itself. The source itself can be picked once the question has been there for a moment
+    if (o?.card && !dropped && (o.card.id === d.source?.id || o.card.id === ctx.lastSource) && ctx.decisionAt && performance.now() - ctx.decisionAt < 400) return;
     // 2026-12-18 (QA: dividing damage, the same player clicked again and again read "Done: 128 chosen" beside "1 more
     // allowed"): Forge takes a click on a target its prompt already lists under "Targeted:" as taking that target back,
     // so the count and the Chosen chip drop it instead of adding it again
@@ -1345,17 +1395,18 @@ export function createDecider(ctx) {
     ctx.send({ type: 'settings', smartStops: { loopStop: true } });
     ctx.toast('Stopping the loop…');
   }
-  function startLoop(d, mode, order) {
+  function startLoop(d, mode, order, times = 10) {
     const lo = d.loopOffer;
     if (!lo || ctx.decision !== d) return;
     let id = lo.answer;
     if (lo.players && order && order.length) id = d.options.find(o => o.player === order[0] && !o.button)?.id ?? -1;
     if (id == null || id < 0) return;
-    const loop = mode === 'count' ? { mode, n: 10 } : mode === 'untilOut' ? { mode, order: [...order] } : { mode };
+    const loop = mode === 'count' ? { mode, n: times } : mode === 'untilOut' ? { mode, order: [...order] } : { mode };
     loopPick = null;
-    loopRun = { source: lo.source, mode, done: 1, limit: mode === 'count' ? 10 : lo.cap, target: lo.players ? order?.[0] : null };
+    loopRun = { source: lo.source, mode, done: 1, limit: mode === 'count' ? times : lo.cap, target: lo.players ? order?.[0] : null };
     reply({ choose: [id], loop });
   }
+  let lastLoopN = 10, loopDraft = null;   // the number in the trigger loop's box; what is being typed (a redraw keeps it)
   function renderLoopOffer(d) {
     const lo = d.loopOffer;
     if (!lo || loopHide === offerKey(d) || (ctx.isOut && ctx.isOut())) return;
@@ -1377,7 +1428,23 @@ export function createDecider(ctx) {
     } else {
       add(`Repeat “${esc(shortLabel(lo.answerLabel || ''))}”`, () => startLoop(d, 'same'), 'tw-loop-go', 'The same answer every time, until something changes');
     }
-    add('Repeat 10×', () => startLoop(d, 'count', ps ? [ps[0]] : null), 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} 10 times, then ask again`);
+    // 0.3.3 (split A #131): a number to type, as in the combo offer (it was always 10)
+    const cap = Number(lo.cap) || 500, n = el('input', 'tw-cycle-n');
+    const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
+    n.type = 'number'; n.min = '1'; n.max = String(cap); n.step = '1'; n.value = loopDraft ?? String(lastLoopN);
+    n.setAttribute('aria-label', 'How many times');
+    n.addEventListener('input', () => { loopDraft = n.value; });
+    for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) n.addEventListener(ev, e => e.stopPropagation());
+    const go = () => {
+      const v = Math.floor(Number(n.value));
+      if (!(v >= 1)) { ctx.toast('Type how many times (1 or more).'); n.focus(); return; }
+      lastLoopN = Math.min(cap, v); loopDraft = null;
+      startLoop(d, 'count', ps ? [ps[0]] : null, lastLoopN);
+    };
+    n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    box.append(n);
+    if (typing) setTimeout(() => { try { n.focus(); } catch { /* gone */ } }, 0);
+    add('times', go, 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} this many times, then ask again`);
     add('Keep choosing', () => { loopHide = offerKey(d); render(); }, 'tw-loop-no', 'Answer each one yourself (not asked again for this loop)');
     (els.optrow || els.dyn).append(box);
   }
@@ -1489,9 +1556,9 @@ export function createDecider(ctx) {
     const showAll = srcShowAll === d.seq;
     const anyLikely = opts.some(o => (o.rank ?? 3) <= 2 && onTableCard(o.card.id));
     const lit = o => showAll || !anyLikely || (o.rank ?? 3) <= 2;
+    ctx.splitPiles(opts.filter(lit).map(o => o.card.id));   // a lit card in a pile stands apart from the unlit ones
     const elOf = o => {
       if (o.stackId != null && ctx.stackEl(o.stackId)) return ctx.stackEl(o.stackId);
-      if (lit(o)) ctx.expandFor(o.card.id);   // a lit card in a pile gets its own place
       return cardEl(o.card.id);
     };
     const placed = opts.map(o => ({ o, e: elOf(o), r: o.rank ?? 3 }));
@@ -1674,7 +1741,14 @@ export function createDecider(ctx) {
       if (p) mark(p, x === defender ? 'tw-defender' : 'tw-targetable');
       else { const pw = defenderCard(d, x); if (pw) mark(pw, x === defender ? 'tw-defender' : 'tw-targetable'); }
     }
-    // quick buttons per defender
+    // quick buttons per defender. 0.3.3: a planeswalker or battle by its short name, and whose it is when several can be attacked
+    const foes = defs.filter(x => ctx.player(x)).length;
+    const defShort = x => {
+      if (ctx.player(x)) return x;
+      const pw = defenderCard(d, x), id = pw ? Number(pw.dataset.cid) : null, own = id != null ? ctx.controllerOf(id) : null;
+      const base = String(x).replace(/\s*\([^()]*\)\s*$/, '').split(', ')[0];
+      return foes > 1 && own ? `${base} (${own})` : defs.some(y => y !== x && !ctx.player(y) && y.split(', ')[0] === base) ? x : base;
+    };
     // R18 finish: how many attack each player now: a small red count on its button (at 720p it replaces the summary chips,
     // and with 3+ players the button reads "→ Name", so the dock fits without clipping its title)
     const atkTo = new Map();
@@ -1682,7 +1756,7 @@ export function createDecider(ctx) {
     for (const x of defs) {
       // R18 attack: every creature that can attack x does; a must-attack creature that can't (goaded by x) goes to a legal player
       const n = [...ids].filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
-      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(x)}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
+      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(defShort(x))}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
         atk.clear();
         for (const id of ids) {
           const o = d.options.find(o => o.card.id === id && o.defender === x);
@@ -1739,6 +1813,7 @@ export function createDecider(ctx) {
     if (refused) els.prompt.title = 'Forge refused the last attack declaration: ' + refused.trim();
     primary(atk.size ? `Attack (${atk.size})` : 'No attacks', () => {
       // R15 table-prompts: leaving a must-attack creature home is refused by Forge: say so first (a second press sends anyway)
+      if (mustLeft.length && mustArm && mustArm.seq === d.seq && tooSoon(mustArm.at)) return;
       if (mustLeft.length && !(mustArm && mustArm.seq === d.seq && performance.now() - mustArm.at < 4000)) {
         mustArm = { seq: d.seq, at: performance.now() };
         const n = [...new Set(mustLeft.map(id => d.options.find(o => o.card.id === id).card.name))].join(', ');
@@ -1899,6 +1974,7 @@ export function createDecider(ctx) {
     // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12 and dead): the server says what each hit comes to
     // after doublers and prevention ("hits": [assigned, shown, sure]); where it can't tell, the plain amount is shown and only
     // the sure part can be called lethal
+    const blockOpt = (bid, aid) => d.options.find(o => o.card.id === bid && o.attacker.id === aid) || null;
     let unblocked = 0, trample = 0, poison = 0, sureLife = 0, surePoison = 0;
     const hitOf = (c, n) => {
       if (n <= 0) return [0, 0];
@@ -1916,17 +1992,14 @@ export function createDecider(ctx) {
       const infect = kw.includes('infect');
       const toxic = kw.reduce((n, k) => { const m = /^toxic\D*(\d+)/.exec(k); return m ? n + Number(m[1]) : n; }, 0);
       const bl = blockersOf.get(c.id);
-      let assigned;   // the damage assigned to you in each combat damage step
+      let assigned, sureOf = null;   // the damage assigned to you in each combat damage step
       if (!bl) assigned = twice ? [power, power] : [power];
       else {
         if (!kw.includes('trample')) continue;
-        const deathtouch = kw.includes('deathtouch');
-        const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
-        // the blockers must be assigned lethal damage once in all, over both hits (a 3/3 double strike trample into a 0/5
-        // deals 0 then 1, not 3)
-        assigned = twice ? [Math.max(0, power - soak), Math.min(power, 2 * power - soak)] : [power - soak];
+        const t = trampleSteps(card, power, bl.map(id => ctx.findCard(id)), bl.map(id => blockOpt(id, c.id)));
+        assigned = t.shown; sureOf = t.sure;
       }
-      const hits = assigned.map(n => hitOf(c, n));
+      const hits = assigned.map((n, i) => sureOf ? [hitOf(c, n)[0], hitOf(c, sureOf[i])[1]] : hitOf(c, n));
       const dealt = hits.reduce((n, h) => n + h[0], 0), sure = hits.reduce((n, h) => n + h[1], 0);
       if (dealt <= 0) continue;
       if (infect) { poison += dealt; surePoison += sure; }
@@ -1940,12 +2013,13 @@ export function createDecider(ctx) {
       const before = ((me.commanderDamage || []).find(x => x.id === id) || {}).damage || 0;
       if (before + dmg >= 21) cmdLethal = { name: ctx.findCard(id)?.name || 'a commander', total: before + dmg };
     }
-    const poisonLethal = surePoison > 0 && (me?.poison || 0) + surePoison >= 10;
+    const poisonMax = ctx.poisonMax();   // 0.3.3: 15 for a team
+    const poisonLethal = surePoison > 0 && (me?.poison || 0) + surePoison >= poisonMax;
     const lethal = !!me && ((sureLife > 0 && sureLife >= me.life && !me.cantLoseLife) || poisonLethal || !!cmdLethal);
     if (incoming > 0 || poison > 0) {
       const parts = [];
       if (incoming > 0) parts.push(`${incoming} damage to you${trample ? ` (${trample} trample)` : ''}`);
-      if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of 10)`);
+      if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of ${poisonMax})`);
       if (cmdLethal) parts.push(`${cmdLethal.total} commander damage from ${esc(cmdLethal.name)}`);
       chip(`${icon(lethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
     }
@@ -1957,46 +2031,9 @@ export function createDecider(ctx) {
     };
     const attackerPool = [...new Map(d.options.map(o => [o.attacker.id, o.attacker])).values()];
     const blockerPool = [...new Map(d.options.map(o => [o.card.id, o.card])).values()];
-    // N15: who dies in each block (simple maths from the board: power vs toughness left, deathtouch). 0.3.3 (combat audit #7):
-    // first strike and double strike in two damage steps: a creature killed by first-strike damage deals no regular damage
-    // (Hill Giant blocking a 3/3 first striker: only the Giant dies). Damage in one step is simultaneous.
-    const kwOf = c => (c?.keywords || []).map(k => String(k).toLowerCase());
-    const left = c => Math.max(0, (c?.toughness ?? 0) - (c?.damage || 0));
-    const strikesFirst = c => { const k = kwOf(c); return k.includes('first strike') || k.includes('double strike'); };
-    const strikesRegular = c => { const k = kwOf(c); return !k.includes('first strike') || k.includes('double strike'); };
-    const dies = new Set();
-    for (const [aid, bl] of blockersOf) {
-      const a = ctx.findCard(aid); if (!a) continue;
-      const aPow = Math.max(0, a.power ?? 0), aDt = kwOf(a).includes('deathtouch'), aInd = kwOf(a).includes('indestructible');
-      const bLeft = new Map(bl.map(bid => [bid, left(ctx.findCard(bid))]));
-      let aTaken = 0, aDt2 = false, aDead = false;
-      const step = first => {
-        const deadBefore = new Set(dies);
-        const aHits = !aDead && (first ? strikesFirst(a) : strikesRegular(a));
-        // the blockers alive at the start of the step deal their damage (simultaneously with the attacker's)
-        for (const bid of bl) {
-          const b = ctx.findCard(bid); if (!b || deadBefore.has(bid)) continue;
-          if (!(first ? strikesFirst(b) : strikesRegular(b))) continue;
-          const pw = Math.max(0, b.power ?? 0);
-          aTaken += pw;
-          if (pw > 0 && kwOf(b).includes('deathtouch')) aDt2 = true;
-        }
-        if (aHits) {
-          let rest = aPow;                                     // the attacker's damage goes to its blockers in order
-          for (const bid of bl) {
-            const b = ctx.findCard(bid); if (!b || deadBefore.has(bid) || rest <= 0) continue;
-            if (kwOf(b).includes('indestructible')) continue;
-            const need = aDt ? 1 : bLeft.get(bid);
-            if (rest >= need) { dies.add(bid); rest -= need; } else { bLeft.set(bid, bLeft.get(bid) - rest); rest = 0; }
-          }
-        }
-        if (!aInd && ((aTaken >= left(a) && aTaken > 0) || aDt2)) aDead = true;
-      };
-      const anyFirst = strikesFirst(a) || bl.some(bid => strikesFirst(ctx.findCard(bid)));
-      if (anyFirst) step(true);
-      step(false);
-      if (aDead) dies.add(aid);
-    }
+    // N15: who dies in each block (combatmath.js): power against toughness left, first and double strike, deathtouch, and what
+    // the server says a doubler or prevention makes of the damage (hitBlocker / hitAttacker)
+    const dies = whoDies(blockersOf, ctx.findCard, blockOpt);
     for (const id of dies) { const e = cardEl(id); if (e) mark(e, 'tw-willdie'); }
     // R18 attack: blockers from one stack on the same attacker share a chip ("Slug Token ×3 → Craw Wurm ☠ all 3 die")
     const shown = new Set();
@@ -2044,6 +2081,7 @@ export function createDecider(ctx) {
     }
     primary(blockCount() ? `Block (${blockCount()})` : 'No blocks', () => {
       // R15 table-prompts2: leaving a must-block creature out is refused by Forge: say so first (a second press sends anyway)
+      if (mustBLeft.length && mustBArm && mustBArm.seq === d.seq && tooSoon(mustBArm.at)) return;
       if (mustBLeft.length && !(mustBArm && mustBArm.seq === d.seq && performance.now() - mustBArm.at < 4000)) {
         mustBArm = { seq: d.seq, at: performance.now() };
         const n = [...new Set(mustBLeft.map(id => d.options.find(o => o.card.id === id).card.name))].join(', ');
@@ -2052,8 +2090,9 @@ export function createDecider(ctx) {
         return;
       }
       mustBArm = null;
-      if (lethal && !confirmLethal) { confirmLethal = true; ctx.toast('That damage is lethal. Press again to take it.'); return; }
-      confirmLethal = false;
+      if (lethal && confirmLethal && tooSoon(confirmLethal)) return;
+      if (lethal && !confirmLethal) { confirmLethal = performance.now(); ctx.toast('That damage is lethal. Press again to take it.'); return; }
+      confirmLethal = 0;
       choose([...blocks.values(), ...extraIds()]);
     });
   }
@@ -2070,13 +2109,17 @@ export function createDecider(ctx) {
       const inBlk = [...blocks.keys()].filter(id => stack.includes(id));
       if (isMinus(ev)) {
         const on = id => blockFocus == null || attackersOf(d, id).some(a => focusPile.includes(a));
-        const back = [...inBlk].reverse().find(on) ?? inBlk[inBlk.length - 1];
-        if (back != null) blocks.delete(back);
+        const most = [...inBlk].reverse().sort((a, b) => attackersOf(d, b).length - attackersOf(d, a).length);   // a second block goes before anyone's only one
+        const back = most.find(on) ?? most[0];
+        if (back != null) takeBackBlock(d, back, focusPile);
         return render();
       }
       const free = stack.filter(id => !blocks.has(id));
-      if (!free.length) return stackFull(cardEl(cardId), stack.length, 'blocking');
-      cardId = free[0];
+      // 0.3.3 (split A #38): every member blocks once, but Palace Guards (tokens under Brave the Sands) may block more
+      const room = free.length ? [] : roomToBlock(d, stack, focusPile);
+      if (!free.length && !room.length) return stackFull(cardEl(cardId), stack.length, 'blocking');
+      if (!free.length && blockFocus == null) return aimBlock(room[0]);
+      cardId = free.length ? free[0] : room[0];
     }
     const cands = d.options.filter(o => o.card.id === cardId);
     if (!cands.length) {
@@ -2085,6 +2128,7 @@ export function createDecider(ctx) {
       const attacking = (ctx.state.combat || []).some(x => x.id === cardId);
       if (attacking) ctx.toast(`None of your creatures can block ${c?.name || 'that attacker'}.`);
       else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast(`${c.name} can't block right now.`);
+      else if (c) ctx.toast(`${c.name || 'It'} isn't attacking.`);   // 0.3.3
       return;
     }
     // 0.3.3 (hunt batch 1 #8): a creature that may block several takes the next one of the pile first; when it can't, it is taken back
@@ -2101,6 +2145,14 @@ export function createDecider(ctx) {
     if (addExtraBlock(d, cardId, o.id)) return render();   // 0.3.3: a multi-blocker blocks one more
     blocks.set(cardId, o.id);
     render();
+  }
+  /** The members of a stack that already block but may block one more (of the picked attackers, when any is picked). */
+  function roomToBlock(d, stack, focusPile) {
+    return stack.filter(id => {
+      const on = attackersOf(d, id);
+      return on.length && on.length < blocksMax(d, id)
+        && d.options.some(o => o.card.id === id && !on.includes(o.attacker.id) && (blockFocus == null || focusPile.includes(o.attacker.id)));
+    });
   }
   /** Arrow from a blocker to the attacker it should block (click or drag). */
   function aimBlock(blockerId, onDone) {
@@ -2126,7 +2178,8 @@ export function createDecider(ctx) {
     if (d && d.kind === 'attack' && ctx.phone?.active && d.options.some(o => o.card?.id === cardId)) return 'attack';
     if (!d || d.kind !== 'block' || !d.options.some(o => o.card.id === cardId)) return false;
     const free = stackOf(cardId).filter(id => !blocks.has(id) && d.options.some(o => o.card.id === id));   // R18 attack: a stack: the next free one
-    aimBlock(free.length && stackOf(cardId).length > 1 ? free[0] : cardId);
+    const pile = stackOf(cardId);
+    aimBlock(pile.length > 1 ? free[0] ?? roomToBlock(d, pile, [])[0] ?? cardId : cardId);   // 0.3.3 (split A #38)
     return 'block';
   }
   /** R2-20: what dragging this hand card onto the battlefield can do (no mana abilities). */
@@ -2153,7 +2206,7 @@ export function createDecider(ctx) {
   // ---------------------------------------------------------------- manual mana payment
   /** R15 table-prompts2: what a pay-or-else question asks you to pay ("{1}"), and a key for "the same question" across the
    *  payMana decisions Forge sends while you tap lands one by one. */
-  const payCost = d => (/\bpay\s+((?:\{[^}]+\})+)/i.exec(d.prompt || '') || /Pay Mana Cost:\s*((?:\{[^}]+\})+)/i.exec(d.prompt || '') || [])[1] || '';
+  const payCost = d => joinGeneric((/\bpay\s+((?:\{[^}]+\})+)/i.exec(d.prompt || '') || /Pay Mana Cost:\s*((?:\{[^}]+\})+)/i.exec(d.prompt || '') || [])[1] || '');
   /** R17 mana: the cost first ("Pay {W/U} for Mystic Gate"): Forge's "Mystic Gate - {W/U}, {T}: Add {W}{W}, {W}{U}, or
    *  {U}{U}. Pay Mana Cost: {W/U}" put it last, where a short dock cut it off. The whole prompt stays in the tooltip. */
   function payText(d) {
@@ -2164,7 +2217,7 @@ export function createDecider(ctx) {
     if (!m || !name || name.length > 80) return p;
     const x = /\(X=(\d+)\)/.exec(m[1]);
     const rest = m[3].replace(/\s+/g, ' ').trim();
-    return `Pay ${m[2].trim()} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
+    return `Pay ${joinGeneric(m[2].trim())} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
   }
   const payAskKey = d => [d.unless ? 1 : 0, d.payFor || '', d.unlessCard || '', d.source?.id ?? d.source?.name ?? ''].join('|');
   function renderPay(d) {
@@ -2355,7 +2408,7 @@ export function createDecider(ctx) {
   function reset() {
     atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
-    pending = {}; bottomPlan = null; confirmLethal = false; queued = null; cancelAutoPick();
+    pending = {}; bottomPlan = null; confirmLethal = 0; lastTap = null; queued = null; cancelAutoPick();
     loopPick = null; loopHide = null; loopRun = null; loopAfter = null;   // R26 loops
     cycleHide = null; cycleDraft = null;   // 0.3.3: combo repeat
     ctx.bottomed = null; ctx.mullAfterBottom = null; ctx.freeMull = false;

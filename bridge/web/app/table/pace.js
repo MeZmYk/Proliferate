@@ -67,7 +67,7 @@ export function createPace(ctx, { root, signal, send, anim, watch, isRemote, toa
     if (!PRESET[v]) return;
     if (watching()) watch.setSpeed(v);
     else { ctx.settings.stops.oppPace = PRESET[v].pace; ctx.saveSettings(); }   // R8: sent in smartStops (opponent pace)
-    anim.setSpeed(PRESET[v].anim);
+    if (anim.speed !== 0) anim.setSpeed(PRESET[v].anim);   // 0.3.3: "Instant" animations (settings) stay instant
     draw(); onChange?.();
     toast(`Speed: ${LABEL[v]}`, '', 1400);
   }

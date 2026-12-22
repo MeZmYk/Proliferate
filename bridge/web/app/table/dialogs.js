@@ -2,8 +2,8 @@
 // One consistent frame: title, prompt, cards or options, a footer with the buttons. Ordering works by
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
-import { el, esc, icon, shortLabel, promptKey, isLand, cleanForge, saveOrder, offerVerb, manaPips } from './util.js';
-import { capFirst, noRemember, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
+import { el, esc, icon, shortLabel, isLand, cleanForge, saveOrder, offerVerb, manaPips, richText, promptKey } from './util.js';
+import { capFirst, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
 const TITLES = {
   mulligan: 'Keep this hand?', mulliganBottom: 'Put cards on the bottom', confirm: 'Question', order: 'Put these in order',
@@ -45,6 +45,11 @@ function dontLabel(d) {
   return verb ? `Don't ${verb}` : "Don't";
 }
 
+// 0.3.3: Forge asks "Exert Attackers? (first = Exerted)" as an order question: it is "which ones", the order means nothing
+const isExert = d => d.kind === 'order' && /^\s*(exert|enlist) attackers\?/i.test(String(d.prompt || ''));
+const exertWord = d => /^\s*enlist/i.test(String(d.prompt || '')) ? 'enlist' : 'exert';
+const isCompanionAsk = d => /^\s*choose a companion\b/i.test(String(d.prompt || ''));
+
 /** R2-22: a title that says what the question is about ("Discard", "Sacrifice") instead of "Select". */
 function titleFor(d) {
   let p = String(d.prompt || '');
@@ -55,6 +60,9 @@ function titleFor(d) {
   if (d.reveal) return 'Revealed cards';            // QA3 N7: it is a reveal, not "looking at a hand" 
   if (Array.isArray(d.piles) && d.piles.length === 2) return 'Choose a pile';   // R10
   if (d.kind === 'number' && /\bX\b/.test(p)) return 'Choose X';
+  if (d.chapter) return 'Which chapter do you start on?';   // 0.3.3: read ahead (util.js tidyDecision)
+  if (isExert(d)) return exertWord(d) === 'enlist' ? 'Enlist with any attackers?' : 'Exert any attackers?';
+  if (isCompanionAsk(d)) return 'Choose your companion';
   if (d.kind === 'libraryBottom' && d.options.filter(o => !o.button).length === 1 && (d.min || 0) === 0) return /scry/i.test(p) || /top or bottom/i.test(p) ? 'Scry 1' : 'Top or bottom?';
   if (/who would you like to start|who goes first|play first/i.test(p)) return 'Who goes first?';
   if (/play or draw/i.test(p)) return 'Play or draw?';   // R15 live-practice: the coin toss (no longer a card offer)
@@ -175,12 +183,14 @@ export function createDialogs(ctx) {
     const md = !(over && 'src' in over) && manaDivider(d);
     if (md) return d.source && d.source.name && d.source.id !== md.id ? `<div class="tw-dlg-what">Paying for ${esc(d.source.name)}</div>` : '';
     const t = String(d.abilityText || '').replace(/\s+/g, ' ').trim();
-    if (!t || (over && 'src' in over) || !['target', 'select', 'choose', 'number', 'divide'].includes(d.kind)) return '';
+    // 0.3.3 (split B #65): "Use this triggered ability?" says nothing when the card has two: its text goes above the question
+    const bareTrigger = d.kind === 'confirm' && /\b(?:triggered|optional) ability\b/i.test(d.prompt || '');
+    if (!t || (over && 'src' in over) || !(bareTrigger || ['target', 'select', 'choose', 'number', 'divide'].includes(d.kind))) return '';
     if (d.kind === 'choose' && (/\bmodes?\b/i.test(d.prompt || '') || /^choose (?:one|two|three|four|one or more|one or both|any number)\b|\u2022/i.test(t))) return '';
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (norm(d.prompt).includes(norm(t))) return '';
     // (the window's header tile and name line already say which card)
-    return `<div class="tw-dlg-what" title="${esc(d.abilityTrigger || t)}">${esc(capFirst(t))}</div>`;
+    return `<div class="tw-dlg-what" title="${esc(d.abilityTrigger || t)}">${richText(capFirst(t))}</div>`;
   }
   function frame(d, title, over) {
     const src = over && 'src' in over ? over.src : sourceCard(d);   // R14 table: the card-offer dialog names its own source
@@ -190,7 +200,7 @@ export function createDialogs(ctx) {
     const named = src && String(src.name || '').length > 2 && (String(ptext || '') + ' ' + what.replace(/<[^>]*>/g, ' ')).toLowerCase().includes(String(src.name).toLowerCase());
     modal.innerHTML = `<div class="tw-dlg" role="dialog" aria-modal="false" aria-label="${esc(title)}">
       <header><h2>${esc(capFirst(title))}</h2><button class="tw-min" title="Look at the battlefield (the question stays open)">${icon('eye')} View battlefield</button></header>
-      <div class="tw-dlg-prompt${src ? ' tw-has-src' : ''}"><div class="tw-dlg-ptext">${what}${esc(capFirst(ptext))}${src && !named ? `<div class="tw-src-name">${esc(src.name)}</div>` : ''}</div>${d.lastError || d._err ? `<div class="tw-err">${icon('warn')} ${esc(capFirst(d.lastError || d._err))}</div>` : ''}</div>
+      <div class="tw-dlg-prompt${src ? ' tw-has-src' : ''}"><div class="tw-dlg-ptext">${what}${richText(capFirst(ptext))}${src && !named ? `<div class="tw-src-name">${esc(src.name)}</div>` : ''}</div>${d.lastError || d._err ? `<div class="tw-err">${icon('warn')} ${esc(capFirst(d.lastError || d._err))}</div>` : ''}</div>
       <div class="tw-dlg-body"></div>
       <footer><div class="tw-dlg-left"></div><span class="tw-keyhint"></span><div class="tw-dlg-right"></div></footer></div>
       <button class="tw-restore" hidden>${icon('eye')} Back to the question: ${esc(capFirst(title))}</button>`;
@@ -234,7 +244,7 @@ export function createDialogs(ctx) {
   const optButton = (d, o, cls, fn) => {
     // R15 table-polish (LO-20): Forge's bare "Cancel" on an "(or: …)" cost is the "don't" answer: name it
     const plainCancel = /^cancel$/i.test(String(o.label || '').trim()) && OR_ELSE.test(cleanForge(d.prompt || ''));
-    const b = button(esc(plainCancel ? dontLabel(d) : capFirst(o.label)), cls, fn);
+    const b = button(esc(plainCancel ? dontLabel(d) : isCompanionAsk(d) && isCancelLike(o) ? 'No companion' : capFirst(o.label)), cls, fn);
     // QA3 N4: any real cancel button (button:"cancel" or a plain "Cancel") answers to Esc; Forge's "Auto" never does
     if (isCancelLike(o) && !/^mulligan/.test(d.kind)) b.dataset.esc = '';   // R15 table-prompts: not "Mine", "Tails"…
     return b;
@@ -431,7 +441,8 @@ export function createDialogs(ctx) {
     // ("Choose", "Question") takes a short one-line prompt ("Choose optional costs", "Do you want to pay 2 life?")
     let over;
     const pt = promptText(d, sourceCard(d)).trim();
-    if (normText(pt) && normText(pt) === normText(title)) over = { prompt: '' };
+    if (isCompanionAsk(d) || d.chapter || isExert(d)) over = { prompt: '', ...(isCompanionAsk(d) ? { src: null } : {}) };   // 0.3.3: the title says it; the companion is the choice itself, not the asking card
+    else if (normText(pt) && normText(pt) === normText(title)) over = { prompt: '' };
     else if (GENERIC_TITLES.has(title) && pt.length >= 3 && pt.length <= 64 && !/\n/.test(pt) && !d.reveal) { title = pt.replace(/[.:]\s*$/, ''); over = { prompt: '' }; }
     // R30b (F5): before the game starts ("Who goes first?", "Play or draw?") the window leaves the top bar uncovered, so its
     // Leave and Concede (on a phone: the strip's menu) still work
@@ -616,7 +627,7 @@ export function createDialogs(ctx) {
       f.body.append(row);
     }
     const lines = [];
-    if (offer.free) lines.push('<b>Cost:</b> free (without paying its mana cost)');
+    if (offer.free) lines.push('<b>Cost:</b> free (without paying its mana cost)' + (/\{X\}/i.test(offer.card?.manaCost || '') ? `<br><b>${manaPips('{X}')} is 0</b> when you cast it this way` : ''));   // 0.3.3 (split C CA-17)
     else if (offer.cost) lines.push(`<b>Cost:</b> ${manaPips(offer.cost)}`);
     if (offer.ifNot) lines.push(`<b>If you don't:</b> ${esc(capFirst(offer.ifNot))}`);
     lines.push((ctx.touchText || String)('<span class="tw-dim">Hover the card to read it · right-click for details</span>'));   // R30b (M11)
@@ -661,8 +672,7 @@ export function createDialogs(ctx) {
     // R15 live-practice: a question about a card other than its source (the server's "card": surveil 1's top card) shows it
     else if (d.card && d.card.name && d.card.name !== '(hidden)' && d.source && d.card.id !== d.source.id) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(d.card)); row.append(t); f.body.append(row); }
     // remembered answers are per card when the question names one (paying life for one land is not a rule for all)
-    const memWho = (d.card && d.card.name) || (d.source && d.source.name) || '';   // 0.3.3: per card, else per source (decide.js)
-    const memKey = d.kind + ':' + (memWho ? memWho + ':' : '') + promptKey(d.prompt);
+    const memKey = rememberKey(d);   // 0.3.3: per card, else per source, and per ability (decide.js)
     // R14 table (trap sweep, same class as the Chandra report): a plain Yes / No about an optional action ("Use the
     // optional ability of Sunspeaker? (pay {1})", "Do you want to pay {2}?", "Use triggered ability?") had Yes as the
     // default, so a Space pressed to pass priority said Yes (and paid). It now has NO default: click, or Y / N.
@@ -1035,7 +1045,7 @@ export function createDialogs(ctx) {
         continue;
       }
       const b = optButton(d, o, o.button === 'ok' && !targetList ? 'tw-primary' : '', () => {
-        if (o.button === 'ok' && !instant && total() > 0) return submit();
+        if (o.button === 'ok' && !instant && total() > 0 && d.kind !== 'convoke') return submit();   // 0.3.3: convoke's "Done: pay the rest with mana" tapped the highlighted creature instead
         ctx.choose([o.id]);
       });
       if (o.button === 'ok' && !instant) { forgeOk.push(b); if (/^ok$/i.test(String(o.label).trim()) && items.length) b.textContent = d.kind === 'convoke' ? 'Done: pay the rest with mana' : 'Done'; }
@@ -1158,7 +1168,7 @@ export function createDialogs(ctx) {
     const lines = [`<b>Yes:</b> it goes to your command zone (cast from there, it costs its commander tax).`];
     if (a.ifNot) lines.push(`<b>No:</b> ${esc(capFirst(a.ifNot))}`);
     // R33 rules: Norin the Wary / Oblivion Ring: No keeps a free return to the battlefield, not a cast from exile
-    const back = /comes? back/i.test(a.ifNot || '');
+    const back = /comes? back|returns it/i.test(a.ifNot || '');
     if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: ${back ? 'No keeps it coming back to the battlefield for free' : `it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}`}. This question is never answered for you.</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
@@ -1206,7 +1216,9 @@ export function createDialogs(ctx) {
       return lab === nm ? '' : lab;
     };
     const verb = isRepl ? 'applies' : isTrig ? 'resolves' : '';
-    const head = d.kind === 'libraryTop' ? '<b>Click the cards from the top down</b> <span class="tw-dim">— 1 = the top card of your library</span>'
+    const which = isExert(d);   // 0.3.3: which ones, in no order
+    const head = which ? (exertWord(d) === 'enlist' ? '<b>Click the attackers that enlist</b> <span class="tw-dim">— then you tap a creature for each</span>' : '<b>Click the attackers to exert</b> <span class="tw-dim">— an exerted creature stays tapped in your next untap step</span>')
+      : d.kind === 'libraryTop' ? '<b>Click the cards from the top down</b> <span class="tw-dim">— 1 = the top card of your library</span>'
       : d.kind === 'libraryBottom' ? '<b>Numbered cards go to the bottom</b> <span class="tw-dim">— in that order; the rest stay on top</span>'
       : isRepl ? '<b>Click them in the order they apply</b> <span class="tw-dim">— 1 applies first; each one after it applies to the result</span>'
       : isTrig ? '<b>Click them in the order they resolve</b> <span class="tw-dim">— 1 resolves first</span>'
@@ -1215,7 +1227,7 @@ export function createDialogs(ctx) {
     // Forge's own line ("Select order for replacement effects (first = Apply first)") only repeats the title and the guide
     const fp = f.body.parentElement?.querySelector('.tw-dlg-prompt');
     if (fp && (isRepl || isTrig) && !d.lastError && !d._err && !fp.classList.contains('tw-has-src')) fp.hidden = true;
-    f.body.append(el('div', 'tw-guide tw-ohead', (ctx.touchText || String)(`${head} <span class="tw-dim">· click again to take a number back · hover to read, right-click for details</span>`)));   // R27 touch: "tap again…, long-press to read"
+    f.body.append(el('div', 'tw-guide tw-ohead', (ctx.touchText || String)(`${head} <span class="tw-dim">· click again to ${which ? 'unselect' : 'take a number back'} · hover to read, right-click for details</span>`)));   // R27 touch: "tap again…, long-press to read"
     const list = el('div', 'tw-olist ' + (rows ? 'tw-olist-rows' + (n > 6 ? ' tw-olist-2col' : '') : 'tw-olist-cards'));
     const nodes = items.map((o, i) => {
       const r = el('div', 'tw-oitem');
@@ -1244,7 +1256,7 @@ export function createDialogs(ctx) {
     const sum = el('div', 'tw-osum');
     f.body.append(sum);
 
-    const rem = d.kind === 'order' && !pickSome && isTrig ? rememberBox('Always use this order for these cards’ triggers (any number of copies)') : null;   // N6
+    const rem = d.kind === 'order' && !pickSome && (isTrig || isRepl) ? rememberBox(isRepl ? 'Always use this order for these effects' : 'Always use this order for these cards’ triggers (any number of copies)') : null;   // N6; 0.3.3 (split A #34): replacement effects too (asked again for every permanent that gets counters)
     const saveIfAsked = ids => { if (rem?.querySelector('input').checked) { saveOrder(ctx.settings, d, ids); ctx.saveSettings(); } };   // QA4 A2
     if (rem) f.left.append(rem);
     f.left.append(button('Reset', '', () => { seq.length = 0; draw(); }));
@@ -1265,7 +1277,7 @@ export function createDialogs(ctx) {
     for (const o of buttons) f.right.append(optButton(d, o, '', () => ctx.choose([o.id])));
     if (pickSome && d.min === 0 && d.kind === 'order') f.right.append(button('None', '', () => ctx.choose([])));   // 0.3.3: exert / enlist none
     f.right.append(ok);
-    f.hint.dataset.extra = `<kbd>1</kbd>${n > 1 ? `–<kbd>${Math.min(n, 9)}</kbd>` : ''} number${pickSome ? '' : ' · <kbd>A</kbd> Auto'}`;
+    f.hint.dataset.extra = `<kbd>1</kbd>${n > 1 ? `–<kbd>${Math.min(n, 9)}</kbd>` : ''} ${which ? 'choose' : 'number'}${pickSome ? '' : ' · <kbd>A</kbd> Auto'}`;
 
     /**
      * R17 choices (owner: "It should just show what is going to happen"): one line for the case the owner hit, when it can
@@ -1296,11 +1308,13 @@ export function createDialogs(ctx) {
       nodes.forEach((r, i) => {
         const k = seq.indexOf(items[i].id);
         r.classList.toggle('tw-onum', k >= 0);
-        r.querySelector('.tw-obadge').textContent = k >= 0 ? String(k + 1) : '';
+        const bd = r.querySelector('.tw-obadge');
+        if (which) bd.innerHTML = k >= 0 ? icon('check') : ''; else bd.textContent = k >= 0 ? String(k + 1) : '';
       });
       const names = ids => ids.map(id => esc(nameOf(items.find(o => o.id === id))));
       const ids = toSend();
-      if (!seq.length) sum.innerHTML = pickSome ? `<span class="tw-dim">Nothing chosen yet${d.kind === 'libraryBottom' ? ': all stay on top' : ''}.</span>` : (isRepl && outcome(autoIds) ? `<span class="tw-dim">Nothing numbered yet. Auto:</span> ${outcome(autoIds)}` : `<span class="tw-dim">Nothing numbered yet. Auto${autoIds !== listed ? `: <b>${names(autoIds).join('</b>, then <b>')}</b>.` : ' uses the listed order.'}</span>`);
+      if (which) sum.innerHTML = seq.length ? `${exertWord(d) === 'enlist' ? 'Enlisting' : 'Exerting'}: <b>${names(seq).join('</b>, <b>')}</b>.` : '<span class="tw-dim">None chosen yet.</span>';
+      else if (!seq.length) sum.innerHTML = pickSome ? `<span class="tw-dim">Nothing chosen yet${d.kind === 'libraryBottom' ? ': all stay on top' : ''}.</span>` : (isRepl && outcome(autoIds) ? `<span class="tw-dim">Nothing numbered yet. Auto:</span> ${outcome(autoIds)}` : `<span class="tw-dim">Nothing numbered yet. Auto${autoIds !== listed ? `: <b>${names(autoIds).join('</b>, then <b>')}</b>.` : ' uses the listed order.'}</span>`);
       else if (d.kind === 'libraryBottom') sum.innerHTML = `To the bottom: <b>${names(seq).join('</b>, then <b>')}</b>.`;
       else if (d.kind === 'libraryTop') sum.innerHTML = `Top card: <b>${names(ids)[0]}</b>${ids.length > 1 ? `, then <b>${names(ids).slice(1).join('</b>, <b>')}</b>` : ''}.`;
       else if (verb) sum.innerHTML = (isRepl && outcome(ids)) || `<b>${names(ids)[0]}</b> ${verb} first${ids.length > 1 ? `, then <b>${names(ids).slice(1).join('</b>, then <b>')}</b>` : ''}.${seq.length < ids.length ? ' <span class="tw-dim">(unnumbered ones follow in the listed order)</span>' : ''}`;
@@ -1318,6 +1332,8 @@ export function createDialogs(ctx) {
     const targets = d.options.filter(o => !o.button && (o.card || !/^auto/i.test(o.label)) && !/first$/i.test(o.label));   // 0.3.3: a card named Auto... is a target
     const extra = d.options.filter(o => !targets.includes(o));
     const amt = {};
+    // 0.3.3: a battle takes no "lethal" damage (Forge sends 0 for one attacked with trample): no Lethal button or mark there
+    const lethalOf = o => (o.card?.types || []).includes('Battle') ? null : o.lethal ?? null;
     const left = el('div', 'tw-remaining');
     const list = el('div', 'tw-amounts');
     const ok = button('OK', 'tw-primary', () => { const a = {}; for (const [k, v] of Object.entries(amt)) if (v) a[k] = v; ctx.reply({ amounts: a }); });
@@ -1330,7 +1346,7 @@ export function createDialogs(ctx) {
       list.querySelectorAll('.tw-amt').forEach(r => {
         const id = Number(r.dataset.oid), o = targets.find(x => x.id === id), v = amt[id];
         r.querySelector('.tw-amt-v').textContent = v;
-        const lethal = o.lethal != null && v >= o.lethal;
+        const lethal = lethalOf(o) != null && v >= lethalOf(o);
         r.classList.toggle('tw-lethal', lethal);
         const bar = r.querySelector('.tw-amt-fill');
         if (bar) bar.style.scale = `${Math.min(1, v / Math.max(1, d.total))} 1`;
@@ -1356,11 +1372,11 @@ export function createDialogs(ctx) {
       r.dataset.oid = o.id;
       const manaSym = !o.card && MANA_WORDS[String(o.label || '').trim().toUpperCase()];   // R15 table-prompts
       const art = o.card ? ctx.cards.copy(o.card) : el('div', 'tw-amt-player', manaSym ? manaPips(`{${manaSym}}`) : icon('heart'));
-      const lethalPos = o.lethal != null ? Math.min(100, o.lethal / Math.max(1, d.total) * 100) : null;
+      const lethalPos = lethalOf(o) != null ? Math.min(100, o.lethal / Math.max(1, d.total) * 100) : null;
       r.append(art);
-      r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(nameOf(o) || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${o.lethal != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
+      r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(nameOf(o) || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${lethalOf(o) != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
         <div class="tw-amt-bar"><i class="tw-amt-fill"></i>${lethalPos != null ? `<b class="tw-amt-mark" style="left:${lethalPos}%" title="Lethal"></b>` : ''}</div></div>
-        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button><button class="tw-rest" title="Put everything still left here">Rest</button>${o.lethal != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
+        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button><button class="tw-rest" title="Put everything still left here">Rest</button>${lethalOf(o) != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
       const set = v => { const lo = floor(o), hi = o.max ?? d.total; amt[o.id] = Math.max(lo, Math.min(hi, v, amt[o.id] + d.total - used())); refresh(); };
       r.querySelector('.tw-dec').onclick = () => { amt[o.id] = Math.max(floor(o), amt[o.id] - 1); refresh(); };
       r.querySelector('.tw-inc').onclick = () => set(amt[o.id] + 1);

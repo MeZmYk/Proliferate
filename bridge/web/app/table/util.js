@@ -65,6 +65,8 @@ export function manaPips(cost, cls = '') {
   }).join('') + '</span>';
 }
 
+/** 0.3.3: "{3}{4}{G}" (Forge keeps a spell's own cost and what was added to it apart) reads as 34: one number, "{7}{G}". */
+export const joinGeneric = t => String(t ?? '').replace(/(?:\{\d+\}){2,}/g, m => `{${m.match(/\d+/g).reduce((a, b) => a + Number(b), 0)}}`);
 /** Replace {X} symbols inside rules text with pips. */
 export const richText = text => esc(text || '').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
 
@@ -168,8 +170,8 @@ export const reasonText = r => !r ? '' : REASONS[r] || String(r).replace(/([a-z]
 /** QA3 N22: Forge's third-person verbs after "You" ("You gains 2 life" -> "You gain 2 life"). */
 const YOU_VERB = { gains: 'gain', loses: 'lose', draws: 'draw', discards: 'discard', sacrifices: 'sacrifice', controls: 'control', puts: 'put',
   reveals: 'reveal', mills: 'mill', creates: 'create', exiles: 'exile', returns: 'return', searches: 'search', shuffles: 'shuffle', pays: 'pay',
-  chooses: 'choose', has: 'have', is: 'are', scries: 'scry', surveils: 'surveil', takes: 'take', gets: 'get', deals: 'deal', casts: 'cast' };
-export const youGrammar = t => String(t ?? '').replace(/\bYou (gains|loses|draws|discards|sacrifices|controls|puts|reveals|mills|creates|exiles|returns|searches|shuffles|pays|chooses|has|is|scries|surveils|takes|gets|deals|casts)\b/g, (m, v) => 'You ' + YOU_VERB[v]);
+  chooses: 'choose', has: 'have', is: 'are', scries: 'scry', surveils: 'surveil', takes: 'take', gets: 'get', deals: 'deal', casts: 'cast', names: 'name' };
+export const youGrammar = t => String(t ?? '').replace(/\bYou (gains|loses|draws|discards|sacrifices|controls|puts|reveals|mills|creates|exiles|returns|searches|shuffles|pays|chooses|has|is|scries|surveils|takes|gets|deals|casts|names)\b/g, (m, v) => 'You ' + YOU_VERB[v]).replace(/\byou controls\b/g, 'you control');
 /** QA3 N20: Forge tags in stack / trigger text: "[Phase: Brannoc]", "(Targeting: [[Dungrove Elder]])", "[[Name]]". */
 export const stripTags = t => String(t ?? '')
   .replace(/\s*\[Phase:[^\]]*\]/gi, '')
@@ -208,8 +210,63 @@ function typeWords(code) {
     return [...pre, base.toLowerCase(), ...post].join(' ');
   }).reduce((a, w) => (a == null || w == null ? null : a ? a + ' or ' + w : w), '');
 }
+// 0.3.3: Forge's cost codes in a question ("unless its controller pays {Discard<1/Card>}") in words
+const COST_VERB = { Discard: 'discard', Sac: 'sacrifice', Exile: 'exile', ExileFromHand: 'exile', ExileFromGrave: 'exile', Return: 'return', Reveal: 'reveal', tapXType: 'tap', Mill: 'mill' };
+const TYPE_LOW = /^(Card|Creature|Artifact|Enchantment|Land|Permanent|Planeswalker|Token)$/i;
+const third = v => v === 'pay' ? 'pays' : v === 'discard' ? 'discards' : v + 's';
+function costCode(m, pays, kind, args) {
+  const [n, type = 'Card', desc] = args.split('/');
+  if (/^Pay(Life|Energy)$/.test(kind)) return `${pays ? 'pays ' : 'pay '}${n} ${/Life/.test(kind) ? 'life' : 'energy'}`;
+  const verb = COST_VERB[kind];
+  if (!verb) return m;
+  const one = n === '1', noun = (desc || (/^CARDNAME$/.test(type) ? 'it' : type.split('.')[0])).replace(TYPE_LOW, x => x.toLowerCase());
+  const what = noun === 'it' ? 'it' : kind === 'Mill' ? (one ? 'a card' : `${n} cards`) : one ? `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : `${n} ${plural(noun)}`;
+  return `${pays ? third(verb) : verb} ${what}`;
+}
+/**
+ * 0.3.3: a noun's plural, and the singular of Forge's "1 Creatures" / "2 Foxs" (it only ever adds an s, so only that s comes
+ * off). The words that do not follow that are listed: Forge's own type list (res/lists/TypeLists.txt) plus a few common nouns.
+ */
+const IRREGULAR = 'Ally:Allies Army:Armies Cyberman:Cybermen Cyclops:Cyclopes Dwarf:Dwarves Elf:Elves Fungus:Fungi Harpy:Harpies Hero:Heroes Homunculus:Homunculi Mercenary:Mercenaries Mouse:Mice Nautilus:Nautili Octopus:Octopi Ox:Oxen Pegasus:Pegasi Spy:Spies Werewolf:Werewolves Wolf:Wolves Fox:Foxes Drix:Drixes Phoenix:Phoenixes Sphinx:Sphinxes Leech:Leeches Jellyfish:Jellyfishes Platypus:Platypuses Walrus:Walruses Thalakos:Thalakoses sorcery:sorceries ability:abilities library:libraries copy:copies class:classes Primarch:Primarchs Locus:Loci'.split(' ').map(x => x.split(':'));
+const SAME = new Set("aetherborn astartes aurochs azra borg c'tan custodes eldrazi ferengi fish gith graveborn jem'hadar kavu kithkin kree merfolk moonfolk na'kuhl ocampa q qu sheep shi'ar starfish treefolk vau-n'akat vorta xindi spacecraft plains".split(' '));
+const ONE_S = new Set([...[...SAME, ...IRREGULAR.map(x => x[0].toLowerCase())].filter(x => x.endsWith('s'))]);   // singular as it stands
+const like = (w, x) => /^[A-Z]/.test(w) ? x.charAt(0).toUpperCase() + x.slice(1) : x.charAt(0).toLowerCase() + x.slice(1);
+const plural = w => {
+  const l = w.toLowerCase(), r = IRREGULAR.find(x => x[0].toLowerCase() === l);
+  return r ? like(w, r[1]) : SAME.has(l) ? w : /(?:[xz]|ss|ch|sh)$/i.test(w) ? w + 'es' : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's';
+};
+const single = w => {
+  const l = w.toLowerCase();
+  if (!l.endsWith('s') || /['\u2019]s$/.test(l) || ONE_S.has(l)) return w;
+  const r = IRREGULAR.find(x => x[1].toLowerCase() === l);
+  return r ? like(w, r[0]) : l.endsWith('ss') && !ONE_S.has(l.slice(0, -1)) ? w : w.slice(0, -1);
+};
+const COUNT_LEAD = '(?:Select|Choose|Return|Sacrifice|Discard|Exile|Tap|Untap|Reveal|Remove|Put|up to|exactly)';
+const ADJ = '(?:(?:other|another|target|tapped|untapped|nontoken|token|attacking|blocking|legendary|basic|nonland|creature|artifact|enchantment|land|permanent|planeswalker|instant|sorcery|time) )*';
+function countWords(s) {
+  return s
+    // The Dining Car: "Select 1 a creature with the least toughness"
+    .replace(new RegExp(`\\b(${COUNT_LEAD}) 1 (an?) `, 'gi'), '$1 $2 ')
+    // web-slinging: "Return 1 tapped creature cards to Hand" is a creature on the battlefield
+    .replace(/\bReturn (\d+) ([^.,;]+?) cards? to Hand\b/g, (m, n, what) => n === '1' ? `Return ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} to your hand` : `Return ${n} ${plural(what)} to your hand`)
+    // "up to 1 Creatures", "Select 1 cards", "up to 1 Foxs", "Select 2 Foxs"
+    .replace(new RegExp(`\\b(${COUNT_LEAD}) (\\d+) (${ADJ})([A-Za-z][A-Za-z'\u2019-]*s)\\b`, 'gi'), (m, lead, n, adj, w) => {
+      const s1 = single(w), s2 = TYPE_LOW.test(s1) ? s1.toLowerCase() : s1;
+      return `${lead} ${n} ${adj}${n === '1' ? s2 : s1 === w ? w : plural(s2)}`;
+    })
+    // conspire: "Tap two untapped creature that shares a color"
+    .replace(/\b(two|three|four|five|six|[2-9]|\d\d+) ((?:(?:other|untapped|tapped|nontoken) )+)(creature|artifact|permanent|land)\b(?! (?:card|token|spell))( that shares\b)?/gi, (m, n, adj, w, sh) => `${n} ${adj}${w}s${sh ? ' that share' : ''}`);
+}
+/** 0.3.3: a counter's name for a choice: "P1P1" -> "+1/+1", "LOYALTY" -> "Loyalty". */
+export const counterName = k => { const s = String(k ?? '').trim(); const m = /^([PM])(\d+)([PM])(\d+)$/.exec(s); return m ? `${m[1] === 'P' ? '+' : '-'}${m[2]}/${m[3] === 'P' ? '+' : '-'}${m[4]}` : /^[A-Z][A-Z ]+$/.test(s) ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+
 export function readableTypes(t) {
-  return String(t)
+  return countWords(String(t)
+    // 0.3.3: tags Forge leaves in trigger and target texts: a Saga chapter's "[Added once: The Eldest Reborn]", "Parent
+    // Targeted:[Sol Ring]" (schemes too), Kitt Kanto's "Goad that creature. ([Bob])"
+    .replace(/\s*\[Added once:[^\]]*\]/gi, '').replace(/\s*Parent Targeted:\s*\[[^\]]*\]/g, '').replace(/\s*\(\[[^\]()]*\]\)/g, '')
+    .replace(/(\bpays? )?\{?\b([A-Za-z]+)<([^<>]+)>\}?/g, (m, p, k, a) => { const w = costCode(m, /^pays/.test(p || ''), k, a); return w; })
+    .replace(/\b([PM]\d+[PM]\d+)\b/g, m => counterName(m))
     // 0.3.3 (staples audit #8): "Use triggered ability of Isochron Scepter? Triggered by: Isochron Scepter" says its card twice
     .replace(/(triggered ability of ([^?\n]+)\?)\s*Triggered by:\s*\2\.?/gi, '$1')
     // Finale of Devastation: "1 cards match your searching type in Alternate Zones"
@@ -217,7 +274,7 @@ export function readableTypes(t) {
     .replace(/up to -(\d+) more/g, 'up to $1 more')   // Forge's waterbend prompt counts down from the wrong side
     .replace(/\b((?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+(?:;(?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+)*)/g,
       m => typeWords(m) ?? m)
-    .replace(/\ba\(n\) other /gi, 'another ').replace(/\ba\(n\) ([aeiou])/gi, 'an $1').replace(/\ba\(n\) /gi, 'a ');
+    .replace(/\ba\(n\) other /gi, 'another ').replace(/\ba\(n\) ([aeiou])/gi, 'an $1').replace(/\ba\(n\) /gi, 'a '));
 }
 
 /** Forge markup that still reaches the log or labels: "[Zone Changer: Temple of Plenty]" -> "Temple of Plenty", "[Player: You]" -> "You". */
@@ -231,6 +288,23 @@ export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   .replace(/^([^\n]{0,59}[^\s.!?:;,(—-])[ \t]*(?:\r?\n[ \t]*){2,}(?=\S)/, '$1: ')
   .replace(/(\S)[ \t]+:(?=\s)/g, '$1:')
   .replace(/\s{2,}/g, ' ').trim();
+
+/**
+ * 0.3.3: a question put in the player's words as it arrives (its option ids and everything the answer needs stay as sent):
+ *  - read ahead: Forge asks "How many counters?"; it means the chapter to start on;
+ *  - "Select up to 2 cards" when exactly 2 are needed (Brainstorm);
+ *  - counter types: "P1P1 / LOYALTY".
+ */
+export function tidyDecision(d) {
+  if (!d || typeof d.prompt !== 'string') return d;
+  const src = d.source || {};
+  if (d.kind === 'number' && /how many counters\?/i.test(d.prompt) && (/\bread ahead\b/i.test(src.text || src.oracleText || '') || (src.keywords || []).some(k => /^read ahead/i.test(String(k))))) {
+    d.prompt = `${src.name ? src.name + ': ' : ''}Which chapter do you start on?`; d.chapter = true;
+  }
+  if ((d.kind === 'select' || d.kind === 'choose') && d.min > 0 && d.min === d.max) d.prompt = d.prompt.replace(new RegExp(`\\bup to ${d.max}\\b`), String(d.max));
+  if (/\bcounters? type|\btypes? of counters?/i.test(d.prompt)) for (const o of d.options || []) if (!o.button && !o.card && typeof o.label === 'string') o.label = counterName(o.label);
+  return d;
+}
 
 // ---------------------------------------------------------------- QA4 A2: saved trigger orders that generalise
 /** One trigger row -> its source name and its text without ids, numbers or Forge tags. */
@@ -251,6 +325,18 @@ export function orderKeys(d) {
     kinds: 'kinds:' + [...new Set(parts.map(p => p.kind))].sort().join('|'),
     srcs: 'srcs:' + [...new Set(parts.map(p => p.src))].sort().join('|'),
   };
+}
+/**
+ * 0.3.3 (order of life triggers): the ids of an order the table answers by itself, first = resolves first (the server's list
+ * and the order window count the same way). When some triggers gain you life and others make you lose it (Fountain of
+ * Renewal with Phyrexian Arena), the gain goes first: the same total, and never lower on the way. Otherwise as listed.
+ */
+export function gainLifeFirst(items) {
+  const text = o => cleanForge(o.effect || o.label || '').replace(/^[^:]{1,60}:\s*/, '');
+  const gains = o => /\byou (?:\w+ )?gain\b[^.]*\blife\b|^\s*gain\b[^.]*\blife\b/i.test(text(o));
+  const loses = o => /\byou\b[^.]*\blose\b[^.]*\blife\b|\beach player loses\b[^.]*\blife\b|^\s*lose\b[^.]*\blife\b/i.test(text(o)) && !gains(o);
+  if (!items.some(gains) || !items.some(loses)) return items.map(o => o.id);
+  return [...items.filter(gains), ...items.filter(o => !gains(o))].map(o => o.id);
 }
 /** Save the order the player chose under all three keys. */
 export function saveOrder(settings, d, seqIds) {

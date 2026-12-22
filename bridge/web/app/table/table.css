@@ -87,8 +87,10 @@
 .tw-table:not(.tw-myturn) .tw-rail li.tw-now { background: var(--t-ink); box-shadow: none; }
 .tw-rail-l { font-size: 11.5px; }
 .tw-stops { display: flex; gap: 3px; height: 6px; }
-.tw-stopm { width: 13px; height: 5px; padding: 0; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 3px; background: none; }
-.tw-stopm.tw-on { background: currentColor; border-color: currentColor; }
+/* 0.3.3: the mark is 13 x 5 px to look at, 16 x 17 px to click */
+.tw-stopm { position: relative; box-sizing: content-box; width: 13px; height: 5px; padding: 6px 1.5px; margin: -6px -1.5px; border: 0; background: none; }
+.tw-stopm::before { content: ""; display: block; box-sizing: border-box; height: 5px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 3px; }
+.tw-stopm.tw-on::before { background: currentColor; border-color: currentColor; }
 .tw-stop-me.tw-on { color: var(--t-accent); }
 .tw-stop-them.tw-on { color: var(--t-info); }
 .tw-rail li.tw-now .tw-stopm.tw-on { color: var(--t-accent-ink); }
@@ -440,7 +442,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-stack-list { gap: 4px; }
   /* R15 table-visual: 1366x768 / 2000x790: the two-line "Always let … resolve" button made the top item ~135 px tall, so
      the stack showed one item; one line, ellipsis (the full name stays in its aria-label and the item text) */
-  .tw-sitem .tw-yieldbtn { display: inline-block; max-width: 100%; margin-top: 3px; min-height: 22px; padding: 2px 7px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tw-sitem .tw-yieldbtn { display: inline-block; max-width: 100%; margin-top: 3px; min-height: 24px; padding: 3px 7px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 .tw-yieldbtn { margin-top: 5px; min-height: 28px; font-size: 11.5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--t-line); background: var(--t-bg2); color: var(--t-ink); text-align: left; display: inline-flex; align-items: center; gap: 4px; }
 .tw-yieldbtn:hover, .tw-yieldbtn.tw-on { color: var(--t-ink); border-color: var(--t-dim); }
@@ -535,6 +537,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 
 /* chips */
 .tw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; background: var(--t-bg2); border: 1px solid var(--t-line); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tw-actions .tw-chips > :is(.tw-chip-blk, .tw-picked-chip) { white-space: normal; max-width: 100%; box-sizing: border-box; border-radius: 12px; }   /* 0.3.3: "Slug Token x3 -> Craw Wurm" was cut at the dock's edge */
 .tw-chip button { border: 0; background: none; padding: 0; display: inline-flex; color: var(--t-dim); }
 .tw-chip-atk { border-color: var(--t-attack); }
 .tw-chip-atk .tw-ic { color: var(--t-attack); }
@@ -556,7 +559,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   color: #fff; font-style: normal; font-size: 10px; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
 .tw-all-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
 .tw-actions .tw-dyn.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) { flex-wrap: wrap; padding-top: 5px; overflow: visible; max-height: none; min-height: 0; }
-.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn { flex: 1 1 0; min-width: 0; padding: 0 6px; position: relative; }
+.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn { flex: 1 1 74px; min-width: min(74px, 100%);   /* 0.3.3: with planeswalkers out, six buttons shared one line at 40 px each */ padding: 0 6px; position: relative; }
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn:not(.tw-btn-atk) { flex: none; padding: 0 9px; }
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn-atk > .tw-ic,
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-all-l { display: none; }
@@ -793,14 +796,26 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-amt-mark::after { content: none; }
 .tw-amt-ctl { display: flex; align-items: center; gap: 6px; }
 .tw-amt-ctl button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--t-line); background: var(--t-bg2); font-weight: 800; font-size: 16px; }
-.tw-amt-ctl .tw-leth { width: auto; padding: 0 10px; font-size: 12px; }
+.tw-amt-ctl :is(.tw-leth, .tw-rest) { width: auto; padding: 0 10px; font-size: 12px; }
 .tw-amt-v { min-width: 2.2ch; text-align: center; font-weight: 850; font-size: 20px; font-variant-numeric: tabular-nums; }
 .tw-amt-skull { display: none; color: var(--t-bad); font-size: 12px; font-weight: 700; gap: 3px; align-items: center; }
 .tw-lethal .tw-amt-skull { display: inline-flex; }
 
+/* 0.3.3: a permanent that is phased out: dimmed, labelled, never lit (table.js phasedCards) */
+.tw-card.tw-phased > .tw-face { opacity: .42; }
+.tw-card.tw-phased > .tw-ov { opacity: .6; }
+.tw-card.tw-phased > .tw-face > .tw-ring { display: none; }
+.tw-phasedlab { position: absolute; z-index: 4; left: 50%; top: 8%; translate: -50% 0; max-width: 100%; padding: 1px 6px; border-radius: 6px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: clamp(10px, calc(var(--cw, 80px) * .14), 13px); font-weight: 700; color: var(--t-ink); background: rgba(8, 10, 14, .9); border: 1px dashed rgba(255, 255, 255, .45); pointer-events: none; }
+
+/* 0.3.3: the connection is lost: the board is not live (table.js scheduleReconnect) */
+.tw-table.tw-offline .tw-stage > :not(:first-child) { opacity: .5; transition: opacity var(--t-med); }
+.tw-table.tw-offline .tw-card.tw-playable > .tw-face > .tw-ring { opacity: 0; }
+
 /* context menu */
-.tw-menu { position: absolute; left: 0; top: 0; z-index: 80; min-width: 260px; max-width: 440px; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 12px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); animation: tw-zoomin var(--t-fast) var(--t-ease); }
-.tw-menu button { display: grid; grid-template-columns: auto auto 1fr; grid-template-areas: "cost what detail" "cost note note"; align-items: center; gap: 2px 8px; text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; background: none; }
+/* 0.3.3 (split B #63): a long play menu scrolls instead of running off the screen */
+.tw-menu { position: absolute; left: 0; top: 0; z-index: 80; min-width: 260px; max-width: 440px; max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 12px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); animation: tw-zoomin var(--t-fast) var(--t-ease); }
+.tw-menu button { flex: none; display: grid; grid-template-columns: auto auto 1fr; grid-template-areas: "cost what detail" "cost note note"; align-items: center; gap: 2px 8px; text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; background: none; }
 .tw-menu button:hover { background: var(--t-bg2); border-color: var(--t-accent); }
 .tw-menu-cost { grid-area: cost; } .tw-menu button b { grid-area: what; } .tw-menu-detail { grid-area: detail; color: var(--t-dim); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tw-menu button i { grid-area: note; color: var(--t-dim); font-size: 11px; }
@@ -999,7 +1014,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-rail li.tw-now { flex-shrink: 0; }
 }
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
-  .tw-rail li { overflow: hidden; padding: 4px 1px 3px; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
+  .tw-rail li { overflow: hidden; padding: 4px 1px 3px; flex: 0 1 auto; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
+  .tw-rail li.tw-now .tw-rail-l::before { content: attr(data-short); }   /* 0.3.3: the full name of the step now cut its neighbours down to a letter or two */
   .tw-rail-l::before { font-size: 10px; }
   .tw-stopm { width: 11px; }
 }
@@ -1341,6 +1357,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-mark-ring { --mk: #e3c76a; }
 .tw-mark-blessing { --mk: #8fc7e8; }
 .tw-mark-speed { --mk: #7fd3a6; }
+.tw-mark-story { --mk: #d9a3e0; }
 .tw-mark-speed.tw-mark-max { --mk: #ef6b5b; }
 .tw-mark-speed.tw-mark-max b { color: var(--mk); letter-spacing: .02em; }
 .tw-mark-energy { --mk: #e9d35a; }

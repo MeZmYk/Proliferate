@@ -32,7 +32,9 @@ export function chosenLines(c) {
     if (names.length) out.push({ short: `Named: ${names.join(', ')}`, full: `Chosen card name${names.length > 1 ? 's' : ''}: ${names.join(', ')}` });
     if (ch.type) out.push({ short: ch.type2 ? `${ch.type} / ${ch.type2}` : ch.type, full: `Chosen type: ${ch.type}${ch.type2 ? ' and ' + ch.type2 : ''}` });
     if (Array.isArray(ch.colors) && ch.colors.length) { const n = ch.colors.map(x => COLOUR_NAMES[String(x).toUpperCase()] || (String(x).charAt(0).toUpperCase() + String(x).slice(1).toLowerCase())).join(', '); out.push({ short: n, full: `Chosen colour: ${n}` }); }
-    if (ch.player) out.push({ short: `Player: ${ch.player}`, full: `Chosen player: ${ch.player}` });
+    // 0.3.3: a Siege's chosen player is the one who protects it
+    if (ch.player && (c.types || []).includes('Battle')) out.push({ short: `Protector: ${ch.player}`, full: `${ch.player} protects this battle: the others may attack it` });
+    else if (ch.player) out.push({ short: `Player: ${ch.player}`, full: `Chosen player: ${ch.player}` });
     if (ch.number != null) out.push({ short: `Number: ${ch.number}`, full: `Chosen number: ${ch.number}` });
     if (ch.mode) out.push({ short: String(ch.mode), full: `Chosen: ${ch.mode}` });
   }
@@ -42,6 +44,11 @@ export function chosenLines(c) {
   if (c && c.shields > 0) out.push({ short: c.shields > 1 ? `Regenerates ×${c.shields}` : 'Regenerates', full: `Regeneration shield${c.shields > 1 ? 's: ' + c.shields : ''}: the next time it would be destroyed this turn, it is tapped and removed from combat instead`, cls: 'tw-st-state' });
   if (c && Array.isArray(c.goadedBy) && c.goadedBy.length) out.push({ short: 'Goaded', full: `Goaded by ${c.goadedBy.join(', ')}: it attacks each combat if able, and a player other than ${c.goadedBy.join(' or ')} if able`, cls: 'tw-st-state' });
   if (c && c.detained) out.push({ short: 'Detained', full: "Detained: it can't attack or block, and its activated abilities can't be activated, until its detainer's next turn", cls: 'tw-st-state' });
+  // 0.3.3: a Class's level, a solved Case, a saddled Mount, an exerted creature (server fields, absent on older servers)
+  if (c && c.classLevel > 0) out.push({ short: `Level ${c.classLevel}`, full: `Class level ${c.classLevel}: it has the abilities up to this level`, cls: 'tw-st-state' });
+  if (c && c.solved) out.push({ short: 'Solved', full: 'Solved: this Case has its "Solved" ability', cls: 'tw-st-state' });
+  if (c && c.saddled) out.push({ short: 'Saddled', full: 'Saddled until the end of the turn', cls: 'tw-st-state' });
+  if (c && c.exerted) out.push({ short: 'Exerted', full: "Exerted: it doesn't untap during its controller's next untap step", cls: 'tw-st-state' });
   return out;
 }
 
@@ -143,7 +150,8 @@ export function createCards(ctx) {
     const sig = [c.tapped, c.power, c.toughness, c.basePower, c.baseToughness, c.damage, c.loyalty, JSON.stringify(c.counters || {}),
       c.summoningSick && creature, (c.attachments || []).length, c.commander, c.text ? 1 : 0,
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
-      c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained].join('|');   // R15 table-polish
+      c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
+      c.classLevel || 0, !!c.solved, !!c.saddled, !!c.exerted].join('|');   // 0.3.3
     if (e._sig === sig) return e;
     e._sig = sig;
     e.classList.toggle('tw-tapped', !!c.tapped);
