@@ -65,6 +65,8 @@ export function manaPips(cost, cls = '') {
   }).join('') + '</span>';
 }
 
+/** 0.3.3: "{3}{4}{G}" (Forge keeps a spell's own cost and what was added to it apart) reads as 34: one number, "{7}{G}". */
+export const joinGeneric = t => String(t ?? '').replace(/(?:\{\d+\}){2,}/g, m => `{${m.match(/\d+/g).reduce((a, b) => a + Number(b), 0)}}`);
 /** Replace {X} symbols inside rules text with pips. */
 export const richText = text => esc(text || '').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
 

@@ -299,6 +299,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const e = cards.cardEls.get(pileRep.get(id) ?? id);
     return e && e.isConnected ? e : null;
   };
+  /** 0.3.3: how much poison loses the game: 10, or 15 for a team (Two-Headed Giant). */
+  ctx.poisonMax = () => { const t = ctx.state?.variant?.teams; return t && (Array.isArray(t) ? t.length : Object.keys(t).length) ? 15 : 10; };
   ctx.stackEl = sid => stackEls.get(sid)?.querySelector('.tw-card') || null;
   // Round 6: an opponent whose board is not shown (Focus / Split view) is reached through their tab
   const oppPanel = name => root.querySelector(`.tw-opp[data-name="${CSS.escape(name)}"]`);
@@ -353,17 +355,20 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   };
   ctx.hideCasting = () => { if (castingEl) { castingEl.remove(); castingEl = null; if (ctx.state && !ctx.state.stack?.length) $('.tw-stack').classList.add('tw-empty'); } };
   ctx.findCommander = id => { for (const p of ctx.state?.players || []) { const c = (p.commanders || []).find(x => x.id === id); if (c) return c; } return null; };
-  // piles holding a valid target open while the player chooses, and close again afterwards
-  const autoExpanded = new Set();
-  ctx.expandFor = id => {
-    const rep = pileRep.get(id); if (rep == null) return;
-    const e = cards.cardEls.get(rep);
-    if (e?._pileKey && !expanded.has(e._pileKey)) { expanded.add(e._pileKey); autoExpanded.add(e._pileKey); queueMicrotask(() => { render(); decide.render(); }); }
+  // 0.3.3 (hunt): every pile with a legal target used to open: with 60 tokens each kept a few pixels and some could not be
+  // reached. Now a pile stays a pile while you aim (its cards are the same: a click picks one of them); only cards that
+  // differ in what you can do with them (not a legal target, already chosen) stand in a pile of their own.
+  let aimSplit = null;   // {sig, legal: Set, picked: Set}
+  const splitKey = id => !aimSplit ? '' : aimSplit.picked.has(id) ? '|picked' : aimSplit.legal.has(id) ? '|legal' : '';
+  ctx.splitPiles = (legal, picked = []) => {
+    const sig = [...legal].join(',') + '/' + [...picked].join(',');
+    if (aimSplit?.sig === sig) return;
+    aimSplit = { sig, legal: new Set(legal), picked: new Set(picked) };
+    if (pileMembers.size) queueMicrotask(() => { render(); decide.render(); });
   };
   ctx.collapseAuto = () => {
-    if (!autoExpanded.size) return;
-    for (const k of autoExpanded) expanded.delete(k);
-    autoExpanded.clear();
+    if (!aimSplit) return;
+    aimSplit = null;
     queueMicrotask(() => { render(); decide.render(); });
   };
   ctx.setYield = (name, on) => {
@@ -388,7 +393,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // first move still works. A plain click keeps working; if the click event itself gets lost because the
     // board re-rendered between press and release, the release activates the card instead (R2-14).
     e.addEventListener('pointerdown', ev => {
-      if (ev.button !== 0 || arrows.aiming) return;
+      // 0.3.3: with one blocker picked (its arrow out), dragging another blocker did nothing
+      if (ev.button !== 0 || arrows.aiming && !(ctx.decision?.kind === 'block' && arrows.aimState?.kind === 'block' && ctx.decision.options.some(o => o.card.id === Number(e.dataset.cid)))) return;
       if (ev.target.closest?.('.tw-card') !== e) return;   // R9: a press on an attachment fanned out of this card is the attachment's
       const press = down = { x: ev.clientX, y: ev.clientY, dragging: false, mode: null, id: ev.pointerId, clicked: false, t: Date.now() };
       const move = mv => {
@@ -533,7 +539,6 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function togglePile(e) {
     const k = e._pileKey; if (!k) return;
     expanded.has(k) ? expanded.delete(k) : expanded.add(k);
-    autoExpanded.delete(k);
     render(); decide.render();
   }
 
@@ -906,7 +911,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     ctx.hideCasting();
     for (const e of cards.cardEls.values()) e.remove();
     for (const e of phasedEls.values()) e.remove(); phasedEls.clear();
-    cards.cardEls.clear(); stackEls.clear(); expanded.clear(); autoExpanded.clear();
+    cards.cardEls.clear(); stackEls.clear(); expanded.clear(); aimSplit = null;
     pileMembers = new Map(); pileRep = new Map();
     root.querySelectorAll('.tw-opp').forEach(x => x.remove());
     $('.tw-me').innerHTML = '';                       // rebuilt (command zone included) by renderMe
@@ -1303,6 +1308,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const base = awayBase, et = endTurnRun;
     endTurnRun = null;
     if (!base || !ctx.state) return;
+    { const old = $('.tw-away'); if (!old.hidden && old._turn !== ctx.state.turn) { old.hidden = true; clearTimeout(old._t); } }   // 0.3.3: last round's summary stayed for turns on Fast (its timer starts again after every combat)
     awayBase = null;
     const long = Date.now() - base.at > 6000;
     if (!et && !long) return;
@@ -1365,6 +1371,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     box.innerHTML = `<header><b>While you were away</b>${turns}<button class="tw-x" title="Close" aria-label="Close">${icon('close')}</button></header><ul>${lines.slice(0, 12).join('')}</ul><button class="tw-linkbtn tw-away-more">Open the log${root.classList.contains('tw-touch') ? '' : ' (W)'}</button>`;   // R23 table: no W key on a phone
     box.hidden = false;
     box.dataset.open = '';
+    box._turn = ctx.state.turn;
     box.querySelector('.tw-x').onclick = e => { e.stopPropagation(); box.hidden = true; clearTimeout(box._t); refocus(); };
     box.querySelector('.tw-away-more').onclick = () => { box.hidden = true; toggleFeed(true); refocus(); };   // R9: the Log's "About you" tab
     box._ms = lines.length > 4 ? 22000 : 14000;
@@ -1407,7 +1414,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // always start as one-line chips (a tap opens one), and their timers keep running
     const port = root.classList.contains('tw-m');
     const busy = port || !!s && (/^COMBAT_/.test(s.phase || '') && s.phase !== 'COMBAT_END'
-      || ['attack', 'block', 'assignDamage'].includes(d?.kind) || (s.stack || []).length > 0);
+      || ['attack', 'block', 'assignDamage', 'target', 'payMana', 'convoke'].includes(d?.kind) || !!castingEl || (s.stack || []).length > 0);   // 0.3.3: it lay over the stack while you aimed or paid
     for (const box of [$('.tw-away'), $('.tw-reveal')]) {
       if (!box) continue;
       const chip = busy && box.dataset.open !== '1' && !box.hidden;
@@ -2028,7 +2035,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           + `<span class="tw-stat" data-zone="library" data-tip="${esc(p.name)}'s library: ${nCards(p.librarySize ?? 0)} left to draw">${icon('library')}${p.librarySize ?? 0}</span>`
           + `<button class="tw-stat tw-zone" data-zone="graveyard" data-tip="${esc(p.name)}'s graveyard: ${nCards(p.graveyard?.length ?? 0)}. Click to see them.">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
           + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" data-tip="${esc(p.name)}'s exile: ${nCards(p.exile?.length ?? 0)}. Click to see them.">${icon('exile')}${p.exile?.length ?? 0}</button>`
-          + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on ${esc(p.name)}: ${p.poison}. Ten or more and they lose.">${icon('poison')}${p.poison}</span>` : '')
+          + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on ${esc(p.name)}: ${p.poison}. ${ctx.poisonMax() === 15 ? 'Fifteen or more and their team loses.' : 'Ten or more and they lose.'}">${icon('poison')}${p.poison}</span>` : '')
           + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" data-tip="${esc(k)} counters on ${esc(p.name)}: ${v}">${esc(k)} ${v}</span>`).join('')
           + dmgFromMe.map(d => `<span class="tw-stat tw-stat-cdmg tw-stat-cdmg-out ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Your commander ${esc(d.commander)} has dealt ${esc(p.name)} ${d.damage} commander damage. 21 from one commander and they lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('')
           + dmgToMe.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Commander damage: ${esc(d.commander)} (${esc(p.name)}'s commander) has dealt you ${d.damage}. 21 from one commander and you lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
@@ -2119,7 +2126,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const s = ctx.state;
     if (roles.st !== s) {
       const m = new Map();
-      for (const a of s?.combat || []) { m.set(a.id, 'a' + (a.attackingId ?? a.attacking)); for (const b of a.blockedBy || []) m.set(b.id ?? b, 'b' + a.id); }
+      for (const a of s?.combat || []) { m.set(a.id, 'a' + (a.attackingId ?? a.attacking) + ((a.blockedBy || []).length || a.blocked ? '!' : ''));   // 0.3.3: a blocked token stands apart from the unblocked ones
+        for (const b of a.blockedBy || []) m.set(b.id ?? b, 'b' + a.id); }
       roles = { st: s, m };
     }
     return roles.m.get(id) || '';
@@ -2169,10 +2177,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (c.attachedTo != null && elsewhere.has(c.attachedTo) && !isCreature(c) && !isLand(c)) continue;   // shown with its host
       const k = pileKey(c, paying);
       if (k && !expanded.has(k)) {
-        if (groups.has(k)) { groups.get(k).push(c); continue; }
-        groups.set(k, [c]);
+        const g = k + splitKey(c.id);
+        if (groups.has(g)) { groups.get(g).push(c); continue; }
+        groups.set(g, [c]);
       }
-      rows[rowOf(c)].push(k && !expanded.has(k) ? { pile: k, first: c } : c);
+      rows[rowOf(c)].push(k && !expanded.has(k) ? { pile: k, group: k + splitKey(c.id), first: c } : c);
     }
     // mana rocks first in the mana band (next to the other artifacts), then the lands
     const rock = it => isManaSource(it.first || it) ? 1 : 0;   // R14 table: rocks last in the left zone, beside the lands
@@ -2182,7 +2191,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const row = field.querySelector(`[data-row="${name}"]`);
       const els = list.map(item => {
         if (item.pile) {
-          const members = groups.get(item.pile);
+          const members = groups.get(item.group);
           const e = cards.get(members[0]);
           setPile(e, item.pile, members, paying);
           tuck(e, tucked.get(members[0].id));
@@ -2934,7 +2943,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         + (p.nextDraw?.name ? `<span class="tw-stat tw-nextdraw" title="Only you can see this: the top card of your library, the next card you'll draw"><small>Next draw:</small> <b>${esc(p.nextDraw.name)}</b></span>` : '')
         + `<button class="tw-stat tw-zone" data-zone="graveyard" data-tip="Your graveyard: ${nCards(p.graveyard?.length ?? 0)}. Click to see them.">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
         + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" data-tip="Your exile: ${nCards(p.exile?.length ?? 0)}. Click to see them.">${icon('exile')}${p.exile?.length ?? 0}</button>`
-        + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on you: ${p.poison}. Ten or more and you lose.">${icon('poison')}${p.poison}</span>` : '')
+        + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on you: ${p.poison}. ${ctx.poisonMax() === 15 ? 'Fifteen or more and your team loses.' : 'Ten or more and you lose.'}">${icon('poison')}${p.poison}</span>` : '')
         + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" data-tip="${esc(k)} counters on you: ${v}">${esc(k)} ${v}</span>`).join('')
         + cd.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Commander damage: ${esc(d.commander)} (${esc(d.owner)}) has dealt you ${d.damage}. 21 from one commander and you lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
       st.querySelectorAll('.tw-zone').forEach(b => b.onclick = ev => { ev.stopPropagation(); inspect.openZone(`Your ${b.dataset.zone}`, ctx.player(ctx.me)?.[b.dataset.zone] || []); });
@@ -3309,7 +3318,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (to && done.has(to)) continue;
       if (to) done.add(to);
       const z = zoneOf(id);
-      out.push({ to, alt: z ? zoneButton(z.player, z.zone) || ctx.playerAnchor(z.player) : null, altLabel: z ? ZONE_TAG[z.zone] : null, hostile: (ctx.controllerOf(id) ?? z?.player) !== it.controller });
+      out.push({ to, alt: z ? zoneButton(z.player, z.zone) || ctx.playerAnchor(z.player) : null, altLabel: z ? (z.player && z.player !== ctx.me && z.zone !== 'battlefield' ? ZONE_TAG[z.zone].replace(/^in /, `in ${z.player}’s `) : ZONE_TAG[z.zone]) : null, hostile: (ctx.controllerOf(id) ?? z?.player) !== it.controller });
     }
     for (const n of it.targetPlayers || []) out.push({ to: ctx.playerAnchor(n), hostile: n !== it.controller });
     return out;
@@ -3338,9 +3347,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const to = onBoard(a.to);
       // R12: a stack target on a board that is not shown points at that player's tab, saying so
       const from = Array.isArray(a.from) ? [...new Set(a.from.map(onBoard))] : onBoard(a.from);   // R14 final: bundles
-      return { ...a, from, to, alt: a.alt && onBoard(a.alt), tag: a.kind === 'stack' && to !== a.to ? 'on battlefield' : a.tag };
+      return { ...a, from, to, alt: a.alt && onBoard(a.alt), tag: a.kind === 'stack' && to !== a.to ? boardTag(a.to) : a.tag };
     }).filter(a => !a.from || a.from !== a.to);
   });
+  const boardTag = e => { const n = e?.closest?.('.tw-opp')?.dataset.name; return n ? `on ${n}’s board` : 'on battlefield'; };   // 0.3.3: whose
   function onBoard(e) {
     if (!e || !e.isConnected || e.getClientRects().length) return e;
     const opp = e.closest?.('.tw-opp');
@@ -4259,14 +4269,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (root.querySelector('.tw-preview.tw-prev-touch:not([hidden])')) { inspect.hide(); return; }
     if (!(dialogs.current && !dialogs.minimized) && dismissReveal()) return;
     if (!$('.tw-menu').hidden) { decide.closeMenu(); return; }
-    if (!$('.tw-away').hidden) { $('.tw-away').hidden = true; return; }
     if (inspect.pinned) { inspect.closePin(); return; }
     if (inspect.viewing) { inspect.closeZone(); return; }
     if (!$('.tw-settings').hidden) { $('.tw-settings').hidden = true; return; }
+    if (dialogs.current && !dialogs.minimized && dialogs.cancelDefault()) return;   // 0.3.3: the question on the screen before a summary or the log beside it
+    if (!(dialogs.current && !dialogs.minimized) && decide.escape()) return;
+    if (!$('.tw-away').hidden) { $('.tw-away').hidden = true; return; }
     if (!$('.tw-log').hidden) { closeLog(); return; }
-    if (decide.escape()) return;
+    if (dialogs.current && !dialogs.minimized && decide.escape()) return;
     if (decide.stopPassing()) return;   // 0.3.3: Esc also stops a running End turn
-    if (dialogs.current && !dialogs.minimized && dialogs.cancelDefault()) return;
     if (dialogs.current && dialogs.minimized) { dialogs.toggleMin(); return; }
     inspect.hide();
   }

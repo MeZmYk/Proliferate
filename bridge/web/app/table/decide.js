@@ -1,7 +1,8 @@
 // Decisions answered on the table itself: priority, targets, attacks, blocks, manual mana payment.
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
-import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, readableTypes, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
+import { whoDies, trampleSteps } from './combatmath.js';
+import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, readableTypes, joinGeneric, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -1048,7 +1049,8 @@ export function createDecider(ctx) {
       d._rtLine = nl > 0 ? p.slice(0, nl).trim() : p.trim();
       if (nl > 0) d.prompt = p.slice(nl + 1);
     }
-    const targets = [];
+    const targets = [], placed = new Set();
+    ctx.splitPiles(d.options.filter(o => o.card && !o.button).map(o => o.card.id), (targetSession && (targetSession.srcCard == null || d.source?.id == null || targetSession.srcCard === d.source.id) ? targetSession.picked : []).map(t => Number(t?.dataset?.cid)).filter(Number.isFinite));
     for (const o of d.options) {
       let e = null;
       // R3: an item on the stack (Counterspell): "stackId" names it in state.stack; its "card" is only the
@@ -1056,14 +1058,19 @@ export function createDecider(ctx) {
       if (o.stackId != null && ctx.stackEl(o.stackId)) {
         e = ctx.stackEl(o.stackId);
         mark(e.closest('.tw-sitem'), 'tw-stack-target');
-      } else if (o.card) { ctx.expandFor(o.card.id); e = cardEl(o.card.id); }
+      } else if (o.card) e = cardEl(o.card.id);
       else if (o.player) e = playerEl(o.player);
       // R26 targeting: an opponent whose board is not shown is reached through their tab, and during a target question a tab
       // only opens that board (table.js onTab): it is not marked as a target. Tab / Space can still pick that player.
       // R29 phone: there the chip IS the player (ctx.playerAnchor): it is marked and one tap on it picks them
       const p2 = !!ctx.phone?.active;
       const inTab = !p2 && !!e?.closest?.('.tw-otab');
-      if (e) { if (!inTab) mark(e, 'tw-choosable'); optOf.set(e, o.id); targets.push(e); }
+      if (e) {
+        placed.add(o.id);
+        const again = optOf.has(e) && targets.includes(e);   // another card of the same pile: its first card is the one a click picks
+        if (!again) { if (!inTab) mark(e, 'tw-choosable'); targets.push(e); }
+        if (!again || o.card && Number(e.dataset.cid) === o.card.id) optOf.set(e, o.id);
+      }
       if (o.player) { const p = panelOf(o.player); if (p && (p2 || !p.classList.contains('tw-otab'))) mark(p, 'tw-targetable'); }
     }
     const ok = d.options.find(o => o.button === 'ok');
@@ -1071,7 +1078,7 @@ export function createDecider(ctx) {
     const onStack = d.options.some(o => o.stackId != null && ctx.stackEl(o.stackId));
     // R8 (owner): cards the table does not show (graveyard, exile, library, someone's hand, command zone) are chosen
     // in a card gallery with full, readable images; cards on the battlefield keep the click-on-the-table arrow
-    const off = d.options.filter(o => o.card && !o.button && !targets.some(t => optOf.get(t) === o.id));
+    const off = d.options.filter(o => o.card && !o.button && !placed.has(o.id));
     if (targetSession && d.source?.id != null && targetSession.srcCard != null && targetSession.srcCard !== d.source.id) targetSession = null;   // another spell
     // R26 loops (owner: "Chosen: Ashling, Ashling, Ashling, …"): the server's "chain" counts stack resolutions, so the next
     // trigger of the same card (Vito, once per drain) starts its own question instead of adding to the last one's picks
@@ -1168,7 +1175,7 @@ export function createDecider(ctx) {
     const skipSlot = ok && d._okMeans !== 'done';
     if (skipSlot) dyn(d._okMeans === 'none' ? 'None: no targets' : 'Skip this one (no target)', () => { targetSession?.names.push('(none)'); choose(ok.id); }, 'tw-btn-skip').title = d._okMeans === 'none' ? 'Choose no targets and go on' : 'Choose no target for this part and go on';
     const basePrimary = () => {
-      if (ok && !skipSlot) primary(d._doneN ? `Done: ${d._doneN} chosen` : 'Done: no more targets', () => choose(ok.id));   // R15 table-prompts (was "Done (OK)")
+      if (ok && !skipSlot) primary(d._doneN ? `Done (${d._doneN})` : 'Done: no more targets', () => choose(ok.id));   // R15 table-prompts (was "Done (OK)")
       else if (off.length && !targets.length) primary('Choose a card above', null, { quiet: true });
       else primary('Click a target', null, { quiet: true });
     };
@@ -1532,9 +1539,9 @@ export function createDecider(ctx) {
     const showAll = srcShowAll === d.seq;
     const anyLikely = opts.some(o => (o.rank ?? 3) <= 2 && onTableCard(o.card.id));
     const lit = o => showAll || !anyLikely || (o.rank ?? 3) <= 2;
+    ctx.splitPiles(opts.filter(lit).map(o => o.card.id));   // a lit card in a pile stands apart from the unlit ones
     const elOf = o => {
       if (o.stackId != null && ctx.stackEl(o.stackId)) return ctx.stackEl(o.stackId);
-      if (lit(o)) ctx.expandFor(o.card.id);   // a lit card in a pile gets its own place
       return cardEl(o.card.id);
     };
     const placed = opts.map(o => ({ o, e: elOf(o), r: o.rank ?? 3 }));
@@ -1717,7 +1724,14 @@ export function createDecider(ctx) {
       if (p) mark(p, x === defender ? 'tw-defender' : 'tw-targetable');
       else { const pw = defenderCard(d, x); if (pw) mark(pw, x === defender ? 'tw-defender' : 'tw-targetable'); }
     }
-    // quick buttons per defender
+    // quick buttons per defender. 0.3.3: a planeswalker or battle by its short name, and whose it is when several can be attacked
+    const foes = defs.filter(x => ctx.player(x)).length;
+    const defShort = x => {
+      if (ctx.player(x)) return x;
+      const pw = defenderCard(d, x), id = pw ? Number(pw.dataset.cid) : null, own = id != null ? ctx.controllerOf(id) : null;
+      const base = String(x).replace(/\s*\([^()]*\)\s*$/, '').split(', ')[0];
+      return foes > 1 && own ? `${base} (${own})` : defs.some(y => y !== x && !ctx.player(y) && y.split(', ')[0] === base) ? x : base;
+    };
     // R18 finish: how many attack each player now: a small red count on its button (at 720p it replaces the summary chips,
     // and with 3+ players the button reads "→ Name", so the dock fits without clipping its title)
     const atkTo = new Map();
@@ -1725,7 +1739,7 @@ export function createDecider(ctx) {
     for (const x of defs) {
       // R18 attack: every creature that can attack x does; a must-attack creature that can't (goaded by x) goes to a legal player
       const n = [...ids].filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
-      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(x)}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
+      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(defShort(x))}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
         atk.clear();
         for (const id of ids) {
           const o = d.options.find(o => o.card.id === id && o.defender === x);
@@ -1943,6 +1957,7 @@ export function createDecider(ctx) {
     // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12 and dead): the server says what each hit comes to
     // after doublers and prevention ("hits": [assigned, shown, sure]); where it can't tell, the plain amount is shown and only
     // the sure part can be called lethal
+    const blockOpt = (bid, aid) => d.options.find(o => o.card.id === bid && o.attacker.id === aid) || null;
     let unblocked = 0, trample = 0, poison = 0, sureLife = 0, surePoison = 0;
     const hitOf = (c, n) => {
       if (n <= 0) return [0, 0];
@@ -1960,17 +1975,14 @@ export function createDecider(ctx) {
       const infect = kw.includes('infect');
       const toxic = kw.reduce((n, k) => { const m = /^toxic\D*(\d+)/.exec(k); return m ? n + Number(m[1]) : n; }, 0);
       const bl = blockersOf.get(c.id);
-      let assigned;   // the damage assigned to you in each combat damage step
+      let assigned, sureOf = null;   // the damage assigned to you in each combat damage step
       if (!bl) assigned = twice ? [power, power] : [power];
       else {
         if (!kw.includes('trample')) continue;
-        const deathtouch = kw.includes('deathtouch');
-        const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
-        // the blockers must be assigned lethal damage once in all, over both hits (a 3/3 double strike trample into a 0/5
-        // deals 0 then 1, not 3)
-        assigned = twice ? [Math.max(0, power - soak), Math.min(power, 2 * power - soak)] : [power - soak];
+        const t = trampleSteps(card, power, bl.map(id => ctx.findCard(id)), bl.map(id => blockOpt(id, c.id)));
+        assigned = t.shown; sureOf = t.sure;
       }
-      const hits = assigned.map(n => hitOf(c, n));
+      const hits = assigned.map((n, i) => sureOf ? [hitOf(c, n)[0], hitOf(c, sureOf[i])[1]] : hitOf(c, n));
       const dealt = hits.reduce((n, h) => n + h[0], 0), sure = hits.reduce((n, h) => n + h[1], 0);
       if (dealt <= 0) continue;
       if (infect) { poison += dealt; surePoison += sure; }
@@ -1984,12 +1996,13 @@ export function createDecider(ctx) {
       const before = ((me.commanderDamage || []).find(x => x.id === id) || {}).damage || 0;
       if (before + dmg >= 21) cmdLethal = { name: ctx.findCard(id)?.name || 'a commander', total: before + dmg };
     }
-    const poisonLethal = surePoison > 0 && (me?.poison || 0) + surePoison >= 10;
+    const poisonMax = ctx.poisonMax();   // 0.3.3: 15 for a team
+    const poisonLethal = surePoison > 0 && (me?.poison || 0) + surePoison >= poisonMax;
     const lethal = !!me && ((sureLife > 0 && sureLife >= me.life && !me.cantLoseLife) || poisonLethal || !!cmdLethal);
     if (incoming > 0 || poison > 0) {
       const parts = [];
       if (incoming > 0) parts.push(`${incoming} damage to you${trample ? ` (${trample} trample)` : ''}`);
-      if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of 10)`);
+      if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of ${poisonMax})`);
       if (cmdLethal) parts.push(`${cmdLethal.total} commander damage from ${esc(cmdLethal.name)}`);
       chip(`${icon(lethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
     }
@@ -2001,46 +2014,9 @@ export function createDecider(ctx) {
     };
     const attackerPool = [...new Map(d.options.map(o => [o.attacker.id, o.attacker])).values()];
     const blockerPool = [...new Map(d.options.map(o => [o.card.id, o.card])).values()];
-    // N15: who dies in each block (simple maths from the board: power vs toughness left, deathtouch). 0.3.3 (combat audit #7):
-    // first strike and double strike in two damage steps: a creature killed by first-strike damage deals no regular damage
-    // (Hill Giant blocking a 3/3 first striker: only the Giant dies). Damage in one step is simultaneous.
-    const kwOf = c => (c?.keywords || []).map(k => String(k).toLowerCase());
-    const left = c => Math.max(0, (c?.toughness ?? 0) - (c?.damage || 0));
-    const strikesFirst = c => { const k = kwOf(c); return k.includes('first strike') || k.includes('double strike'); };
-    const strikesRegular = c => { const k = kwOf(c); return !k.includes('first strike') || k.includes('double strike'); };
-    const dies = new Set();
-    for (const [aid, bl] of blockersOf) {
-      const a = ctx.findCard(aid); if (!a) continue;
-      const aPow = Math.max(0, a.power ?? 0), aDt = kwOf(a).includes('deathtouch'), aInd = kwOf(a).includes('indestructible');
-      const bLeft = new Map(bl.map(bid => [bid, left(ctx.findCard(bid))]));
-      let aTaken = 0, aDt2 = false, aDead = false;
-      const step = first => {
-        const deadBefore = new Set(dies);
-        const aHits = !aDead && (first ? strikesFirst(a) : strikesRegular(a));
-        // the blockers alive at the start of the step deal their damage (simultaneously with the attacker's)
-        for (const bid of bl) {
-          const b = ctx.findCard(bid); if (!b || deadBefore.has(bid)) continue;
-          if (!(first ? strikesFirst(b) : strikesRegular(b))) continue;
-          const pw = Math.max(0, b.power ?? 0);
-          aTaken += pw;
-          if (pw > 0 && kwOf(b).includes('deathtouch')) aDt2 = true;
-        }
-        if (aHits) {
-          let rest = aPow;                                     // the attacker's damage goes to its blockers in order
-          for (const bid of bl) {
-            const b = ctx.findCard(bid); if (!b || deadBefore.has(bid) || rest <= 0) continue;
-            if (kwOf(b).includes('indestructible')) continue;
-            const need = aDt ? 1 : bLeft.get(bid);
-            if (rest >= need) { dies.add(bid); rest -= need; } else { bLeft.set(bid, bLeft.get(bid) - rest); rest = 0; }
-          }
-        }
-        if (!aInd && ((aTaken >= left(a) && aTaken > 0) || aDt2)) aDead = true;
-      };
-      const anyFirst = strikesFirst(a) || bl.some(bid => strikesFirst(ctx.findCard(bid)));
-      if (anyFirst) step(true);
-      step(false);
-      if (aDead) dies.add(aid);
-    }
+    // N15: who dies in each block (combatmath.js): power against toughness left, first and double strike, deathtouch, and what
+    // the server says a doubler or prevention makes of the damage (hitBlocker / hitAttacker)
+    const dies = whoDies(blockersOf, ctx.findCard, blockOpt);
     for (const id of dies) { const e = cardEl(id); if (e) mark(e, 'tw-willdie'); }
     // R18 attack: blockers from one stack on the same attacker share a chip ("Slug Token ×3 → Craw Wurm ☠ all 3 die")
     const shown = new Set();
@@ -2135,6 +2111,7 @@ export function createDecider(ctx) {
       const attacking = (ctx.state.combat || []).some(x => x.id === cardId);
       if (attacking) ctx.toast(`None of your creatures can block ${c?.name || 'that attacker'}.`);
       else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast(`${c.name} can't block right now.`);
+      else if (c) ctx.toast(`${c.name || 'It'} isn't attacking.`);   // 0.3.3
       return;
     }
     // 0.3.3 (hunt batch 1 #8): a creature that may block several takes the next one of the pile first; when it can't, it is taken back
@@ -2212,7 +2189,7 @@ export function createDecider(ctx) {
   // ---------------------------------------------------------------- manual mana payment
   /** R15 table-prompts2: what a pay-or-else question asks you to pay ("{1}"), and a key for "the same question" across the
    *  payMana decisions Forge sends while you tap lands one by one. */
-  const payCost = d => (/\bpay\s+((?:\{[^}]+\})+)/i.exec(d.prompt || '') || /Pay Mana Cost:\s*((?:\{[^}]+\})+)/i.exec(d.prompt || '') || [])[1] || '';
+  const payCost = d => joinGeneric((/\bpay\s+((?:\{[^}]+\})+)/i.exec(d.prompt || '') || /Pay Mana Cost:\s*((?:\{[^}]+\})+)/i.exec(d.prompt || '') || [])[1] || '');
   /** R17 mana: the cost first ("Pay {W/U} for Mystic Gate"): Forge's "Mystic Gate - {W/U}, {T}: Add {W}{W}, {W}{U}, or
    *  {U}{U}. Pay Mana Cost: {W/U}" put it last, where a short dock cut it off. The whole prompt stays in the tooltip. */
   function payText(d) {
@@ -2223,7 +2200,7 @@ export function createDecider(ctx) {
     if (!m || !name || name.length > 80) return p;
     const x = /\(X=(\d+)\)/.exec(m[1]);
     const rest = m[3].replace(/\s+/g, ' ').trim();
-    return `Pay ${m[2].trim()} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
+    return `Pay ${joinGeneric(m[2].trim())} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
   }
   const payAskKey = d => [d.unless ? 1 : 0, d.payFor || '', d.unlessCard || '', d.source?.id ?? d.source?.name ?? ''].join('|');
   function renderPay(d) {
