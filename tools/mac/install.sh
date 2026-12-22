@@ -31,20 +31,44 @@ echo "SHA-256 checked: $GOT"
 
 DEST="${PROLIFERATE_INSTALL_DIR:-/Applications}"
 if [ ! -w "$DEST" ]; then DEST="$HOME/Applications"; mkdir -p "$DEST"; fi
-# 0.3.3: a game in progress is never ended without asking (your answer is read from the Terminal; no answer = stop here)
-if [ -z "${PROLIFERATE_END_GAME:-}" ] && curl -fs -m 3 http://127.0.0.1:7778/api/game/status 2>/dev/null | tr -d ' \n' | grep -q '"running":true'; then
+# a running Proliferate: on its usual port, or on the one it moved to (it writes that down)
+DATA="${PROLIFERATE_DATA_DIR:-$HOME/Library/Application Support/Proliferate}"
+PORTS="7778 $(cat "$DATA/logs/server.port" 2>/dev/null | tr -cd '0-9' || true)"
+says() {   # says <port> <path> <pattern>: what answers there says this
+  local R; R="$(curl -fs -m 3 "http://127.0.0.1:$1$2" 2>/dev/null | tr -d ' \n' || true)"
+  grep -Eqi "$3" <<<"$R"
+}
+OPEN=""; BUSY=""
+for P in $(printf '%s\n' $PORTS | sort -u); do
+  says "$P" /app/ 'proliferate' || continue   # not Proliferate
+  OPEN="$OPEN $P"
+  if says "$P" /api/game/status '"running":true'; then BUSY="A game is in progress"
+  elif says "$P" /api/status '"status":"(running|starting)"'; then BUSY="A deck test is running"
+  elif says "$P" /api/tournament/status '"status":"(running|starting|paused)"'; then BUSY="A tournament is running"
+  fi
+done
+# 0.3.3: a game, a deck test or a tournament is never ended without asking (your answer is read from the Terminal; no answer = stop here)
+if [ -z "${PROLIFERATE_END_GAME:-}" ] && [ -n "$BUSY" ]; then
   ANSWER=""
   if { : </dev/tty; } 2>/dev/null; then
-    printf 'A game is in progress in Proliferate. Installing ends it. Go on? [y/N] ' >/dev/tty
+    printf '%s in Proliferate. Installing ends it. Go on? [y/N] ' "$BUSY" >/dev/tty
     read -r ANSWER </dev/tty || ANSWER=""
   fi
   case "$ANSWER" in
     [yY]*) ;;
-    *) echo "Nothing was installed. Finish or leave the game, then run this again."; exit 1 ;;
+    *) echo "Nothing was installed: $BUSY in Proliferate. Finish or end it, then run this again."; exit 1 ;;
   esac
 fi
-# a running Proliferate is asked to close first (like its own Quit button)
-curl -fs -m 3 -X POST http://127.0.0.1:7778/api/app/quit >/dev/null 2>&1 && sleep 3 || true
+# it is asked to close first (like its own Quit button), and really has to be gone: "open" would only wake the old one
+for P in $OPEN; do curl -fs -m 3 -X POST "http://127.0.0.1:$P/api/app/quit" >/dev/null 2>&1 || true; done
+if [ -n "$OPEN" ]; then
+  echo "Closing Proliferate..."
+  for _ in $(seq 1 45); do
+    pgrep -U "$(id -u)" -f 'mtgar\.bridge\.(ProliferateMain|TesterServer)' >/dev/null 2>&1 || { OPEN=""; break; }
+    sleep 1
+  done
+  if [ -n "$OPEN" ]; then echo "Proliferate is still open. Quit it, then run this again. Nothing was installed."; exit 1; fi
+fi
 
 mkdir "$TMP/mnt"
 hdiutil attach -nobrowse -readonly -quiet -mountpoint "$TMP/mnt" "$TMP/Proliferate.dmg"
@@ -61,4 +85,9 @@ rm -rf "$DEST/Proliferate.app"
 mv "$NEW" "$DEST/Proliferate.app"
 
 echo "Installed Proliferate $VERSION in $DEST."
+for OLD in /Applications "$HOME/Applications"; do   # 0.3.3: an older copy elsewhere would still open from the Dock or Spotlight
+  if [ "$OLD" != "$DEST" ] && [ -d "$OLD/Proliferate.app" ]; then
+    echo "There is another copy in $OLD. Move that one to the Trash, so you don't open the old version by mistake."
+  fi
+done
 [ -n "${PROLIFERATE_NO_OPEN:-}" ] || open "$DEST/Proliferate.app"
