@@ -39,6 +39,11 @@ on:
         required: false
         default: ''
         type: string
+      old:
+        description: 'Windows: names of tests to run against version 0.3.2 as well, to see that they fail there'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -533,3 +538,109 @@ jobs:
           line="Windows: $list on the list; $p passed + $f failed at the first try + $k skipped = $((p + f + k)); without a result: $((list - p - f - k)); parts that reported: $have of $want"
           echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
           if [ $((p + f + k)) != "$list" ] || [ "$have" != "$want" ]; then exit 1; fi
+
+  # Do the new tests fail on the version people have? The app of tag v0.3.2 with this commit's tests on top. A test that needs code 0.3.2
+  # doesn't have can't be compared: tools/ci/OldCode.java makes it say so, and it is listed by name. Green = every name has its answer.
+  old-tests:
+    if: ${{ (inputs.where == 'both' || inputs.where == 'windows') && inputs.old != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 150
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Long file names
+        run: git config --global core.longpaths true
+
+      - name: This commit (its tests)
+        uses: actions/checkout@v4
+        with:
+          path: new
+
+      - name: Version 0.3.2 (its app and engine patches)
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v0.3.2
+          path: old
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Forge with the patches of 0.3.2, from an earlier run
+        id: forge-cache
+        uses: actions/cache@v4
+        with:
+          path: old/engine/forge
+          key: forge-win-old-${{ hashFiles('old/engine/FORGE_COMMIT', 'old/engine/patches/**') }}-v1
+
+      - name: Or built now
+        if: steps.forge-cache.outputs.cache-hit != 'true'
+        working-directory: old
+        run: |
+          forge="$(tr -d '[:space:]' < engine/FORGE_COMMIT)"
+          [[ "$forge" =~ ^[0-9a-f]{40}$ ]] || { echo "engine/FORGE_COMMIT must hold one full commit id"; exit 1; }
+          git init -q engine/forge
+          git -C engine/forge remote add origin https://github.com/Card-Forge/forge.git
+          git -C engine/forge fetch -q --depth 1 origin "$forge"
+          git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
+          cp -r engine/patches/. engine/forge/
+          git -C engine/forge checkout -q -- README.md
+          cd engine/forge
+          mvn -B -q -pl forge-gui-desktop -am -DskipTests package
+
+      - name: This commit's tests on the app of 0.3.2
+        working-directory: old
+        run: |
+          mv bridge/test ../tests-of-0.3.2
+          mkdir bridge/test
+          java bridge/Launcher.java build      # the app of 0.3.2 alone
+          mv bridge/build ../app-of-0.3.2
+          cp -r ../new/bridge/test/. bridge/test/
+          cp -r ../new/tools/ci/old-code/. bridge/test/
+          jar=$(ls engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar | head -1)
+          java ../new/tools/ci/OldCode.java bridge/test "../app-of-0.3.2;$jar" 2>&1 | tee ../old-code.txt
+
+      - name: Run them
+        working-directory: old
+        env:
+          OLD: ${{ inputs.old }}   # typed by a person: only ever read as a variable
+          ROWS_SOFT: '1'
+          ROWS_UNPATCHED: '1'
+          TOKENS_WARDEN: '6'
+        run: |
+          set +e
+          say() { echo "$1"; echo "$1" >> ../old-results.txt; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; }
+          bad="$(printf '%s' "$OLD" | LC_ALL=C tr -d 'A-Za-z0-9_ '; echo x)"
+          if [ "$bad" != x ]; then echo "Only letters, digits, _ and spaces are allowed in the names"; exit 1; fi
+          mkdir -p ../old-logs
+          fails=0; passes=0; cannot=0; none=0; all=0
+          for t in $OLD; do
+            all=$((all + 1)); log=../old-logs/$t.txt
+            timeout 420 java bridge/Launcher.java test $t > $log 2>&1
+            code=$?
+            if [ $code = 124 ]; then taskkill //F //IM java.exe > /dev/null 2>&1; sleep 2; fi   # this machine is ours alone
+            wrong=$(grep -c "WRONG: " $log)
+            if grep -q "NEEDS NEW CODE" $log; then cannot=$((cannot + 1)); say "$t: CANNOT BE COMPARED, 0.3.2 lacks what it uses: $(grep -m1 -o "NEEDS NEW CODE.*" $log | cut -c17-240)"
+            elif grep -qE "^FAIL $t:" $log; then fails=$((fails + 1)); say "$t: FAILS on 0.3.2, $wrong wrong lines: $(grep -m1 -E "^FAIL $t:" $log | tr -d '\r' | cut -c1-400)"
+              grep "WRONG: " $log | tr -d '\r' | head -40 | cut -c1-240
+            elif grep -qE "^PASS $t( |$)" $log; then passes=$((passes + 1)); say "$t: PASSES on 0.3.2 too, so it proves nothing"
+            elif [ $code = 124 ]; then none=$((none + 1)); say "$t: no end within 7 minutes on 0.3.2 (a person must say whether it froze), $wrong wrong lines"
+            else none=$((none + 1)); say "$t: NO RESULT (is there such a test?): $(tail -1 $log | tr -d '\r' | cut -c1-200)"; fi
+          done
+          say "Together: $all names = $fails fail on 0.3.2 + $passes pass there + $cannot can't be compared + $none without a result"
+          [ $none = 0 ]
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-tests-0.3.2
+          path: |
+            old-results.txt
+            old-code.txt
+            old-logs
+          retention-days: 14
