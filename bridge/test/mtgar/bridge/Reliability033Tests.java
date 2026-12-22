@@ -1664,6 +1664,41 @@ final class Reliability033Tests {
         LiveTests.check(Boolean.TRUE.equals(cr), "Crop Rotation with one Forest is castable: " + cr);
         LiveTests.check(Boolean.TRUE.equals(vr), "Village Rites with only Elves of Deep Shadow is castable: " + vr);
         LiveTests.check(!Boolean.TRUE.equals(dd), "Deadly Dispute with a Swamp and one Treasure is still refused: " + dd);
+        // and they really resolve: with Auto, and paying by hand (the source that is sacrificed is tapped first)
+        for (String[] c : new String[][] {{"sac-natural-order.state", "Natural Order", "Llanowar Elves"}, {"sac-crop-rotation.state", "Crop Rotation", "Forest"}, {"sac-village-rites.state", "Village Rites", "Elves of Deep Shadow"}}) {
+            for (boolean auto : new boolean[] {true, false}) {
+                boolean[] cast = { false };
+                JsonObject[] after = { null };
+                List<String> asked = new ArrayList<>();
+                BoardsQaTests.Bot b = new BoardsQaTests.Bot(d -> {
+                    String k = ScriptPolicy.str(d, "kind");
+                    if (!cast[0]) {
+                        if (k.equals("priority") && BoardsQaTests.opt(d, "Cast " + c[1]) >= 0) { cast[0] = true; return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast " + c[1])); }
+                        return null;
+                    }
+                    asked.add(k);
+                    if (k.equals("priority")) { if (BoardsQaTests.stackEmpty(d)) { after[0] = d; return BoardsQaTests.concede(); } return null; }
+                    if (k.equals("payMana")) {
+                        int id = auto ? BoardsQaTests.opt(d, "Auto") : -1;
+                        for (String want : new String[] {c[2], "Forest"})   // the source to be sacrificed first; never untap one again
+                            if (!auto && id < 0) for (JsonElement e : d.getAsJsonArray("options")) {
+                                JsonObject o = e.getAsJsonObject();
+                                if (id < 0 && !o.has("untap") && !o.has("button") && ScriptPolicy.str(o, "label").contains(want)) id = o.get("id").getAsInt();
+                            }
+                        return id >= 0 ? BoardsQaTests.pick(d, id) : BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cancel"));
+                    }
+                    int want = c[1].equals("Natural Order") && BoardsQaTests.opt(d, "Craw Wurm") >= 0 ? BoardsQaTests.opt(d, "Craw Wurm") : BoardsQaTests.opt(d, c[2]);
+                    return want >= 0 ? BoardsQaTests.pick(d, want) : null;
+                });
+                BoardsQaTests.play(BoardsQaTests.scenarioFile(c[0]), 30, new BoardsQaTests.S("You", b), new BoardsQaTests.S("Opponent", null));
+                JsonObject end = after[0];
+                boolean spell = end != null && MechanicsQaTests.count(end, "You", "graveyard", c[1]) == 1, sac = end != null && MechanicsQaTests.count(end, "You", "graveyard", c[2]) == 1;
+                boolean effect = end != null && (c[1].equals("Natural Order") ? MechanicsQaTests.count(end, "You", "battlefield", "Craw Wurm") == 1
+                        : c[1].equals("Crop Rotation") ? MechanicsQaTests.count(end, "You", "battlefield", "Forest") == 1 : MechanicsQaTests.count(end, "You", "hand", "Forest") == 2);
+                System.out.println("  " + c[1] + (auto ? " with Auto" : " by hand") + ": resolved " + spell + ", " + c[2] + " sacrificed " + sac + ", effect " + effect + ", asked " + asked);
+                LiveTests.check(spell && sac && effect, c[1] + (auto ? " with Auto" : " by hand") + " resolves");
+            }
+        }
     }
 
     /** For each card: "yes" (offered and affordable), "no" (offered, not affordable) or "-" (not offered), at the first priority. */
@@ -1713,6 +1748,41 @@ final class Reliability033Tests {
         MechanicsQaTests.play("kick-tear-asunder.state", false, null, null, n, null, 30);
         if (!saw(n, "nothing to target unless")) dump("tear-declined", n, 8);
         LiveTests.check(saw(n, "nothing to target unless"), "declining the kicker: taken back, with the reason");
+        // the kicker can't be paid (two lands): not castable, says why, no stop for it; clicked anyway, it stays in hand
+        Map<String, String> sh = offered("kick-tear-short.state", false, "Tear Asunder");
+        LiveTests.check("no".equals(sh.get("Tear Asunder")), "two lands: Tear Asunder isn't castable: " + sh);
+        JsonObject auto = new JsonObject();
+        auto.addProperty("autoEndTurn", true);
+        MechanicsQaTests.Recorder idle = seat(auto, "{'concede':true,'if':{'turn':3}}");
+        MechanicsQaTests.play("kick-tear-short.state", false, null, null, idle, null, 30);
+        int stops = 0;
+        synchronized (idle.received()) {
+            for (JsonObject m : idle.received())
+                if ("priority".equals(ScriptPolicy.str(m, "kind")) && m.getAsJsonObject("state").get("turn").getAsInt() <= 2) {
+                    stops++;
+                    System.out.println("  two lands, idle: stop on turn " + m.getAsJsonObject("state").get("turn") + ": " + ScriptPolicy.str(m, "stop"));
+                }
+        }
+        LiveTests.check(stops == 0, "two lands: Tear Asunder causes no stop on turns 1 and 2: " + stops);
+        for (String pick : new String[] {"['Kicker']", "[]"}) {
+            MechanicsQaTests.Recorder c = seat(null, "{'kind':'priority','pick':'Cast Tear Asunder'}", "{'kind':'choose','pick':" + pick + "}", "{'kind':'target','pick':'Grizzly Bears'}", "{'kind':'payMana','pick':'Cancel'}", "{'concede':true,'if':{'turn':2}}");
+            MechanicsQaTests.play("kick-tear-short.state", false, null, null, c, null, 30);
+            JsonObject pay = null, first = null;
+            synchronized (c.received()) {
+                for (JsonObject m : c.received()) {
+                    if ("payMana".equals(ScriptPolicy.str(m, "kind"))) pay = m;
+                    if (first == null && "priority".equals(ScriptPolicy.str(m, "kind"))) first = m;
+                }
+            }
+            String why = "";
+            for (JsonElement e : first.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").startsWith("Cast Tear")) why = ScriptPolicy.str(e.getAsJsonObject(), "reason");
+            System.out.println("  two lands, clicked anyway, kicker " + pick + ": reason on the card '" + why + "', payment " + (pay == null ? "none" : pay.get("canPay") + " " + pay.get("reason")));
+            LiveTests.check(why.contains("to kick it"), "the card says why: " + why);
+            LiveTests.check(pick.equals("[]") ? saw(c, "nothing to target unless") : pay != null && !pay.get("canPay").getAsBoolean(), "clicked anyway with " + pick + ": the player is told why");
+            JsonObject later = null;   // the last question of turn 1 (after conceding, the hand is gone)
+            synchronized (c.received()) { for (JsonObject m : c.received()) if ("priority".equals(ScriptPolicy.str(m, "kind")) && m.getAsJsonObject("state").get("turn").getAsInt() == 1) later = m; }
+            LiveTests.check(later != first && MechanicsQaTests.count(later, "You", "hand", "Tear Asunder") == 1, "and it stays in hand (" + pick + ")");
+        }
     }
 
     private static boolean lastOppBattlefieldHasNo(JsonObject m, String name) {

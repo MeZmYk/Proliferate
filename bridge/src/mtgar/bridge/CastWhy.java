@@ -73,7 +73,9 @@ final class CastWhy {
                 String r;
                 if (any != null) {   // offered, but Forge thinks it can't be paid for
                     SpellAbility sa = unaffordable.get(c.getId());
-                    r = sa == null ? "Not enough mana" : manaReason(sa, player, avail, chainOf.get(c.getId()));
+                    List<SpellAbility> kicked = sa == null ? List.of() : kickedOnly(sa, player);
+                    r = sa == null ? "Not enough mana" : manaReason(kicked.isEmpty() ? sa : kicked.get(0), player, avail, chainOf.get(c.getId()));
+                    if (!kicked.isEmpty() && kicked.get(0).isKicked()) r = r.replaceFirst("^(Not enough mana|Might not be enough mana)", "$1 to kick it") + "; without the kicker it has no target";
                 } else {
                     r = diagnose(game, player, c, avail, true);
                 }
@@ -185,6 +187,32 @@ final class CastWhy {
             return null;
         }
         return depends ? Boolean.TRUE : null;
+    }
+
+    /**
+     * 0.3.3 (channel review of hunt #7: Tear Asunder with two lands looked castable, though only the kicked version had a target
+     * and the kicker couldn't be paid): when only the kicked / gifted version has its targets, that spell with each such
+     * cost added (copies: the real one is untouched); empty when the plain version is fine.
+     */
+    static List<SpellAbility> kickedOnly(SpellAbility sa, Player player) {
+        List<SpellAbility> out = new java.util.ArrayList<>();
+        try {
+            if (!sa.isSpell() || sa.getOptionalCosts().iterator().hasNext() || !Boolean.FALSE.equals(flagBranchTargetable(sa, false)) || !Boolean.TRUE.equals(flagBranchTargetable(sa, true))) return out;
+            for (forge.game.spellability.OptionalCostValue v : forge.game.GameActionUtil.getOptionalCostValues(sa)) {
+                switch (v.getType()) {
+                    case Kicker1, Kicker2, PromiseGift, Teamwork -> {
+                        if (!v.getCost().canPay(sa, player, false)) continue;   // its mana part always counts as payable here
+                        SpellAbility k = forge.game.GameActionUtil.addOptionalCosts(sa, List.of(v));
+                        k.setActivatingPlayer(player);
+                        out.add(k);
+                    }
+                    default -> { }
+                }
+            }
+        } catch (RuntimeException e) {
+            out.clear();
+        }
+        return out;
     }
 
     static boolean targetable(SpellAbility sa) {
@@ -435,6 +463,11 @@ final class CastWhy {
      * reducers, Sphere / Thalia, how many sources of each colour, chained filters); the estimate is only the fallback.
      */
     static boolean realPlay(SpellAbility sa, Player player, boolean affordable, int avail) {
+        if (!affordable) {   // 0.3.3 (channel review of hunt #7): only the kicked version has a target: that is the cost to reach
+            List<SpellAbility> kicked = kickedOnly(sa, player);
+            for (SpellAbility k : kicked) if (realPlay(k, player, false, avail)) return true;
+            if (!kicked.isEmpty()) return false;
+        }
         if (sa.isManaAbility()) return false;
         if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return affordable;
         Card host = sa.getHostCard();

@@ -551,23 +551,26 @@ public class BridgeController extends PlayerControllerHuman {
         // always count as payable here, so ordinary kickers are unchanged.
         optionalCost = new ArrayList<>(optionalCost);
         optionalCost.removeIf(v -> { try { return !v.getCost().canPay(chosen, player, false); } catch (RuntimeException e) { return false; } });
-        if (optionalCost.isEmpty()) return optionalCost;
+        if (optionalCost.isEmpty()) { nothingToTarget(chosen); return optionalCost; }
         castBack.here(castBack.offers(chosen));
         try {
             List<forge.game.spellability.OptionalCostValue> out = super.chooseOptionalCosts(chosen, optionalCost);
             if (castBack.pending() || out == null) return new ArrayList<>();
             // 0.3.3 (hunt batch 1 #7): without the kicker / gift there is nothing to target (Tear Asunder with only a creature):
             // declining it is not a legal cast, so the cast is taken back and the player is told why
-            if (out.isEmpty() && Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) {
-                castBack.request();
-                Card h = chosen.getHostCard();
-                decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
-                return new ArrayList<>();
-            }
+            if (out.isEmpty()) nothingToTarget(chosen);
             return out;
         } finally {
             castBack.here(false);
         }
+    }
+
+    /** 0.3.3 (hunt batch 1 #7): cast without its kicker / gift and nothing to target then: take the cast back and say why. */
+    private void nothingToTarget(SpellAbility chosen) {
+        if (!Boolean.FALSE.equals(CastWhy.flagBranchTargetable(chosen, false))) return;
+        castBack.request();
+        Card h = chosen.getHostCard();
+        decider.note("notice", (h == null ? "That spell" : h.getName()) + " has nothing to target unless you pay its kicker (or promise its gift), so the cast was taken back");
     }
 
     /** R18 undo: convoke / improvise (Forge: no cancel) offers the way back; HeadlessGui adds the option to the click prompt. */
@@ -1587,6 +1590,18 @@ public class BridgeController extends PlayerControllerHuman {
                     if (!affordable && !xCost && offeringPays(sa, player, () -> board[0] == null ? (board[0] = ChainPay.board(player)) : board[0])) {
                         affordable = true;
                         chain = ChainPay.Verdict.YES;
+                    }
+                    // 0.3.3 (channel review of hunt #7): only the kicked version has a target: its whole cost must be payable
+                    List<SpellAbility> kicked = affordable && !xCost ? CastWhy.kickedOnly(sa, player) : List.of();
+                    if (!kicked.isEmpty()) {
+                        affordable = false;
+                        chain = ChainPay.Verdict.NO;
+                        for (SpellAbility k : kicked) {
+                            if (board[0] == null) board[0] = ChainPay.board(player);
+                            ChainPay.Verdict v = ChainPay.check(board[0], k, player, null).verdict();
+                            if (v == ChainPay.Verdict.YES || ComputerUtilMana.canPayManaCost(k, player, 0, false)) { affordable = true; chain = null; break; }
+                            if (v == ChainPay.Verdict.UNKNOWN) chain = v;
+                        }
                     }
                     // R19 rules (#9): Forge counts X as 0, so Banefire glowed with one Mountain while "End my turn
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
