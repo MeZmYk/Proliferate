@@ -187,6 +187,9 @@ export function renderTest(body, ctx) {
 
   // 0.3.2: Past runs (results/<time>_<deck>/summary.json, read by GET /api/test-history)
   const when = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+  // 0.3.3 (player report): the run's full report, only when the server says its file is still there (run.report). A new
+  // window, as the button in the results: the app stays open behind it (the phone app shows it with its own Back).
+  const pastReport = run => run.report ? `<p style="margin:8px 0 0"><a class="btn sm" data-past-report href="${esc(url(run.report))}" target="_blank" rel="noopener">${icon('external', 'sm')} Full report</a></p>` : '';
   async function drawPast() {
     const list = $('#pastList');
     if (!list) return;
@@ -210,18 +213,19 @@ export function renderTest(body, ctx) {
         if (!open || panel.dataset.done) return;
         if (tour) {
           const { tourTable } = await import('./tournament.js');
-          panel.innerHTML = (run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) + (run.gamesFailed ? `<p class="tiny" style="color:var(--warn);margin:6px 0 0">${nGames(run.gamesFailed)} failed (engine error), not counted.</p>` : '') : '<p class="small dim">No standings saved for this event.</p>';
+          panel.innerHTML = ((run.standings || []).length ? tourTable(run.standings, { champion: run.champion || '' }) + (run.gamesFailed ? `<p class="tiny" style="color:var(--warn);margin:6px 0 0">${nGames(run.gamesFailed)} failed (engine error), not counted.</p>` : '') : '<p class="small dim">No standings saved for this event.</p>') + pastReport(run);
           panel.dataset.done = '1';
           return;
         }
-        let seats = run.seats;
+        let seats = run.seats, full = run;
         if (!seats) {   // a run saved before 0.3.2: its per-deck rows (no seat numbers)
           try {
             const m = await api.testHistory(run.id);
+            full = { report: run.report || m.report };
             seats = (m.decks || []).map((d, i) => ({ ...d, seat: i + 1 }));
           } catch { seats = []; }
         }
-        panel.innerHTML = seats.length ? standingsTable(seats, run.games) + (run.seats ? '' : '<p class="tiny dim" style="margin:6px 0 0">Saved before 0.3.2: one row per deck, not per seat.</p>') : '<p class="small dim">No standings saved for this run.</p>';
+        panel.innerHTML = (seats.length ? standingsTable(seats, run.games) + (run.seats ? '' : '<p class="tiny dim" style="margin:6px 0 0">Saved before 0.3.2: one row per deck, not per seat.</p>') : '<p class="small dim">No standings saved for this run.</p>') + pastReport(full);
         panel.dataset.done = '1';
       };
       list.append(btn, panel);
