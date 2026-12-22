@@ -2465,12 +2465,20 @@ export function createDecider(ctx) {
     render();
     return true;
   }
+  /** 0.3.3: with Smart stops off a button (or a ticked step) can't do what it promises: said once a game (always: at every press). True while they are off. */
+  let stopsSaid = false;
+  function stopsOff(what, always) {
+    if (ctx.settings.stops.enabled !== false) return false;
+    if (always || !stopsSaid) ctx.toast(`Smart stops are off, so ${what}. Turn on Smart stops in the app's Settings, under Stops.`, 'warn', 8000);
+    return stopsSaid = true;
+  }
+  const endTurnOff = () => stopsOff(`${ctx.phone?.active ? 'Pass until my turn' : 'End turn'} passes only once`);
   function endTurn() {
     if (passingNow()) { stopPassing(); return; }   // 0.3.3: the same button / E key stops it
     const d = ctx.decision;
     if (!d && ctx.phone?.active && !ctx.gameIsOver) {   // R30 (M12): armed now, runs at your next stop
       endArmed = !endArmed; els.endTurn.setAttribute('aria-pressed', String(endArmed));
-      ctx.toast(endArmed ? 'Passing until your turn, from your next stop' : 'Pass until my turn: off');
+      if (!endArmed || !endTurnOff()) ctx.toast(endArmed ? 'Passing until your turn, from your next stop' : 'Pass until my turn: off');
       return;
     }
     if (!d) { if (queueInput({ type: 'endTurn' })) ctx.toast('End turn: as soon as the game asks you'); return; }   // R2-14
@@ -2479,16 +2487,17 @@ export function createDecider(ctx) {
     passingRun = true;
     ctx.onEndTurnStart && ctx.onEndTurnStart();
     choose(passOption(d).id);
-    ctx.toast('Passing until your turn (stops if you are attacked or targeted, or for a spell that hits everyone). Stop passing: E or Esc');
+    if (!endTurnOff()) ctx.toast('Passing until your turn (stops if you are attacked or targeted, or for a spell that hits everyone). Stop passing: E or Esc');
   }
   function resolveAll() {
     const d = ctx.decision; if (!d || d.kind !== 'priority' || !ctx.state.stack?.length) return;
     pending.resolveAll = true;
     choose(passOption(d).id);
-    ctx.toast('Resolving the whole stack');
+    if (!stopsOff('Resolve all resolves only the top item')) ctx.toast('Resolving the whole stack');
   }
   function toggleHold() {
     if (ctx.isOut && ctx.isOut()) return;
+    if (!pending.hold && !pending.stopNext && stopsOff('Hold does nothing', true)) return;   // not armed: its banner would promise a stop, so only these words answer the press
     // R31 (7): on the phone, Hold while the AIs play (nothing asked of you) means "stop at my next chance to act": every
     // step of their turns and every spell stops for you once, then your usual stops come back (render)
     if (ctx.phone?.active && !ctx.decision && ctx.state?.activePlayer !== ctx.me) {
@@ -2524,6 +2533,7 @@ export function createDecider(ctx) {
   }
   /** Forget everything about the last game's decisions (rematch). */
   function reset() {
+    stopsSaid = false;
     atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
     pending = {}; bottomPlan = null; confirmLethal = 0; confirmSure = false; lastTap = null; queued = null; cancelAutoPick();
@@ -2578,7 +2588,7 @@ export function createDecider(ctx) {
   }
 
   return { payHint, clickHint,
-    render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, escape, stopPassing,
+    render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, stopsOff, escape, stopPassing,
     closeMenu, pendingArrows, dragStart, dropPlay, dropAttack, passNow, reset, bottomCount, startBottom, replayQueued,
     queuePrimary: () => queueInput({ type: 'primary' }),
     onLoop,   // R26 loops: {"type":"loop"} messages (table.js)

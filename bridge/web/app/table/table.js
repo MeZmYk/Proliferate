@@ -1797,7 +1797,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (i >= 0) list.splice(i, 1); else list.push(key);
     ctx.saveSettings();
     const label = PHASES.find(p => p[0] === key)?.[1] || key;
-    if (!quiet) toast(`${i >= 0 ? 'No longer stopping' : 'Will stop'} at ${label} on ${which === 'myStops' ? 'your' : "opponents'"} turns`);
+    if (!(i < 0 && decide.stopsOff('the steps you tick do nothing')) && !quiet) toast(`${i >= 0 ? 'No longer stopping' : 'Will stop'} at ${label} on ${which === 'myStops' ? 'your' : "opponents'"} turns`);
     if (ctx.state) renderTop(ctx.state);
     if (!$('.tw-settings').hidden) renderSettings();
   }
@@ -4286,6 +4286,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const box = $('.tw-toasts');
     text = ctx.touchText ? ctx.touchText(text) : text;   // R21 mtable
     const t = el('div', 'tw-toast ' + cls, esc(text));
+    if (cls === 'warn') [...box.children].find(x => x.textContent === t.textContent)?.remove();   // 0.3.3: pressed again while it is up: shown anew, not twice
     box.append(t);
     setTimeout(() => t.classList.add('tw-out'), ms);
     setTimeout(() => t.remove(), ms + 400);

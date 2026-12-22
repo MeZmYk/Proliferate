@@ -116,6 +116,7 @@ async function ensureLabDeck() {
 
 // ------------------------------------------------------------------ state
 let active = false, idx = 0, seq = 0, targets = [], context = [], waiting = false, raf = 0, lastSig = '', snap = null;
+let opener = null;   // the "Take the tour" button pressed; null = the Welcome question
 let layer = null, svg = null, holes = null, rings = null, pos = null, card = null;
 
 function snapshot() { const o = {}; for (const k of SNAP_KEYS) { try { o[k] = localStorage.getItem(k); } catch { o[k] = null; } } return o; }
@@ -166,6 +167,16 @@ export function endTour() {
   } else snap = null;
   const m = document.getElementById('main');
   if (m && !gameMounted()) try { m.focus({ preventScroll: true }); } catch { /* ignore */ }
+  focusBack();
+}
+/** 0.3.3 (D-199): the focus goes back to the button that started the tour (or its like on this screen), else to the screen's heading. */
+function focusBack(tries = 20) {
+  const m = document.getElementById('main'), a = document.activeElement;
+  if (active || !m || gameMounted() || document.querySelector('dialog[open]') || (a && a !== document.body && a !== m)) return;   // (you went on already)
+  const to = m.firstElementChild?.dataset.route === route() && [opener?.isConnected ? opener : opener && $('.main [data-tour-replay]'), $('.main h1'), $('.main .btn.primary')].find(visible);
+  if (!to) { if (tries) setTimeout(focusBack, 150, tries - 1); return; }   // the screen is still being drawn
+  if (to.tagName === 'H1') to.tabIndex = -1;
+  to.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ drawing
@@ -448,7 +459,8 @@ async function maybeOffer() {
     onOpen: d => { d.classList.add('tour-ask'); const p = d.querySelector('[data-primary]'); if (p) p.focus(); },
   });
   markSeen();   // any answer (No thanks, Esc, Take the tour): asked once per profile
-  if (r && r.value) startTour();
+  opener = null;
+  if (r && r.value) startTour(); else setTimeout(focusBack, 100);
 }
 
 /** Called once by the shell (shell.js): the stylesheet, the "Take the tour" buttons, the first-run question. */
@@ -463,7 +475,7 @@ export function initTour() {
   // any element with data-tour-replay (Settings, About & Help) starts the tour
   document.addEventListener('click', e => {
     const b = e.target instanceof Element && e.target.closest('[data-tour-replay]');
-    if (b && !active) { e.preventDefault(); startTour(); }
+    if (b && !active) { e.preventDefault(); opener = b; startTour(); }
   });
   // a game opening (Resume, a reload during a game) ends the tour
   window.addEventListener('hashchange', () => { if (active && /^#\/?game/.test(location.hash)) endTour(); });

@@ -55,6 +55,16 @@ on:
         required: false
         default: ''
         type: string
+      intel:
+        description: 'Short run on an Intel Mac, for when GitHub has no free Apple silicon one'
+        required: false
+        default: false
+        type: boolean
+      start:
+        description: 'Mac: only the package and its start-and-play check, without the rules tests (never green: its .dmg is not for a release)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -66,7 +76,7 @@ concurrency:
 jobs:
   build:
     if: ${{ inputs.where != 'windows' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.intel && inputs.only != '' && 'macos-15-intel' || 'macos-15' }}   # a full run is always on Apple silicon
     timeout-minutes: 150
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -83,7 +93,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          architecture: aarch64
+          architecture: ${{ inputs.intel && inputs.only != '' && 'x64' || 'aarch64' }}
 
       - name: Java 17 for Intel (only its jmods, for the x64 runtime; same version)
         id: jdk-x64
@@ -148,7 +158,14 @@ jobs:
       - name: Build the bridge, pack the cards, run the rules test suite (on macOS)
         id: tests
         if: ${{ inputs.only == '' }}
+        env:
+          START: ${{ inputs.start }}
         run: |
+          if [ "$START" = true ]; then   # builds and packs everything with one test; "tests" stays without "passed", so the .dmg is marked and the run red
+            java bridge/Launcher.java test portAfterGame 2>&1 | tee live-tests.txt
+            grep -qE '^PASS portAfterGame( |$)' live-tests.txt || exit 1
+            echo "tests=left out" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # Failed tests don't stop this job: the app is still packaged and tried (its .dmg is then called TESTS-FAILED), and the
           # job "result" ends the run red. Only when the tests never began (compiling or packing failed) it stops here.
           set +e
@@ -317,7 +334,7 @@ jobs:
           INTEL: ${{ needs.smoke.outputs.intel }}
         run: |
           word() { case "$1" in success) echo "$2" ;; failure) echo FAILED ;; *) echo "not run" ;; esac; }
-          case "$TESTS" in passed) tests=passed ;; failed) tests="FAILED ($NAMES)" ;; *) tests="not finished" ;; esac
+          case "$TESTS" in passed) tests=passed ;; failed) tests="FAILED ($NAMES)" ;; 'left out') tests="left out (start-and-play check only)" ;; *) tests="not finished" ;; esac
           line="rules tests: $tests; package: $(word "$PACKAGE" built); smoke arm64: $(word "$ARM64" passed); smoke Intel: $(word "$INTEL" passed)"
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"

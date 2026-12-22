@@ -598,6 +598,12 @@ function resCss() {
   document.head.appendChild(st);
 }
 
+/** Games stopped without a winner count as draws. 0.3.3 (K-1): said below 20 percent too, when the server counted them. */
+function capNote(m, atCap, limit) {
+  const many = atCap * 5 >= m.games;
+  return many || m.gamesAtCap ? `<p class="small${many ? '' : ' dim'}" style="${many ? 'color:var(--warn);' : ''}margin:6px 0 0">${atCap} of ${nGames(m.games)} stopped at ${limit} as a draw, so the win rate ${many ? 'reads' : 'can read'} a little low.</p>` : '';
+}
+
 /** The results block. opt: {form: {rounds, minutes}, opps, games, seed, onRerun(summary)} = the form's settings now. */
 function resultsView(s, opt = {}) {
   resCss();
@@ -639,7 +645,7 @@ function resultsView(s, opt = {}) {
       <div class="stat rate"><div class="k">Win rate</div><div class="v">${rate}<small>%</small></div><div class="tiny dim">an average deck: ${m.fairShare}%</div></div>${tiles}
     </div>
     <p class="small dim" style="margin:0">${range ? `Your true win rate is likely between <b style="color:var(--ink)">${range[0]}%</b> and <b style="color:var(--ink)">${range[1]}%</b> (95% range; more games narrow it). ` : ''}An average deck in this ${m.players}-player game wins <b style="color:var(--ink)">${m.fairShare}%</b>.</p>
-    ${atCap * 5 >= m.games ? `<p class="small" style="color:var(--warn);margin:6px 0 0">${atCap} of ${nGames(m.games)} stopped at ${limit} as a draw, so the win rate reads a little low.</p>` : ''}`
+    ${capNote(m, atCap, limit)}`
     : `
     <div class="notice warn tres-none">${icon('warn')}<div style="flex:1;min-width:0"><b>Not enough finished games to judge.</b>
       ${m.games ? `${atCap === m.games ? `All ${nGames(m.games)}` : `${atCap} of ${nGames(m.games)}`} stopped at ${limit} before anyone won, so a win rate would mean nothing.` : 'No game finished.'}
