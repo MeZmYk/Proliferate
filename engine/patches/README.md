@@ -97,3 +97,9 @@ When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file sti
   bridge. `forge-ai/.../ability/PermanentAi.java` (0.3.3): the check "don't cast a permanent whose upkeep life loss would
   kill you" now also sees a fixed loss that comes after something else (Phyrexian Arena: draw, then lose 1). Tests:
   `LiveTests endgameAiOwnLands endgameAiArena`.
+- `forge-ai/.../ability/DestroyAllAi.java` (0.3.3, bug hunt batch 1 #13: a Team battle ally cast Wrath of God into its
+  teammate's four Dreadmaws): `doMassRemovalLogic` (destroy-all and sacrifice-all effects) counts what the AI's whole team
+  would lose (`ai.getYourTeam()`), not only its own permanents. Without teams that is the AI alone, the same cards in the
+  same order. `ChangeZoneAllAi` (mass bounce and exile) has the same gap and is unchanged. Tests: `LiveTests huntAllyWrath
+  huntWipeNoTeams` (bridge/test/mtgar/bridge/HuntCardsTests.java). Plain Java; the desktop jar and the Android build need
+  the class `forge/ai/ability/DestroyAllAi.class`.
