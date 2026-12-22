@@ -49,7 +49,7 @@ export function createInspector(ctx) {
     if (full) { const kw = keywordHtml(c, text); if (kw) parts.push(kw); }
     // 0.3.3 (G-4): the doors of a Room that are still locked, with what unlocking costs
     for (const d of Array.isArray(c.lockedDoors) ? c.lockedDoors : []) if (d) {
-      const line = `Locked door: ${full ? `<b>${esc(d.name || '')}</b>` : esc(d.name || '')} ${d.manaCost ? manaPips(d.manaCost, 'tw-inline') : ''}`;
+      const line = `Locked door${d.name ? `: ${full ? `<b>${esc(d.name)}</b>` : esc(d.name)}` : ''} ${d.manaCost ? manaPips(d.manaCost, 'tw-inline') : ''}`;
       parts.push(`<div class="tw-ins-sub ${full ? 'tw-ins-other' : 'tw-dim'}">${line}${full && d.text ? `<div class="tw-ins-text">${richText(d.text)}</div>` : ''}</div>`);
     }
     // 0.3.3 (new-cards audit #9): the other side of a double-faced / modal / adventure / meld card
