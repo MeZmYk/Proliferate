@@ -1447,6 +1447,14 @@ button.tw-stat:hover { border-color: var(--t-dim); }
    panel or the battlefield's attachment strips. Table cards inside: the usual glow (tw-playable / tw-unaff), click,
    hover preview and right-click inspect. */
 .tw-playzone { grid-column: 2; grid-row: 1; justify-self: start; align-self: end; z-index: 4; --cw: 72px; display: flex; flex-direction: column; gap: 3px; max-width: 44%; margin: 0 0 4px 6px; padding: 4px 7px 5px; border-radius: var(--t-radius); border: 1px solid color-mix(in srgb, var(--t-accent) 50%, var(--t-line)); background: var(--t-panel); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+/* 0.3.3 (hunt): many castable cards (Past in Flames with a full graveyard) ran out of the tray, over your hand and the main
+   buttons: the row scrolls inside the tray (wheel or its bar). The phone table has its own rules (phone.css) */
+.tw-table:not(.tw-p2) .tw-playzone { min-width: 0; box-sizing: border-box; }
+.tw-table:not(.tw-p2) .tw-pz-cards.tw-pz-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scrollbar-width: thin; margin: -5px -4px 0; padding: 8px 4px 2px; }
+.tw-table:not(.tw-p2) .tw-pz-scroll > .tw-pz-item { flex: none; }
+.tw-table:not(.tw-p2) .tw-pz-scroll > .tw-pz-item[data-why]::after { content: none; }   /* (the row would cut it off: the heading says it) */
+.tw-pz-head:has(+ .tw-pz-scroll)[data-why]:not([data-why=""])::after { content: " · " attr(data-why); letter-spacing: 0; text-transform: none; color: var(--t-ink); }
+.tw-pz-head:has(+ .tw-pz-scroll) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-pz-head { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--t-accent); line-height: 1.2; }
 .tw-pz-cards { display: flex; gap: 6px; align-items: flex-end; }
 .tw-pz-item { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(var(--cw) + 6px); }

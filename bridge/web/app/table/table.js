@@ -2576,6 +2576,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!isType(c, 'Instant') && !flash && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
     return pri ? "Can't be cast right now (no legal target, or a condition isn't met)" : '';
   }
+  // 0.3.3 (hunt): in a tray that scrolls, the reason of the card under the mouse stands in the heading (its bubble was cut off)
+  $('.tw-pz-cards').addEventListener('pointerover', e => { $('.tw-pz-head').dataset.why = e.target.closest?.('.tw-pz-item')?.dataset.why || ''; });
+  $('.tw-pz-cards').addEventListener('pointerleave', () => { $('.tw-pz-head').dataset.why = ''; });
   ctx.trayWhy = id => { const w = pzWraps.get(id); return w && w.isConnected && w._o?.perm ? w.dataset.why || '' : ''; };   // R15 final-table: decide.whyNot
   ctx.renderPlayZone = d => {
     const box = $('.tw-playzone'), list = box.querySelector('.tw-pz-cards'), hand = $('.tw-hand');
@@ -2625,6 +2628,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
     const was = !box.hidden;
     box.hidden = !on;
+    // 0.3.3 (hunt): what still does not fit scrolls inside the tray (table.css .tw-pz-scroll; the wheel handler below)
+    // (measured without it, a scrolling row's cards don't shrink the last pixel; and by the last card, not its glow, against the tray's padding)
+    const left = list.scrollLeft;
+    list.classList.remove('tw-pz-scroll');
+    if (on && !ctx.phone?.active && list.lastElementChild.getBoundingClientRect().right > list.getBoundingClientRect().right + 6) { list.classList.add('tw-pz-scroll'); list.scrollLeft = left; }
     hand.classList.toggle('tw-has-pz', on);
     const w = on ? box.offsetWidth : 0;
     if (was !== on || hand._pzw !== w) { hand._pzw = w; hand.style.setProperty('--pz-w', w + 'px'); layoutHand(); }
@@ -3053,7 +3061,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   root.addEventListener('pointerleave', hideTip, { signal });
   // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
   root.addEventListener('wheel', e => {
-    const hd = e.target.closest?.('.tw-hand.tw-hand-scroll');
+    const hd = e.target.closest?.('.tw-hand.tw-hand-scroll, .tw-pz-scroll');   // 0.3.3 (hunt): + "Playable now"
     if (hd && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hd.scrollLeft += e.deltaY; e.preventDefault(); }
   }, { signal, passive: false });
   root.addEventListener('pointerleave', () => { if (hoverSids.length || combatHover) { hoverSids = []; combatHover = ''; arrows.redraw(); } }, { signal });
