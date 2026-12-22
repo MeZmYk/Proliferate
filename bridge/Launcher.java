@@ -340,7 +340,9 @@ public class Launcher {
             System.out.println("Forge is not built yet. Run: java bridge/Launcher.java setup");
             return false;
         }
-        List<String> args = new ArrayList<>(List.of("-d", buildDir().toString(), "-cp", jar.toString(),
+        // a test build with its own folder holds engine patches compiled ahead of the jar: a class they add is only there
+        String cp = (System.getenv("PROLIFERATE_BUILD_DIR") == null ? "" : buildDir() + java.io.File.pathSeparator) + jar;
+        List<String> args = new ArrayList<>(List.of("-d", buildDir().toString(), "-cp", cp,
                 "-encoding", "UTF-8", "-nowarn"));
         for (String dir : List.of("src", "test")) {
             if (!Files.isDirectory(bridge.resolve(dir))) continue;
