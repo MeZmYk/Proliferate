@@ -1,7 +1,7 @@
 // Decisions answered on the table itself: priority, targets, attacks, blocks, manual mana payment.
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
-import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, offerVerb, PHASES } from './util.js';
+import { el, esc, icon, manaPips, shortLabel, isCreature, isLand, isType, promptKey, cleanForge, applySavedOrder, gainLifeFirst, offerVerb, PHASES } from './util.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
@@ -499,7 +499,8 @@ export function createDecider(ctx) {
     }
     if (d.kind === 'order' && d.min === d.options.length) {
       // QA4 A2: a saved order matches the same source cards / trigger kinds in any count, not just the exact group
-      const ids = applySavedOrder(s, d);
+      // 0.3.3: never when the wrong order could kill you right now (server "lifeOrder":"lethal"): that one is asked
+      const ids = d.lifeOrder === 'lethal' ? null : applySavedOrder(s, d);
       if (ids && ids.length === d.options.filter(o => !o.button).length) { ctx.metrics.autoAnswered++; keepEndTurn(); choose(ids, false); ctx.toast('Ordered the way you saved'); return true; }
       // QA3 N3 / N6: orders that cannot change anything are answered at once (setting "Auto-order identical triggers")
       // 0.3.3 (audit: two Hero of Bladeholds ordered tokens/cry/tokens/cry, not lethal): "my triggers without choices" is a
@@ -507,7 +508,7 @@ export function createDecider(ctx) {
       const why = (s.autoOrderTriggers ? orderDoesNotMatter(d) : null) || (s.autoOrderMine ? noChoiceOrder(d) : null);
       if (why) {
         ctx.metrics.autoAnswered++; keepEndTurn();
-        choose(d.options.filter(o => !o.button).map(o => o.id), false);
+        choose(gainLifeFirst(d.options.filter(o => !o.button)), false);
         ctx.toast(why);
         return true;
       }
@@ -555,8 +556,9 @@ export function createDecider(ctx) {
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
     // 0.3.3 (hunt batch 2 #23: at 1 life Phyrexian Arena was put ahead of Fountain of Renewal, and you died): the server says
-    // when these triggers' life changes make the order matter: life loss and gain mixed, or a loss that could kill you
-    if (d.lifeOrder) return null;
+    // when a loss among them could kill you before the rest resolves: then it is your call. Gain and loss merely mixed
+    // (Arena and Fountain at 40 life) is ordered for you, the gain first (gainLifeFirst)
+    if (d.lifeOrder === 'lethal') return null;
     // 0.3.3 (audit): "all from one card" is gone: Hero of Bladehold's battle cry and tokens come from one card and their
     // order decides the damage (srcs stays for the identical-text case above)
     void srcs;

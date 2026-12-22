@@ -252,6 +252,18 @@ export function orderKeys(d) {
     srcs: 'srcs:' + [...new Set(parts.map(p => p.src))].sort().join('|'),
   };
 }
+/**
+ * 0.3.3 (order of life triggers): the ids of an order the table answers by itself, first = resolves first (the server's list
+ * and the order window count the same way). When some triggers gain you life and others make you lose it (Fountain of
+ * Renewal with Phyrexian Arena), the gain goes first: the same total, and never lower on the way. Otherwise as listed.
+ */
+export function gainLifeFirst(items) {
+  const text = o => cleanForge(o.effect || o.label || '').replace(/^[^:]{1,60}:\s*/, '');
+  const gains = o => /\byou (?:\w+ )?gain\b[^.]*\blife\b|^\s*gain\b[^.]*\blife\b/i.test(text(o));
+  const loses = o => /\byou\b[^.]*\blose\b[^.]*\blife\b|\beach player loses\b[^.]*\blife\b|^\s*lose\b[^.]*\blife\b/i.test(text(o)) && !gains(o);
+  if (!items.some(gains) || !items.some(loses)) return items.map(o => o.id);
+  return [...items.filter(gains), ...items.filter(o => !gains(o))].map(o => o.id);
+}
 /** Save the order the player chose under all three keys. */
 export function saveOrder(settings, d, seqIds) {
   const k = orderKeys(d);
