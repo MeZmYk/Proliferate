@@ -24,6 +24,8 @@ import forge.game.zone.ZoneType;
  *   huntFreeCastCancel    batch 2 #20: Cancel while aiming a cascaded Lightning Bolt offers the cast again and says it goes to the
  *                         bottom of the library; Yes casts it, No loses it, always cancelling ends
  *   huntFreeCastOthers    the same for madness, suspend, rebound, a modal spell and a spell exiled afterwards (Torrential Gearhulk)
+ *   huntFreeCastKicker    a cascaded or discovered Tear Asunder with only creatures to hit and the kicker declined: no "the cast was
+ *                         taken back", what happens to the card is said, and the second try (kicked) works
  *   huntCommanderReturns  batch 2 #24: commanders that return by themselves or work from the graveyard are always your call
  *   huntCommanderStays    answering No keeps that way back working
  *   huntDisturbAura       a card whose disturb side is an Aura (Dorothea) is offered from the graveyard and can be cast on a creature;
@@ -42,6 +44,7 @@ final class HuntCardsTests {
         { "huntCommanderStays", "always" },
         { "huntDisturbAura", "always" },
         { "huntAllyMassMove", "always" },
+        { "huntFreeCastKicker", "always" },
     };
 
     static void run(String name) throws Exception {
@@ -55,6 +58,7 @@ final class HuntCardsTests {
             case "huntCommanderStays" -> commanderStays();
             case "huntDisturbAura" -> disturbAura();
             case "huntAllyMassMove" -> allyMassMove();
+            case "huntFreeCastKicker" -> freeCastKicker();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -365,6 +369,43 @@ final class HuntCardsTests {
         LiveTests.check(count(gear, "You", "exile", "Lightning Bolt") == 1 && count(gear, "You", "graveyard", "Lightning Bolt") == 0, "and the Bolt is exiled after the second try");
         MechanicsQaTests.Recorder gearNo = free(hulk, 3, castHulk, YES, CANCEL, NO);
         LiveTests.check(count(gearNo, "You", "graveyard", "Lightning Bolt") == 1 && life(gearNo) == 30, "No: the Bolt stays in the graveyard");
+    }
+
+    /** The notice about Tear Asunder having nothing to target, or "". */
+    private static String nothing(ScriptPolicy p) {
+        String out = "";
+        for (JsonObject m : p.received()) if ("notice".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "text").contains("nothing to target")) out = ScriptPolicy.str(m, "text");
+        return out;
+    }
+
+    private static void freeCastKicker() throws Exception {
+        String elf = "{'kind':'priority','pick':'Cast Bloodbraid Elf'}", plain = "{'kind':'choose','pick':[]}", kick = "{'kind':'choose','pick':['Kicker']}";
+        List<String> cas = board(2, "p0hand=Bloodbraid Elf", "p0battlefield=Mountain;Mountain;Forest;Forest;Swamp;Swamp", "p1battlefield=Hill Giant",
+                "p0library=Forest;Tear Asunder;Mountain;Mountain;Mountain;Mountain;Mountain");
+        List<String> payElf = List.of("{'kind':'payMana','pick':'Mountain'}", "{'kind':'payMana','pick':'Mountain'}", "{'kind':'payMana','pick':'Forest'}", "{'kind':'payMana','pick':'Forest'}");
+        List<String> in = new ArrayList<>(List.of(elf));
+        in.addAll(payElf);
+        in.addAll(List.of(YES, plain, YES, kick, "{'kind':'target','pick':'Hill Giant'}"));
+        MechanicsQaTests.Recorder k = free(cas, 3, in.toArray(new String[0]));
+        System.out.println("  notice: " + nothing(k));
+        LiveTests.check(!nothing(k).isEmpty() && !nothing(k).contains("taken back"), "the notice doesn't claim the cast was taken back: " + nothing(k));
+        LiveTests.check(again(k).size() == 1 && count(k, "Opponent", "exile", "Hill Giant") == 1, "offered again, and kicked it exiles Hill Giant");
+        in = new ArrayList<>(List.of(elf));
+        in.addAll(payElf);
+        in.addAll(List.of(YES, plain, NO));
+        MechanicsQaTests.Recorder n = free(cas, 3, in.toArray(new String[0]));
+        LiveTests.check(again(n).size() == 1 && ifNot(again(n).get(0)).contains("bottom of your library") && count(n, "You", "exile", "Tear Asunder") == 0
+                && count(n, "You", "hand", "Tear Asunder") == 0, "No: to the bottom of the library, as said");
+        // no mana for the kicker is still asked by Forge; discover: your hand
+        MechanicsQaTests.Recorder d = free(board(2, "p0hand=Geological Appraiser", "p0battlefield=" + BoardsQaTests.many("Mountain", 4) + ";Swamp;Swamp", "p1battlefield=Hill Giant",
+                "p0library=Forest;Tear Asunder;Island;Swamp;Plains;Plains"), 3, "{'kind':'priority','pick':'Cast Geological'}", "{'kind':'payMana','pick':'Mountain'}", "{'kind':'payMana','pick':'Mountain'}",
+                "{'kind':'payMana','pick':'Mountain'}", "{'kind':'payMana','pick':'Mountain'}", "{'kind':'confirm','pick':'Cast'}", plain, NO);
+        LiveTests.check(again(d).size() == 1 && ifNot(again(d).get(0)).contains("your hand") && count(d, "You", "hand", "Tear Asunder") == 1 && !nothing(d).contains("taken back"),
+                "discover: to your hand, as said: " + nothing(d));
+        // cast from your hand the notice is as before, and true: the cast is taken back
+        MechanicsQaTests.Recorder h = Reliability033Tests.seat(null, "{'kind':'priority','pick':'Cast Tear Asunder'}", plain, "{'concede':true,'if':{'turn':3}}");
+        game(board(2, "p0hand=Tear Asunder", "p0battlefield=Forest;Forest;Swamp;Swamp", "p1battlefield=Hill Giant"), false, false, 60, h, MechanicsQaTests.rec());
+        LiveTests.check(nothing(h).contains("the cast was taken back") && count(h, "You", "hand", "Tear Asunder") == 1, "from your hand: taken back, still in hand: " + nothing(h));
     }
 
     // ------------------------------------------------------------------ batch 2 #24: commanders that come back
