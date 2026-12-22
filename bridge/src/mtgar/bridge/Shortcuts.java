@@ -52,6 +52,8 @@ public class Shortcuts {
     public void onGameEvent(forge.game.event.GameEvent event) {
         if (!(event instanceof forge.game.event.GameEventTurnBegan t) || game.isGameOver()) return;
         int round = (t.turnNumber() + players - 1) / players;
+        java.util.function.Consumer<String> log = DeckTester.testLog;   // tests only
+        if (log != null) log.accept("turn " + t.turnNumber());
         if (TRACE) trace(t.turnNumber(), round);
         if (options.concede() && round >= 3) {
             Player p = game.getPlayer(t.turnOwner());

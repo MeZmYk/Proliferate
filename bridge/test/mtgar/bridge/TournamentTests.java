@@ -379,6 +379,61 @@ final class TournamentTests {
         LiveTests.check("Not enough memory".equals(log2.get("note").getAsString()) && !log2.has("seats"), "a pod that stopped without a game says why");
     }
 
+    /**
+     * What the tester's games do, printed while they run: each start and end, any turn of 10 s or more, and every 20 s the
+     * run's status with the turn of each running game. When one turn lasts a minute, where its threads are (3 times at most).
+     * (The Mac run of 2026-12-22 waited 209 s for one game and could not say why.)
+     */
+    private static final class GameLog implements java.util.function.Consumer<String> {
+        private record At(String turn, long since) { }
+        private final java.io.PrintStream out = System.out;   // before a quiet run switches it off
+        private final long t0 = System.currentTimeMillis();
+        private final java.util.Map<Thread, At> now = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Set<String> dumped = new HashSet<>();
+        private long said = t0;
+
+        long seconds() { return (System.currentTimeMillis() - t0) / 1000; }
+
+        void say(String line) { out.println("  [" + java.time.LocalTime.now().withNano(0) + ", " + seconds() + " s] " + line); }
+
+        @Override public void accept(String line) {
+            if (!line.startsWith("turn ")) { say(line); return; }
+            long ms = System.currentTimeMillis();
+            At was = now.put(Thread.currentThread(), new At(line, ms));
+            if (was != null && ms - was.since >= 10_000) say(Thread.currentThread().getName() + ": " + was.turn + " took " + (ms - was.since) / 1000 + " s");
+        }
+
+        /** Called again and again while a test waits. */
+        void tick(JsonObject st) {
+            now.keySet().removeIf(t -> !t.isAlive());
+            long ms = System.currentTimeMillis();
+            for (var e : now.entrySet()) {
+                String key = e.getKey().getName() + " " + e.getValue().turn;
+                if (ms - e.getValue().since > 60_000 && dumped.size() < 3 && dumped.add(key)) dump(key + " has lasted a minute");
+            }
+            if (ms - said < 20_000) return;
+            said = ms;
+            say(state(st));
+        }
+
+        String state(JsonObject st) {
+            StringBuilder b = new StringBuilder("status " + st.get("status").getAsString() + ", " + st.get("done") + " of " + st.get("total") + " games done"
+                    + (st.has("error") ? ", error " + st.get("error") : "") + ", heap " + (Memory.usedNow() >> 20) + " of " + (Memory.maxHeap() >> 20) + " MB");
+            now.forEach((t, a) -> b.append("; ").append(t.getName()).append(": ").append(a.turn).append(" for ").append((System.currentTimeMillis() - a.since) / 1000).append(" s"));
+            return b.toString();
+        }
+
+        /** Every thread that plays or thinks for a game. */
+        void dump(String why) {
+            say("threads (" + why + "):");
+            Thread.getAllStackTraces().forEach((t, st) -> {
+                if (!t.getName().startsWith("Game") && !t.getName().startsWith("deck-test") && java.util.Arrays.stream(st).noneMatch(f -> f.getClassName().startsWith("forge."))) return;
+                out.println("    " + t.getName() + " (" + t.getState() + ")");
+                for (int i = 0; i < Math.min(st.length, 45); i++) out.println("        at " + st[i]);
+            });
+        }
+    }
+
     static void restartSavesTests() throws Exception {
         Path results = Files.createTempDirectory("exit-results"), web = Files.createTempDirectory("exit-web");
         TesterServer s = new TesterServer(Files.createTempDirectory("exit-decks").toFile(), results.toFile(), web.resolve("tester.html").toFile());
@@ -387,6 +442,9 @@ final class TournamentTests {
         s.start(port);
         var exits = new java.util.concurrent.ArrayBlockingQueue<String>(4);
         boolean wasRestartable = AppServer.restartable;
+        GameLog log = new GameLog();
+        DeckTester.testLog = log;
+        log.say(Runtime.getRuntime().availableProcessors() + " processors, at most " + TesterServer.maxGameThreads() + " games at once, heap " + (Memory.maxHeap() >> 20) + " MB");
         // "the app ends here": what Past runs would hold at that moment
         Platform.setExit(code -> exits.add(code + " " + s.testHistory(null).getAsJsonArray("runs")));
         try {
@@ -394,11 +452,27 @@ final class TournamentTests {
             JsonObject r = s.run(JsonParser.parseString("{\"deck\":\"precon:" + p.get(2) + "\",\"opponents\":[\"random\",\"random\",\"random\"],\"games\":60,\"maxRounds\":8,"
                     + "\"threads\":2,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
             LiveTests.check(!r.has("error"), "a 60-game test starts: " + r);
-            for (int i = 0; i < 1200 && s.status().get("done").getAsInt() < 1; i++) Thread.sleep(100);
-            LiveTests.check("running".equals(s.status().get("status").getAsString()), "it is still going");
+            // one game at a time on a small machine: then game 1 alone decides how long this takes. Two at once on the owner's PC:
+            // game 2 (33 turns) was the first to end in all 7 runs of Dec 21, after 5 to 60 s, with game 1 still being played.
+            JsonObject st = s.status();
+            while (st.get("done").getAsInt() < 1 && List.of("starting", "running").contains(st.get("status").getAsString()) && log.seconds() < 600) {
+                Thread.sleep(100);
+                st = s.status();
+                log.tick(st);
+            }
+            log.say("before Quit: " + log.state(st));
+            int done = st.get("done").getAsInt();
+            if (done < 1) log.dump("no game finished");
+            LiveTests.check(done >= 1, "no game finished in " + log.seconds() + " s, so there is nothing for Quit to save (this says nothing about Quit): " + log.state(st));
+            LiveTests.check("running".equals(st.get("status").getAsString()), "it is still going: " + log.state(st));
+            long quit = System.currentTimeMillis();
             post(port, "/api/app/quit");
             String at = exits.poll(30, java.util.concurrent.TimeUnit.SECONDS);
-            LiveTests.check(at != null && at.startsWith("0 [{") && at.contains("\"partial\":true") && at.contains("\"gamesPlanned\":60"), "Quit: the finished games are saved before the app ends: " + at);
+            log.say("Quit took " + (System.currentTimeMillis() - quit) + " ms: " + log.state(s.status()));
+            LiveTests.check(at != null && at.startsWith("0 [{") && at.contains("\"partial\":true") && at.contains("\"gamesPlanned\":60"),
+                    "Quit: the finished games are saved before the app ends (" + log.state(s.status()) + "): " + at);
+            int kept = JsonParser.parseString(at.substring(2)).getAsJsonArray().get(0).getAsJsonObject().get("games").getAsInt();
+            LiveTests.check(kept >= done, "all of them: " + kept + " saved, " + done + " were finished");
 
             LiveTests.check(!s.startTournament(req(precons(8), 3, 3, 8)).has("error"), "a tournament starts");
             waitGames(s, 1);
@@ -409,6 +483,8 @@ final class TournamentTests {
                     "Restart now: the event is saved before the app ends: " + at);
             checkCounted(s.tournament.state(), saved(s));
         } finally {
+            s.stopTestForExit();   // after a failed check: no run goes on behind the next tests (it also keeps the console off)
+            DeckTester.testLog = null;
             Platform.setExit(null);
             AppServer.restartable = wasRestartable;
             s.shutdown();

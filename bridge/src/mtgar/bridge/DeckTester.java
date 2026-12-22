@@ -102,6 +102,15 @@ public final class DeckTester {
         }
     }
 
+    /** Tests only, null in the app: told when a game starts and ends, and each turn (Shortcuts), so a test on a slow machine can
+     *  say where its time went. Called on the thread that plays the game. */
+    static volatile java.util.function.Consumer<String> testLog;
+
+    private static void tell(java.util.function.Supplier<String> what) {
+        java.util.function.Consumer<String> log = testLog;
+        if (log != null) log.accept(what.get());
+    }
+
     private final Config cfg;
     private final Progress progress;
     private final Map<String, Deck> loaded = new HashMap<>();   // spec -> deck (files and precons load once)
@@ -300,6 +309,9 @@ public final class DeckTester {
                     return null;
                 }
                 GameRecord rec = playOne(game, seed, names);
+                tell(() -> "game " + game + " ends: " + rec.turns() + " turns in " + rec.seconds() + " s, winner " + (rec.winner() < 0 ? "none" : names[rec.winner()]) + ", how "
+                        + rec.how() + (rec.timeout() ? ", turn or time limit" : "") + (rec.wallLimit() ? " (time limit)" : "") + (rec.early() ? ", ended early" : "")
+                        + (rec.error() == null ? "" : ", error " + rec.error()) + (progress.cancelled ? ", the run was cancelled" : ""));
                 synchronized (records) {   // 0.3.3: counted and kept in one step (two games finishing at once lost one from the counter)
                     if (progress.cancelled) return null;
                     records.add(rec);
@@ -373,6 +385,7 @@ public final class DeckTester {
                 decks.add(d.getName());
                 seats.add(LiveGame.Seat.ai(names[i], d));
             }
+            tell(() -> "game " + game + " starts: seed " + seed + ", " + decks);
             long t0 = System.currentTimeMillis();
             JsonObject r = LiveGame.play(null, seats, seed, null, cfg.commander ? GameType.Commander : GameType.Constructed,
                     cfg.maxRounds * names.length, cfg.maxSeconds,
