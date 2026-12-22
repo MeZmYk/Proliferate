@@ -2,8 +2,8 @@
 import { api, decks, decksSnapshot } from '../common/api.js';
 import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
-import { fillDeckMeta, deckMeta, saveDeckFlow } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
-import { markCommanders } from '../common/deckeditor.js';   // 2026-12-18 QA F19
+import { fillDeckMeta, deckMeta, saveDeckFlow, fileHolds } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
+import { textWithCommanders, pickLost } from '../common/deckeditor.js';   // 2026-12-18 QA F19
 import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
 import { likelyFormat } from './formats.js';   // 2026-12-18 final QA (P-1)
 import { startGame, mountGame, lastWs, gameState } from '../common/game.js';
@@ -266,14 +266,11 @@ export async function confirmReplaceDraft() {
   const draft = loadDraft();
   if (!draft || !String(draft.text || '').trim()) return true;
   const picks = ['commander', 'brawl', 'brawl100', 'oathbreaker'].includes(draft.format) && (draft.commanders || []).length;
-  const text = picks ? markCommanders(draft.text, draft.commanders) : draft.text;
-  const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
-  if (draft.file) {
-    try {
-      const r = await api.deckFile(draft.file);
-      if (r && !r.error && norm(r.text) === norm(text)) return true;
-    } catch { /* the file is gone or unreadable: the draft is the only copy, so ask */ }
-  }
+  // 0.3.3 (player report): the server's reading of the list goes in too, or a pick spelled another way (a curly
+  // apostrophe, a missing accent) was dropped here while Save said "Saved"
+  const c = picks ? await textWithCommanders(draft.text, draft.commanders, draft.format) : { text: draft.text, kept: true };
+  const text = c.text;
+  if (draft.file && c.kept && await fileHolds(draft.file, text)) return true;   // (a file that is gone: the draft is the only copy, so ask)
   const name = String(draft.name || '').trim() || (draft.file ? deckTitle(draft.file) : 'this list');
   const r = await dialog({
     title: `Discard changes to “${name}”?`,
@@ -284,6 +281,7 @@ export async function confirmReplaceDraft() {
   if (!r || !r.value) return false;
   if (r.value === 'discard') return true;
   const file = await saveDeckFlow(text, draft.file ? deckTitle(draft.file) : name, draft.file || null, { askName: !draft.file });
+  if (file && !c.kept) toast(pickLost(draft.commanders), 'bad', 9000);
   return !!file;
 }
 
@@ -295,7 +293,11 @@ export async function openInLab(d) {
       if (r.error) throw new Error(r.error);
       saveDraft({ name: r.name || deckTitle(d.file), file: d.file, text: r.text, format: 'commander', commanders: [] });   // 2026-12-18: the Lab opens on Commander anyway
     } else {
-      saveDraft({ name: d.name, text: d.text || '', format: 'commander', commanders: [] });
+      // 0.3.3 (hunt): a recent list kept its picked commander only in the Recent entry, so the Lab opened without one; a
+      // recent precon opened as an empty list
+      const r = !d.text && d.precon ? await api.deckFile('precon:' + d.precon) : null;
+      if (r && r.error) throw new Error(r.error);
+      saveDraft({ name: d.name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
     }
     location.hash = '#/lab';
   } catch (e) {

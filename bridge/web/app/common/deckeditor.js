@@ -324,6 +324,28 @@ export function markCommanders(text, names, serverLines = null) {
   return res.join(eol + '\n');
 }
 
+/**
+ * 0.3.3 (player reports): a list with its picked commanders written into it, for every way out of a screen (Save, Play,
+ * Share, Recent decks): {text, kept}. The server resolves the names first (a curly apostrophe, a missing accent), then
+ * reads the result back; kept = false means the list still does not name the picks, so the caller has to say so.
+ */
+export async function textWithCommanders(text, names, format = 'commander', lines = null) {
+  const picks = [];
+  for (const n of names || []) if (n && !picks.some(p => sameCard(p, n))) picks.push(n);
+  if (!picks.length) return { text, kept: true };
+  try { if (!lines) lines = (await api.check(text, format, picks)).lines; } catch { /* no server: match the names as typed */ }
+  const marked = markCommanders(text, picks, lines);
+  let kept = marked !== text;
+  try {
+    const got = (await api.check(marked, format, [])).commanders || [];
+    kept = got.length === picks.length && picks.every(p => got.some(g => sameCard(g, p)));
+  } catch { /* no server: trust the marks */ }
+  return { text: marked, kept };
+}
+const sameCard = (a, b) => { const [x, y] = [a, b].map(s => String(s).trim().toLowerCase()); return x === y || x.split(/\s+\/\/?\s+/)[0] === y || y.split(/\s+\/\/?\s+/)[0] === x; };
+/** What to say when a pick could not be written into the list. */
+export const pickLost = names => `The list does not name ${(names || []).filter(Boolean).join(' and ')} as commander. Put it under a "Commander" line in the list, then save again.`;
+
 // The importer's own reading of a list (DeckImport.parse): its patterns, in the same order.
 // 0.2.4 import audit: kept in step with DeckImport.HEADER (Main Deck, Partner / Background, Unfinity sections)
 const IMP_HEADER = /^(?:\/\/\s*)?\[?(commanders?|companion|deck|main|mainboard|maindeck|main\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?|partners?|backgrounds?|attractions?|stickers?|contraptions?)\]?\s*:?\s*(?:\(\d+\))?$/i;   // 0.3.3: "[Commander]" too (DeckImport)
@@ -566,7 +588,7 @@ function touchRows(root, ed, ta) {
 }
 
 /** R15 screens-firstrun: cards in the deck itself (commanders + main deck), without sideboard / companion cards. */
-function deckCount(r) {
+export function deckCount(r) {
   return typeof r.mainCards === 'number' ? r.mainCards + (r.commanders || []).length : r.cards;
 }
 

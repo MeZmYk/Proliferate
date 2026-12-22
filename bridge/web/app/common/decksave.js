@@ -166,6 +166,12 @@ function moveMeta(from, to) {
   if (all[from]) { all[to] = all[from]; delete all[from]; writeJson(META_KEY, all); }
 }
 
+/** 0.3.3: true when the saved file holds this very list (line ends and spaces at the end of a line aside). */
+export async function fileHolds(file, text) {
+  const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
+  try { const f = await api.deckFile(file); return !!f && !f.error && norm(f.text) === norm(text); } catch { return false; }
+}
+
 // ------------------------------------------------------------------ deck metadata cache (per file)
 const META_KEY = 'stackwise.deckmeta.v1';
 // 2026-12-17 speed: parsed once per change, not once per tile (a 120-deck library parsed the whole key ~250 times a draw)

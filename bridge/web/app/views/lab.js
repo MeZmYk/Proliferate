@@ -2,11 +2,11 @@
 // Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent } from '../common/store.js';
 import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
-import { makeDeckEditor, deckCards, markCommanders } from '../common/deckeditor.js';
+import { makeDeckEditor, deckCards, deckCount, markCommanders, textWithCommanders, pickLost } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
 import { cardImage } from '../common/images.js';
 import { barChart, hBars } from '../common/charts.js';
-import { saveDeckFlow, setDeckMeta } from '../common/decksave.js';
+import { saveDeckFlow, setDeckMeta, fileHolds } from '../common/decksave.js';
 import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   // R14 final: + the deck choice for Test vs AI; R18 lab: + unseenResults
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
@@ -182,17 +182,32 @@ export async function render(view, params) {
   // 2026-12-18 owner: a commander picked in the Commander box under the list lived only in this page (the draft), so
   // Save wrote the list without it and the deck file had no commander (its tile showed a letter, Play could not start
   // it as Commander). The pick is now written into the list itself (*CMDR* on its line) before Save / Play this deck.
-  const keepPicks = () => {
-    if (!hasCommander(state.format) || !(ed.commanders || []).length) return ed.text();
-    // 0.3.3: the server's check of this exact text, when there is one (see markCommanders)
-    const marked = markCommanders(ed.text(), ed.commanders, ed.result && ed.checkedText === ed.text() ? ed.result.lines : null);
-    if (marked !== ed.text()) { ed.setText(marked, ed.commanders); ed.check(); persist(); }
-    return marked;
+  // 0.3.3: with the server's check of this exact text (asked for when there is none yet), and {text, kept}: kept = false
+  // when the list still does not name the pick, so Save says so and Play takes the pick along
+  const markedList = () => {
+    const text = ed.text();
+    if (!hasCommander(state.format) || !(ed.commanders || []).length) return Promise.resolve({ text, kept: true });
+    return textWithCommanders(text, ed.commanders, state.format, ed.result && ed.checkedText === text ? ed.result.lines : null);
   };
+  const keepPicks = async () => {
+    const before = ed.text();
+    const c = await markedList();
+    if (alive && c.text !== before && ed.text() === before) { ed.setText(c.text, ed.commanders); ed.check(); persist(); }
+    return c;
+  };
+  let saving = false;
   $('#save').onclick = async () => {
+    if (saving) return;   // a second click while the list is still being checked
+    saving = true;
+    try { await saveClick(); } finally { saving = false; }
+  };
+  async function saveClick() {
     const name = $('#deckName').value.trim() || 'My deck';
-    const file = await saveDeckFlow(keepPicks(), name, draft.file);
-    if (file) {
+    const c = await keepPicks();
+    if (!alive) return;
+    const file = await saveDeckFlow(c.text, name, draft.file);
+    if (file && !c.kept) toast(pickLost(ed.commanders), 'bad', 9000);
+    if (file && alive) {
       draft.file = file;
       draft.name = deckTitle(file);
       $('#deckName').value = draft.name;
@@ -201,12 +216,13 @@ export async function render(view, params) {
       persist();
       if (ed.result) setDeckMeta(file, cmdMeta({ cards: ed.result.cards, colors: overview.identity }, ed.result));
     }
-  };
-  $('#share').onclick = () => import('../common/share.js').then(x => x.shareDeck($('#deckName').value.trim() || draft.name, ed.text()));   // R21 connect
+  }
+  $('#share').onclick = () => Promise.all([import('../common/share.js'), markedList()]).then(([x, c]) => x.shareDeck($('#deckName').value.trim() || draft.name, c.text));   // R21 connect; 0.3.3: with the picked commander
   $('#play').onclick = async () => {
     // 2026-12-18 QA (m6): an empty Lab opened Play with "Choose a deck"
     if (!ed.text().trim()) { toast('Add cards first: paste or type a list, then press Play this deck.'); return; }
-    const text = keepPicks();   // 2026-12-18: a picked commander goes with the list (the paste box keeps it)
+    const { text, kept } = await keepPicks();   // 2026-12-18: a picked commander goes with the list (the paste box keeps it)
+    if (!alive) return;
     // 0.3.3 (hunt): the deck goes over as its file only when the file holds this very list; an edit not saved yet goes over
     // as the list on screen (it used to start the last saved deck without a word)
     let saved = false;
@@ -216,8 +232,8 @@ export async function render(view, params) {
       if (!view.isConnected) return;
     }
     const lobby = loadLobby() || {};
-    if (saved) Object.assign(lobby, { youMode: 'mine', file: draft.file });
-    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: [] });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
+    if (saved && kept) Object.assign(lobby, { youMode: 'mine', file: draft.file });
+    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: kept ? [] : [...ed.commanders] });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
     // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
@@ -264,7 +280,7 @@ export async function render(view, params) {
         const c = renderTest(body, { editor: ed, name: labName, format: () => state.format, deck,
           onChangeDeck: () => location.replace('#/lab?tab=test&pick=1'),
           openTab: testOnly ? null : t => { tabPicked = true; showTab(t); },   // R18 lab: "Open Real curve" after its quick games
-          onResultSummary: () => { if (!deck || deck.spec === 'lab') pushRecent({ file: draft.file, text: draft.file ? undefined : ed.text(), name: $('#deckName').value.trim(), format: state.format, commander: overview.commanders[0] }); } });
+          onResultSummary: () => { if (!deck || deck.spec === 'lab') pushRecent({ file: draft.file, text: draft.file ? undefined : ed.text(), name: $('#deckName').value.trim(), format: state.format, commander: overview.commanders[0], commanders: [...(ed.commanders || [])], shown: overview.commanders }); } });
         if (c) cleanups.push(c);
       };
       if (testOnly ? !params.deck : !ed.text().trim()) {

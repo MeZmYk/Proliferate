@@ -4,7 +4,8 @@
 // colour pips sit under the card. Deck files also get Rename / Delete: small icon buttons that appear on hover at the
 // top of the tile, a "..." menu (also right-click, Shift+F10 or the context-menu key) for the keyboard, and the keys
 // F2 (rename) and Delete on a focused tile.
-import { h, esc, pips, identityGradient, deckTitle, icon, glyph } from './ui.js';
+import { h, esc, pips, identityGradient, deckTitle, icon, glyph, toast } from './ui.js';
+import { textWithCommanders, pickLost } from './deckeditor.js';
 import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
 import { removeRecent, recentSaved } from './store.js';
 import { cardImage } from './images.js';
@@ -60,7 +61,8 @@ function commandersOf(text) {
 
 /** The deck's picture cards: commanders (up to 2), else the most-played card; [] = placeholder. */
 export function tileCards(d) {
-  const cmd = (d.commanders && d.commanders.length ? d.commanders : d.commander ? [d.commander] : []).filter(Boolean);
+  // shown: a recent list's commanders as they were played (commanders = only the ones picked in the box)
+  const cmd = (d.commanders && d.commanders.length ? d.commanders : d.shown && d.shown.length ? d.shown : d.commander ? [d.commander] : []).filter(Boolean);
   if (cmd.length) return { names: cmd.slice(0, 2), extra: Math.max(0, cmd.length - 2), kind: 'commander' };
   if (d.top) return { names: [d.top], extra: 0, kind: 'top' };
   return { names: [], extra: 0, kind: 'none' };
@@ -175,7 +177,10 @@ function wireRecent(el, d, opts) {
 
 async function recentRun(el, d, opts, m) {
   if (m === 'save') {
-    const file = await saveDeckFlow(d.text, d.name || 'My deck');
+    // 0.3.3 (hunt): the commander picked for this list was saved nowhere, so the new deck had none
+    const c = await textWithCommanders(d.text, d.commanders);
+    const file = await saveDeckFlow(c.text, d.name || 'My deck');
+    if (file && !c.kept) toast(pickLost(d.commanders), 'bad', 9000);
     if (file) { recentSaved(d, file); opts.onChange && opts.onChange(); }
   } else if (m === 'forget') {
     removeRecent(d);
