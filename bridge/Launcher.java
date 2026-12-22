@@ -60,6 +60,7 @@ public class Launcher {
             case "check" -> check();
             case "setup" -> setup();
             case "patches-fingerprint" -> { System.out.println(patchesFingerprint(root)); yield 0; }   // 0.3.3: tools/package-app.ps1
+            case "packed-check" -> packedCheck(root.resolve("engine/patches/forge-gui/res"), forge.resolve("forge-run/res"));   // 0.3.3: both packaging scripts
             case "build" -> buildBridge() ? 0 : 1;
             case "test" -> test(rest);
             case "live" -> live(rest);
@@ -211,6 +212,43 @@ public class Launcher {
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
+    }
+
+    /**
+     * 0.3.3: do the card files a package copies (forge-run/res) hold today's engine/patches? A card script changed after the last
+     * "setup" is only in engine/patches: the package would ship the old card, and nothing else notices. Lists what differs, 1 then.
+     */
+    static int packedCheck(Path patches, Path packed) throws IOException {
+        if (!Files.isDirectory(patches)) return 0;
+        List<Path> files;
+        try (Stream<Path> s = Files.walk(patches)) { files = s.filter(Files::isRegularFile).sorted().toList(); }
+        List<String> old = new ArrayList<>();
+        java.util.Map<String, java.util.zip.ZipFile> zips = new java.util.HashMap<>();
+        try {
+            for (Path f : files) {
+                String rel = patches.relativize(f).toString().replace('\\', '/'), top = rel.substring(0, Math.max(0, rel.indexOf('/')));
+                byte[] have = null;
+                if (rel.endsWith(".txt") && (top.equals("cardsfolder") || top.equals("tokenscripts"))) {   // these two are packed (packCards)
+                    Path z = packed.resolve(top + "/cardsfolder.zip");
+                    if (!zips.containsKey(top)) zips.put(top, Files.isRegularFile(z) ? new java.util.zip.ZipFile(z.toFile()) : null);
+                    java.util.zip.ZipFile zip = zips.get(top);
+                    ZipEntry e = zip == null ? null : zip.getEntry(rel.substring(top.length() + 1));
+                    if (e != null) try (InputStream in = zip.getInputStream(e)) { have = in.readAllBytes(); }
+                } else if (Files.isRegularFile(packed.resolve(rel))) have = Files.readAllBytes(packed.resolve(rel));
+                if (have == null || !sameText(have, Files.readAllBytes(f))) old.add(rel + (have == null ? " (missing)" : ""));
+            }
+        } finally {
+            for (java.util.zip.ZipFile z : zips.values()) if (z != null) z.close();
+        }
+        for (String o : old) System.out.println("   not today's: " + o);
+        System.out.println(old.isEmpty() ? "The packed card files hold all " + files.size() + " patched files."
+                : old.size() + " of " + files.size() + " patched card files are old in " + packed + ". Run: java bridge/Launcher.java setup (it packs them again).");
+        return old.isEmpty() ? 0 : 1;
+    }
+
+    private static boolean sameText(byte[] a, byte[] b) {   // a checkout may turn LF into CRLF
+        java.nio.charset.Charset c = java.nio.charset.StandardCharsets.ISO_8859_1;
+        return new String(a, c).replace("\r", "").equals(new String(b, c).replace("\r", ""));
     }
 
     static String sha256(Path file) throws IOException {

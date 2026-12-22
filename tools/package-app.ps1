@@ -51,6 +51,10 @@ if (Test-Path $fpFile) {
     throw "The Forge jar has no engine\patches fingerprint, so it may be missing Proliferate's engine fixes. Run: java bridge/Launcher.java setup (it rebuilds Forge), then package again."
 }
 if (-not (Test-Path "$root\engine\forge\forge-run\res\cardsfolder\cardsfolder.zip")) { throw "No packed card database in engine\forge\forge-run. Run: java bridge/Launcher.java test (it packs the cards)." }
+# 0.3.3: the same for the card scripts (they are data, so the fingerprint above doesn't cover them)
+Push-Location $root
+try { & "$jdk\bin\java.exe" "$root\bridge\Launcher.java" packed-check; $old = $LASTEXITCODE } finally { Pop-Location }
+if ($old) { throw "The packed card files are older than engine\patches (listed above). Run: java bridge/Launcher.java setup, then package again." }
 $sources = Get-ChildItem "$root\bridge\src" -Recurse -Filter "*.java" | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' }
 Set-Content "$stage\sources.txt" $sources -Encoding ascii
 & "$jdk\bin\javac.exe" -d "$stage\classes" -cp $forgeJar.FullName -encoding UTF-8 -nowarn "@$stage\sources.txt"

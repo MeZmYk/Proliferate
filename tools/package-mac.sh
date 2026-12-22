@@ -38,6 +38,8 @@ FORGE_JAR="$(ls "$ROOT"/engine/forge/forge-gui-desktop/target/*-jar-with-depende
 RES="$ROOT/engine/forge/forge-run/res"
 [ -n "$FORGE_JAR" ] || { echo "Forge is not built (engine/forge/forge-gui-desktop/target/*-jar-with-dependencies.jar)"; exit 1; }
 [ -f "$RES/cardsfolder/cardsfolder.zip" ] || { echo "No packed card database in engine/forge/forge-run. Run: java bridge/Launcher.java test"; exit 1; }
+# 0.3.3: a package never ships a card script older than engine/patches
+(cd "$ROOT" && "$JAVA_HOME/bin/java" bridge/Launcher.java packed-check) || { echo "The packed card files are older than engine/patches (listed above). Run: java bridge/Launcher.java setup"; exit 1; }
 [ -n "${JDK_ARM64:-}${JDK_X64:-}" ] || { echo "Give JDK_ARM64 and/or JDK_X64 (the target JDKs, with jmods)"; exit 1; }
 
 echo "== 1/6 build the bridge"
