@@ -154,6 +154,7 @@ public final class ViewJson {
                 commanderDamage.add(d);
             }
             pj.add("commanderDamage", commanderDamage);
+            if (commanderDamageCounts) pj.addProperty("commanderDamageKills", true);   // 0.3.3 (combat audit #3): the block screen's lethal check
             players.add(pj);
         }
         v.add("players", players);

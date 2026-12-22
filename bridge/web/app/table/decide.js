@@ -1779,23 +1779,47 @@ export function createDecider(ctx) {
     const me = ctx.player(ctx.me);
     const blockersOf = new Map();
     for (const [bid, oid] of [...blocks, ...[...extraBlocks].flatMap(([b2, set]) => [...set].map(o2 => [b2, o2]))]) { const a = d.options.find(o => o.id === oid).attacker.id; if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(bid); }
-    let unblocked = 0, trample = 0;
+    // 0.3.3 (combat audit #3): double strike hits twice (a blocker soaks the first hit only), infect is poison, toxic adds
+    // poison, and a commander's hit adds to the commander damage you already took (21 = out, in Commander)
+    let unblocked = 0, trample = 0, poison = 0;
+    const cmdHits = new Map();   // commander id -> damage this combat
     for (const c of ctx.state.combat || []) {
       if (c.attacking !== ctx.me) continue;
       const card = ctx.findCard(c.id);
       const power = Math.max(0, card?.power ?? c.power ?? 0);
-      const bl = blockersOf.get(c.id);
-      if (!bl) { unblocked += power; continue; }
       const kw = (card?.keywords || []).map(k => String(k).toLowerCase());
-      if (!kw.includes('trample')) continue;
-      const deathtouch = kw.includes('deathtouch');
-      const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
-      trample += Math.max(0, power - soak);
+      const twice = kw.includes('double strike');
+      const infect = kw.includes('infect');
+      const toxic = kw.reduce((n, k) => { const m = /^toxic\D*(\d+)/.exec(k); return m ? n + Number(m[1]) : n; }, 0);
+      const bl = blockersOf.get(c.id);
+      let dealt;
+      if (!bl) dealt = twice ? 2 * power : power;
+      else {
+        if (!kw.includes('trample')) continue;
+        const deathtouch = kw.includes('deathtouch');
+        const soak = bl.reduce((sum, id) => { const b = ctx.findCard(id); return sum + (deathtouch ? 1 : Math.max(0, (b?.toughness ?? 0) - (b?.damage || 0))); }, 0);
+        dealt = Math.max(0, power - soak) + (twice ? power : 0);
+      }
+      if (dealt <= 0) continue;
+      if (infect) poison += dealt;
+      else if (bl) trample += dealt; else unblocked += dealt;
+      if (toxic) poison += toxic;
+      if (card?.commander) cmdHits.set(c.id, (cmdHits.get(c.id) || 0) + dealt);
     }
     const incoming = unblocked + trample;
-    if (incoming > 0) {
-      const lethal = me && incoming >= me.life;
-      chip(`${icon(lethal ? 'warn' : 'heart')} ${incoming} damage to you${trample ? ` (${trample} trample)` : ''}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
+    let cmdLethal = null;
+    if (me?.commanderDamageKills) for (const [id, dmg] of cmdHits) {
+      const before = ((me.commanderDamage || []).find(x => x.id === id) || {}).damage || 0;
+      if (before + dmg >= 21) cmdLethal = { name: ctx.findCard(id)?.name || 'a commander', total: before + dmg };
+    }
+    const poisonLethal = poison > 0 && (me?.poison || 0) + poison >= 10;
+    const lethal = !!me && ((incoming > 0 && incoming >= me.life) || poisonLethal || !!cmdLethal);
+    if (incoming > 0 || poison > 0) {
+      const parts = [];
+      if (incoming > 0) parts.push(`${incoming} damage to you${trample ? ` (${trample} trample)` : ''}`);
+      if (poison > 0) parts.push(`${poison} poison (you'd have ${(me?.poison || 0) + poison} of 10)`);
+      if (cmdLethal) parts.push(`${cmdLethal.total} commander damage from ${esc(cmdLethal.name)}`);
+      chip(`${icon(lethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : ''}`, lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn');
     }
     if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });
     // same-named creatures get a number (Rat Token #1 / #2); hovering a chip lights up both cards
@@ -1870,7 +1894,7 @@ export function createDecider(ctx) {
         return;
       }
       mustBArm = null;
-      if (incoming >= (me?.life ?? Infinity) && !confirmLethal) { confirmLethal = true; ctx.toast('That damage is lethal. Press again to take it.'); return; }
+      if (lethal && !confirmLethal) { confirmLethal = true; ctx.toast('That damage is lethal. Press again to take it.'); return; }
       confirmLethal = false;
       choose([...blocks.values(), ...extraIds()]);
     });
