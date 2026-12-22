@@ -35,6 +35,7 @@ export const BUTTONS_HTML = `
 
 /** Every table shortcut and mouse action. */
 export const TABLE_KEYS_HTML = `
+<p>You need a mouse or a finger to play a card, attack and block. The keys below do the rest.</p>
 <div class="howto-keys">
   <span><kbd>Space</kbd></span><span>Press the big button (or the main button of a question window)</span>
   <span><kbd>Enter</kbd></span><span>Confirm a question, or pick the target the arrow points at</span>
