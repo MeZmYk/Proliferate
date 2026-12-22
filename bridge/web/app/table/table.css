@@ -1028,6 +1028,11 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-stopm { width: 11px; }
 }
 
+@media (max-width: 1000px) {   /* 0.3.3: 960 px has no room for twelve names: the current step is written out, the others are their marks (the name on hover) */
+  .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); font-size: 0; }
+  .tw-rail li:not(.tw-now):hover .tw-rail-l::before { font-size: 10px; }
+}
+
 /* R2-20: drag a hand card onto the battlefield to play it */
 .tw-hand > .tw-card.tw-dragplay { transition: none; z-index: 300 !important; pointer-events: none; transform: rotate(0deg) scale(1.06); filter: drop-shadow(0 14px 18px rgba(0, 0, 0, .55)); }
 .tw-dropping .tw-myfield { outline: 2px dashed color-mix(in srgb, var(--t-dim) 60%, transparent); outline-offset: -3px; }

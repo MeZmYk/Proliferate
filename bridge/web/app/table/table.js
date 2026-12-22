@@ -2386,11 +2386,20 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (land.style.maxWidth) land.style.maxWidth = '';
     const set = (row, w) => { if (row._cw !== w) { row._cw = w; row.style.setProperty('--cw', w + 'px'); } };
     set(cre, cw); set(pw, cw); set(oth, cwB); set(land, cwB);
-    const pwW = Math.max(1, up) * cw + 6 * Math.max(0, np - 1);   // one card's room kept even with no planeswalker
+    let pwW = Math.max(1, up) * cw + 6 * Math.max(0, np - 1);   // one card's room kept even with no planeswalker
+    // 0.3.3 (hunt): six creatures were squeezed into 100 px beside three full-size planeswalkers: when the creatures don't fit,
+    // two or more planeswalkers overlap too (each still shows 45% of itself)
+    const short = np > 1 ? uc * cw + 6 * Math.max(0, nc - 1) - (W - pad - 22 - pwW - 20) : 0;
+    if (short > 0) pwW = Math.max(Math.round(cw * (1 + 0.45 * (np - 1))), Math.round(pwW - short));
     const pmw = (pwW + 20) + 'px';   // + the zone's own padding (14 left of the divider, 6 right): the same width empty or not
     if (pw.style.minWidth !== pmw) pw.style.minWidth = pmw;
     const creAvail = W - pad - 22 - pwW - 20;
-    return [[cre, uc * cw, nc, creAvail], [pw, up * cw, np, pwW], [oth, uo * cwB, no, side - 12], [land, ul * cwB, nl, landW - 12]];
+    // 0.3.3 (hunt): artifacts and enchantments in 14 px slices with empty table left of them: a crowded zone also takes that room
+    // (your board, where the row ends above your life box). It grows to the left only: the lands and the sizes stay put
+    const more = dims?.padB && dims.clear && uo * cwB + 6 * Math.max(0, no - 1) > side - 12 ? Math.max(0, dims.padB - 14) : 0;
+    const ml = more ? -more + 'px' : '';
+    if (oth.style.marginLeft !== ml) oth.style.marginLeft = ml;
+    return [[cre, uc * cw, nc, creAvail], [pw, up * cw, np, pwW], [oth, uo * cwB, no, side - 12 + more], [land, ul * cwB, nl, landW - 12]];
   }
   function sizeField(field, max, min, paying, dims) {
     const W = dims ? dims.W : field.clientWidth, H = dims ? dims.H : field.clientHeight;   // R14 table perf: measured up front by fitRows
@@ -2577,6 +2586,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (root._padBKey !== pk) { root._padBKey = pk; root._padB = 0; }
       root._padB = Math.max(root._padB, pb);
       dims.get(myF).padB = root._padB;
+      const bb = myF.querySelector('.tw-band-back')?.getBoundingClientRect();
+      dims.get(myF).clear = !!(bb && bb.height && me && me.offsetHeight && bb.bottom <= me.getBoundingClientRect().top - 4);
     }
     const mid = $('.tw-mid'), field = myF;
     const bottom = $('.tw-bottom');   // R6 QA: the detail panel ends above your hand and the decision dock
