@@ -3,13 +3,14 @@
 // 50th, 100th...), only for regular players, at most once a week, x = later / x twice = never, never for supporters,
 // never in practice games. Nothing here ever shows while a game is running.
 import * as nudge from '../common/supportnudge.js';
+import { iWon } from './util.js';
 
 const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
 
 export function supportNote(m, me) {
   try {
     if (!m || !me) return '';
-    const r = nudge.gameOver({ id: `${m.turns}|${m.winner}|${m.durationMs || ''}`, won: m.winner === me, practice: !!m.practiceGame });
+    const r = nudge.gameOver({ id: `${m.turns}|${m.winner}|${m.durationMs || ''}`, won: iWon(m, me), practice: !!m.practiceGame });
     const url = r.show && nudge.donateLink();
     if (!url) return '';
     // 2026-12-17: a few honest wordings in turn, so a regular never reads the same line twice in a row

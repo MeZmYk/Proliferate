@@ -691,11 +691,12 @@ export async function render(view, params) {
     const t = recent.data.summary || { wins: 0, losses: 0, draws: 0, games: 0 };
     const rows = recent.data.records || [];
     const RES = { win: 'Win', loss: 'Loss', draw: 'Draw' };
+    const seat = o => `${esc(o.name)} <span class="dim">(${esc(o.deck)}${o.style ? ', ' + esc(o.style) : ''})</span>`;   // 0.3.3 (D-224): your ally is named apart
     box.innerHTML = `
       <div class="row between"><h3>Recent games</h3>${t.games ? `<span class="rg-total" title="${t.wins} win${t.wins === 1 ? '' : 's'}, ${t.losses} loss${t.losses === 1 ? '' : 'es'}, ${t.draws} draw${t.draws === 1 ? '' : 's'}">${t.wins}–${t.losses}${t.draws ? `–${t.draws}` : ''}</span>` : ''}</div>
       ${rows.length ? `<ol class="rg-list">${rows.map(g => `<li>
           <span class="rg-res ${esc(g.result)}">${RES[g.result] || esc(g.result)}</span>
-          <span class="rg-main"><span>${g.houseRules ? '<span class="hr-badge" title="Played with House rules › Allow banned cards: not counted in the win–loss record">House rules</span> ' : ''}vs ${(g.opponents || []).map(o => `${esc(o.name)} <span class="dim">(${esc(o.deck)}${o.style ? ', ' + esc(o.style) : ''})</span>`).join(', ')}</span>
+          <span class="rg-main"><span>${g.houseRules ? '<span class="hr-badge" title="Played with House rules › Allow banned cards: not counted in the win–loss record">House rules</span> ' : ''}${(g.allies || []).length ? `with ${g.allies.map(seat).join(', ')} ` : ''}vs ${(g.opponents || []).map(seat).join(', ')}</span>
             <span class="tiny dim">${esc(g.how || '')}${/\(turn \d+\)/.test(g.how || '') ? '' : ` · turn ${g.turns || '?'}`} · ${esc(g.formatLabel || (g.format === 'constructed' ? 'Constructed' : 'Commander'))}${g.startingLife && !g.formatLabel && g.startingLife !== (g.format === 'constructed' ? 20 : 40) ? ` · ${g.startingLife} life` : ''} · ${g.at ? timeAgo(g.at) : esc(g.date || '')}</span></span>
         </li>`).join('')}</ol>${recent.data.total > rows.length ? `<p class="tiny dim">The last ${rows.length} of ${recent.data.total} games.</p>` : ''}${t.houseRules ? `<p class="tiny dim">${t.houseRules} house-rules game${t.houseRules === 1 ? '' : 's'} (banned cards allowed) ${t.houseRules === 1 ? 'is' : 'are'} not counted in the record.</p>` : ''}`
         : `<p class="small dim">No finished games with this deck yet. Wins, losses and draws are kept for every game you finish (concede counts as a loss).</p>`}`;

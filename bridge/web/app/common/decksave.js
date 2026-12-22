@@ -151,13 +151,16 @@ export async function deleteDeckFlow(file) {
     if (!res || res.ok === false) { toast((res && res.error) || 'Deleting failed.', 'bad', 7000); return false; }
     const snapshot = dropDeckRefs(file);
     changed({ kind: 'delete', file });
-    toast(`Deleted “${name}”.`, '', 10000, { label: 'Undo', run: async () => {
+    const undo = { label: 'Undo', run: async () => {
       const back = await api.restoreDeck(res.trashed);
+      // 0.3.3 (D-127): a new deck took the name meanwhile: Undo stays, it works once that deck is renamed
+      if (back && back.ok === false && back.exists) { toast(back.error || `Another deck is called “${name}” now. Rename it, then press Undo.`, 'bad', 30000, undo); return; }
       if (!back || back.ok === false) { toast((back && back.error) || 'Could not bring the deck back.', 'bad', 7000); return; }
       restoreDeckRefs(snapshot);
       toast(`“${name}” is back.`, 'good');
       changed({ kind: 'restore', file: back.file });
-    } });
+    } };
+    toast(`Deleted “${name}”.`, '', 10000, undo);
     return true;
   } finally {
     busy.delete(file);

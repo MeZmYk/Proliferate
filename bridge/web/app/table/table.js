@@ -4,7 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
-import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, outHow, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum } from './util.js';   // R14 table: fmtNum
+import { el, esc, icon, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
@@ -620,8 +620,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (signal.aborted || ended) return;
       if (gameOver) { if (st && (st.session === false || st.session == null && st.running === false && st.status !== 'over')) serverGone('The game server closed this game.'); return; }
       // R22 gamestart: a game that failed says why (status "failed" + "error"), never just "The game was stopped."
-      if (st && st.running === false) showEnded({ text: st.lastResult?.winner ? `${st.lastResult.winner === ctx.me ? 'You' : st.lastResult.winner} won on turn ${st.lastResult.turns}.`
-        : st.errorText || (st.error ? `This game stopped because of an error (${st.error}). Please start a new game.` : 'The game was stopped.') });
+      if (st && st.running === false) showEnded({ text: wonLine(st.lastResult, ctx.me)
+        || st.errorText || (st.error ? `This game stopped because of an error (${st.error}). Please start a new game.` : 'The game was stopped.') });
     } catch { /* the app server is down too: keep trying */ }
   }
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
@@ -3775,7 +3775,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const srcOwner = u.source != null ? ctx.controllerOf(u.source) : null;
         if (!(byOpp(srcOwner) || (!srcOwner && showing && oppTurn)) || !(u.amount > 0)) return;
         // R19 combat: 16 Slugs hitting you read "Slug deals 1 combat damage to You ×16" (one caption counting up), not 16 flashes
-        const tn = u.targetId != null ? capC(u.target || ctx.findCard(u.targetId)?.name || 'a creature') : capP(u.target);
+        const tn = u.targetId != null ? capC(u.target || ctx.findCard(u.targetId)?.name || u.targetName || 'a creature') : capP(u.target);
         showCap(`${capC(u.sourceName || 'Something')} deals ${u.amount}${u.combat ? ' combat' : ''} damage to ${tn}${u.combat ? '{N}' : ''}`, [], false, u.combat ? `d|${u.sourceName}|${u.amount}|${tn}` : '');
         return;
       }
@@ -4290,7 +4290,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${sandbox.overHtml(m)}
       ${recap.html(m.state || ctx.state, ctx.me)}
       ${supportNote(m, ctx.me)}
-      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
+      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">Rematch</button></div>
     </div>`;

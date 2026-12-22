@@ -174,7 +174,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
         <div title="Turns of the game, all players"><b>${turns || '?'}</b><span>Turns</span></div>
         <div><b>${n}</b><span>Players</span></div>
       </div>
-      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player)}</b> — ${esc(outHow(e))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
+      ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-wback">${icon('exit')} Back</button><button class="tw-primary-btn tw-ready tw-wagain">Rematch</button></div>
     </div>`;
     over.hidden = false;
