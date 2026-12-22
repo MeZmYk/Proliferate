@@ -1023,6 +1023,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
   .tw-rail li { overflow: hidden; padding: 4px 1px 3px; flex: 0 1 auto; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
   .tw-rail li.tw-now .tw-rail-l::before { content: attr(data-short); }   /* 0.3.3: the full name of the step now cut its neighbours down to a letter or two */
+  .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); }
   .tw-rail-l::before { font-size: 10px; }
   .tw-stopm { width: 11px; }
 }

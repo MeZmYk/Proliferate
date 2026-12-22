@@ -2383,7 +2383,7 @@ export function createDecider(ctx) {
     }
     pending.hold = !pending.hold;
     showHold();
-    ctx.toast(pending.hold ? 'Hold priority on: you keep priority after your next play' : 'Hold priority off');
+    ctx.toast(pending.hold ? 'Hold on: after your next play, pass or attack the game stops once, at your next chance to act' : 'Hold off');
   }
   /** Hold armed: the button stays lit and a small banner says so until it is used or switched off (QA #28). */
   function showHold() {
@@ -2395,7 +2395,7 @@ export function createDecider(ctx) {
     const bar = root.querySelector('.tw-holdbar');
     if (bar) bar.hidden = !on;
     // R31 (M11): the phone's bar says it in its own words (the desktop one ends in a keyboard hint)
-    if (bar && ctx.phone?.active) { const t = pending.stopNext ? 'Stopping at your next chance to act. Tap Hold again to cancel.' : 'Holding priority: you keep priority after your next play. Tap Hold again to cancel.'; if (bar.dataset.p2 !== t) { bar.dataset.p2 = t; bar.innerHTML = `${icon('hold')} ${t}`; } }
+    if (bar && ctx.phone?.active) { const t = pending.stopNext ? 'Stopping at your next chance to act. Tap Hold again to cancel.' : 'Hold on: the game stops once, at your next chance to act. Tap Hold again to cancel.'; if (bar.dataset.p2 !== t) { bar.dataset.p2 = t; bar.innerHTML = `${icon('hold')} ${t}`; } }
   }
   /** Pass the open priority right now (used by "Always let X resolve", QA #19). */
   function passNow() {

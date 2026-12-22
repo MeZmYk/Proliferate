@@ -59,7 +59,7 @@ const TEMPLATE = `
     <aside class="tw-stack" aria-label="Stack"><h4 title="Spells and abilities waiting to happen. The top one resolves first, once every player has passed. Press ? for how a turn works.">Stack <span class="tw-stack-n"></span></h4><div class="tw-stack-list"></div></aside>
     <div class="tw-banner" hidden></div>
     <div class="tw-dock" aria-label="Notices"><aside class="tw-away" hidden role="status"></aside><div class="tw-reveal" hidden role="status" aria-live="polite"></div></div>
-    <div class="tw-holdbar" hidden>${icon('hold')} Holding priority: you keep priority after your next play <kbd>H</kbd> to cancel</div>
+    <div class="tw-holdbar" hidden>${icon('hold')} Hold on: the game stops once, at your next chance to act <kbd>H</kbd> to cancel</div>
   </section>
   <footer class="tw-bottom">
     <div class="tw-me"></div>
@@ -72,7 +72,7 @@ const TEMPLATE = `
       <div class="tw-chips"></div>
       <div class="tw-dyn"></div>
       <div class="tw-btnrow">
-        <button class="tw-btn tw-hold" aria-pressed="false" title="Keep priority after your next play, to respond to your own spell (H)">${icon('hold')} Hold</button>
+        <button class="tw-btn tw-hold" aria-pressed="false" title="Stop once at your next chance to act: after your next play, pass or attack. To answer your own spell, or act when combat starts (H)">${icon('hold')} Hold</button>
         <button class="tw-btn tw-endturn" title="Pass until your next turn; still stops if you are attacked or targeted, or for a spell that hits everyone (E)">End turn</button>
         <button class="tw-btn tw-resolveall" hidden title="Pass until the stack is empty; still stops if an opponent's spell targets you (R)">Resolve all</button>
         <button class="tw-primary-btn" title="Space">Pass</button>
@@ -1610,6 +1610,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   // ---------------------------------------------------------------- top bar and phase rail
+  // 0.3.3: twelve step names in a 1024 px window ran over each other; the current one is written out, the rest are three letters
+  const TINY = { UNTAP: 'Unt', UPKEEP: 'Upk', DRAW: 'Drw', MAIN1: 'M1', COMBAT_BEGIN: 'Cbt', COMBAT_DECLARE_ATTACKERS: 'Atk', COMBAT_DECLARE_BLOCKERS: 'Blk', COMBAT_DAMAGE: 'Dmg', COMBAT_END: 'EoC', MAIN2: 'M2', END_OF_TURN: 'End', CLEANUP: 'Cln' };
   function renderTop(s) {
     const active = s.activePlayer, mine = active === ctx.me;
     $('.tw-turn-who').textContent = !active ? 'Game starting…' : mine && !ctx.watching ? 'Your turn' : `${active}'s turn`;   // R18 watch: "Your AI's turn"
@@ -1620,7 +1622,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const rail = $('.tw-rail');
     if (!rail.children.length) {
       for (const [key, label, short] of PHASES) {
-        const li = el('li', '', `<span class="tw-rail-l" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn" aria-label="Stop in ${label} on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
+        const li = el('li', '', `<span class="tw-rail-l" data-tiny="${TINY[key] || short}" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn" aria-label="Stop in ${label} on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
         li.dataset.step = key;
         li.title = `${label} — click to add or remove a stop here (upper mark: your turn, lower: opponents')`;   // R2-19
         rail.append(li);
@@ -4231,7 +4233,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   /** 0.3.3: the result takes the keyboard (Tab started behind it): Rematch has the focus after a moment (so the Space that ended
    *  the game does not start the next one), Esc leaves. */
+  let overAt = 0;   // when the result came up: an Esc meant for the game must not close it unseen
   function focusOver() {
+    overAt = Date.now();
     setTimeout(() => { const b = againBtn(), o = $('.tw-over'); if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) (b.disabled ? o.querySelector('.tw-over-exit, .tw-wback') : b)?.focus(); }, 900);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
@@ -4333,7 +4337,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!$('.tw-over').hidden && !$('.tw-over').classList.contains('tw-peek')) {
       if (k === 'Tab') { trapTab(e, $('.tw-over')); return; }
       if ((k === 'Enter' || k === ' ') && $('.tw-over').contains(e.target)) { if (e.repeat) e.preventDefault(); return; }
-      if (k === 'Escape' && $('.tw-settings').hidden && $('.tw-log').hidden && !inspect.pinned && !inspect.viewing) { e.preventDefault(); ($('.tw-over .tw-wback') || $('.tw-over .tw-over-exit'))?.click(); return; }
+      if (k === 'Escape' && $('.tw-settings').hidden && $('.tw-log').hidden && !inspect.pinned && !inspect.viewing) { e.preventDefault(); if (e.repeat || Date.now() - overAt < 900) return; ($('.tw-over .tw-wback') || $('.tw-over .tw-over-exit'))?.click(); return; }
     }
     // 0.3.3 (hunt): a button reached with Tab gets its own Enter / Space (they pressed the big gold button instead). One
     // that was clicked does not (the browser shows its focus ring from the next key on): the gold button, as before.
