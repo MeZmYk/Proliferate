@@ -204,7 +204,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         String message;
         if (orString != null && !orString.isEmpty()) {
-            if (res.contains(player)) {
+            // Proliferate (0.3.3, staples audit #8): "let that player draw" was asked when YOU are the one drawing (Sylvan Library)
+            if (!(res.size() == 1 && res.contains(player))) {
                 message = Localizer.getInstance().getMessage("lblDoYouWantLetThatPlayerDrawNCardOrDoAction", c, orString);
             } else {
                 message = Localizer.getInstance().getMessage("lblDoYouWantDrawNCardOrDoAction", c, orString);

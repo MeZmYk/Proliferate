@@ -1250,6 +1250,7 @@ public final class HeadlessGui implements InvocationHandler {
                 String moved = commanderMovePrompt(cz, cm, ask);
                 if (moved != ask) { ask = moved; extra = merge(extra, cm); }
             }
+            ask = plainerPrompt(input, ask);   // 0.3.3 (staples audit #8)
             if (refusedIn == input && refusal != null) {   // R15 sweep (G-9): why Forge refused the last click
                 if (extra == null) extra = new JsonObject();
                 extra.addProperty("lastError", refusal);
@@ -1676,7 +1677,7 @@ public final class HeadlessGui implements InvocationHandler {
         // tells the client how many cards an OK really needs.
         JsonObject pickExtra = new JsonObject();
         if (canCancel && min > 1) pickExtra.addProperty("pickMin", min);
-        List<Integer> ids = decider.ask("select", prompt + " (choose " + range + ")", options,
+        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + " (choose " + range + ")", options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
         if (decider.hasConceded()) return;
         if (ids.contains(cancel) && ids.size() > 1) {   // Cancel plus cards: treat as cards only
@@ -1997,6 +1998,45 @@ public final class HeadlessGui implements InvocationHandler {
                 return forge.game.ability.AbilityUtils.calculateAmount(c, s.getParamOrDefault("LifeAmount", "0"), s);
         } catch (RuntimeException e) { /* unknown amount */ }
         return 0;
+    }
+
+    /**
+     * 0.3.3 (staples audit #8): questions that don't say what they mean, by card. Sylvan Library: "Do you want to let that
+     * player draw 2 cards?" (it means "draw two extra cards?"), "Choose a card" (it wants two), "Do you want to pay 4 life?"
+     * twice (No puts that card back on top).
+     */
+    private String plainerPrompt(Input input, String ask) {
+        try {
+            if (ask == null) return ask;
+            Object sa = field(input, "sa");
+            if (sa instanceof SpellAbility s && s.getHostCard() != null) return plainer(s.getHostCard().getName(), ask);
+            // no source on this input (Mox Diamond's replacement discard): the source the controller is working for, else the
+            // prompt's first line (Forge often starts with the card's name)
+            SpellAbility cur = controller.currentSource();
+            if (cur != null && cur.getHostCard() != null) {
+                String r = plainer(cur.getHostCard().getName(), ask);
+                if (!r.equals(ask)) return r;
+            }
+            return plainer(ask.split("\n")[0].replaceAll("\\s*\\(\\d+\\)\\s*$", "").trim(), ask);   // "Mox Diamond (121)"
+        } catch (RuntimeException e) {
+            return ask;   // the plain question
+        }
+    }
+
+    /** The rewording for this card's question (also used by BridgeController's confirmAction / chooseCardsForEffect). */
+    static String plainer(String host, String ask) {
+        if (host == null || ask == null) return ask;
+        String a = ask.trim();
+        if (host.equals("Sylvan Library")) {
+            if (a.startsWith("Do you want to let that player draw 2 card") || a.startsWith("Do you want to draw 2 card"))
+                return "Sylvan Library: draw two extra cards? (Then choose two cards drawn this turn: for each, pay 4 life to keep it or put it back on top of your library.)";
+            if (a.endsWith("Choose a card")) return "Sylvan Library: choose two cards in your hand drawn this turn (for each: pay 4 life to keep it, or it goes back on top).";
+            if (a.equals("Do you want to pay 4 life?")) return "Sylvan Library: pay 4 life to keep one of the chosen cards? (No: it goes back on top of your library.)";
+        }
+        // Mox Diamond: "Discard 1 card" never said that choosing none puts the Mox into the graveyard
+        if (host.equals("Mox Diamond") && (a.endsWith("Discard 1 card") || a.endsWith("Discard 1 card(s)")))
+            return "Mox Diamond: discard a land card to put Mox Diamond onto the battlefield (choose none: Mox Diamond goes to your graveyard instead).";
+        return ask;
     }
 
     private static Object field(Object o, String name) {

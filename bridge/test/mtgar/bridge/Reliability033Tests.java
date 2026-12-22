@@ -67,6 +67,7 @@ import java.util.List;
  *   teamCombat         hunt variants #1-2 (Team battle freezes): one creature blocking a menace attacker is refused with a reason
  *                      and "no blocks" then works (also: two creatures, conceding at the block, two players); an ally's
  *                      Juggernaut or goaded creature doesn't trap your attack (no attack, End turn), your own Juggernaut still must
+ *   plainWords         staples audit #8: Sylvan Library and Mox Diamond questions say what they mean
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -1246,5 +1247,17 @@ final class Reliability033Tests {
         });
         team(teamBoard("p0battlefield=Juggernaut;Forest", "p1battlefield=Grizzly Bears;Plains", "p2battlefield=Mountain", "p3battlefield=Swamp"), 40, own, null, null, null);
         LiveTests.check(o[0] == 2 && ownSaid[0] != null && ownSaid[0].contains("Last try was invalid"), "your own Juggernaut must still attack: " + o[0] + " / " + ownSaid[0]);
+    }
+
+    static void plainWords() throws Exception {
+        MechanicsQaTests.Recorder a = seat(null, "{'kind':'confirm','pick':'Yes'}");
+        MechanicsQaTests.play("word-sylvan.state", false, null, null, a, MechanicsQaTests.rec(), 30);
+        LiveTests.check(saw(a, "Sylvan Library: draw two extra cards?"), "Sylvan Library asks 'draw two extra cards?'");
+        LiveTests.check(saw(a, "Sylvan Library: choose two cards in your hand drawn this turn"), "and says it wants two cards");
+        LiveTests.check(saw(a, "No: it goes back on top of your library"), "and what No means when paying 4 life");
+        LiveTests.check(!saw(a, "let that player draw"), "no 'let that player draw' when you draw");
+        MechanicsQaTests.Recorder b = seat(null, "{'kind':'priority','pick':'Cast Mox Diamond'}");
+        MechanicsQaTests.play("word-mox.state", false, null, null, b, MechanicsQaTests.rec(), 30);
+        LiveTests.check(saw(b, "choose none: Mox Diamond goes to your graveyard instead"), "Mox Diamond says what choosing none does");
     }
 }

@@ -564,7 +564,8 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title, int min, int max,
                                                    boolean isOptional, Map<String, Object> params) {
-        return withSource(sa, () -> super.chooseCardsForEffect(sourceList, sa, title, min, max, isOptional, params));
+        String t = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), title) : title;   // 0.3.3 (staples audit #8)
+        return withSource(sa, () -> super.chooseCardsForEffect(sourceList, sa, t, min, max, isOptional, params));
     }
 
     @Override
@@ -613,7 +614,8 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public boolean confirmAction(SpellAbility sa, forge.game.player.PlayerActionConfirmMode mode, String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
-        return withSource(sa, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
+        String m = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), message) : message;   // 0.3.3 (staples audit #8)
+        return withSource(sa, () -> super.confirmAction(sa, mode, m, options, cardToShow, params));
     }
 
     @Override
@@ -1057,7 +1059,9 @@ public class BridgeController extends PlayerControllerHuman {
      * so it is not a real question: answered yes. Every other payment question is asked as before.
      */
     @Override
-    public boolean confirmPayment(forge.game.cost.CostPart costPart, String question, SpellAbility sa) {
+    public boolean confirmPayment(forge.game.cost.CostPart costPart, String question0, SpellAbility sa) {
+        // 0.3.3 (staples audit #8): a question by card in plainer words (Sylvan Library's "draw two extra cards?")
+        String question = sa != null && sa.getHostCard() != null ? HeadlessGui.plainer(sa.getHostCard().getName(), question0) : question0;
         try {
             if ((costPart instanceof forge.game.cost.CostPayLife || costPart instanceof forge.game.cost.CostPayEnergy
                     || costPart instanceof forge.game.cost.CostMill) && sa != null && costPart.getAbilityAmount(sa) == 0) return true;

@@ -81,6 +81,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("heroicProbe", only, Reliability033Tests::heroicProbe);   // debug probe, only when named
         if (!only.isEmpty()) run("stopCount", only, StopCount::stopCount);   // measurement, only when named
         run("payLeftovers", only, Reliability033Tests::payLeftovers);
+        run("plainWords", only, Reliability033Tests::plainWords);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);
