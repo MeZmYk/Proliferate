@@ -1174,7 +1174,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (gameOver && update?.event !== 'GameOutcome' && update?.event !== 'PlayerEliminated') { /* keep the final board */ }
     dropResolved(s);   // R19 finish (#3)
     ctx.prevState = ctx.state; ctx.state = s; ctx.me = s.you || ctx.me; veil(veiled, s);
-    if (ctx.prevState && (ctx.prevState.subgame || 0) !== (s.subgame || 0)) inAgain();   // 0.3.3 (SG-1): also when "subgameOver" was missed, the connection was down
+    if (ctx.prevState && (ctx.prevState.subgame || 0) !== (s.subgame || 0)) {
+      inAgain();   // 0.3.3 (SG-1): also when "subgameOver" was missed, the connection was down
+      awayBase = null; ctx.prevState = null;   // another game's board: nothing on it is lost or gained against the one before ("You lost 3 permanents")
+    }
     // turned face down on your side (Ixidron), then stolen: it was face down when you had it
     if (awayBase) for (const c of ctx.player(ctx.me)?.battlefield || []) if (c.faceDown) { const b = awayBase.bf.find(x => x.id === c.id); if (b) b.faceDown = true; }
     watch.onState(s);   // R18 watch

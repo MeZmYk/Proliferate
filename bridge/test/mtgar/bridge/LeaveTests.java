@@ -1604,12 +1604,14 @@ final class LeaveTests {
             for (int i = 0; i < 3; i++) {
                 boolean honest = i > 0, slept = i == 2;
                 // the loop: the time for the notice comes before the watchdog has looked often enough to be sure, as on a slow machine
-                System.setProperty("mtgar.watchdog.noticeMs", honest ? "3000" : "1800");
+                System.setProperty("mtgar.watchdog.noticeMs", honest ? "3000" : "1200");   // looks from 600 ms on, the tenth not before 1500
                 Case c = new Case(slept ? "the PC sleeps for 20 minutes during a long effect" : honest ? "a long effect that ends by itself" : "a loop without a question", 4);
                 c.expect = "once?";
                 boolean[] enough = { false };
+                int[] before = { 0 };   // notices from before you left: a slow start is not this test's subject
                 onStack(c, (sa, p) -> {
                     ask(sa, p, "Heads or tails, once?");
+                    before[0] = c.notices.size();
                     long t0 = System.currentTimeMillis(), last = t0;
                     for (int n = 0; !enough[0] && System.currentTimeMillis() - t0 < (honest ? 9000 : 15000); ) {
                         if (!honest || System.currentTimeMillis() - last < 1000) continue;
@@ -1635,7 +1637,9 @@ final class LeaveTests {
                 c.run();
                 LiveTests.check(c.at != null && c.result != null && c.ms < 14000, "stopped before it ended by itself (" + c.ms + " ms), " + c.error);
                 LiveTests.check(c.result.has("stuck") && c.result.get("winner").isJsonNull() && c.result.get("eliminated").toString().contains("\"player\":\"You\",\"reason\":\"Conceded\""), "you conceded, nobody won: " + c.result.get("eliminated") + c.result.get("stoppedBy"));
-                LiveTests.check(!c.notices.toString().contains("AI"), "no AI player is blamed: " + c.notices);
+                List<String> said = List.copyOf(c.notices);
+                said = said.subList(Math.min(before[0], said.size()), said.size());
+                LiveTests.check(!said.toString().contains("AI"), "no AI player is blamed: " + said);
                 JsonObject rec = ValuePack.buildRecord(List.of("You", "Ashling", "Brannoc", "Corvina"), List.of("a", "b", "c", "d"), null, false, c.result, 7, null, false, 0);
                 LiveTests.check("loss".equals(ScriptPolicy.str(rec, "result")) && ScriptPolicy.str(rec, "how").startsWith("Conceded"), "My stats: " + rec.get("result") + " " + rec.get("how"));
             }

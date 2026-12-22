@@ -43,10 +43,13 @@ import forge.game.Game;
  *   tokensSacrifice Mondrak's "sacrifice two others" is offered exactly when it can be paid, with Angel of Jubilation, Sigarda or
  *                  neither, and the quick count says the same as asking card by card
  *   tokensAttackView 21 creatures attack: the view of the combat has them all, and the game keeps none of the older views
+ *   tokensDamageCards Butcher Orgg and Cunning Giant ask about their combat damage and do it, and ask nothing without a creature
+ *                  to deal it to (Combat asks for their ability first, so that thousands of attackers don't take minutes)
  *   tokensReport   (named) his numbers: Elspeth with 7 Mondraks, Elspeth Tirel once, and his 11 from two combats = 6,144 Soldiers,
  *                  with two players and in Commander with four
  *   tokensReport11 (named) only his 11 Mondraks with two players, for the old code: TOKENS_LIMIT_S stops the game, the tokens so far are printed
  *   tokensBig      (named) the player's board: TOKENS_BIG Mondraks (11), then an anthem, haste, attacking with everything, a wipe
+ *                  (TOKENS_WIPE=0 leaves the wipe out)
  *   tokensWarden   (named) Soul Warden with many tokens: TOKENS_WARDEN = numbers of Mondraks
  *   tokensGrowth   (named) seconds per token as the number of Mondraks grows: env TOKENS_RUNS;
  *                  with a sample of where the game thread is
@@ -55,7 +58,7 @@ final class TokenBatchTests {
     private TokenBatchTests() {}
 
     static final String[][] TESTS = {
-        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensAttackView", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
+        {"tokensTogether", "always"}, {"tokensSeen", "always"}, {"tokensMore", "always"}, {"tokensPause", "always"}, {"tokensHelm", "always"}, {"tokensSacrifice", "always"}, {"tokensAttackView", "always"}, {"tokensDamageCards", "always"}, {"tokensReport", "named"}, {"tokensReport11", "named"}, {"tokensBig", "named"}, {"tokensWarden", "named"}, {"tokensGrowth", "named"},
     };
 
     static void run(String name) throws Exception {
@@ -67,6 +70,7 @@ final class TokenBatchTests {
             case "tokensHelm" -> helm(false, false);
             case "tokensSacrifice" -> sacrifice();
             case "tokensAttackView" -> attackView();
+            case "tokensDamageCards" -> damageCards();
             case "tokensReport" -> report();
             case "tokensReport11" -> helm(true, false);
             case "tokensBig" -> big();
@@ -205,7 +209,7 @@ final class TokenBatchTests {
         r.entered = new Entered(sampler);
         latest = r;
         int[] next = { 0 };
-        long[] clicked = { 0 };
+        long[] clicked = { 0 }, struck = { 0 };
         boolean[] attacked = { false };
         String[] waiting = { null };
         r.bot = new Bot(d -> {
@@ -220,12 +224,21 @@ final class TokenBatchTests {
                 for (JsonElement e : d.getAsJsonArray("options")) if (!e.getAsJsonObject().has("button") && ScriptPolicy.str(e.getAsJsonObject(), "label").contains(attack)) ids.add(e.getAsJsonObject().get("id").getAsInt());
                 if (waiting[0] != null) r.ms.put(waiting[0], (System.nanoTime() - clicked[0]) / 1_000_000);
                 waiting[0] = "attack with " + ids.size();
-                clicked[0] = System.nanoTime();
+                clicked[0] = struck[0] = System.nanoTime();
                 return pick(d, ids.stream().mapToInt(Integer::intValue).toArray());
+            }
+            if (struck[0] != 0 && List.of("COMBAT_DAMAGE", "COMBAT_END", "MAIN2").contains(BoardsQaTests.phase(d))) {   // "attack with" ends before the damage
+                r.ms.put("from the attack until the damage is dealt", (System.nanoTime() - struck[0]) / 1_000_000);
+                System.out.println("  from the attack until the damage is dealt: " + r.ms.get("from the attack until the damage is dealt") + " ms");   // at once: the game may be stopped later
+                struck[0] = 0;
             }
             if (is(d, "priority") && stackEmpty(d)) {
                 long now = System.nanoTime();
-                if (waiting[0] != null) { r.ms.put(waiting[0], (now - clicked[0]) / 1_000_000); waiting[0] = null; }
+                if (waiting[0] != null) {
+                    r.ms.put(waiting[0], (now - clicked[0]) / 1_000_000);
+                    if (waiting[0].startsWith("attack with")) System.out.println("  " + waiting[0] + ": " + r.ms.get(waiting[0]) + " ms to the next question");
+                    waiting[0] = null;
+                }
                 r.after = d.getAsJsonObject("state");
                 if (next[0] == 1 && !env("TOKENS_DUMP", "").isEmpty()) {   // the message itself, for measuring the page
                     try { java.nio.file.Files.writeString(java.nio.file.Path.of(env("TOKENS_DUMP", "")), d.toString()); } catch (java.io.IOException e) { System.out.println("  " + e); }
@@ -582,17 +595,47 @@ final class TokenBatchTests {
         check(1_000_000 - life(r, "Opponent") == 20 * 2 + 4, "the attack hit: " + life(r, "Opponent"));
     }
 
+    static void damageCards() throws Exception {
+        damageCard("Butcher Orgg", true, 1, 4);    // Auto: 2 for the Bears, the rest for the player
+        damageCard("Butcher Orgg", false, 0, 6);
+        damageCard("Cunning Giant", true, 1, 0);   // all of it for the Bears
+        damageCard("Cunning Giant", false, 0, 4);
+    }
+
+    /** One attacker, nobody can block. questions: about its combat damage; toPlayer: the damage the opponent takes. */
+    private static void damageCard(String attacker, boolean bears, int questions, int toPlayer) throws Exception {
+        int[] asked = { 0 };
+        JsonObject[] after = { null };
+        Bot me = new Bot(d -> {
+            if (is(d, "attack") && turn(d) == 1) return pick(d, opt(d, attacker));
+            if (is(d, "confirm") && ScriptPolicy.str(d, "prompt").contains("combat damage")) { asked[0]++; return pick(d, Math.max(0, opt(d, "Yes"))); }
+            if (is(d, "assignDamage")) return pick(d, opt(d, "Auto"));
+            if (is(d, "priority") && "MAIN2".equals(BoardsQaTests.phase(d))) { after[0] = d.getAsJsonObject("state"); return concede(); }
+            return turn(d) > 1 ? concede() : null;
+        });
+        play(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true", "p0life=20", "p1life=20", "p0hand=", "p1hand=",
+                "p0library=" + many("Plains", 30), "p1library=" + many("Island", 30), "p0battlefield=Plains;" + attacker,
+                "p1battlefield=Island" + (bears ? ";Grizzly Bears|Tapped" : "")), 60, new S("You", me), new S("Opponent", null));
+        String what = attacker + (bears ? " with" : " without") + " a creature to deal damage to";
+        check(after[0] != null, what + ": there was a second main phase");
+        check(asked[0] == questions, what + ": questions: " + asked[0]);
+        check(life(after[0], "Opponent") == 20 - toPlayer, what + ": the opponent's life: " + life(after[0], "Opponent"));
+        check(count(after[0], "Opponent", "battlefield", "Grizzly Bears") == 0, what + ": the Bears are gone");
+    }
+
     static void big() throws Exception {
         int n = Integer.parseInt(env("TOKENS_BIG", "11"));
         try (Sampler sampler = new Sampler()) {
             System.out.println("  before: " + heap());
-            Run r = cast(board(n, ";Mountain", "Captain's Call;Intangible Virtue;Fervor;Wrath of God"), 560, sampler, "",
-                    "Captain's Call", "Intangible Virtue", "Fervor", "after:Wrath of God");
+            boolean wipe = !"0".equals(env("TOKENS_WIPE", "1"));
+            List<String> spells = new ArrayList<>(List.of("Captain's Call", "Intangible Virtue", "Fervor"));
+            if (wipe) spells.add("after:Wrath of God");
+            Run r = cast(board(n, ";Mountain", "Captain's Call;Intangible Virtue;Fervor;Wrath of God"), 560, sampler, "", spells.toArray(new String[0]));
             System.out.println("  " + n + " Mondraks, " + r.entered.at.size() + " tokens, ms from the click to the next free moment: " + r.ms);
             System.out.println("  " + r.bot.stats + "; " + heap());
             sampler.print(90);
             check(r.entered.at.size() == 3 << n, "tokens: " + r.entered.at.size());
-            check(count(r.after, "You", "battlefield", "Soldier") == 0, "the wipe took them all: " + count(r.after, "You", "battlefield", "Soldier"));
+            if (wipe) check(count(r.after, "You", "battlefield", "Soldier") == 0, "the wipe took them all: " + count(r.after, "You", "battlefield", "Soldier"));
             check(1_000_000 - life(r, "Opponent") >= 2 * (3 << n), "the attack hit: " + life(r, "Opponent"));
         }
     }

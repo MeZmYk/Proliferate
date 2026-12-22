@@ -435,3 +435,4 @@ run don't have the script patches, so those tests put the patched script in plac
   tokensSacrifice`, times in `tokensReport`. Plain Java.
 - `forge-game/.../trackable/TrackableTypes.java` (GitHub issue 6): the tracker no longer keeps every CombatView of a game. One is made for each change of the combat and nothing removed them, so an attack with 6,144 creatures ran out of memory.
 - `forge-game/.../Game.java` (GitHub issue 6): `holdCombatView()`: while it is open `updateCombatForView` waits, and closing it makes the view once. Used by BridgeController for declaring attackers and blockers.
+- `forge-game/.../combat/Combat.java` (GitHub issue 6): dealing combat damage looked through all attackers for every attacker before asking whether it is one of the two cards (Butcher Orgg, Cunning Giant) that need to know. The card's ability is asked first now, with the same answers. Test: `LiveTests tokensDamageCards`; the time is in `tokensBig`. Plain Java.

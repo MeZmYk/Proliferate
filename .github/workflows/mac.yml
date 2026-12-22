@@ -468,6 +468,7 @@ jobs:
         if: inputs.big != ''
         env:
           BOARD: ${{ matrix.part }}
+          TOKENS_WIPE: '0'   # a wipe of so many takes minutes of its own
         run: |
           set +e
           say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -494,7 +495,7 @@ jobs:
           if grep -qs "OutOfMemoryError" live-tests.txt bridge/out/test-live-forge.log; then how="$how, OutOfMemoryError"; fi
           echo "1 $p $f 0 0" > counts.txt
           say "Large board $TOKENS_BIG, $mb MB: $how"
-          grep -E "Mondraks, |MB live|^FAIL tokensBig" live-tests.txt | cut -c1-500 | while IFS= read -r l; do say "Large board $TOKENS_BIG, $mb MB: $l"; done
+          grep -E "Mondraks, |MB live|^FAIL tokensBig|attack with .*next question|until the damage is dealt: " live-tests.txt | cut -c1-500 | while IFS= read -r l; do say "Large board $TOKENS_BIG, $mb MB: $l"; done
           echo "how far it was:"; cat progress.txt
           say "Large board $TOKENS_BIG, $mb MB, how far: $(awk '{ sub(/,/, "", $3); if ($3 != l) { printf "%s%s from %s s", (l == "" ? "" : ", "), $3, $1; l = $3 } t = $1; h = $0; sub(/.*heap /, "", h) } END { print "; last seen " t " s, " h }' progress.txt)"
           [ $p = 1 ]
