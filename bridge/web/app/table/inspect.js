@@ -100,17 +100,28 @@ export function createInspector(ctx) {
   }
 
   // ---------------------------------------------------------------- tier 1: hover
+  // 0.3.3 (hunt): after a click the board can move, and the card that slides under a still pointer opened its big preview over
+  // your creatures (paying by hand): such a card waits until the pointer really moves
+  let press = null;   // where the last mouse press was, until the pointer leaves that spot
+  const still = ev => { if (press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 3) press = null; return !!press; };
   function bind(e) {
-    e.addEventListener('pointerenter', ev => {
+    e.addEventListener('pointerdown', ev => { if (ev.pointerType === 'mouse') press = { x: ev.clientX, y: ev.clientY }; });
+    const enter = ev => {
       if (ev.pointerType === 'touch') return;
       hovered = e; clearTimeout(timer);
+      if (still(ev)) {
+        const mv = m => { if (hovered !== e) { e.removeEventListener('pointermove', mv); return; } if (!still(m)) { e.removeEventListener('pointermove', mv); enter(m); } };
+        e.addEventListener('pointermove', mv);
+        return;
+      }
       prefetchLarge(e._card);   // 2026-12-18 perf: the big picture is on its way while the hover delay runs
       if (quiet(e)) return;
       const aiming = ctx.arrows.aiming && !e.closest('.tw-modal, .tw-pin, .tw-viewer');
       // 2026-12-18 perf: a preview already showing (or just left for this card) switches to this card at once
       if (!aiming && isWarm()) { show(e); return; }
       timer = setTimeout(() => show(e), aiming ? HOVER_MS * 2.2 : HOVER_MS);
-    });
+    };
+    e.addEventListener('pointerenter', enter);
     e.addEventListener('pointerleave', ev => {
       if (ev.pointerType === 'touch' || ev.pointerType === 'pen') return;   // R21 mtable: the finger lifting keeps the long-press preview
       if (hovered === e) hovered = null;

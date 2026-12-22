@@ -4255,7 +4255,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let overAt = 0;   // when the result came up: an Esc meant for the game must not close it unseen
   function focusOver() {
     overAt = Date.now();
-    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
+    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {
