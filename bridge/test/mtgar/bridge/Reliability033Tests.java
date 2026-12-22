@@ -1271,6 +1271,12 @@ final class Reliability033Tests {
         JsonObject sel = null;
         synchronized (c.received()) { for (JsonObject m : c.received()) if ("select".equals(ScriptPolicy.str(m, "kind"))) { sel = m; break; } }
         LiveTests.check(sel != null && sel.has("pickMin") && sel.get("pickMin").getAsInt() == 10, "Bolas's Citadel's sacrifice needs ten: " + (sel == null ? null : sel.get("pickMin")));
+        // behold-and-exile: not "reveal"
+        MechanicsQaTests.Recorder h = seat(null, "{'kind':'priority','pick':'Cast Champions of the Perfect'}");
+        MechanicsQaTests.play("word-behold.state", false, null, null, h, MechanicsQaTests.rec(), 30);
+        String bq = null;
+        synchronized (h.received()) { for (JsonObject m : h.received()) if ("decision".equals(ScriptPolicy.str(m, "type")) && ScriptPolicy.str(m, "prompt").contains("Champions of the Perfect") && !"priority".equals(ScriptPolicy.str(m, "kind"))) { bq = ScriptPolicy.str(m, "prompt"); break; } }
+        LiveTests.check(bq != null && !bq.contains("to reveal"), "Champions of the Perfect's behold doesn't say 'reveal': " + bq);
     }
 
 }

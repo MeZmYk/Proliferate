@@ -2044,6 +2044,14 @@ public final class HeadlessGui implements InvocationHandler {
             if (a.endsWith("Choose a card")) return "Sylvan Library: choose two cards in your hand drawn this turn (for each: pay 4 life to keep it, or it goes back on top).";
             if (a.equals("Do you want to pay 4 life?")) return "Sylvan Library: pay 4 life to keep one of the chosen cards? (No: it goes back on top of your library.)";
         }
+        // 0.3.3 (new-cards audit #8): "behold ... and exile it" cards (Champions of the Perfect) asked for "cards to reveal"
+        if (ask.contains("to reveal")) {
+            try {
+                var pc = forge.model.FModel.getMagicDb().getCommonCards().getCard(host);
+                String oracle = pc == null ? "" : String.valueOf(pc.getRules().getOracleText()).toLowerCase(java.util.Locale.ROOT);
+                if (oracle.contains("behold") && oracle.contains("exile")) return ask.replace("to reveal", "to behold (it will be exiled)");
+            } catch (RuntimeException e) { /* as asked */ }
+        }
         // Reanimate's payment said "You lose 0 life" (the target's mana value is counted on resolution)
         if (host.equals("Reanimate") && ask.matches("(?s).*You loses? 0 life.*")) return ask.replaceAll("You loses? 0 life", "You lose life equal to its mana value");
         // Mox Diamond: "Discard 1 card" never said that choosing none puts the Mox into the graveyard
