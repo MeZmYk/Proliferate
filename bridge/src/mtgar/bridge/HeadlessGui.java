@@ -1460,7 +1460,12 @@ public final class HeadlessGui implements InvocationHandler {
      * 0.3.3 (zones audit): a commander in the graveyard that comes back by its own keyword or text: persist / undying
      * (returns to the battlefield, if it qualifies), escape (may be cast from the graveyard), or its own "when it dies,
      * return it" trigger (The Scarab God). Sending it home loses that, so the question is never answered for the player.
-     * Returns a few words or null. Returns granted by other cards (Feign Death) are not checked.
+     * Returns a few words or null.
+     *
+     * 0.3.3 (hunt batch 2 #24: Marchesa, Squee, Hogaak, Brokkos, Jarad and Dorothea were still sent home without asking): also
+     * what the scripts do: castable from the graveyard (Forge's own permission, also another card's), disturb, an ability or
+     * trigger of the card that works from the graveyard and returns it, and a trigger that saw it die and returns it (its own,
+     * or one another card gave it). A graveyard ability that does something else (exiles it for a token) doesn't count.
      */
     static String returnsFromGraveyard(Card c) {
         try {
@@ -1469,10 +1474,78 @@ public final class HeadlessGui implements InvocationHandler {
             if (c.hasKeyword(forge.game.keyword.Keyword.ESCAPE)) return "you may still cast it from there with escape";
             String text = c.getOracleText() == null ? "" : c.getOracleText().toLowerCase(java.util.Locale.ROOT);
             if (text.matches("(?s).*when [^.]* dies,[^.]*return it.*")) return "comes back by its own ability";
+            if (!c.mayPlay(c.getOwner()).isEmpty()) return "you may still cast it from there";
+            if (c.hasKeyword(forge.game.keyword.Keyword.DISTURB)) return "you may still cast it from there with disturb";
+            for (SpellAbility sa : c.getNonManaAbilities()) {
+                if (sa.getRestrictions() == null || sa.getRestrictions().getZone() != ZoneType.Graveyard) continue;
+                String to = returnedTo(sa, c, false);
+                if (to != null) return "has an ability that returns it from there to " + to;
+            }
+            for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                if (t.getActiveZone() == null || !t.getActiveZone().contains(ZoneType.Graveyard)) continue;
+                String to = returnedTo(t.ensureAbility(), c, false);
+                if (to != null) return "has a trigger that returns it from there to " + to;
+            }
+            String to = deathReturnsTo(c);
+            if (to != null) return "comes back to " + to + " by a triggered ability";
         } catch (RuntimeException e) {
             // only a reason to ask
         }
         return null;
+    }
+
+    /**
+     * 0.3.3 (hunt batch 2 #24): where a trigger that saw this card die returns it ("the battlefield" / "your hand"), or null. The
+     * trigger is still waiting in Forge's trigger handler when a spell killed the card, and already in line for the stack when
+     * state-based actions did (damage), because Forge asks the commander question one round later then.
+     */
+    private static String deathReturnsTo(Card c) {
+        Game g = c.getGame();
+        if (g == null) return null;
+        if (field(g.getTriggerHandler(), "waitingTriggers") instanceof Collection<?> waiting) {
+            for (Object o : new ArrayList<>(waiting)) {
+                if (!(o instanceof forge.game.trigger.TriggerWaiting w) || w.getTriggers() == null) continue;
+                if (!(w.getParams().get(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
+                for (forge.game.trigger.Trigger t : w.getTriggers()) {
+                    String to = returnedTo(t.ensureAbility(), c, true);
+                    if (to != null) return to;
+                }
+            }
+        }
+        if (field(g.getStack(), "simultaneousStackEntryList") instanceof Collection<?> next) {
+            for (Object o : new ArrayList<>(next)) {
+                if (!(o instanceof SpellAbility sa) || !(sa.getTriggeringObject(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
+                String to = returnedTo(sa, c, true);
+                if (to != null) return to;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Does this ability put card c from the graveyard onto the battlefield or into a hand, itself or by the delayed trigger it sets
+     * up? died: it triggered on c dying ("return that card"), else it is c's own and works from the graveyard ("return ~").
+     */
+    private static String returnedTo(SpellAbility ability, Card c, boolean died) {
+        for (SpellAbility x = ability; x != null; x = x.getSubAbility()) {
+            if (x.getApi() == forge.game.ability.ApiType.DelayedTrigger && died && x.getParamOrDefault("RememberObjects", "").startsWith("Triggered")) {
+                for (SpellAbility y = x.getAdditionalAbility("Execute"); y != null; y = y.getSubAbility())
+                    if (y.getParamOrDefault("Defined", "").startsWith("DelayTriggerRemembered") && fromGraveyard(y) != null) return fromGraveyard(y);
+                continue;
+            }
+            String to = fromGraveyard(x);
+            if (to == null) continue;
+            String who = x.getParamOrDefault("Defined", x.getParamOrDefault("ThisDefinedAndTgts", x.usesTargeting() || x.hasParam("ChangeType") ? "" : "Self"));
+            boolean self = who.equals("Self") && x.getHostCard() != null && x.getHostCard().getId() == c.getId();
+            if (self || (died && who.startsWith("Triggered") && who.contains("Card"))) return to;
+        }
+        return null;
+    }
+
+    private static String fromGraveyard(SpellAbility x) {
+        if (x.getApi() != forge.game.ability.ApiType.ChangeZone || !x.getParamOrDefault("Origin", "").contains("Graveyard")) return null;
+        String d = x.getParamOrDefault("Destination", "");
+        return d.equals("Battlefield") ? "the battlefield" : d.equals("Hand") ? "your hand" : null;
     }
 
     private static String comesBack(Card c) {
