@@ -69,6 +69,17 @@ export function createDecider(ctx) {
     set.add(optionId); extraBlocks.set(bid, set);
     return true;
   }
+  /** 0.3.3 (split A #39): "−" on a stack takes back ONE block of a member that blocks several: the one on the picked
+   *  attacker(s), else the last one set. The first block taken back leaves its place to the next one. */
+  function takeBackBlock(d, bid, focusPile) {
+    const attackerOf = oid => d.options.find(o => o.id === oid)?.attacker.id;
+    const extra = [...(extraBlocks.get(bid) || [])], every = [blocks.get(bid), ...extra];
+    const oid = [...every].reverse().find(x => focusPile.includes(attackerOf(x))) ?? every[every.length - 1];
+    const rest = every.filter(x => x !== oid);
+    if (!rest.length) { blocks.delete(bid); extraBlocks.delete(bid); return; }
+    blocks.set(bid, rest[0]);
+    if (rest.length > 1) extraBlocks.set(bid, new Set(rest.slice(1))); else extraBlocks.delete(bid);
+  }
   let blockFocus = null;                  // block mode: attacker id chosen first
   let blockGang = false;                  // 0.3.3 (hunt batch 1 #8): the next blockers join the attacker of the picked pile blocked last
   let targetSession = null;               // {sourceId, picked: [elements]} while choosing several targets
@@ -2072,13 +2083,17 @@ export function createDecider(ctx) {
       const inBlk = [...blocks.keys()].filter(id => stack.includes(id));
       if (isMinus(ev)) {
         const on = id => blockFocus == null || attackersOf(d, id).some(a => focusPile.includes(a));
-        const back = [...inBlk].reverse().find(on) ?? inBlk[inBlk.length - 1];
-        if (back != null) blocks.delete(back);
+        const most = [...inBlk].reverse().sort((a, b) => attackersOf(d, b).length - attackersOf(d, a).length);   // a second block goes before anyone's only one
+        const back = most.find(on) ?? most[0];
+        if (back != null) takeBackBlock(d, back, focusPile);
         return render();
       }
       const free = stack.filter(id => !blocks.has(id));
-      if (!free.length) return stackFull(cardEl(cardId), stack.length, 'blocking');
-      cardId = free[0];
+      // 0.3.3 (split A #38): every member blocks once, but Palace Guards (tokens under Brave the Sands) may block more
+      const room = free.length ? [] : roomToBlock(d, stack, focusPile);
+      if (!free.length && !room.length) return stackFull(cardEl(cardId), stack.length, 'blocking');
+      if (!free.length && blockFocus == null) return aimBlock(room[0]);
+      cardId = free.length ? free[0] : room[0];
     }
     const cands = d.options.filter(o => o.card.id === cardId);
     if (!cands.length) {
@@ -2104,6 +2119,14 @@ export function createDecider(ctx) {
     blocks.set(cardId, o.id);
     render();
   }
+  /** The members of a stack that already block but may block one more (of the picked attackers, when any is picked). */
+  function roomToBlock(d, stack, focusPile) {
+    return stack.filter(id => {
+      const on = attackersOf(d, id);
+      return on.length && on.length < blocksMax(d, id)
+        && d.options.some(o => o.card.id === id && !on.includes(o.attacker.id) && (blockFocus == null || focusPile.includes(o.attacker.id)));
+    });
+  }
   /** Arrow from a blocker to the attacker it should block (click or drag). */
   function aimBlock(blockerId, onDone) {
     const d = ctx.decision;
@@ -2128,7 +2151,8 @@ export function createDecider(ctx) {
     if (d && d.kind === 'attack' && ctx.phone?.active && d.options.some(o => o.card?.id === cardId)) return 'attack';
     if (!d || d.kind !== 'block' || !d.options.some(o => o.card.id === cardId)) return false;
     const free = stackOf(cardId).filter(id => !blocks.has(id) && d.options.some(o => o.card.id === id));   // R18 attack: a stack: the next free one
-    aimBlock(free.length && stackOf(cardId).length > 1 ? free[0] : cardId);
+    const pile = stackOf(cardId);
+    aimBlock(pile.length > 1 ? free[0] ?? roomToBlock(d, pile, [])[0] ?? cardId : cardId);   // 0.3.3 (split A #38)
     return 'block';
   }
   /** R2-20: what dragging this hand card onto the battlefield can do (no mana abilities). */
