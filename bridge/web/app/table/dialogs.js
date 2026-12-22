@@ -1158,7 +1158,7 @@ export function createDialogs(ctx) {
     const lines = [`<b>Yes:</b> it goes to your command zone (cast from there, it costs its commander tax).`];
     if (a.ifNot) lines.push(`<b>No:</b> ${esc(capFirst(a.ifNot))}`);
     // R33 rules: Norin the Wary / Oblivion Ring: No keeps a free return to the battlefield, not a cast from exile
-    const back = /comes? back/i.test(a.ifNot || '');
+    const back = /comes? back|returns it/i.test(a.ifNot || '');
     if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: ${back ? 'No keeps it coming back to the battlefield for free' : `it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}`}. This question is never answered for you.</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
