@@ -160,7 +160,7 @@ export function createCards(ctx) {
       c.summoningSick && creature, (c.attachments || []).length, c.commander, c.text ? 1 : 0,
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
       c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
-      c.classLevel || 0, !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
+      c.classLevel || 0, (c.lockedDoors || []).map(x => x?.name).join('/'), !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
     if (e._sig === sig) return e;
     e._sig = sig;
     e.classList.toggle('tw-tapped', !!c.tapped);

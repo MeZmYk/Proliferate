@@ -191,8 +191,10 @@ async function resolveRetry(card) {
   }
 }
 
+const printed = c => ({ ...c, name: c.picName, picName: null });
 /** Resolve the best working URL for a card (cached), or null. */
 export function imageUrl(card) {
+  if (card && card.picName != null) { if (!card.picName) return Promise.resolve(null); card = printed(card); }   // 0.3.3 (G-4): a Room with both doors locked
   // R15 live-owner: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
   if (!card || !card.name || /^\(hidden( card)?\)$/i.test(card.name)) return Promise.resolve(null);
   // R15 live-modes: a rules object with no card types and no printing (Forge's "Planar Dice" effect) has no picture either
@@ -209,6 +211,7 @@ export function imageUrl(card) {
 
 /** Known url right now (no network), or null. */
 export function cachedUrl(card) {
+  if (card && card.picName) card = printed(card);
   const u = card && cache.get(keyOf(card));
   return u && u !== 'none' ? u : null;
 }
