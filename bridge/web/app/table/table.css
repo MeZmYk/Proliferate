@@ -406,6 +406,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-stat-cdmg .tw-ic { color: var(--t-attack); }
 /* R19 rules (#11): "Next draw: Timely Ward" by your library while you know its top card (only in your own view) */
 .tw-stat.tw-nextdraw { order: 99; flex: 1 1 100%; max-width: 100%; min-width: 0; height: 22px; gap: 5px; font-size: 12px; font-weight: 600; border-style: dashed; border-color: color-mix(in srgb, var(--t-accent) 45%, var(--t-line)); cursor: help; }
+.tw-stat.tw-topcard { max-width: 170px; min-width: 0; gap: 4px; border-style: dashed; }
+.tw-stat.tw-topcard b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
 .tw-stat.tw-nextdraw b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--t-accent); }
 
 /* command zone */
@@ -470,7 +472,14 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-hand > .tw-card:first-child { margin-left: 0; }
 /* R14 final: a huge hand scrolls sideways (22 px per card) instead of shrinking to slivers; room above for the hover lift */
 .tw-hand.tw-hand-scroll { justify-content: flex-start; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 4px; }
+.tw-table:not(.tw-m) .tw-hand.tw-hand-scroll { scrollbar-color: color-mix(in srgb, var(--t-ink) 34%, transparent) transparent; }
 .tw-hand.tw-hand-scroll > .tw-card { flex: none; }
+/* 0.3.3 (fb-0051): the ends of a hand that scrolls: how many cards are that way */
+.tw-handnav { grid-column: 2; grid-row: 1; align-self: center; z-index: 130; min-width: 44px; height: 52px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--t-accent); background: color-mix(in srgb, var(--t-bg1) 92%, transparent); color: var(--t-ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 4px 16px rgba(0, 0, 0, .55); cursor: pointer; }
+.tw-handnav[hidden] { display: none; }
+.tw-handnav-l { justify-self: start; }
+.tw-handnav-r { justify-self: end; }
+.tw-handnav:hover { background: var(--t-bg2); }
 .tw-hand > .tw-card.tw-playable .tw-face { transform: translateY(-7px); }
 /* QA3 N11: hovering lifts only the picture (face + badges). The card's own box (its slot and hit area) never moves,
    so the cards next to it stay put and the click lands on the card under the pointer. */
@@ -582,6 +591,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-pip { --pc: var(--m-c); display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .82em; line-height: 1; background: var(--pc); color: #111; box-shadow: 0 1px 1px rgba(0, 0, 0, .5); flex: none; }
 .tw-pip-W { --pc: var(--m-w); } .tw-pip-U { --pc: var(--m-u); color: #fff; } .tw-pip-B { --pc: var(--m-b); color: #fff; } .tw-pip-R { --pc: var(--m-r); color: #fff; } .tw-pip-G { --pc: var(--m-g); color: #fff; } .tw-pip-C, .tw-pip-N { --pc: var(--m-c); } .tw-pip-H { --pc: linear-gradient(135deg, var(--m-w), var(--m-r)); background: var(--pc); } .tw-pip-T { --pc: var(--t-ink); }
 .tw-pool .tw-pip { font-size: 13px; }
+.tw-poolx { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* 0.3.3 (hunt): a question open while the game is paused says so in its own heading (no extra line) */
+.tw-table.tw-paused .tw-actions .tw-prompt:not(.tw-idle) .tw-why::before { content: 'Paused \00b7  '; }
 .tw-pip-pop { animation: tw-pop var(--t-med) var(--t-ease); }
 .tw-inline { vertical-align: -.15em; }
 
@@ -1016,8 +1028,14 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
   .tw-rail li { overflow: hidden; padding: 4px 1px 3px; flex: 0 1 auto; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
   .tw-rail li.tw-now .tw-rail-l::before { content: attr(data-short); }   /* 0.3.3: the full name of the step now cut its neighbours down to a letter or two */
+  .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); }
   .tw-rail-l::before { font-size: 10px; }
   .tw-stopm { width: 11px; }
+}
+
+@media (max-width: 1000px) {   /* 0.3.3: 960 px has no room for twelve names: the current step is written out, the others are their marks (the name on hover) */
+  .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); font-size: 0; }
+  .tw-rail li:not(.tw-now):hover .tw-rail-l::before { font-size: 10px; }
 }
 
 /* R2-20: drag a hand card onto the battlefield to play it */
@@ -1559,6 +1577,19 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* bigger tap targets (about 40 px) where a finger has to hit */
 .tw-table.tw-touch .tw-actions .tw-btn, .tw-table.tw-touch .tw-dlg footer button, .tw-table.tw-touch .tw-ask-btns .tw-btn, .tw-table.tw-touch .tw-over-btns .tw-btn { min-height: 40px; }
 .tw-table.tw-touch .tw-dyn:has(.tw-btn-atk) > .tw-btn { height: 36px; }
+/* 0.3.3 (D-193): on a touch tablet the buttons were 28 to 30 px high for a finger. The panel's grow; the top bar has no room for
+   that at 1024 px, so there the place that takes the tap reaches over the bar's whole height (and the gaps beside it) */
+.tw-table.tw-touch:not(.tw-p2) :is(.tw-actions, .tw-ask-btns, .tw-over-btns, .tw-dlg footer) .tw-btn, .tw-table.tw-touch:not(.tw-p2) .tw-dlg footer button { min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-dyn:has(.tw-btn-atk) > .tw-btn { height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-x { min-width: 44px; min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-ibtn, .tw-viewsel button, .tw-playgrp button) { position: relative; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) { overflow: visible; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) button:first-child { border-radius: 7px 0 0 7px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-viewsel, .tw-playgrp) button:last-child { border-radius: 0 7px 7px 0; }
+.tw-table.tw-touch:not(.tw-p2) .tw-dlg .tw-min { min-height: 44px; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top :is(.tw-ibtn, .tw-viewsel button, .tw-playgrp button)::after { content: ""; position: absolute; inset: -8px 0; }
+.tw-table.tw-touch:not(.tw-p2) .tw-top .tw-ibtn::after { inset: -8px -3px; }
+@media (min-width: 1180px) { .tw-table.tw-touch:not(.tw-p2) .tw-top .tw-ibtn { min-width: 44px; justify-content: center; } }
 .tw-table.tw-touch .tw-stepper button, .tw-table.tw-touch .tw-numgrid button { min-height: 40px; min-width: 40px; }
 .tw-table.tw-touch .tw-menu button { min-height: 44px; }
 .tw-table.tw-touch .tw-x { min-width: 40px; min-height: 40px; }

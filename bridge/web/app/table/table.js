@@ -59,7 +59,7 @@ const TEMPLATE = `
     <aside class="tw-stack" aria-label="Stack"><h4 title="Spells and abilities waiting to happen. The top one resolves first, once every player has passed. Press ? for how a turn works.">Stack <span class="tw-stack-n"></span></h4><div class="tw-stack-list"></div></aside>
     <div class="tw-banner" hidden></div>
     <div class="tw-dock" aria-label="Notices"><aside class="tw-away" hidden role="status"></aside><div class="tw-reveal" hidden role="status" aria-live="polite"></div></div>
-    <div class="tw-holdbar" hidden>${icon('hold')} Holding priority: you keep priority after your next play <kbd>H</kbd> to cancel</div>
+    <div class="tw-holdbar" hidden>${icon('hold')} Hold on: the game stops once, at your next chance to act <kbd>H</kbd> to cancel</div>
   </section>
   <footer class="tw-bottom">
     <div class="tw-me"></div>
@@ -72,7 +72,7 @@ const TEMPLATE = `
       <div class="tw-chips"></div>
       <div class="tw-dyn"></div>
       <div class="tw-btnrow">
-        <button class="tw-btn tw-hold" aria-pressed="false" title="Keep priority after your next play, to respond to your own spell (H)">${icon('hold')} Hold</button>
+        <button class="tw-btn tw-hold" aria-pressed="false" title="Stop once at your next chance to act: after your next play, pass or attack. To answer your own spell, or act when combat starts (H)">${icon('hold')} Hold</button>
         <button class="tw-btn tw-endturn" title="Pass until your next turn; still stops if you are attacked or targeted, or for a spell that hits everyone (E)">End turn</button>
         <button class="tw-btn tw-resolveall" hidden title="Pass until the stack is empty; still stops if an opponent's spell targets you (R)">Resolve all</button>
         <button class="tw-primary-btn" title="Space">Pass</button>
@@ -733,7 +733,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show message` : `${icon('eye')} View board`;
     };
-    setTimeout(() => over.querySelector('.tw-over-new')?.focus(), 30);
+    focusOver();   // 0.3.3: as on the result screen: an Esc or Space still meant for the game doesn't leave it unseen
   }
   function showReplaced(text) {
     replaced = true;
@@ -1378,7 +1378,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     for (const c of base.bf) {
       if (still.has(c.id)) continue;
       const thief = ctx.state.players.find(p => p.name !== ctx.me && (p.battlefield || []).some(x => x.id === c.id));
-      if (phasedOut(ctx.state, c.id)) phased.push(c.name);   // 0.3.3: not lost: it comes back
+      if (phasedOut(ctx.state, c.id)) phased.push(c.name === '(hidden)' ? 'a face-down card' : c.name);   // 0.3.3: not lost: it comes back
       else if (thief) groups.stolen.push(`${c.name} (${thief.name})`);
       else if (gy.has(c.id) || diedIds.has(c.id)) groups.died.push(c.name);
       else if (ex.has(c.id)) groups.exiled.push(c.name);
@@ -1610,6 +1610,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   // ---------------------------------------------------------------- top bar and phase rail
+  // 0.3.3: twelve step names in a 1024 px window ran over each other; the current one is written out, the rest are three letters
+  const TINY = { UNTAP: 'Unt', UPKEEP: 'Upk', DRAW: 'Drw', MAIN1: 'M1', COMBAT_BEGIN: 'Cbt', COMBAT_DECLARE_ATTACKERS: 'Atk', COMBAT_DECLARE_BLOCKERS: 'Blk', COMBAT_DAMAGE: 'Dmg', COMBAT_END: 'EoC', MAIN2: 'M2', END_OF_TURN: 'End', CLEANUP: 'Cln' };
   function renderTop(s) {
     const active = s.activePlayer, mine = active === ctx.me;
     $('.tw-turn-who').textContent = !active ? 'Game starting…' : mine && !ctx.watching ? 'Your turn' : `${active}'s turn`;   // R18 watch: "Your AI's turn"
@@ -1620,7 +1622,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const rail = $('.tw-rail');
     if (!rail.children.length) {
       for (const [key, label, short] of PHASES) {
-        const li = el('li', '', `<span class="tw-rail-l" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn" aria-label="Stop in ${label} on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
+        const li = el('li', '', `<span class="tw-rail-l" data-tiny="${TINY[key] || short}" data-short="${short}" data-full="${label}">${label}</span><span class="tw-stops"><button class="tw-stopm tw-stop-me" data-which="myStops" data-step="${key}" title="Stop here on your turn" aria-label="Stop in ${label} on your turn"></button><button class="tw-stopm tw-stop-them" data-which="theirStops" data-step="${key}" title="Stop here on opponents' turns"></button></span>`);
         li.dataset.step = key;
         li.title = `${label} — click to add or remove a stop here (upper mark: your turn, lower: opponents')`;   // R2-19
         rail.append(li);
@@ -2077,18 +2079,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // the combat damage your commander(s) dealt this player, on their panel (it was only on the game log)
       const dmgFromMe = (p.commanderDamage || []).filter(d => d.owner === ctx.me && d.damage);
       const stats = panel.querySelector('.tw-opp-stats');
-      const sig = [p.handSize, p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(dmgToMe), JSON.stringify(dmgFromMe), JSON.stringify(p.counters || {}), Array.isArray(p.hand)].join('|');
+      const sig = [p.handSize, p.librarySize, p.graveyard?.length, p.exile?.length, p.poison, JSON.stringify(dmgToMe), JSON.stringify(dmgFromMe), JSON.stringify(p.counters || {}), Array.isArray(p.hand), p.topCard ? `${p.topCard.id}/${p.topCard.name}` : ''].join('|');
       if (stats._sig !== sig) {
         stats._sig = sig;
         // R15 table-polish (boards-c C-8): while you control this player's turn (Mindslaver) their hand is yours to see
         stats.innerHTML = (Array.isArray(p.hand) ? `<button class="tw-stat tw-zone" data-zone="hand" data-tip="${p.handRevealed ? 'Show all hands is on' : p.handSeen ? 'Revealed to you by a card' : 'You control this turn'}: click to see ${esc(p.name)}'s hand">${icon('hand')}${p.handSize ?? p.hand.length}</button>` : `<span class="tw-stat" data-tip="Cards in ${esc(p.name)}'s hand: ${p.handSize ?? 0}">${icon('hand')}${p.handSize ?? 0}</span>`)
           + `<span class="tw-stat" data-zone="library" data-tip="${esc(p.name)}'s library: ${nCards(p.librarySize ?? 0)} left to draw">${icon('library')}${p.librarySize ?? 0}</span>`
+          // 0.3.3: the top card of their library, only while you may see it (the server sends it only then)
+          + (p.topCard?.name ? `<span class="tw-stat tw-topcard" title="${esc(`The top card of ${p.name}'s library: ${p.topCard.name}`)}"><small>Top:</small> <b>${esc(p.topCard.name)}</b></span>` : '')
           + `<button class="tw-stat tw-zone" data-zone="graveyard" data-tip="${esc(p.name)}'s graveyard: ${nCards(p.graveyard?.length ?? 0)}. Click to see them.">${icon('grave')}${p.graveyard?.length ?? 0}</button>`
           + `<button class="tw-stat tw-zone ${p.exile?.length ? '' : 'tw-zero'}" data-zone="exile" data-tip="${esc(p.name)}'s exile: ${nCards(p.exile?.length ?? 0)}. Click to see them.">${icon('exile')}${p.exile?.length ?? 0}</button>`
           + (p.poison ? `<span class="tw-stat tw-stat-bad" data-tip="Poison counters on ${esc(p.name)}: ${p.poison}. ${ctx.poisonMax() === 15 ? 'Fifteen or more and their team loses.' : 'Ten or more and they lose.'}">${icon('poison')}${p.poison}</span>` : '')
           + Object.entries(p.counters || {}).filter(([k, v]) => v && !(p.status && MARKED_COUNTERS.test(k))).map(([k, v]) => `<span class="tw-stat" data-tip="${esc(k)} counters on ${esc(p.name)}: ${v}">${esc(k)} ${v}</span>`).join('')
           + dmgFromMe.map(d => `<span class="tw-stat tw-stat-cdmg tw-stat-cdmg-out ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Your commander ${esc(d.commander)} has dealt ${esc(p.name)} ${d.damage} commander damage. 21 from one commander and they lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('')
           + dmgToMe.map(d => `<span class="tw-stat tw-stat-cdmg ${d.damage >= 15 ? 'tw-stat-bad' : ''}" data-tip="Commander damage: ${esc(d.commander)} (${esc(p.name)}'s commander) has dealt you ${d.damage}. 21 from one commander and you lose.">${icon('sword')}${d.damage}<small>/21</small></span>`).join('');
+        { const tc = stats.querySelector('.tw-topcard'); if (tc) { tc._card = p.topCard; ctx.bindInspect(tc); } }
         stats.querySelectorAll('.tw-zone').forEach(b => b.onclick = ev => { ev.stopPropagation(); const pl = ctx.player(p.name); inspect.openZone(`${p.name}'s ${b.dataset.zone}`, pl?.[b.dataset.zone] || []); });
       }
       { const zc = zoomChip(panel, p.name); if (stats.lastChild !== zc) stats.append(zc); }   // R23 table2: board overview (phones, crowded boards)
@@ -2183,7 +2188,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return roles.m.get(id) || '';
   }
   // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
-  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
+  const markSig = c => [c.classLevel || '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
   function pileKey(c, paying) {
     if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}`;
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others
@@ -2272,7 +2277,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         e.append(el('span', 'tw-phasedlab', 'Phased out'));
         phasedEls.set(c.id, e);
       } else cards.update(e, c);
-      e.setAttribute('aria-label', `${c.name || 'Card'}, phased out`);
+      e.setAttribute('aria-label', `${c.name && c.name !== '(hidden)' ? c.name : 'Face-down card'}, phased out`);
       const r = rowOf(c), row = r === 'land' ? 'oth' : r;   // (a phone counts the lands' row as one stack)
       (out[row] ||= []).push(e);
     }
@@ -2384,11 +2389,20 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (land.style.maxWidth) land.style.maxWidth = '';
     const set = (row, w) => { if (row._cw !== w) { row._cw = w; row.style.setProperty('--cw', w + 'px'); } };
     set(cre, cw); set(pw, cw); set(oth, cwB); set(land, cwB);
-    const pwW = Math.max(1, up) * cw + 6 * Math.max(0, np - 1);   // one card's room kept even with no planeswalker
+    let pwW = Math.max(1, up) * cw + 6 * Math.max(0, np - 1);   // one card's room kept even with no planeswalker
+    // 0.3.3 (hunt): six creatures were squeezed into 100 px beside three full-size planeswalkers: when the creatures don't fit,
+    // two or more planeswalkers overlap too (each still shows 45% of itself)
+    const short = np > 1 ? uc * cw + 6 * Math.max(0, nc - 1) - (W - pad - 22 - pwW - 20) : 0;
+    if (short > 0) pwW = Math.max(Math.round(cw * (1 + 0.45 * (np - 1))), Math.round(pwW - short));
     const pmw = (pwW + 20) + 'px';   // + the zone's own padding (14 left of the divider, 6 right): the same width empty or not
     if (pw.style.minWidth !== pmw) pw.style.minWidth = pmw;
     const creAvail = W - pad - 22 - pwW - 20;
-    return [[cre, uc * cw, nc, creAvail], [pw, up * cw, np, pwW], [oth, uo * cwB, no, side - 12], [land, ul * cwB, nl, landW - 12]];
+    // 0.3.3 (hunt): artifacts and enchantments in 14 px slices with empty table left of them: a crowded zone also takes that room
+    // (your board, where the row ends above your life box). It grows to the left only: the lands and the sizes stay put
+    const more = dims?.padB && dims.clear && uo * cwB + 6 * Math.max(0, no - 1) > side - 12 ? Math.max(0, dims.padB - 14) : 0;
+    const ml = more ? -more + 'px' : '';
+    if (oth.style.marginLeft !== ml) oth.style.marginLeft = ml;
+    return [[cre, uc * cw, nc, creAvail], [pw, up * cw, np, pwW], [oth, uo * cwB, no, side - 12 + more], [land, ul * cwB, nl, landW - 12]];
   }
   function sizeField(field, max, min, paying, dims) {
     const W = dims ? dims.W : field.clientWidth, H = dims ? dims.H : field.clientHeight;   // R14 table perf: measured up front by fitRows
@@ -2575,6 +2589,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (root._padBKey !== pk) { root._padBKey = pk; root._padB = 0; }
       root._padB = Math.max(root._padB, pb);
       dims.get(myF).padB = root._padB;
+      const bb = myF.querySelector('.tw-band-back')?.getBoundingClientRect();
+      dims.get(myF).clear = !!(bb && bb.height && me && me.offsetHeight && bb.bottom <= me.getBoundingClientRect().top - 4);
     }
     const mid = $('.tw-mid'), field = myF;
     const bottom = $('.tw-bottom');   // R6 QA: the detail panel ends above your hand and the decision dock
@@ -2937,13 +2953,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const swing = cw * CH * 1.3 * Math.sin(maxAng) + cw * (1 - Math.cos(maxAng)) / 2;
     const usable = Math.max(cw, W - 2 * swing);
     let ov = n > 1 ? Math.max(cw * 0.14, (n * cw - usable) / (n - 1)) : 0;
-    if (n > 1 && ov > cw * 0.62) {               // too crowded: shrink the cards so at least 38% of each shows
+    // 0.3.3 (fb-0051): a hand past ten cards shrank to 56 px cards with 22 px slivers, unreadable. It keeps its card size and
+    // shows at least 46 px of each card (the name's start, the cost of the next); what does not fit is scrolled to, with a
+    // button and a count at each end
+    const big = n > 10, STRIP = big ? Math.round(46 * k) : 22;
+    if (!big && n > 1 && ov > cw * 0.62) {               // too crowded: shrink the cards so at least 38% of each shows
       cw = Math.max(56, usable / (n * 0.38 + 0.62));
       ov = Math.max(cw * 0.14, (n * cw - usable) / (n - 1));
     }
     // R14 final: a huge hand (60 cards) used to overlap down to 9.5 px strips. Each card now keeps a 22 px strip;
     // the hand lies flat (no fan) and scrolls sideways instead (the wheel scrolls it too)
-    const STRIP = 22, scroll = n > 1 && cw - ov < STRIP;
+    const scroll = n > 1 && cw - ov < STRIP;
     if (scroll) ov = cw - STRIP;
     hand.classList.toggle('tw-hand-scroll', scroll);
     hand.style.setProperty('--cw', cw.toFixed(1) + 'px');
@@ -2954,6 +2974,34 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       k.style.setProperty('--fan-r', (scroll ? 0 : d * step).toFixed(2) + 'deg');
       k.style.setProperty('--fan-y', (scroll ? 0 : Math.abs(d) * Math.abs(d) * step * 0.55).toFixed(1) + 'px');
       k.style.zIndex = i + 1;
+    });
+    hand._row = { step: cw - ov, wide: n * (cw - ov) + ov + pad };
+    handNav();
+  }
+  /** 0.3.3 (fb-0051): how many cards lie past each end of a hand that scrolls; a click goes there. */
+  let handBtns = null, handRaf = 0;
+  function handNav() {
+    const hand = $('.tw-hand'), on = hand.classList.contains('tw-hand-scroll') && !root.classList.contains('tw-m');
+    if (!handBtns) {
+      if (!on) return;
+      handBtns = [-1, 1].map(dir => {
+        const b = el('button', `tw-handnav ${dir < 0 ? 'tw-handnav-l' : 'tw-handnav-r'}`);
+        b.onclick = e => { e.stopPropagation(); hand.scrollBy({ left: dir * hand.clientWidth * 0.7, behavior: 'smooth' }); };
+        hand.after(b);
+        return b;
+      });
+      hand.addEventListener('scroll', () => { if (!handRaf) handRaf = requestAnimationFrame(() => { handRaf = 0; handNav(); }); }, { passive: true, signal });
+    }
+    if (!on) { for (const b of handBtns) b.hidden = true; return; }
+    // (from the sizes just set, not measured: the cards are still gliding to their places)
+    const { step, wide } = hand._row || { step: 46, wide: hand.scrollWidth };
+    const max = wide - hand.clientWidth, x = hand.scrollLeft;
+    const left = x < 4 ? 0 : Math.max(1, Math.round(x / step)), right = max - x < 4 ? 0 : Math.max(1, Math.round((max - x) / step));
+    [left, right].forEach((c, i) => {
+      const b = handBtns[i];
+      b.hidden = !c;
+      const t = i ? `${c} ›` : `‹ ${c}`;
+      if (b.textContent !== t) { b.textContent = t; b.title = `${c} more card${c > 1 ? 's' : ''} in your hand this way (the mouse wheel scrolls too)`; b.setAttribute('aria-label', `${c} more card${c > 1 ? 's' : ''} to the ${i ? 'right' : 'left'}`); }
     });
   }
 
@@ -3006,7 +3054,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const psig = pool.join('');
     if (poolEl._sig !== psig) {
       poolEl._sig = psig;
-      poolEl.innerHTML = pool.length ? pool.map(k => `<i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>`).join('') : '<span class="tw-dim">No floating mana</span>';
+      const pip = k => `<i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>`;
+      // 0.3.3 (hunt): fourteen red ran out of the panel: from five of a colour (or a dozen in all) one symbol and its count
+      poolEl.innerHTML = pool.length ? Object.entries(p.manaPool).filter(([, v]) => v > 0).map(([k, v]) => v >= 5 || (v > 1 && pool.length > 12) ? `<span class="tw-poolx" title="${v} floating">${pip(k)}<b>\u00d7${v}</b></span>` : pip(k).repeat(v)).join('') : '<span class="tw-dim">No floating mana</span>';
     }
     renderCommandZone(box.querySelector('.tw-me-cmd'), p);
   }
@@ -4029,7 +4079,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     box.append(t);
     setTimeout(() => t.classList.add('tw-out'), ms);
     setTimeout(() => t.remove(), ms + 400);
-    while (box.children.length > 4) box.firstChild.remove();
+    // 0.3.3 (hunt): two at most over your creatures; a red or yellow one is never dropped for a plain one
+    const live = [...box.children].filter(x => !x.classList.contains('tw-out'));
+    while (live.length > 2) { const i = Math.max(0, live.findIndex(x => !/\b(?:bad|warn|tw-notice)\b/.test(x.className))); live.splice(i, 1)[0].remove(); }
   }
   /** R2-6: after a click on a control (checkbox, select, button) the keyboard belongs to the table again. */
   function refocus() {
@@ -4139,6 +4191,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     $('.tw-turn-av').textContent = ''; $('.tw-turn-av').classList.remove('tw-me-av');
     $('.tw-b-concede').disabled = true;
     const over = $('.tw-over');
+    { const aw = $('.tw-away'); aw.hidden = true; clearTimeout(aw._t); }   // 0.3.3 (hunt): it lay over the finished game (View board)
     over.classList.remove('tw-peek');            // a second game over at the same table shows its card again (QA #8)
     const won = m.winner === ctx.me || (Array.isArray(m.winners) && m.winners.includes(ctx.me));   // R10 formats: a team wins together
     if (Array.isArray(m.winners) && m.winners.length > 1 && !won) m = { ...m, winner: 'Team ' + m.winners.join(' & ') };   // "Team Brannoc & Corvina wins"
@@ -4162,7 +4215,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (m.state) recap.record(m.state);   // R10: the final life totals end the chart
     over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
       <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
-      <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} wins`}</h2>
+      <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} ${(m.winners || []).length > 1 ? 'win' : 'wins'}`}</h2>
       <p class="tw-dim">${m.draw ? esc(drawText(m)) : won ? (Array.isArray(m.winners) && m.winners.length > 1 ? `Your team wins: ${m.winners.map(n => n === ctx.me ? 'you' : esc(n)).join(' and ')}.` : m.wonBy ? `You won the game with ${esc(m.wonBy)}.` : 'You are the last one standing.') : `${m.wonBy ? `${esc(m.winner)} won the game with ${esc(m.wonBy)}. ` : ''}Better luck next game.`}</p><!-- R15 live-modes: a team win is not "the last one standing" -->
       <div class="tw-over-stats">
         <div title="${myTurns != null ? `Turns of the game; ${myTurns} of them were yours` : 'Turns of the game'}"><b>${m.turns ?? ctx.state?.turn ?? '?'}</b><span>Turns${myTurns != null && seatStats.length <= 1 ? ` · ${myTurns} yours` : ''}</span></div><!-- R17 mana: "8 yours" only when the "Turns taken" line below doesn't say it -->
@@ -4197,10 +4250,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show result` : `${icon('eye')} View board`;
     };
   }
-  /** 0.3.3: the result takes the keyboard (Tab started behind it): Rematch has the focus after a moment (so the Space that ended
-   *  the game does not start the next one), Esc leaves. */
+  /** 0.3.3: the result takes the keyboard (Tab started behind it): the box itself has the focus, so Tab goes to its buttons, and a
+   *  Space still meant for the game never starts the next one (seen in a real game when Rematch had the focus). Esc leaves. */
+  let overAt = 0;   // when the result came up: an Esc meant for the game must not close it unseen
   function focusOver() {
-    setTimeout(() => { const b = againBtn(), o = $('.tw-over'); if (gameOver && b && !o.hidden && !o.contains(document.activeElement)) (b.disabled ? o.querySelector('.tw-over-exit, .tw-wback') : b)?.focus(); }, 900);
+    overAt = Date.now();
+    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {
@@ -4301,7 +4356,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!$('.tw-over').hidden && !$('.tw-over').classList.contains('tw-peek')) {
       if (k === 'Tab') { trapTab(e, $('.tw-over')); return; }
       if ((k === 'Enter' || k === ' ') && $('.tw-over').contains(e.target)) { if (e.repeat) e.preventDefault(); return; }
-      if (k === 'Escape' && $('.tw-settings').hidden && $('.tw-log').hidden && !inspect.pinned && !inspect.viewing) { e.preventDefault(); ($('.tw-over .tw-wback') || $('.tw-over .tw-over-exit'))?.click(); return; }
+      if (k === 'Escape' && $('.tw-settings').hidden && $('.tw-log').hidden && !inspect.pinned && !inspect.viewing) { e.preventDefault(); if (e.repeat || Date.now() - overAt < 900) return; ($('.tw-over .tw-wback') || $('.tw-over .tw-over-exit'))?.click(); return; }
     }
     // 0.3.3 (hunt): a button reached with Tab gets its own Enter / Space (they pressed the big gold button instead). One
     // that was clicked does not (the browser shows its focus ring from the next key on): the gold button, as before.
@@ -4428,6 +4483,18 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const mid = $('.tw-mid'), lift = mid ? Math.max(0, Math.round(mid.getBoundingClientRect().bottom - acts.getBoundingClientRect().top + 6)) + 'px' : '0px';
         if (root.style.getPropertyValue('--dock-lift') !== lift) root.style.setProperty('--dock-lift', lift);
       } else if (grown) { root.classList.remove('tw-dock-grow'); root.style.removeProperty('--dock-row'); }
+      // 0.3.3 (hunt): in a small window the grown dock lay over your planeswalker: it steps aside while the dock is up, when
+      // there is room between it and your creatures
+      const pw = $('.tw-myfield [data-row="pw"]'), first = pw?.firstElementChild;
+      if (pw) {
+        const now = parseFloat(pw.style.translate) || 0, a = acts.getBoundingClientRect(), p = first && first.getBoundingClientRect(), q = pw.lastElementChild?.getBoundingClientRect();
+        const lastCre = $('.tw-myfield [data-row="cre"]')?.lastElementChild?.getBoundingClientRect();
+        let dx = 0;
+        if (want > base + 1 && p && p.bottom > a.top + 4 && q.right - now > a.left) dx = Math.round(q.right - now - a.left + 8);
+        if (dx && p.left - now - dx < (lastCre ? lastCre.right + 8 : 8)) dx = 0;
+        const t = dx ? -dx + 'px' : '';
+        if (pw.style.translate !== t) pw.style.translate = t;
+      }
     };
     const go = () => { if (!raf) raf = requestAnimationFrame(fitDock); };
     const mo = new MutationObserver(go);

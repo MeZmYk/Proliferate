@@ -75,10 +75,15 @@ function titleFor(d) {
   // what Yes does first
   { const m = d.kind === 'confirm' && /\bdo you want to (draw|mill) (a card|\d+ cards?)\b/i.exec(p); if (m) return `${capFirst(m[1].toLowerCase())} ${m[2]}?`; }
   if (d.kind === 'convoke') return null;
+  // 0.3.3 (hunt): crewing a Vehicle was just called "Select"
+  if (/^\s*tap creatures with total power \d+ or more/i.test(p)) {
+    const c = d.source || {}, t = `${(c.keywords || []).join(' ')} ${c.text || c.oracleText || ''}`;
+    return /\bsaddle\b/i.test(t) ? 'Saddle: tap creatures' : /\bcrew\b/i.test(t) || (c.subtypes || []).includes('Vehicle') ? 'Crew: tap creatures' : 'Tap creatures';
+  }
   // R17 choices: say which kind of order this is
   if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'replacement') || /replacement effect/i.test(p))) return 'Order the replacement effects';
   { const m = /^\s*apply replacement effect of (.+?)\?\s*$/i.exec(String(d.prompt || '')); if (m) return `Use ${m[1]}'s replacement effect?`; }   // R31 (P4): it said "Question"
-  if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'trigger') || /simultaneous (?:abilities|triggers)/i.test(p))) return 'Order your triggers';
+  if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'trigger') || /simultaneous (?:abilities|triggers)/i.test(p))) return d._team ? "Order your team's triggers" : 'Order your triggers';
   if (['mulligan', 'mulliganBottom', 'order', 'libraryTop', 'libraryBottom', 'assignDamage', 'divide', 'convoke', 'number', 'text'].includes(d.kind)) return null;
   if (/choose (a |one |two |three )?modes?\b/i.test(p)) return 'Choose a mode';
   if (/^\s*Delve:/i.test(p)) return 'Delve';   // R15 table-polish: the one delve question (BridgeController.chooseCardsToDelve)
@@ -102,8 +107,23 @@ function titleFor(d) {
   if (/\bchoose a source\b/i.test(p)) return 'Choose a source';
   if (/\bproliferate\b/i.test(p)) return 'Proliferate';
   if (/\boptional costs?\b/i.test(p)) return 'Optional costs';
-  if (/\bchoose an? (player|opponent)\b/i.test(p)) return 'Choose a ' + RegExp.$1.toLowerCase();
+  if (/\bchoose an? (player|opponent)\b/i.test(p)) { const w = RegExp.$1.toLowerCase(); return `Choose ${w === 'opponent' ? 'an' : 'a'} ${w}`; }
   return null;
+}
+
+/**
+ * 0.3.3: the warning under "Put your commander into the command zone?". It only says what the server's "No:" text says: the
+ * commander may come back to the hand, or for a cost (Squee, Jarad), or to another player, a teammate too (Grave Betrayal). '' = nothing to warn of.
+ */
+export function commanderWarning(d, ifNot) {
+  const t = String(ifNot || '');
+  const never = d.important ? ' This question is never answered for you.' : '';
+  // the end of the sentence only (a player's name comes before it and can hold any words); the server doesn't mark this one important
+  if (/\bunder their control\.?\s*$/i.test(t)) return `Careful: if you say No, another player can take your commander.${never}`;
+  if (!d.important) return '';
+  if (/\bcast it\b|goes to your hand\.?$/i.test(t)) return `Choose carefully: it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}.${never}`;
+  if (/comes? back|returns it/i.test(t)) return `Choose carefully: No leaves it where it can still come back.${never}`;
+  return `Choose carefully.${never}`;
 }
 
 export function createDialogs(ctx) {
@@ -436,6 +456,7 @@ export function createDialogs(ctx) {
     if (d.kind === 'confirm' && d.commanderMove && !d.reveal) { const a = commanderInfo(d); const f = frame(d, a.title, { src: null, prompt: a.prompt }); commanderAsk(d, f, a); hints(f); arm(f); return; }
     const offer = offerOf(d);   // R14 table: "Cast Lightning Bolt?" (Chandra's +1, cascade, "you may cast that card")
     if (offer) { const f = frame(d, offer.title, { src: offer.src, prompt: offer.prompt }); offerConfirm(d, f, offer); hints(f); return; }
+    if (d.kind === 'order') d._team = itemOwners(d).size > 1 && !!ctx.state?.variant?.teams;   // 0.3.3 (hunt): an ally's triggers are ordered with yours
     let title = titleFor(d) || TITLES[d.kind] || (d.kind.startsWith('input:') ? d.kind.slice(6).replace(/^Input/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() : d.kind);
     // R15 table-prompts: no "Choose / Choose": a prompt that only repeats the title is left out, and a generic title
     // ("Choose", "Question") takes a short one-line prompt ("Choose optional costs", "Do you want to pay 2 life?")
@@ -870,7 +891,9 @@ export function createDialogs(ctx) {
       const srcName = (d.source && d.source.name) || (/^(.{2,60}?) - /.exec(d.prompt || '') || [])[1] || '';
       if (m && named.every(o => cleanLabel(shortLabel(o.label)).startsWith(m[0])) && (named.length > 1 || m[1] === srcName)) prefix = m[0];
     }
-    const rowText = o => { const t = cleanLabel(shortLabel(o.label)); const r = colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); return (ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? youVoice(r, d) : r; };   // R31 (M10)   // R15 table-prompts2: "WHITE" -> "White"
+    // 0.3.3 (hunt): "Promise Gift - Gift something" never said what they get: the card's own "Gift a card" does
+    const giftOf = () => { const c = sourceCard(d) || {}, m = /(?:^|\n)\s*Gift (an? [^(\n]+?)\s*(?:\(|\n|$)/i.exec(c.text || c.oracleText || ctx.inspect?.textFor?.(c) || ''); return m ? `Promise a gift: they get ${m[1]}` : ''; };
+    const rowText = o => { const g = /\bGift something\b/i.test(o.label || '') ? giftOf() : ''; if (g) return g; const t = cleanLabel(shortLabel(o.label)); const r = colourWord(prefix && t.startsWith(prefix) ? t.slice(prefix.length) : t); return (ctx.phone?.active || ctx.touchText?.('click') === 'tap') ? youVoice(r, d) : r; };   // R31 (M10)   // R15 table-prompts2: "WHITE" -> "White"
     // R2-13: one pick = click to select (clear highlight), then confirm with OK / Enter (double-click = both).
     // Only short, obvious text lists answer on the first click: no cards, at most 8 rows of a few words, and
     // not a spell's modes (e.g. "who goes first", a colour, a creature type, Play / Draw).
@@ -959,7 +982,7 @@ export function createDialogs(ctx) {
       // the card is in sight); a very long row (Suspend / Foretell reminder text) is cut, the full text in its tooltip
       const nameTile = nameTiles ? cardTile({ ...o, card: { ...cardNamed(rowText(o)), tapped: false } }, 'tw-name-tile') : null;
       const long = !isCards && !nameTile && rowText(o).length > LONG_ROW;
-      const t = nameTile || (isCards ? cardTile(o, offCards ? 'tw-gtile' : '') : el('button', 'tw-opt', esc(long ? cutRow(rowText(o)) : rowText(o)) + (hint ? `<span class="tw-opt-hint">${esc(hint)}</span>` : '')));
+      const t = nameTile || (isCards ? cardTile(o, offCards ? 'tw-gtile' : '') : el('button', 'tw-opt', (/\{[^{}\s]{1,5}\}/.test(rowText(o)) ? richText : esc)(long ? cutRow(rowText(o)) : rowText(o)) + (hint ? `<span class="tw-opt-hint">${esc(hint)}</span>` : '')));
       if (long) t.title = rowText(o);
       if (nameTile) { nameTile.append(el('div', 'tw-tile-name', `<b>${esc(rowText(o))}</b>`)); nameTile.title = `${rowText(o)} · hover to read`; }
       if (offCards) caption(t, o, d);
@@ -1100,7 +1123,7 @@ export function createDialogs(ctx) {
       else if (/counter target (?:spell|activated|triggered)|counter (?:it|that spell)/i.test(text)) ifNot = 'your spell is countered';
       else if (/\bmay draw (?:a|one) card/i.test(text)) ifNot = `${who} may draw a card`;
       else if (/\bdraws? (?:a|one) card/i.test(text)) ifNot = `${who} draws a card`;
-      else if (/create[s]? (?:a|an|one) ([A-Za-z ]+?) token/i.test(text)) ifNot = `${who} creates a ${RegExp.$1.trim()} token`;
+      else if (/create[s]? (?:a|an|one) ([A-Za-z ]+?) token/i.test(text)) { const w = RegExp.$1.trim(); ifNot = `${who} creates ${/^[aeio]/i.test(w) ? 'an' : 'a'} ${w} token`; }
       else ifNot = `${what} does what its text says (below)`;
       ifPay = `${what}'s effect does not happen`;
     } else {
@@ -1168,9 +1191,8 @@ export function createDialogs(ctx) {
     if (a.card && a.card.name) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.card)); row.append(t); f.body.append(row); }
     const lines = [`<b>Yes:</b> it goes to your command zone (cast from there, it costs its commander tax).`];
     if (a.ifNot) lines.push(`<b>No:</b> ${esc(capFirst(a.ifNot))}`);
-    // R33 rules: Norin the Wary / Oblivion Ring: No keeps a free return to the battlefield, not a cast from exile
-    const back = /comes? back|returns it/i.test(a.ifNot || '');
-    if (d.important) lines.push(`<span class="tw-warn-text">${icon('warn')} Choose carefully: ${back ? 'No keeps it coming back to the battlefield for free' : `it can still be cast from ${d.from === 'Exile' ? 'exile' : 'there'}`}. This question is never answered for you.</span>`);
+    const warn = commanderWarning(d, a.ifNot);
+    if (warn) lines.push(`<span class="tw-warn-text">${icon('warn')} ${esc(warn)}</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
     const no = d.options.find(o => o.button === 'cancel' && o !== yes) || d.options.find(o => o !== yes);
@@ -1193,7 +1215,11 @@ export function createDialogs(ctx) {
    * follow in the listed order); Auto sends Forge's own (listed) order at once. Keys: 1-9 number the nth item, Enter
    * confirms, A = Auto. "Which go to the bottom" (scry, libraryBottom) works the same way, without Auto.
    */
+  const ownerOf = o => o.card ? ctx.controllerOf?.(o.card.id) || o.card.controller || null : null;
+  const itemOwners = d => new Set(d.options.filter(o => !o.button).map(ownerOf).filter(Boolean));
   function ordered(d, f) {
+    const mixed = itemOwners(d).size > 1;   // 0.3.3 (hunt): say whose each one is
+    const whose = o => { const w = mixed ? ownerOf(o) : null; return w ? ` <small class="tw-dim">(${w === ctx.me ? 'yours' : `${esc(w)}'s`})</small>` : ''; };
     const items = d.options.filter(o => !o.button);
     const buttons = d.options.filter(o => o.button);
     const n = items.length;
@@ -1240,13 +1266,13 @@ export function createDialogs(ctx) {
         const th = el('div', 'tw-othumb');
         if (o.card) th.append(ctx.cards.copy(o.card));
         const eff = effectOf(o);
-        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}`));
+        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}`));
         if (i < 9) r.append(el('kbd', 'tw-okey', String(i + 1)));
         r.title = `${nameOf(o)}${eff ? ': ' + eff : ''}`;
       } else {
         if (o.card) r.append(ctx.cards.copy(o.card)); else r.append(el('div', 'tw-tile-text', esc(cleanLabel(o.label))));
         if (o.card?.tapped) r.append(el('span', 'tw-tapbadge', 'Tapped'));
-        r.append(badge, el('div', 'tw-oname', esc(nameOf(o))));
+        r.append(badge, el('div', 'tw-oname', esc(nameOf(o)) + whose(o)));
         r.title = nameOf(o) + ' · hover to read, right-click for details';
       }
       r.onclick = () => toggle(o.id);

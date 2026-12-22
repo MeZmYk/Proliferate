@@ -41,7 +41,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     bar.innerHTML = `
       <div class="tw-wrow">
         <label class="tw-check tw-whands" title="Show every player's hand (normally only the watched seat's hand is face up)"><input type="checkbox"> Show all hands</label>
-        <button class="tw-btn tw-wleave" title="Leave the table: the game goes on, and Resume game on Home opens it again">${icon('exit')}<span>Leave</span></button>
+        <button class="tw-btn tw-wleave" title="Leave the table: the game goes on, and Resume watching on Home opens it again">${icon('exit')}<span>Leave</span></button>
       </div>`;
     actions.append(capBox, bar);
     if (typeof ResizeObserver === 'function') { capRO?.disconnect(); capRO = new ResizeObserver(() => fitCaps()); capRO.observe(capBox); }   // R18 finish
@@ -142,7 +142,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
   }
   // 2026-12-18 (QA F18): Leave and the result's Back both go back to where the watch started (Deck Lab or Play), Home
   // when that is not known (Leave went Home, Back to Play)
-  // 0.3.3 (owner): leaving keeps the game running, like the browser's Back; Resume game opens it again. Back on the results
+  // 0.3.3 (owner): leaving keeps the game running, like the browser's Back; Resume watching opens it again. Back on the results
   // closes the finished game.
   async function leave() { goBack(); }
   async function back() { await stopGame(); goBack(); }

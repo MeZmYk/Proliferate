@@ -1,5 +1,7 @@
 // Small shared helpers for the game table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
+import { typeCodes, typePhrase } from './typewords.js';
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** R14 table (extreme boards): 12,345 up to a million, then 1.2M / 3.4B; anything not a number is shown as it is. */
@@ -68,7 +70,7 @@ export function manaPips(cost, cls = '') {
 /** 0.3.3: "{3}{4}{G}" (Forge keeps a spell's own cost and what was added to it apart) reads as 34: one number, "{7}{G}". */
 export const joinGeneric = t => String(t ?? '').replace(/(?:\{\d+\}){2,}/g, m => `{${m.match(/\d+/g).reduce((a, b) => a + Number(b), 0)}}`);
 /** Replace {X} symbols inside rules text with pips. */
-export const richText = text => esc(text || '').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
+export const richText = text => esc(text || '').replace(/\{CHAOS\}/gi, '<b>CHAOS</b>').replace(/\{[^}]+\}/g, m => manaPips(m, 'tw-inline')).replace(/\r?\n/g, '<br>');
 
 /** Settings shared with the old /play client (same localStorage key, same shape). */
 export const DEFAULTS = {
@@ -190,26 +192,6 @@ export function cleanStackText(t, name) {
   return r.charAt(0).toUpperCase() + r.slice(1);
 }
 
-/**
- * 0.3.3 (new-cards audit #8): Forge's type codes in prompts ("Select a(n) Creature.Other to tap" on every Station card,
- * "Creature.YouCtrl+inZoneBattlefield;Creature.YouOwn+inZoneExile+warped", "Behold two Creature.ChosenTypes") in words.
- */
-const TYPE_WORDS = { YouCtrl: 'you control', YouOwn: 'you own', OppCtrl: 'an opponent controls', Other: 'other', nonToken: 'nontoken',
-  token: 'token', untapped: 'untapped', tapped: 'tapped', inZoneBattlefield: '', inZoneExile: 'in exile', inZoneGraveyard: 'in your graveyard',
-  inZoneHand: 'in your hand', warped: 'warped', ChosenTypes: 'of the chosen types', ChosenType: 'of the chosen type', nonLegendary: 'nonlegendary' };
-function typeWords(code) {
-  return code.split(';').map(part => {
-    const [base, ...quals] = part.split(/[.+]/);
-    const pre = [], post = [];
-    for (const q of quals) {
-      const w = TYPE_WORDS[q];
-      if (w == null) return null;   // something we don't know: leave the whole code as it is
-      if (!w) continue;
-      (['other', 'nontoken', 'token', 'untapped', 'tapped', 'warped', 'nonlegendary'].includes(w) ? pre : post).push(w);
-    }
-    return [...pre, base.toLowerCase(), ...post].join(' ');
-  }).reduce((a, w) => (a == null || w == null ? null : a ? a + ' or ' + w : w), '');
-}
 // 0.3.3: Forge's cost codes in a question ("unless its controller pays {Discard<1/Card>}") in words
 const COST_VERB = { Discard: 'discard', Sac: 'sacrifice', Exile: 'exile', ExileFromHand: 'exile', ExileFromGrave: 'exile', Return: 'return', Reveal: 'reveal', tapXType: 'tap', Mill: 'mill' };
 const TYPE_LOW = /^(Card|Creature|Artifact|Enchantment|Land|Permanent|Planeswalker|Token)$/i;
@@ -219,7 +201,13 @@ function costCode(m, pays, kind, args) {
   if (/^Pay(Life|Energy)$/.test(kind)) return `${pays ? 'pays ' : 'pay '}${n} ${/Life/.test(kind) ? 'life' : 'energy'}`;
   const verb = COST_VERB[kind];
   if (!verb) return m;
-  const one = n === '1', noun = (desc || (/^CARDNAME$/.test(type) ? 'it' : type.split('.')[0])).replace(TYPE_LOW, x => x.toLowerCase());
+  const one = n === '1';
+  // 0.3.3: "discard a nonland card", not "discard a card": the rest of the type counts too
+  if (!desc && /[.+]/.test(type)) {
+    const w = typePhrase(type, !one, plural);
+    return `${pays ? third(verb) : verb} ${/^(this card$|that card$|the top )/.test(w) ? w : one ? (w.startsWith('other ') ? 'an' : /^[aeiou]/i.test(w) ? 'an ' : 'a ') + w : `${n} ${w}`}`;
+  }
+  const noun = (desc || (/^CARDNAME$/.test(type) ? 'it' : type.split('.')[0])).replace(TYPE_LOW, x => x.toLowerCase());
   const what = noun === 'it' ? 'it' : kind === 'Mill' ? (one ? 'a card' : `${n} cards`) : one ? `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : `${n} ${plural(noun)}`;
   return `${pays ? third(verb) : verb} ${what}`;
 }
@@ -245,6 +233,9 @@ const COUNT_LEAD = '(?:Select|Choose|Return|Sacrifice|Discard|Exile|Tap|Untap|Re
 const ADJ = '(?:(?:other|another|target|tapped|untapped|nontoken|token|attacking|blocking|legendary|basic|nonland|creature|artifact|enchantment|land|permanent|planeswalker|instant|sorcery|time) )*';
 function countWords(s) {
   return s
+    // The Wise Mothman, Harold and Bob: "Select up to 1 another creature to sacrifice", "up to 3 another creatures"
+    .replace(/\bup to 1 another ([^.,;:\n]*[^.,;:\s])/gi, 'another $1, or none')
+    .replace(/\b((?:up to )?(?:[2-9]|\d\d+)) another /gi, '$1 other ')
     // The Dining Car: "Select 1 a creature with the least toughness"
     .replace(new RegExp(`\\b(${COUNT_LEAD}) 1 (an?) `, 'gi'), '$1 $2 ')
     // web-slinging: "Return 1 tapped creature cards to Hand" is a creature on the battlefield
@@ -272,8 +263,7 @@ export function readableTypes(t) {
     // Finale of Devastation: "1 cards match your searching type in Alternate Zones"
     .replace(/\b(\d+) cards? match(?:es)? your searching type in Alternate Zones/gi, (m, n) => `${n} card${n === '1' ? '' : 's'} you can choose outside your library`)
     .replace(/up to -(\d+) more/g, 'up to $1 more')   // Forge's waterbend prompt counts down from the wrong side
-    .replace(/\b((?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+(?:;(?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+)*)/g,
-      m => typeWords(m) ?? m)
+    .replace(/^[^]*$/, x => typeCodes(x, plural))   // "Card.Blue+Other", "Creature.YouCtrl" (typewords.js)
     .replace(/\ba\(n\) other /gi, 'another ').replace(/\ba\(n\) ([aeiou])/gi, 'an $1').replace(/\ba\(n\) /gi, 'a '));
 }
 
@@ -287,7 +277,8 @@ export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   // "Soul Warden (12) : you gain 1 life" loses the space before its colon ("Soul Warden: you gain 1 life")
   .replace(/^([^\n]{0,59}[^\s.!?:;,(—-])[ \t]*(?:\r?\n[ \t]*){2,}(?=\S)/, '$1: ')
   .replace(/(\S)[ \t]+:(?=\s)/g, '$1:')
-  .replace(/\s{2,}/g, ' ').trim();
+  .replace(/\s{2,}/g, ' ').trim()
+  .replace(/(\S)\s+[-\u2013\u2014]$/, '$1');   // 0.3.3 (hunt): "All Shall Smolder in My Wake -" once its tag is gone
 
 /**
  * 0.3.3: a question put in the player's words as it arrives (its option ids and everything the answer needs stay as sent):

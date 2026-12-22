@@ -35,6 +35,10 @@ export function chosenLines(c) {
     // 0.3.3: a Siege's chosen player is the one who protects it
     if (ch.player && (c.types || []).includes('Battle')) out.push({ short: `Protector: ${ch.player}`, full: `${ch.player} protects this battle: the others may attack it` });
     else if (ch.player) out.push({ short: `Player: ${ch.player}`, full: `Chosen player: ${ch.player}` });
+    if (ch.direction === 'left' || ch.direction === 'right') {   // 0.3.3 (F-11: Mystic Barrier); left = the next player in turn order
+      const t = `Direction: ${ch.direction}${ch.nextPlayer ? ` (towards ${ch.nextPlayer})` : ''}`;
+      out.push({ short: ch.direction === 'left' ? 'Left' : 'Right', full: t });   // (the whole line doesn't fit on a small card)
+    }
     if (ch.number != null) out.push({ short: `Number: ${ch.number}`, full: `Chosen number: ${ch.number}` });
     if (ch.mode) out.push({ short: String(ch.mode), full: `Chosen: ${ch.mode}` });
   }
@@ -45,10 +49,15 @@ export function chosenLines(c) {
   if (c && Array.isArray(c.goadedBy) && c.goadedBy.length) out.push({ short: 'Goaded', full: `Goaded by ${c.goadedBy.join(', ')}: it attacks each combat if able, and a player other than ${c.goadedBy.join(' or ')} if able`, cls: 'tw-st-state' });
   if (c && c.detained) out.push({ short: 'Detained', full: "Detained: it can't attack or block, and its activated abilities can't be activated, until its detainer's next turn", cls: 'tw-st-state' });
   // 0.3.3: a Class's level, a solved Case, a saddled Mount, an exerted creature (server fields, absent on older servers)
-  if (c && c.classLevel > 0) out.push({ short: `Level ${c.classLevel}`, full: `Class level ${c.classLevel}: it has the abilities up to this level`, cls: 'tw-st-state' });
+  if (c && c.classLevel > 1)   // (a Class always starts at level 1)
+    out.push({ short: `Level ${c.classLevel}`, full: `Class level ${c.classLevel}: it has the abilities up to this level`, cls: 'tw-st-state' });
   if (c && c.solved) out.push({ short: 'Solved', full: 'Solved: this Case has its "Solved" ability', cls: 'tw-st-state' });
   if (c && c.saddled) out.push({ short: 'Saddled', full: 'Saddled until the end of the turn', cls: 'tw-st-state' });
   if (c && c.exerted) out.push({ short: 'Exerted', full: "Exerted: it doesn't untap during its controller's next untap step", cls: 'tw-st-state' });
+  if (c && c.suspected) out.push({ short: 'Suspected', full: "Suspected: it has menace and can't block", cls: 'tw-st-state' });
+  if (c && c.renowned) out.push({ short: 'Renowned', full: 'Renowned: it already became renowned, so its renown doesn\'t happen again', cls: 'tw-st-state' });
+  if (c && c.monstrous) out.push({ short: 'Monstrous', full: "Monstrous: it can't become monstrous again", cls: 'tw-st-state' });
+  if (c && c.preventNext > 0) out.unshift({ short: `Prevents ${c.preventNext}`, full: `The next ${c.preventNext} damage to it is prevented`, cls: 'tw-st-state' });
   return out;
 }
 
@@ -151,7 +160,7 @@ export function createCards(ctx) {
       c.summoningSick && creature, (c.attachments || []).length, c.commander, c.text ? 1 : 0,
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
       c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
-      c.classLevel || 0, !!c.solved, !!c.saddled, !!c.exerted].join('|');   // 0.3.3
+      c.classLevel || 0, !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
     if (e._sig === sig) return e;
     e._sig = sig;
     e.classList.toggle('tw-tapped', !!c.tapped);

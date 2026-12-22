@@ -45,7 +45,9 @@ export function setGameServer(wsUrl) {
 // rules text) or the plain frame with the engine's own name/type/text: never from a card looked up by name or number.
 // (A token that is a copy of a real card keeps that card's printing and is looked up like the card.)
 export const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || /^t:/.test(c.imageKey || ''));
-const keyOf = c => isScriptToken(c)
+// 0.3.3 (F-31): an emblem or an effect such as The Monarch as a choice: Forge's own picture by its key, else the frame with its name
+export const isKeyed = c => !!c && !!c.imageKey && (c.imageKind === 'emblem' || c.imageKind === 'effect');
+const keyOf = c => isKeyed(c) ? `key|${c.imageKey}` : isScriptToken(c)
   ? `tok2|${c.name}|${c.imageKey || ''}|${c.tokenSet || ''}|${c.tokenNumber || ''}|${(c.colors || []).join('')}|${c.tokenPT || ''}`
   : `${c.name}|${c.set || ''}|${c.collectorNumber || ''}|${c.art || ''}`;
 
@@ -153,6 +155,10 @@ function scryPrinting(set, num) {
 }
 
 async function resolve(c, t) {
+  if (isKeyed(c)) {   // never looked up by name: that would be another card
+    const url = `${picBase}?token=${encodeURIComponent(c.imageKey)}`;
+    return (picDead < 6 || picOk) && await probe(url) ? url : null;
+  }
   if (isScriptToken(c)) return resolveToken(c, t);
   // 1. the local Forge / NeoForge image cache (one origin, one try)
   if ((picDead < 6 || picOk) && !picMiss.has(c.name)) {
@@ -190,7 +196,7 @@ export function imageUrl(card) {
   // R15 live-owner: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
   if (!card || !card.name || /^\(hidden( card)?\)$/i.test(card.name)) return Promise.resolve(null);
   // R15 live-modes: a rules object with no card types and no printing (Forge's "Planar Dice" effect) has no picture either
-  if (!card.set && !card.token && Array.isArray(card.types) && !card.types.length) return Promise.resolve(null);
+  if (!isKeyed(card) && !card.set && !card.token && Array.isArray(card.types) && !card.types.length) return Promise.resolve(null);
   const key = keyOf(card);
   const known = cache.get(key);
   if (known) return Promise.resolve(known === 'none' ? null : known);

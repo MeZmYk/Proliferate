@@ -31,7 +31,7 @@ const TIPS = {
   attack: "Click your creatures to attack the player outlined in red; click another player's portrait to aim the next ones there. Then press Attack.",
   block: 'Click an attacker, then the creature that should block it. Unblocked attackers hit you; No blocks is fine too.',
   stack: 'Something is waiting on the stack (right). Let it resolve, or answer it first with an instant. The top item always resolves first.',
-  hold: 'To use an ability at another moment of your turn (when combat starts, or while your own trigger waits), press Hold (H) first: the game then stops at every step until you press it again.',   // 0.3.3 (owner)
+  hold: 'To use an ability at another moment of your turn (when combat starts, or while your own trigger waits), press Hold (H) before you pass or attack. The game then stops once, at your next chance to act.',   // 0.3.3 (owner)
   idle: 'Your last turn ended by itself because nothing in your hand could be played. Settings (S) › "End my turn automatically" turns that off.',
 };
 // R23 table: the same tips said for a finger (a phone / tablet has no mouse, no hover, no keys; the stack is a sheet
@@ -43,7 +43,7 @@ const TOUCH_TIPS = {
   attack: "Tap your creatures to attack the player outlined in red; tap another player's portrait to aim the next ones there. Then press Attack.",
   block: 'Tap an attacker, then the creature that should block it. Unblocked attackers hit you; No blocks is fine too.',
   stack: 'Something is waiting on the stack (shown on your board: tap it to read all of it). Let it resolve, or answer it first with an instant. The top item always resolves first.',   // R23 table2: a bar / column now, not a corner sheet
-  hold: 'To use an ability at another moment of your turn (when combat starts, or while your own trigger waits), tap Hold first: the game then stops at every step until you tap it again.',
+  hold: 'To use an ability at another moment of your turn (when combat starts, or while your own trigger waits), tap Hold before you pass or attack. The game then stops once, at your next chance to act.',
   idle: 'Your last turn ended by itself because nothing in your hand could be played. Settings (in the ⋯ game menu) › "End my turn automatically" turns that off.',
 };
 
