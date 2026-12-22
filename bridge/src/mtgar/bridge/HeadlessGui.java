@@ -1299,10 +1299,14 @@ public final class HeadlessGui implements InvocationHandler {
         // concession ends the game itself, so the prompt stayed open and the same loop ran with the game already over. So also
         // when the game is over, however it ended (the cost questions that ask again loop the same way). Not at priority or
         // the mulligan: Cancel means "undo" and "another hand" there, and an open one ends with the game.
+        // Forge releases the latch of an open input when the game ends (InputQueue.onGameOver), and of every input opened after
+        // that (setInput): it comes back here neither answered nor cancelled. So a released latch says nothing; an input that was
+        // answered has left the queue.
         boolean over = game().isGameOver();
-        if (done.getCount() > 0 && (decider.hasConceded() || over)) {
+        if (over || (done.getCount() > 0 && decider.hasConceded())) {
             try {
                 Input open = controller.getInputQueue().getInput();
+                if (over && open != null && field(open, "cdlDone") != done) open = null;   // this one was answered; an outer one has its own turn here
                 boolean otherCancel = over && (open instanceof forge.gamemodes.match.input.InputPassPriority || open instanceof InputConfirmMulligan
                         || open instanceof InputLondonMulligan);
                 if (open != null && !otherCancel) open.selectButtonCancel();

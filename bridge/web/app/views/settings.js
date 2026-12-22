@@ -5,7 +5,7 @@ import { loadPlaySettings, savePlaySettings, PLAY_DEFAULTS, loadAppSettings, sav
   linkIsSet, KOFI_PLACEHOLDER, SPONSORS_PLACEHOLDER } from '../common/store.js';
 import { esc, icon, toast, confirmDialog } from '../common/ui.js';
 import { applyAppSettings } from '../shell.js';
-import { get, post } from '../common/api.js';
+import { get, post, askAgainIn } from '../common/api.js';
 import { mountAudioControls } from '../common/audioui.js';
 import { resetAudio } from '../common/audio.js';
 import { mountAppUpdates, mountAutoCards, restartApp } from '../common/updates.js';
@@ -371,12 +371,17 @@ function cardUpdates(view) {
     return running;
   };
 
+  let missed = 0;   // looks in a row without an answer
   const poll = async () => {
     clearTimeout(timer);
     if (!view.isConnected) return;
-    let st;
-    try { st = await get('/api/cards/status'); } catch (e) { $('#cuInstalled').textContent = e.message; return; }
-    if (st.ok === false) { $('#cuInstalled').textContent = st.error; return; }
+    let st, lost = '';
+    try { st = await get('/api/cards/status'); if (st.ok === false) lost = st.error; } catch (e) { lost = e.message; }
+    if (!view.isConnected) return;
+    clearTimeout(timer);   // (a second poll meanwhile: never two loops)
+    // 0.3.3 (hunt): one missed answer left the bar at "Downloading" for good: look again, less often each time
+    if (lost) { $('#cuInstalled').textContent = lost; timer = setTimeout(poll, askAgainIn(missed++)); return; }
+    missed = 0;
     if (render(st)) timer = setTimeout(poll, 700);
   };
 

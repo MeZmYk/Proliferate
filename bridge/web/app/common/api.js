@@ -12,6 +12,10 @@ export class ApiError extends Error {
 /** Absolute URL for a server path ("/api/x" -> base + "/api/x"). */
 export const url = path => API_BASE + path;
 
+/** 0.3.3 (hunt): when to ask again after `missed` answers in a row did not come: 2 s, 4 s, 8 s, then every 15 s. A screen that
+ *  follows a job must always set its next look, also after a miss: one lost answer froze it for good. */
+export const askAgainIn = missed => Math.min(15000, 2000 * 2 ** Math.min(missed, 3));
+
 const FRIENDLY = {
   '/api/deck/save': 'Saving decks needs a newer server (route /api/deck/save is not available yet).',
   '/api/card': 'Card details need a newer server (route /api/card is not available yet).',
@@ -75,8 +79,14 @@ export const api = {
 
 /** /api/decks, waiting while Forge loads its card database (ready:false). onWait(seconds) is called while waiting. */
 export async function decksWhenReady(onWait, maxSeconds = 180) {
-  for (let i = 0; ; i++) {
-    const r = await api.decks();
+  for (let i = 0, missed = 0; ; i++) {
+    let r;
+    // 0.3.3 (hunt): one missed answer in the middle of the wait ended it, and the screen kept its error
+    try { r = await api.decks(); missed = 0; } catch (e) {
+      if (!i || e.kind === 'missing' || ++missed > 4) throw e;
+      await new Promise(res => setTimeout(res, askAgainIn(missed - 1)));
+      continue;
+    }
     if (r.ready) return r;
     if (i >= maxSeconds) throw new ApiError('The card database is taking unusually long to load.', 'server');
     onWait && onWait(i);

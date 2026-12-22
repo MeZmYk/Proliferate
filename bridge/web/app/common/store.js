@@ -97,7 +97,10 @@ export const resetBanner = () => { write('stackwise.bannerDismissed', false); };
 /** Recent decks: [{file?, name, text?, at}] newest first. */
 export function recentDecks() { return read('stackwise.recent', []); }
 export function pushRecent(entry) {
-  const list = recentDecks().filter(d => (entry.file ? d.file !== entry.file : d.name !== entry.name));
+  // 0.3.3 (hunt): a saved deck played with unsaved changes (entry.from = its file) is one tile, not two: it takes the place of
+  // the deck's own tile. The other way round both stay: the edited list may exist nowhere else
+  const list = recentDecks().filter(d => (entry.file ? d.file !== entry.file
+    : entry.from ? d.from !== entry.from && d.file !== entry.from && d.name !== entry.name : d.name !== entry.name));
   list.unshift(Object.assign({}, entry, { at: Date.now() }));   // R15 table-polish (LO-19): "Play my last deck" passes the old entry: its time is now
   write('stackwise.recent', list.slice(0, 12));
 }
@@ -113,9 +116,10 @@ export function saveLobby(l) { write('stackwise.lobby', l); }
 // ------------------------------------------------------------------ R8: keep references in step with deck files
 /** A deck file was renamed: recent decks, the Play lobby's deck and the Deck Lab draft follow it. */
 export function moveDeckRefs(from, to, name) {
-  write('stackwise.recent', recentDecks().map(d => (d.file === from ? { ...d, file: to, name } : d)));
+  write('stackwise.recent', recentDecks().map(d => (d.file === from ? { ...d, file: to, name } : d.from === from ? { ...d, from: to, name: editedName(name) } : d)));
   const lobby = loadLobby();
-  if (lobby && lobby.file === from) saveLobby({ ...lobby, file: to });
+  if (lobby && (lobby.file === from || (lobby.textFrom && lobby.textFrom.file === from)))
+    saveLobby({ ...lobby, ...(lobby.file === from ? { file: to } : {}), ...(lobby.textFrom && lobby.textFrom.file === from ? { textFrom: { ...lobby.textFrom, file: to } } : {}) });
   const draft = loadDraft();
   if (draft && draft.file === from) saveDraft({ ...draft, file: to, name });
   // 0.3.3 (hunt): a planned tournament, the Deck Lab's test rivals and the deck for a game with friends follow it too
@@ -160,6 +164,17 @@ export function restoreDeckRefs(s) {
 export function removeRecent(entry) {
   const same = d => !d.file && (d.precon || null) === (entry.precon || null) && d.name === entry.name;
   write('stackwise.recent', recentDecks().filter(d => !same(d)));
+}
+
+/** 0.3.3: a saved deck's name while its list has changes not saved yet (Play setup, Recent decks). */
+export const editedName = title => `${title}, with unsaved changes`;
+/** ... and those changes were saved: its Recent tile is the deck's own again. */
+export function recentEditSaved(file, name) {
+  const list = recentDecks(), i = list.findIndex(d => d.from === file);
+  if (i < 0) return;
+  const rest = list.filter(d => d.from !== file && d.file !== file);
+  rest.splice(Math.min(i, rest.length), 0, { ...list[i], file, name, text: undefined, from: undefined });
+  write('stackwise.recent', rest);
 }
 
 /** R33 screens: a recent unsaved deck was just saved as a file: the entry points at the file from now on. */
