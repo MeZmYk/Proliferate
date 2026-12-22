@@ -445,7 +445,9 @@ export function createDecider(ctx) {
       // important is ALWAYS asked: no remembered answer, no rule ever answers it for you
       if (offerVerb(d) || d.important) return false;
       // 0.3.3 (audit): the setting promises graveyard / exile (and library); never a commander going to your hand
-      if (s.commanderHome && /command zone/i.test(d.prompt) && !(d.commanderMove && !/^(Graveyard|Exile)$/.test(String(d.from || '')))) {
+      // 0.3.3 (split A #173, C CO-26): only the real "commander to the command zone?" question ("commanderMove"): any other
+      // question that merely names the command zone (Hellkite Courser: put a commander from there onto the battlefield) is yours
+      if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
         ctx.metrics.autoAnswered++; choose(yes.id, false); ctx.toast('Commander sent to the command zone'); return true;
       }
