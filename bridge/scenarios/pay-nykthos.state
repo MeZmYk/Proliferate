@@ -1,0 +1,13 @@
+# 0.3.3 (staples audit #6): Nykthos with devotion 8 (two Phyrexian Obliterators) and two Swamps: Sheoldred, Whispering One is castable; main phase asked.
+turn=1
+activeplayer=p0
+activephase=UPKEEP
+removesummoningsickness=true
+p0life=20
+p0hand=Sheoldred, Whispering One
+p0battlefield=Nykthos, Shrine to Nyx;Swamp;Swamp;Phyrexian Obliterator;Phyrexian Obliterator
+p0library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

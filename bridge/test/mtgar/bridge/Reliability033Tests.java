@@ -50,6 +50,7 @@ import java.util.List;
  *                      phase with "End my turn automatically"; an Altar with nothing to gain still lets the turn pass
  *   newCardCosts       new-cards audit #3/#4/#6/#7: Firebending mana is asked about once in combat; Harmonize and Waterbend count
  *                      the creatures they tap; an optional cost you can't pay (behold a Dragon) isn't offered
+ *   unsureSources      staples audit #6-7: Nykthos, Urza, Relic of Legends and Green Sun's Zenith for 0 don't let the turn pass
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -752,5 +753,17 @@ final class Reliability033Tests {
             if (asked != c[1].equals("yes")) dump(c[0], r, 6);
             LiveTests.check(asked == c[1].equals("yes"), c[0] + ": 'Pay for Casualty?' asked = " + asked);
         }
+    }
+
+    static void unsureSources() throws Exception {
+        JsonObject auto = new JsonObject();
+        auto.addProperty("autoEndTurn", true);
+        List<String> skipped = new ArrayList<>();
+        for (String b : new String[] { "pay-nykthos.state", "pay-urza.state", "pay-relic.state", "pay-gsz.state" }) {
+            MechanicsQaTests.Recorder r = seat(auto);
+            MechanicsQaTests.play(b, false, null, null, r, MechanicsQaTests.rec(), 40);
+            if (myMain(r) == null) { skipped.add(b); dump(b, r, 4); }
+        }
+        LiveTests.check(skipped.isEmpty(), "the main phase is asked on every board: skipped on " + skipped);
     }
 }

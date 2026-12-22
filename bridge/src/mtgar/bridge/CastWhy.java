@@ -403,7 +403,9 @@ final class CastWhy {
         avail += player.getManaPool().totalMana();   // floating mana pays too
         if (affordable && xs == 0) return true;
         if (mc == null) return affordable;
-        int xMin = host != null && host.isArtifact() && !host.isCreature() ? 0 : 1;
+        // 0.3.3 (staples audit #7): a search at X = 0 is a real play (Green Sun's Zenith for Dryad Arbor), like a noncreature artifact
+        int xMin = host != null && host.isArtifact() && !host.isCreature()
+                || sa.getApi() == forge.game.ability.ApiType.ChangeZone && sa.getParamOrDefault("Origin", "").contains("Library") ? 0 : 1;
         // payability audit 0.2.4 (R1, R3, R4, F): the real cost (commander tax, reducers, Sphere / Thalia, X = 1) checked
         // exactly (Forge's test, then ChainPay, then the generic mana the sources can really spend) when that can be told;
         // the printed mana value against the estimate only when it can't
