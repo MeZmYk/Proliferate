@@ -1676,6 +1676,13 @@ public final class HeadlessGui implements InvocationHandler {
         // alone is a valid reply; the dialog then allowed OK with ONE card and Forge refused it ("choose 2"). "pickMin"
         // tells the client how many cards an OK really needs.
         JsonObject pickExtra = new JsonObject();
+        // 0.3.3 (staples audit #8: Bolas's Citadel "Sacrifice ten nonland permanents" offered 1 to 10, then refused fewer
+        // than ten): Forge's "(N left)" is how many this answer really needs
+        java.util.regex.Matcher left = java.util.regex.Pattern.compile("\\((\\d+) left\\)").matcher(String.valueOf(prompt));
+        if (left.find()) {
+            int need = Integer.parseInt(left.group(1));
+            if (need > min && need <= max) { min = need; range = min == max ? String.valueOf(min) : min + " to " + max; }
+        }
         if (canCancel && min > 1) pickExtra.addProperty("pickMin", min);
         List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + " (choose " + range + ")", options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
@@ -2008,7 +2015,11 @@ public final class HeadlessGui implements InvocationHandler {
     private String plainerPrompt(Input input, String ask) {
         try {
             if (ask == null) return ask;
-            Object sa = field(input, "sa");
+            Object sa = null;
+            for (String f : new String[] { "sa", "saPaidFor" }) {   // a payment input keeps its spell in saPaidFor
+                try { sa = field(input, f); } catch (RuntimeException e) { sa = null; }
+                if (sa != null) break;
+            }
             if (sa instanceof SpellAbility s && s.getHostCard() != null) return plainer(s.getHostCard().getName(), ask);
             // no source on this input (Mox Diamond's replacement discard): the source the controller is working for, else the
             // prompt's first line (Forge often starts with the card's name)
@@ -2033,6 +2044,8 @@ public final class HeadlessGui implements InvocationHandler {
             if (a.endsWith("Choose a card")) return "Sylvan Library: choose two cards in your hand drawn this turn (for each: pay 4 life to keep it, or it goes back on top).";
             if (a.equals("Do you want to pay 4 life?")) return "Sylvan Library: pay 4 life to keep one of the chosen cards? (No: it goes back on top of your library.)";
         }
+        // Reanimate's payment said "You lose 0 life" (the target's mana value is counted on resolution)
+        if (host.equals("Reanimate") && ask.matches("(?s).*You loses? 0 life.*")) return ask.replaceAll("You loses? 0 life", "You lose life equal to its mana value");
         // Mox Diamond: "Discard 1 card" never said that choosing none puts the Mox into the graveyard
         if (host.equals("Mox Diamond") && (a.endsWith("Discard 1 card") || a.endsWith("Discard 1 card(s)")))
             return "Mox Diamond: discard a land card to put Mox Diamond onto the battlefield (choose none: Mox Diamond goes to your graveyard instead).";

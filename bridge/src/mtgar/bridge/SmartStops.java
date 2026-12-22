@@ -536,6 +536,10 @@ public final class SmartStops {
      * sub-abilities (Cataclysm, Tragic Arrogance): those are walked too. Then the old wording check.
      */
     static String massReason(SpellAbility sa, Player me) {
+        // 0.3.3 (staples audit #8): an opponent's Animate Dead (its trigger returns one card from a graveyard) walked into the
+        // Aura's own "when it leaves, sacrifice" SacrificeAll and was announced as "affects everyone"
+        if (sa != null && sa.getApi() == forge.game.ability.ApiType.ChangeZone && sa.getParamOrDefault("Origin", "").contains("Graveyard")
+                && sa.getParamOrDefault("Destination", "").contains("Battlefield") && !sa.hasParam("ChangeType")) return null;
         java.util.ArrayDeque<SpellAbility> todo = new java.util.ArrayDeque<>();
         java.util.Set<SpellAbility> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         todo.add(sa);
@@ -630,6 +634,8 @@ public final class SmartStops {
         String text = t.toString();
         if (!MASS.matcher(text).find()) return false;
         String low = text.toLowerCase();
+        // 0.3.3 (staples audit #8): Demonic Consultation exiles from its caster's own library, not "everyone"
+        if (low.contains("of your library") && !low.contains("battlefield") && !low.contains("each player") && !low.contains("each opponent")) return false;
         // only if you have something it can hit
         if (low.contains("creature") && !low.contains("player") && me.getCreaturesInPlay().isEmpty()) return false;
         return true;

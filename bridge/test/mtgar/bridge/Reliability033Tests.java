@@ -1259,5 +1259,18 @@ final class Reliability033Tests {
         MechanicsQaTests.Recorder b = seat(null, "{'kind':'priority','pick':'Cast Mox Diamond'}");
         MechanicsQaTests.play("word-mox.state", false, null, null, b, MechanicsQaTests.rec(), 30);
         LiveTests.check(saw(b, "choose none: Mox Diamond goes to your graveyard instead"), "Mox Diamond says what choosing none does");
+        // Reanimate: no "You lose 0 life"
+        MechanicsQaTests.Recorder r = seat(null, "{'kind':'priority','pick':'Cast Reanimate'}", "{'kind':'target','pick':'Griselbrand'}");
+        MechanicsQaTests.play("word-reanimate.state", false, null, null, r, MechanicsQaTests.rec(), 30);
+        String pay = null;
+        synchronized (r.received()) { for (JsonObject m : r.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) { pay = ScriptPolicy.str(m, "prompt"); break; } }
+        LiveTests.check(pay != null && pay.contains("You lose life equal to its mana value") && !pay.contains("0 life"), "Reanimate's payment says the life loss right: " + pay);
+        // Bolas's Citadel: the sacrifice needs ten (pickMin), not "1 to 10"
+        MechanicsQaTests.Recorder c = seat(null, "{'kind':'priority','pick':'Citadel'}", "{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.play("word-citadel.state", false, null, null, c, MechanicsQaTests.rec(), 30);
+        JsonObject sel = null;
+        synchronized (c.received()) { for (JsonObject m : c.received()) if ("select".equals(ScriptPolicy.str(m, "kind"))) { sel = m; break; } }
+        LiveTests.check(sel != null && sel.has("pickMin") && sel.get("pickMin").getAsInt() == 10, "Bolas's Citadel's sacrifice needs ten: " + (sel == null ? null : sel.get("pickMin")));
     }
+
 }

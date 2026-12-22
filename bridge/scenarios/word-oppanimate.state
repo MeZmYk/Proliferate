@@ -1,0 +1,15 @@
+# probe: the opponent casts Animate Dead and Demonic Consultation: what your stops say.
+turn=2
+activeplayer=p1
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=Counterspell
+p0battlefield=Island;Island
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p0graveyard=
+p1life=20
+p1hand=Animate Dead;Demonic Consultation
+p1battlefield=Swamp;Swamp;Swamp;Swamp
+p1graveyard=Griselbrand
+p1library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
