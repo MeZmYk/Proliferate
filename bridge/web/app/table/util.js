@@ -188,8 +188,36 @@ export function cleanStackText(t, name) {
   return r.charAt(0).toUpperCase() + r.slice(1);
 }
 
+/**
+ * 0.3.3 (new-cards audit #8): Forge's type codes in prompts ("Select a(n) Creature.Other to tap" on every Station card,
+ * "Creature.YouCtrl+inZoneBattlefield;Creature.YouOwn+inZoneExile+warped", "Behold two Creature.ChosenTypes") in words.
+ */
+const TYPE_WORDS = { YouCtrl: 'you control', YouOwn: 'you own', OppCtrl: 'an opponent controls', Other: 'other', nonToken: 'nontoken',
+  token: 'token', untapped: 'untapped', tapped: 'tapped', inZoneBattlefield: '', inZoneExile: 'in exile', inZoneGraveyard: 'in your graveyard',
+  inZoneHand: 'in your hand', warped: 'warped', ChosenTypes: 'of the chosen types', ChosenType: 'of the chosen type', nonLegendary: 'nonlegendary' };
+function typeWords(code) {
+  return code.split(';').map(part => {
+    const [base, ...quals] = part.split(/[.+]/);
+    const pre = [], post = [];
+    for (const q of quals) {
+      const w = TYPE_WORDS[q];
+      if (w == null) return null;   // something we don't know: leave the whole code as it is
+      if (!w) continue;
+      (['other', 'nontoken', 'token', 'untapped', 'tapped', 'warped', 'nonlegendary'].includes(w) ? pre : post).push(w);
+    }
+    return [...pre, base.toLowerCase(), ...post].join(' ');
+  }).reduce((a, w) => (a == null || w == null ? null : a ? a + ' or ' + w : w), '');
+}
+export function readableTypes(t) {
+  return String(t)
+    .replace(/up to -(\d+) more/g, 'up to $1 more')   // Forge's waterbend prompt counts down from the wrong side
+    .replace(/\b((?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+(?:;(?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+)*)/g,
+      m => typeWords(m) ?? m)
+    .replace(/\ba\(n\) other /gi, 'another ').replace(/\ba\(n\) ([aeiou])/gi, 'an $1').replace(/\ba\(n\) /gi, 'a ');
+}
+
 /** Forge markup that still reaches the log or labels: "[Zone Changer: Temple of Plenty]" -> "Temple of Plenty", "[Player: You]" -> "You". */
-export const cleanForge = t => youGrammar(stripTags(t))
+export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   .replace(/\s*\[(?:Card|Activator|SpellAbility|Player)[^\]]*\]\s*$/, '')
   .replace(/\[(?:Zone Changer|Player|Card|Source|Target|Activator)[^\]:]*:\s*([^\]]+)\]/g, '$1')
   .replace(/\s*\(#?\d+\)/g, '')
