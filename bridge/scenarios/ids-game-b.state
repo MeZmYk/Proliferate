@@ -1,0 +1,13 @@
+# 0.3.3: game B for TriggerIdTests: a small game started while game A runs (its start used to set the shared trigger
+# counter back to 50000).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0battlefield=Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

@@ -79,6 +79,7 @@ import java.util.Map;
  *   modalAnswers       hunt batch 1 #5 / #9: modal and enters-the-battlefield counters get a window; redirects only for targeted items
  *   journalsReleased   channel review: undo journals (and practice games) are dropped however a game ends
  *   offeringAffordable payment audit #11: Offering's discount counts as a way to pay
+ *   undoLandColours    B-76, B-70: a public colour choice doesn't block Undo; a land with a resolved trigger says why
  *   otherFaceShown     new-cards audit #9: a double-faced card's other side is sent; a face-down card's is not
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
@@ -1899,5 +1900,39 @@ final class Reliability033Tests {
                 "{'kind':'payMana','pick':'Auto'}", "{'concede':true,'if':{'turn':2}}");
         MechanicsQaTests.play("offering-hellkite.state", false, null, null, r, null, 30);
         LiveTests.check(MechanicsQaTests.count(MechanicsQaTests.last(r), "You", "battlefield", "Blast-Furnace Hellkite") == 1, "and the cast really works");
+    }
+
+    private static List<String> undoBoard(String hand, String bf) {
+        return List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true", "p0life=20", "p1life=20", "p0hand=" + hand, "p1hand=", "p0battlefield=" + bf,
+                "p1battlefield=Plains", "p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest", "p1library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains");
+    }
+
+    /** The "undo" field of the first priority question after you chose this option (colour questions are answered with the first colour). */
+    private static JsonObject undoAfter(List<String> board, String pick, boolean secondPerson) throws Exception {
+        JsonObject[] out = { null };
+        boolean[] done = { false };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (!BoardsQaTests.is(d, "priority")) return null;
+            if (done[0]) { if (out[0] == null) out[0] = d.getAsJsonObject("undo"); return BoardsQaTests.concede(); }
+            int id = BoardsQaTests.opt(d, pick);
+            if (id < 0) return null;
+            done[0] = true;
+            return BoardsQaTests.pick(d, id);
+        });
+        you.smartStops = true;
+        BoardsQaTests.Bot opp = secondPerson ? new BoardsQaTests.Bot(d -> null) : null;
+        BoardsQaTests.play(board, 30, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", opp));
+        return out[0];
+    }
+
+    static void undoLandColours() throws Exception {
+        JsonObject mana = undoAfter(undoBoard("Lightning Bolt", "Mana Confluence"), "Tap for mana: Mana Confluence", true);
+        JsonObject isle = undoAfter(undoBoard("Thriving Isle;Forest", "Forest"), "Play Thriving Isle", true);
+        JsonObject turf = undoAfter(undoBoard("Gruul Turf;Lightning Bolt", "Mountain;Forest;Mountain"), "Play Gruul Turf", false);
+        System.out.println("  second person at the table: Mana Confluence " + mana + "; Thriving Isle " + isle);
+        System.out.println("  Gruul Turf after its trigger: " + turf);
+        LiveTests.check(mana != null && mana.get("can").getAsBoolean(), "tapping Mana Confluence can be undone with another person at the table: " + mana);
+        LiveTests.check(isle != null && isle.get("can").getAsBoolean(), "playing Thriving Isle can be undone with another person at the table: " + isle);
+        LiveTests.check(turf != null && !turf.get("can").getAsBoolean() && ScriptPolicy.str(turf, "why").contains("after you played Gruul Turf"), "Gruul Turf says why it can't be taken back: " + turf);
     }
 }

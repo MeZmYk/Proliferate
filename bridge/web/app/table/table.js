@@ -1719,7 +1719,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function attackerOnMe(s, ok) {
     const mine = new Set((ctx.player(ctx.me)?.battlefield || []).map(c => c.id));
     for (const c of s?.combat || []) {
-      if (c.attacking === ctx.me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctx.controllerOf(c.id); if (a !== ctx.me && ok(a)) return a; }
+      if (c.attacking === ctx.me || (c.defendingPlayer ? c.defendingPlayer === ctx.me : c.attackingId != null && mine.has(c.attackingId))) { const a = ctx.controllerOf(c.id); if (a !== ctx.me && ok(a)) return a; }
     }
     return null;
   }
@@ -1774,7 +1774,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if ((it.targetPlayers || []).includes(me) || (it.targetCards || []).some(id => mine.has(id))) return it.controller;
     }
     for (const c of s.combat || []) {
-      if (c.attacking === me || (c.attackingId != null && mine.has(c.attackingId))) { const a = ctrl(c.id); if (ok(a)) return a; }
+      if (c.attacking === me || (c.defendingPlayer ? c.defendingPlayer === me : c.attackingId != null && mine.has(c.attackingId))) { const a = ctrl(c.id); if (ok(a)) return a; }
     }
     if (d?.kind === 'attack' && ok(attackFocus)) return attackFocus;
     if (ok(s.activePlayer)) return s.activePlayer;
