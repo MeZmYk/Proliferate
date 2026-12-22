@@ -146,7 +146,61 @@ public class Decider {
         this.game = game;
         this.player = player;
         this.onConcede = onConcede;
-        this.startedAt = System.currentTimeMillis();
+        if (outer.isEmpty()) this.startedAt = System.currentTimeMillis();
+    }
+
+    /** 0.3.3 (SG-1): this seat in a game that waits for its subgame (Shahrazad): what belongs to that game alone. */
+    private record Seat(Game game, Player player, Runnable onConcede, java.util.function.Supplier<JsonObject> source,
+            java.util.function.Supplier<JsonObject> ability, boolean conceded, int concededTurn, int logSent) {}
+    private final java.util.ArrayDeque<Seat> outer = new java.util.ArrayDeque<>();   // the innermost first
+
+    /** 0.3.3 (SG-1): sub is about to seat this player: remember the game it interrupts. Before the new controller and attach(). */
+    void enterSubgame(Game sub) {
+        if (sub.getMaingame() == null || sub.getMaingame() != game) return;
+        synchronized (out) {
+            flushPendingLocked(null);   // what is held back belongs to the board before
+            outer.push(new Seat(game, player, onConcede, sourceProvider, abilityProvider, conceded, concededTurn, logSent));
+            conceded = false;
+            concededTurn = 0;
+            logSent = 0;
+        }
+        stops.stopPassing();   // the turns are counted from 1 again
+    }
+
+    /**
+     * 0.3.3 (SG-1: after Shahrazad nobody asked you anything for 17 turns, the seat still belonged to the subgame, and that was over):
+     * back to the game that waited. Who conceded in the subgame lost only that one; whose connection is gone for good is out of
+     * this one too, at its next priority (takeOut). Does nothing for a seat that isn't in a subgame of main.
+     */
+    void leaveSubgame(Game main, String text) {
+        if (game == main || outer.stream().noneMatch(s -> s.game == main)) return;
+        channel.takeSaid();   // a concession nobody read before the subgame ended was meant for that one
+        synchronized (out) {
+            try { flushPendingLocked(null); } catch (RuntimeException e) { System.err.println("[game] held-back updates of the subgame dropped: " + e); }
+            do {
+                Seat s = outer.pop();
+                game = s.game;
+                player = s.player;
+                onConcede = s.onConcede;
+                sourceProvider = s.source;
+                abilityProvider = s.ability;
+                conceded = s.conceded;
+                concededTurn = s.concededTurn;
+                logSent = s.logSent;
+            } while (game != main);
+        }
+        stops.stopPassing();   // End turn pressed on the subgame's turn 9 would pass this game's turns 5 to 9
+        say("subgameOver", text == null ? "The subgame is over." : text);   // the table: you are in the game again
+    }
+
+    /** 0.3.3 (SG-1): is this seat in a subgame now? Being out of that is not being out of the game. */
+    boolean inSubgame() { return !outer.isEmpty(); }
+
+    /** 0.3.3 (SG-1): the subgame's own events: only what ends Undo there (no updates are sent from a subgame, as before). */
+    final class SubgameUndo {
+        private final Game sub;
+        SubgameUndo(Game sub) { this.sub = sub; }
+        @Subscribe public void on(GameEvent e) { if (game == sub) undoBarriers(e); }
     }
 
     public Player player() { return player; }
@@ -559,6 +613,7 @@ public class Decider {
     public volatile long waitingSince = 0;
 
     private JsonObject receiveWaiting() {
+        if (disconnected) return null;   // 0.3.3 (SG-1): gone for good in a subgame: nobody answers in the main game either
         waitingSince = System.currentTimeMillis();
         try {
             return channel.receive();
@@ -978,7 +1033,7 @@ public class Decider {
     /** Takes this player out if they conceded, or are gone for good (goneToo), and nobody has read it yet. */
     private void takeOut(boolean goneToo) {
         if (game == null || player == null || watch != null || game.getAge() == forge.game.GameStage.GameOver) return;
-        JsonObject m = goneToo ? channel.takeConcede() : channel.takeSaid();
+        JsonObject m = goneToo ? disconnected ? Channel.gone() : channel.takeConcede() : channel.takeSaid();
         if (m == null || hasConceded() || game.getAge() == forge.game.GameStage.GameOver) return;
         if (m.has("gone")) disconnected = true;
         concede(m.has("gone") ? "Client disconnected" : "Client conceded", shownTurn(m));

@@ -2344,7 +2344,8 @@ export function createDecider(ctx) {
       // tapping other sources yourself and Cancel all still work)
       if (d.holdWarning) chip(`${icon('warn')} ${esc(d.holdWarning)}`, 'tw-chip-warn tw-holdwarn-chip').title = 'Pay anyway with Auto-pay, tap other sources yourself, or Cancel to keep the mana.';
       // 0.3.3: orange when Auto costs you life or could (City of Brass, Mayhem Devil watching a Treasure go)
-      const c = chip(`${icon(d.autoPaysLife ? 'warn' : 'check')} ${esc(d.autoPayText || ('Auto-pay will tap: ' + taps.map(x => x.name).join(', ')))}`, (d.autoPaysLife ? 'tw-chip-warn tw-unclamp' : 'tw-chip-ok') + ' tw-chip-hover tw-willtap-chip');
+      const costs = d.autoPaysLife || d.autoSacrifices;   // life, or a card of yours: said in full
+      const c = chip(`${icon(costs ? 'warn' : 'check')} ${esc(d.autoPayText || ('Auto-pay will tap: ' + taps.map(x => x.name).join(', ')))}`, (costs ? 'tw-chip-warn tw-unclamp' : 'tw-chip-ok') + ' tw-chip-hover tw-willtap-chip');
       c.title = 'Space (or Auto-pay) taps exactly these. Click other sources to pay your own way: the plan updates after each tap. Click a source you tapped again to untap it.';   // R17 mana
       c.onmouseenter = () => tapEls.forEach(e => e.classList.add('tw-willtap-hi'));
       c.onmouseleave = () => tapEls.forEach(e => e.classList.remove('tw-willtap-hi'));

@@ -233,12 +233,18 @@ final class StackCost {
      * the cost already. Assist isn't here: ChainPay counts it itself. True on any doubt.
      */
     static boolean mayCostLess(SpellAbility sa, Player p) {
+        Card c = sa.getHostCard();
+        if (c != null && sa.isSpell()) for (forge.game.keyword.Keyword k : new forge.game.keyword.Keyword[] { forge.game.keyword.Keyword.CONVOKE,
+                forge.game.keyword.Keyword.IMPROVISE, forge.game.keyword.Keyword.DELVE }) if (c.hasKeyword(k)) return true;
+        return mayCostLessBesides(sa, p);
+    }
+
+    /** The same, its own convoke, improvise and delve left out (ChainPay counts what they can add). */
+    static boolean mayCostLessBesides(SpellAbility sa, Player p) {
         try {
             Card host = sa.getHostCard();
             if (host == null || sa.isEmerge() || sa.isOffering() || sa.isHarmonize() || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ReduceCost")
                     || (sa.getMaxWaterbend() != null && sa.getMaxWaterbend() > 0) || otherWaysOnStack(sa, p)) return true;
-            for (forge.game.keyword.Keyword k : new forge.game.keyword.Keyword[] { forge.game.keyword.Keyword.CONVOKE, forge.game.keyword.Keyword.IMPROVISE,
-                    forge.game.keyword.Keyword.DELVE }) if (sa.isSpell() && host.hasKeyword(k)) return true;
             if (sa.getPayCosts().getTotalMana().countX() == 0 && "Count$xPaid".equals(sa.getSVar("X"))) return true;   // Torgaar, as in priceNow
             java.util.List<Card> from = new java.util.ArrayList<>();
             for (Card c : p.getGame().getCardsIn(java.util.List.of(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command))) from.add(c);

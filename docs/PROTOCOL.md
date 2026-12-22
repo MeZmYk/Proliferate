@@ -40,7 +40,8 @@ Forge decides every rule; the client only ever picks from the options Forge offe
 | `update` | something visible happened (turn, phase, spell cast/resolved, attackers, blockers, combat end, life) | `event, turn, state?, log[]` (`state` can be absent: see "Timing" below; `turn`: see "Updates") |
 | `error` | the last reply wasn't valid, or Forge refused a click (e.g. a target over a "total mana value" limit); the same decision follows again | `seq?, error` |
 | `autoDecided` | the bridge let Forge's AI answer a rare question it doesn't ask yet | `decision, detail` |
-| `concede` | this player conceded | `text` |
+| `concede` | this player conceded (in a subgame: only that one, until `subgameOver`) | `text` |
+| `subgameOver` | a subgame (Shahrazad) ended: the seat is back in the main game, also after losing or conceding the subgame. `state.subgame` (a number) is there only in a subgame's states | `text` |
 | `replaced` | another connection joined this seat with the token; this connection is closed next (do not auto-reconnect) | `text` |
 | `gameOver` | the end | `winner, draw, turns, eliminated[], survivors[], turnCapReached, cast, state` |
 | `reveal` | Forge shows this player cards that need no answer (an opponent reveals, you look at a library) | `text, cards[], source?` |

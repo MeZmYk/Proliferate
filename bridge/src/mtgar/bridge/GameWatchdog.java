@@ -118,6 +118,16 @@ final class GameWatchdog {
         }
     }
 
+    /** 0.3.3 (SG-1): the main game hears nothing while a subgame is played: a new step there shows that it moves. */
+    final class InSubgame {
+        @Subscribe
+        public void on(GameEventTurnPhase e) {
+            lastEvent = lastMove = busySince = now();
+            looks = 0;
+            noticeSent = false;
+        }
+    }
+
     /** R15 boards-a: a cheap fingerprint of the board (every player's life, poison and zone sizes, the stack size). */
     private long boardState() { return boardState(game); }
 

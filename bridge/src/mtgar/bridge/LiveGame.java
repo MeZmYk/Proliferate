@@ -229,10 +229,14 @@ public class LiveGame {
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         List<Decider> inOrder = new ArrayList<>(deciders.values());
         inOrder.sort(Decider.BY_SEAT);
-        game.getPhaseHandler().beforePriority = () -> Decider.takeOut(inOrder);   // 0.3.3 (J-2)
+        game.getPhaseHandler().beforePriority = () -> {
+            for (Decider d : inOrder) d.leaveSubgame(game, null);   // 0.3.3 (SG-1): a subgame that broke off half-way
+            Decider.takeOut(inOrder);   // 0.3.3 (J-2)
+        };
         pause.bind(game);   // R19 pause
         GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
         game.subscribeToEvents(watchdog);
+        match.subscribeToEvents(new Subgames(inOrder, watchdog));   // 0.3.3 (SG-1)
         Watcher watcher = new Watcher(game, maxTurns);
         watcher.seats = deciders;   // 2026-12-18 final QA (8): the turn a seat conceded on
         game.subscribeToEvents(watcher);
@@ -454,6 +458,37 @@ public class LiveGame {
         return precon(name);
     }
 
+    /** 0.3.3 (SG-1): Shahrazad and the like. Forge plays a subgame inside the spell and tells the match when it begins and ends. */
+    static final class Subgames {
+        private final List<Decider> seats;
+        private final GameWatchdog watchdog;
+
+        Subgames(List<Decider> seats, GameWatchdog watchdog) { this.seats = seats; this.watchdog = watchdog; }
+
+        @com.google.common.eventbus.Subscribe
+        public void began(forge.game.event.GameEventSubgameStart e) {
+            Game sub = e.subgame();
+            List<Decider> here = seats.stream().filter(d -> d.game() == sub).toList();   // the others are out of the main game, or only watch
+            sub.getPhaseHandler().beforePriority = () -> {
+                for (Game g = sub.getMaingame(); g != null; g = g.getMaingame()) {
+                    if (g.getAge() == forge.game.GameStage.GameOver) sub.setGameOver(forge.game.GameEndReason.Draw);   // nobody waits for it any more
+                }
+                for (Decider d : here) d.leaveSubgame(sub, null);
+                Decider.takeOut(here);
+            };
+            sub.subscribeToEvents(watchdog.new InSubgame());
+            for (Decider d : here) {
+                sub.subscribeToEvents(d.new SubgameUndo(sub));
+                d.note("info", e.message());
+            }
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void ended(forge.game.event.GameEventSubgameEnd e) {
+            for (Decider d : seats) d.leaveSubgame(e.maingame(), e.message());
+        }
+    }
+
     /** Watches the game: records who gets knocked out (and why, and when), and applies the turn cap. */
     public static class Watcher {
         private final Game game;
@@ -671,6 +706,7 @@ public class LiveGame {
 
         @Override
         public Player createIngamePlayer(Game game, int id) {
+            decider.enterSubgame(game);   // 0.3.3 (SG-1)
             Player player = new Player(getName(), game, id);
             BridgeController controller = new BridgeController(game, player, this, decider);
             controller.setGui(HeadlessGui.create(controller, decider));

@@ -147,14 +147,26 @@ public final class DeckImport {
      * 0.3.3: a .dck file as Forge reads it (DeckSerializer.fromFile), but from readText and with its head in any case. Forge missed
      * the first line after a byte order mark (Notepad's "UTF-8 with BOM"), read "Unicode" (UTF-16) as UTF-8, and knew "[metadata]"
      * only in small letters (the other sections in any case): the deck opened empty. Null when there is no head. A head without a
-     * name gets the file's: Forge stopped there with an error of its own.
+     * name gets the file's, and a deck type that is empty or that Forge doesn't know counts as none (= constructed; the format comes
+     * from Play setup anyway): Forge stopped at both with an error of its own.
      */
     static Deck readDck(File file) throws java.io.IOException {
         java.util.Map<String, List<String>> s = dckSections(file);
         String name = file.getName().replaceFirst("\\.[^.]+$", "");
-        if (s.containsKey("metadata")) {
-            if (s.get("metadata").stream().noneMatch(l -> l.matches("(?i)name\\s*=.*"))) s.get("metadata").add("Name=" + name);
-        } else if (s.containsKey("general") && !s.containsKey("")) s.put("", List.of(name));   // the old head: its name stood above it
+        List<String> head = s.get("metadata"), old = s.get("general");
+        if (head == null && old != null) {   // the old head: the line below it is the type; now also "Name=..." there
+            head = new ArrayList<>(old.stream().filter(l -> l.contains("=")).toList());
+            head.add("Deck Type=" + String.join(" ", old.stream().filter(l -> !l.contains("=")).toList()));
+            s.put("metadata", head);
+        }
+        if (head != null) {
+            head.removeIf(l -> l.matches("(?i)deck type\\s*(=.*)?") && java.util.Arrays.stream(DeckFormat.values())
+                    .noneMatch(f -> f.name().equalsIgnoreCase(l.substring(l.indexOf('=') + 1).trim())));
+            // a draft note without ":" stopped Forge too: that one goes, the others stay
+            head.replaceAll(l -> !l.matches("(?i)draftnotes\\s*=.*") ? l : "DraftNotes=" + String.join("|",
+                    java.util.Arrays.stream(l.substring(l.indexOf('=') + 1).split("\\|")).filter(n -> n.contains(":")).toList()));
+            if (head.stream().noneMatch(l -> l.matches("(?i)name\\s*=.*"))) head.add("Name=" + name);
+        }
         return DeckSerializer.fromSections(s);
     }
 

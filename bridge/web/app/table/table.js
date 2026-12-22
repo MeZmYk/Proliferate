@@ -997,6 +997,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'autoDecided': toast(`Forge answered for you: ${m.decision}`); break;
       // R2-10: never the raw server string ("client conceded")
       case 'concede': { const was = conceded; conceded = true; if (concedeLater) noteOutTurn(concedeLater.turn); if (!was) toast('You conceded'); decide.render(); updateOut(); break; }
+      // 0.3.3 (SG-1): Shahrazad's game inside the game is over: whoever lost or conceded that one plays on in the real one
+      case 'subgameOver': {
+        inAgain();
+        if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); toast(m.text, '', 5000); pushFeed(m.text); }
+        break;   // (no updateOut: the board on screen is still the subgame's, the next one says it)
+      }
       case 'gameOver': if (resultAgain(m)) break; if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); addWatchSaveLog(); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
       case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
@@ -1168,6 +1174,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (gameOver && update?.event !== 'GameOutcome' && update?.event !== 'PlayerEliminated') { /* keep the final board */ }
     dropResolved(s);   // R19 finish (#3)
     ctx.prevState = ctx.state; ctx.state = s; ctx.me = s.you || ctx.me; veil(veiled, s);
+    if (ctx.prevState && (ctx.prevState.subgame || 0) !== (s.subgame || 0)) inAgain();   // 0.3.3 (SG-1): also when "subgameOver" was missed, the connection was down
     // turned face down on your side (Ixidron), then stolen: it was face down when you had it
     if (awayBase) for (const c of ctx.player(ctx.me)?.battlefield || []) if (c.faceDown) { const b = awayBase.bf.find(x => x.id === c.id); if (b) b.faceDown = true; }
     watch.onState(s);   // R18 watch
@@ -1275,6 +1282,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.querySelector('.tw-conceding')?.remove();
     if (say) toast('This is a different game: nothing was conceded.');
     updateOut();
+  }
+  /** 0.3.3 (SG-1): a subgame began or ended: what you conceded or lost there, or meant to, doesn't count in the other game. */
+  function inAgain() {
+    dropConcede(true);
+    conceded = false; outShown = false; outTurn = 0;
+    try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }
   }
   // R15 live-owner: + this game's seat token. The names are the same in every game (You|Ashling|Brannoc|Corvina), so a new
   // game started from Home read the last game's saved turn: "You were eliminated (conceded, turn 23)" at the mulligan.

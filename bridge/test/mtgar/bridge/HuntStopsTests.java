@@ -107,7 +107,7 @@ final class HuntStopsTests {
         return BoardsQaTests.pick(d, o);
     }
 
-    private static List<String> board(int players, String... lines) {
+    static List<String> board(int players, String... lines) {
         List<String> b = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true"));
         for (int i = 0; i < players; i++) {
             b.add("p" + i + "life=30");
@@ -119,10 +119,10 @@ final class HuntStopsTests {
         return b;
     }
 
-    private static final Formats.Spec TEAM = new Formats.Spec("constructed", "team", 0, "random", "random");
+    static final Formats.Spec TEAM = new Formats.Spec("constructed", "team", 0, "random", "random");
 
     /** 2 seats: You, Opponent. 4 seats: You, Ally, Rival1, Rival2 (teams only with a team spec). */
-    private static JsonObject go(List<String> board, Formats.Spec spec, forge.game.GameType type, int turns, ScriptPolicy... seats) throws Exception {
+    static JsonObject go(List<String> board, Formats.Spec spec, forge.game.GameType type, int turns, ScriptPolicy... seats) throws Exception {
         String[] names = seats.length == 2 ? new String[] { "You", "Opponent" } : new String[] { "You", "Ally", "Rival1", "Rival2" };
         List<LiveGame.Seat> ss = new ArrayList<>();
         for (int i = 0; i < seats.length; i++) {
@@ -139,7 +139,7 @@ final class HuntStopsTests {
         return go(board, null, forge.game.GameType.Constructed, turns, you, opp);
     }
 
-    private static BoardsQaTests.Bot bot(String... cards) { return new BoardsQaTests.Bot(casts(cards)); }
+    static BoardsQaTests.Bot bot(String... cards) { return new BoardsQaTests.Bot(casts(cards)); }
 
     // ------------------------------------------------------------------ batch 1 #10
 
@@ -173,8 +173,8 @@ final class HuntStopsTests {
         duel(board(2, "p0battlefield=Mirari's Wake;Forest;Forest", "p0hand=Trained Armodon"), 1, wake, bot());
         wake.show("Mirari's Wake on your battlefield, two Forests, Trained Armodon");
         Seat convoke = new Seat(auto, d -> null);
-        duel(board(2, "p0battlefield=Mountain|Tapped;Grizzly Bears;Grizzly Bears;Llanowar Elves;Hill Giant", "p0hand=Stoke the Flames"), 1, convoke, bot());
-        convoke.show("lands tapped, four creatures to convoke Stoke the Flames with");
+        duel(board(2, "p0battlefield=Mountain|Tapped;Grizzly Bears;Hill Giant;Llanowar Elves;Hill Giant", "p0hand=Stoke the Flames"), 1, convoke, bot());
+        convoke.show("lands tapped, four creatures, two of them red, to convoke Stoke the Flames with");
         boolean[] cast = { false };
         Seat tide = new Seat(auto, d -> {
             if (BoardsQaTests.is(d, "priority") && !cast[0] && BoardsQaTests.opt(d, "Cast High Tide") >= 0) { cast[0] = true; return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast High Tide")); }

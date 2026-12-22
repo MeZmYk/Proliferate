@@ -518,12 +518,14 @@ final class Decks033Tests {
                 if (JsonParser.parseString(a.body()).getAsJsonObject().has("error")) wrong.add(n + " " + path + ": " + a.body());
             }
         }
-        // a head without a name, and the old [General]: the file's name
-        for (String head : List.of("[metadata]", "[Metadata]", "[general]", "[General]")) {
+        // a head without a name, and the old [General]: the file's name; a type that is empty or unknown counts as none
+        for (String head : List.of("[metadata]", "[Metadata]", "[general]", "[General]", "[general]\nconstructed", "[metadata]\nDeck Type=", "[metadata]\nDeck Type=Standard",
+                "[metadata]\nDeck Type", "[metadata]\nDraftNotes=no colon", "[metadata]\nDraftNotes=Sol Ring:first pick | no colon | Forest : last")) {
             Path f = dir.resolve("Nameless.dck");
             Files.writeString(f, head + "\n" + dck.substring(dck.indexOf("[Commander]")));
             DeckImport.Result r = DeckImport.read(f.toFile(), true);
             if (!r.ok() || main(r) != 99 || !r.deck().getName().equals("Nameless")) wrong.add(head + " without a name: " + r.problems());
+            else if (head.contains("Sol Ring") && !r.parsed().getDraftNotes().equals(Map.of("Sol Ring", "first pick", "Forest", "last"))) wrong.add("the good notes stay: " + r.parsed().getDraftNotes());
         }
         // a game that gets only the file's name: each form in one seat
         for (List<String> pair : List.of(List.of("Mark.dck", "Utf16.dck"), List.of("Metadata.dck", "Big.dck"))) try {

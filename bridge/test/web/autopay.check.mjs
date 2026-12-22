@@ -10,4 +10,10 @@ export default async ({ eq, page, root }) => {
   const { createDecider } = await page('table/decide.js');
   const own = String(createDecider).split('\n').filter(l => l.includes('autoAnswered++') && l.includes('choose(auto.id'));
   eq('autoAnswer asks it', own.map(l => l.includes('!paidWithoutPlan(d)')), [true]);
+  eq('never when a card of yours goes for the mana (a creature, a Spirit Guide from the hand)', own.map(l => l.includes('!d.autoSacrifices')), [true]);
+  // what the plan costs you is shown in full, not cut to one row on a phone
+  const src = String(createDecider), costs = /const costs = ([^;]+);/.exec(src), chip = src.split('\n').filter(l => l.includes("'Auto-pay will tap: '"));
+  const looks = costs && new Function('d', `const costs = ${costs[1]}; return costs ? 'full' : 'one row';`);
+  eq('the plan in full when life or a card of yours goes', looks && [{ autoPaysLife: true }, { autoSacrifices: true }, {}].map(d => looks(d)), ['full', 'full', 'one row']);
+  eq('the plan\'s line asks it', chip.map(l => l.includes("costs ? 'tw-chip-warn tw-unclamp' : 'tw-chip-ok'")), [true]);
 };

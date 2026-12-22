@@ -577,6 +577,11 @@ final class CastWhy {
             }
             forge.game.mana.ManaCostBeingPaid cost = StackCost.cost(sa, player, 0);
             StackCost.release(sa);
+            int cheapest = 0;   // 0.3.3 (ST-20 C1): a Spree spell costs its cheapest mode too
+            for (forge.game.mana.ManaCostBeingPaid c : CastQuestions.withEachMode(sa, player)) {
+                int n = shortfall(sa, player, c, board);
+                if (n > 0 && (cheapest == 0 || n < cheapest)) cheapest = n;
+            }
             int generic = cost.getGenericManaAmount();
             if (avail[0] == Integer.MIN_VALUE) avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true);
             int more = cost.getConvertedManaCost() - Math.max(0, avail[0]);
@@ -597,9 +602,10 @@ final class CastWhy {
             // that makes the real cost payable (ChainPay's exact check with that much extra mana)
             if (unpayable > 0) {
                 int n = shortfall(sa, player, cost, board);
-                return "Not enough mana (needs " + (n > 0 ? n : Math.max(more, unpayable)) + " more; no untapped source of yours makes "
+                return "Not enough mana (needs " + Math.max(cheapest, n > 0 ? n : Math.max(more, unpayable)) + " more; no untapped source of yours makes "
                         + BridgeController.andList(missing).replace(" and ", " or ") + ")";
             }
+            if (cheapest > 0) return "Not enough mana (needs " + cheapest + " more)";
             // the fewest extra mana of any kind (colourless counts) that makes it payable: then any extra mana does it. With
             // extra mana in the pool (not generic taken off the cost): one more mana can start a chain of filter lands
             int any = shortfall(sa, player, cost, board, forge.card.mana.ManaAtom.COLORLESS);

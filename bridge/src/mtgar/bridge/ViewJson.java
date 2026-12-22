@@ -63,6 +63,7 @@ public final class ViewJson {
         PlayerView pv = viewer.getView();
         JsonObject v = new JsonObject();
         v.addProperty("you", viewer.getName());
+        if (game.getMaingame() != null) v.addProperty("subgame", game.getId());   // 0.3.3 (SG-1): only in a subgame: which one
         v.addProperty("turn", game.getPhaseHandler().getTurn());
         Object phase = game.getPhaseHandler().getPhase();   // null before the first turn
         v.addProperty("phase", phase == null ? null : phase.toString());

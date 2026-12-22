@@ -199,15 +199,15 @@ html.phone.portrait:not(.in-game) .toasts { bottom: calc(var(--tabbar-h) + var(-
 html.phone .toast { max-width: none; }
 /* dialogs: a sheet from the bottom edge, buttons full width */
 html.phone dialog.modal, html.phone dialog.modal.wide {
-  width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 92dvh; border-radius: 18px 18px 0 0; border-bottom: 0;
+  width: calc(100vw / var(--a11y-zoom, 1)); max-width: calc(100vw / var(--a11y-zoom, 1)); margin: auto 0 0; max-height: calc(92dvh / var(--a11y-zoom, 1)); border-radius: 18px 18px 0 0; border-bottom: 0;
   animation: sheet-up var(--med) var(--ease-out);
 }
-html.phone.landscape dialog.modal, html.phone.landscape dialog.modal.wide { width: min(640px, 100vw); margin: auto auto 0; }
+html.phone.landscape dialog.modal, html.phone.landscape dialog.modal.wide { width: min(640px, calc(100vw / var(--a11y-zoom, 1))); margin: auto auto 0; }
 html.phone dialog.modal .m-body { padding: 18px 16px 6px; }
 html.phone dialog.modal .m-foot { flex-wrap: wrap; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 8px; }
 html.phone dialog.modal .m-foot .btn { flex: 1 1 auto; }
 html.phone dialog.modal .m-content .row { flex-wrap: wrap; }
-html.phone dialog.modal textarea { min-height: 34vh; }
+html.phone dialog.modal textarea { min-height: calc(34vh / var(--a11y-zoom, 1)); }
 
 /* ================================================================ touch card preview (common/mobile.js) */
 html.touch .touch-preview {
@@ -351,13 +351,13 @@ html.phone dialog.modal .m-x {
 html.phone dialog.modal .m-x svg { width: 20px; height: 20px; }
 html.phone dialog.modal .m-x:active { background: rgba(255, 255, 255, .14); }
 /* a sheet: grip on top, rounded top corners, never taller than the visible screen */
-html.phone dialog.modal:not(.m-full) { max-height: min(88dvh, calc(var(--m-vvh, 100dvh) - var(--safe-t) - 12px)); }
+html.phone dialog.modal:not(.m-full) { max-height: min(calc(88dvh / var(--a11y-zoom, 1)), calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1) - var(--safe-t) - 12px)); }
 html.phone dialog.modal:not(.m-full) > form::before { content: ""; position: absolute; top: 7px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(255, 255, 255, .18); }
 html.phone dialog.modal:not(.m-full) .m-body { padding-top: 22px; }
 html.phone dialog.modal:not(.m-full) .m-x { top: 12px; }
 /* a full-screen page: the title bar on top (with the close button), the content scrolls, the buttons stay at the bottom */
 html.phone dialog.modal.m-full {
-  width: 100vw; max-width: 100vw; height: var(--m-vvh, 100dvh); max-height: var(--m-vvh, 100dvh); margin: 0; inset: 0 auto auto 0;
+  width: calc(100vw / var(--a11y-zoom, 1)); max-width: calc(100vw / var(--a11y-zoom, 1)); height: calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1)); max-height: calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1)); margin: 0; inset: 0 auto auto 0;
   border-radius: 0; border: 0; animation: m-page-in var(--med) var(--ease-out);
 }
 html.phone dialog.modal.m-full::before { display: none; }
@@ -369,10 +369,10 @@ html.phone dialog.modal.m-full .m-body h2 {
 }
 html.phone dialog.modal.m-full .m-x { top: calc(6px + var(--safe-t)); right: 6px; background: transparent; }
 html.phone dialog.modal.m-full .m-foot { padding-bottom: calc(12px + var(--safe-b)); }
-html.phone dialog.modal.m-full textarea { min-height: 0; height: max(150px, calc(var(--m-vvh, 100dvh) - 480px)); resize: none; }
+html.phone dialog.modal.m-full textarea { min-height: 0; height: max(150px, calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1) - 480px)); resize: none; }
 html.phone.m-kbd dialog.modal.m-full .m-foot { padding-bottom: 10px; }
 @keyframes m-page-in { from { transform: translateY(24px); opacity: 0; } }
-html.phone.landscape dialog.modal.m-full { width: 100vw; }
+html.phone.landscape dialog.modal.m-full { width: calc(100vw / var(--a11y-zoom, 1)); }
 
 /* ---------------------------------------------------------------- Deck Lab: the analysis tabs stay on screen */
 html.phone .lab > .panel:not(.left) > .tabs {
@@ -422,7 +422,7 @@ html.phone.portrait .page-head .actions:has(> #import) > .btn { flex: 1 1 0; min
 html.phone.portrait.m-kbd .nav { display: none; }
 html.phone.portrait.m-kbd .main { padding-bottom: 0; }
 html.phone.portrait.m-kbd .toasts { bottom: 10px; }
-html.phone.m-kbd dialog.modal.m-full textarea { height: max(150px, calc(var(--m-vvh, 100dvh) - 230px)); }
+html.phone.m-kbd dialog.modal.m-full textarea { height: max(150px, calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1) - 230px)); }
 /* the server's state: a small chip in the app bar while it can't be reached (common/mobile.js serverWatch) */
 .m-offline-chip { display: none; }
 html.m-offline .m-appbar .m-offline-chip {
@@ -733,6 +733,7 @@ html.phone.m-kbd dialog.modal.m-full:has(textarea:focus) .m-content > textarea {
 html.phone.m-kbd dialog.modal.m-full .m-foot { flex-wrap: nowrap; gap: 8px; padding: 6px 12px; }
 html.phone.m-kbd dialog.modal.m-full .m-foot .btn { min-height: 44px; padding: 6px 10px; font-size: 14px; }
 html.phone.m-kbd dialog.modal.m-full .m-foot .btn:first-child:not([data-primary]) { display: none; }   /* Cancel: the X closes */
+html.phone.m-kbd dialog.modal.m-full .m-foot .btn { min-width: 0; white-space: normal; line-height: 1.15; }   /* 0.3.3: the names wrap instead of leaving the screen on the left (Report a bug: 320 px, or larger text) */
 
 /* ---------------------------------------------------------------- M09 / m16 / p5: folds (common/mobile.js dressFolds) */
 html.phone [data-m-fold]:not(.m-open) > :not(:first-child) { display: none !important; }
@@ -933,7 +934,7 @@ html.phone.landscape dialog.modal.m-full:has(textarea[name="text"]) .m-foot { pa
 /* ---------------------------------------------------------------- M4 / M5: on its side with the keyboard up, a dialog with a
    focused field keeps the field and puts its buttons in a column on the right (Rename, Import, Save, Save as) */
 html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) > form { flex-direction: row; }
-html.phone.landscape.m-kbd dialog.modal:not(.m-full):has(:is(input, textarea):focus) { max-height: calc(var(--m-vvh, 100dvh) - 4px); }
+html.phone.landscape.m-kbd dialog.modal:not(.m-full):has(:is(input, textarea):focus) { max-height: calc(var(--m-vvh, 100dvh) / var(--a11y-zoom, 1) - 4px); }
 html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) > form::before { display: none; }
 html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-x { display: none; }
 html.phone.landscape.m-kbd dialog.modal:has(:is(input, textarea):focus) .m-body { flex: 1 1 auto; min-width: 0; padding: 6px 12px; }

@@ -11,7 +11,7 @@
 }
 .tour-pos { position: absolute; left: 0; top: 0; }
 .tour-card {
-  position: relative; isolation: isolate; width: min(340px, calc(100vw - 32px)); box-sizing: border-box;
+  position: relative; isolation: isolate; width: min(340px, calc(100vw / var(--a11y-zoom-sm, 1) - 32px)); box-sizing: border-box;
   padding: 18px 20px 16px; border-radius: 16px; color: var(--ink);
   background: radial-gradient(120% 70% at 0% 0%, rgba(226, 195, 138, .07), transparent 55%), linear-gradient(180deg, #172039, #0f1528);
   box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .9), 0 2px 10px rgba(0, 0, 0, .4);
@@ -46,7 +46,7 @@
 .tour-foot .sp { flex: 1; }
 .tour-foot .btn { min-width: 0; }
 /* the start question (a dialog.modal from common/ui.js) */
-dialog.modal.tour-ask { width: min(460px, calc(100vw - 40px)); }
+dialog.modal.tour-ask { width: min(460px, calc(100vw / var(--a11y-zoom, 1) - 40px)); }
 dialog.modal.tour-ask .m-content .tour-sub { margin-top: 8px; font-size: 13px; }
 /* R10 text size: the card grows with the menus (its position is set on .tour-pos, which is not zoomed) */
 html[data-text-size] .tour-card { zoom: var(--a11y-zoom-sm); }
@@ -54,8 +54,8 @@ html.high-contrast .tour-card { background: #0b1020; }
 html.high-contrast .tour-dim .tour-shade { fill: rgba(0, 0, 0, 0.78); }
 @media (forced-colors: active) { .tour-card { border: 1px solid CanvasText; } .tour-ring { outline: 2px solid Highlight; } }
 /* R21 mscreens: a phone gets a card as wide as the screen (tour.js placeCardPhone puts it above or below the rings) */
-html.phone .tour-card { width: calc(100vw - 16px); padding: 14px 16px 12px; }
+html.phone .tour-card { width: calc(100vw / var(--a11y-zoom-sm, 1) - 16px); padding: 14px 16px 12px; }
 html.phone .tour-card h2 { font-size: 18px; }
 html.phone .tour-card p { font-size: 13.5px; }
 html.phone .tour-foot { margin-top: 12px; }
-html.phone.landscape .tour-card { width: min(560px, calc(100vw - 16px)); }
+html.phone.landscape .tour-card { width: min(560px, calc(100vw / var(--a11y-zoom-sm, 1) - 16px)); }

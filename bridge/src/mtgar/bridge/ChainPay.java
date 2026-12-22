@@ -702,6 +702,32 @@ final class ChainPay {
         return with;
     }
 
+    /** Could something you sacrifice for a cost make mana by it (Pitiless Plunderer, a creature that leaves a Treasure)? True on any doubt. */
+    private static boolean sacrificeMakesMana(Player p) {
+        for (Card c : p.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))
+            for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                if (c.getController() != p || !worksHere(c, t)) continue;
+                for (Card x : p.getCardsIn(ZoneType.Battlefield)) if (answers(t, p, x) && maybeMana(p, t)) return true;
+            }
+        return false;
+    }
+
+    /** Could paying this part make mana? A sacrifice: see above; exile, return, tap: a trigger of yours on that kind of move; anything else: true. */
+    private static boolean payingMakesMana(Player p, CostPart part) {
+        if (part instanceof CostSacrifice) return sacrificeMakesMana(p);
+        String n = part.getClass().getSimpleName();
+        boolean taps = n.equals("CostTapType");
+        if (!taps && !n.equals("CostReturn") && !n.equals("CostExile")) return true;
+        for (Card c : p.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))
+            for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                String mode = String.valueOf(t.getMode());
+                boolean moves = taps ? mode.startsWith("Tap") && t.getMode() != forge.game.trigger.TriggerType.TapsForMana
+                        : (mode.startsWith("ChangesZone") && !"Battlefield".equals(t.getParam("Destination"))) || mode.startsWith("Exile");
+                if (moves && c.getController() == p && worksHere(c, t) && maybeMana(p, t)) return true;
+            }
+        return false;
+    }
+
     /** The same board without one card's mana (an Offering's sacrifice can't pay for its own spell). */
     static Board without(Board board, Card gone) {
         Board b = new Board(board.player);
@@ -775,13 +801,20 @@ final class ChainPay {
                 String n = part.getClass().getSimpleName();
                 if (n.equals("CostTapType") || n.equals("CostUntapType") || n.equals("CostReturn") || n.equals("CostExile")
                         || n.equals("CostGainControl") || n.equals("CostExiledMoveToGrave") || (part instanceof CostSacrifice && !sacrificeSetAside)) {
-                    if (!noSource) return Result.UNKNOWN;
+                    // 0.3.3 (Village Rites with a creature and only a Forest untapped: five questions a turn): what isn't there with every
+                    // source counted, the ones to sacrifice, exile, return or tap too, isn't there without them. Never sure when paying
+                    // that can itself make mana (untapping a land) or a cheaper cost
+                    if (!noSource && (payingMakesMana(player, part) || StackCost.mayCostLess(sa, player))) return Result.UNKNOWN;
                     setAside = true;
                 }
             }
-            if (host != null && sa.isSpell() && (host.hasKeyword(Keyword.CONVOKE) || host.hasKeyword(Keyword.IMPROVISE)
-                    || host.hasKeyword(Keyword.DELVE))   // emerge is an option of its own (StackCost.emerge)
-                    && !(noSource && !canHelpPay(host, player))) exhaustive = false;   // more ways to pay than mana
+            // more ways to pay than mana (emerge is an option of its own: StackCost.emerge), 0.3.3: only with something there to
+            // convoke, improvise or delve with (delve: a source used for mana may go to the graveyard and be delved, Lotus Petal).
+            // What they can add is counted below
+            boolean delve = host != null && sa.isSpell() && host.hasKeyword(Keyword.DELVE);
+            boolean help = delve && !noSource || (host != null && sa.isSpell() && (delve || host.hasKeyword(Keyword.CONVOKE)
+                    || host.hasKeyword(Keyword.IMPROVISE)) && canHelpPay(host, player));
+            if (help && (host.hasKeyword(Keyword.ASSIST) || StackCost.mayCostLessBesides(sa, player))) exhaustive = false;
             StaticAbility may = sa.getMayPlay();
             boolean anyType = may != null && (may.hasParam("MayPlayIgnoreColor") || may.hasParam("MayPlayIgnoreType"));
             // the pips; {2/W} is either its colour or two generic: each combination is tried (at most 16)
@@ -841,11 +874,25 @@ final class ChainPay {
                 r = new Result(Verdict.NO, List.of());
                 limit = true;
             }
+            // 0.3.3 (Stoke the Flames with a Forest and two green creatures: no red anywhere): sure only when it can't be paid with
+            // every untapped creature (artifact) as one more mana of its colours either, on top of the mana it makes. Delve pays
+            // generic mana only: all of it, however full the graveyard is or gets (Murderous Cut without a black source)
+            if (help && !limit) {
+                Board more = without(board, null);
+                for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
+                    if (c.isTapped()) continue;
+                    boolean convokes = host.hasKeyword(Keyword.CONVOKE) && c.isCreature();
+                    if (convokes || (host.hasKeyword(Keyword.IMPROVISE) && c.isArtifact()))
+                        more.pool.add(new Unit(COLORLESS | (convokes ? c.getColor().getColor() : 0), false, null, null, null));
+                }
+                List<Req> rest = delve ? reqs.stream().filter(q -> !q.generic() || q.snow()).toList() : reqs;
+                if (search(more, sa, player, cards, rest, delve ? List.of() : or2).verdict() != Verdict.NO) return Result.UNKNOWN;
+            }
             // 0.3.3 (CA-10): Assist: another person may pay the generic part, as much as their mana allows
             if (host != null && sa.isSpell() && !host.isInZone(ZoneType.Stack) && host.hasKeyword(Keyword.ASSIST)) {
-                int help = StackCost.friendsMana(player);
+                int theirs = StackCost.friendsMana(player);
                 List<Req> less = new ArrayList<>(reqs);
-                for (int i = less.size() - 1; i >= 0 && help > 0; i--) if (less.get(i).generic() && !less.get(i).snow()) { less.remove(i); help--; }
+                for (int i = less.size() - 1; i >= 0 && theirs > 0; i--) if (less.get(i).generic() && !less.get(i).snow()) { less.remove(i); theirs--; }
                 if (less.size() < reqs.size() && (limit ? symbols(less) + symbols(or2) <= most(board, cards) : search(board, sa, player, cards, less, or2).verdict() != Verdict.NO)) return Result.UNKNOWN;
             }
             return r;

@@ -394,7 +394,7 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../ability/CountersProliferateAi.java` (0.3.3): the AI refused every "do something, then proliferate" (Tidus' card, Tezzeret's
   Gambit, Volt Charge): Forge rates a creature with a counter 1 and wants more than 30. As a follow-up it is no reason to say no any more,
   except when the spell's Phyrexian mana could leave the AI below 5 life; a spell that starts with it (Contentious Plan) needs one
-  gain. Abilities that only proliferate (Karn's Bastion, Contagion Engine), Ripples of Potential (phases out what got a counter), modes, and what gets a counter are as in Forge. Test: `LiveTests aiProliferate`.
+  thing the AI would choose (a rival's stunned Sol Ring isn't), or Forge's old rule: counters worth its mana cost. Abilities that only proliferate (Karn's Bastion, Contagion Engine), Ripples of Potential (phases out what got a counter), modes, and what gets a counter are as in Forge. Test: `LiveTests aiProliferate`.
 - `forge-core/.../util/Lang.java` (0.3.3, fb-0072: "Destroy all nonisremembered creatures" in the log): "not the ones the script noted down"
   (IsRemembered, IsImprinted, ChosenCard, ChosenCardStrict, TriggeredCard, TriggeredTarget) reads "other". Test: `LiveTests logOtherWords`.
 - `forge-ai/.../AiController.java` (`playsFoundInTime`, 0.3.3): when the time is up, the thread that waits for the plays gave up a moment

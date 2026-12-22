@@ -47,7 +47,7 @@ final class AutoPay {
      * the cost still owed), as a test under an AI controller (Forge's ensureAutoPayManaSources). Else the plan as given.
      */
     static List<Card> previewPlan(InputPayMana input, List<Card> plan) {
-        if (plan == null || plan.stream().noneMatch(Card::isTapped)) return plan;
+        if (plan == null || !planGone(input)) return plan;
         List<Card> out = new ArrayList<>(plan);
         try {
             Object mc = field(input, "manaCost"), sa = field(input, "saPaidFor"), pl = field(input, "player"), ef = field(input, "effect");
@@ -103,13 +103,13 @@ final class AutoPay {
         forge.game.mana.ManaCostBeingPaid owed = pay != null && field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid m ? m : null;
         forge.game.mana.ManaPool pool = pay != null && field(pay, "player") instanceof forge.game.player.Player pl ? pl.getManaPool() : null;
         JsonArray taps = new JsonArray();
-        Map<String, Integer> names = new LinkedHashMap<>();
+        Map<String, Integer> names = new LinkedHashMap<>(), hand = new LinkedHashMap<>();
         for (Card c : plan) {
             JsonObject j = new JsonObject();
             j.addProperty("id", c.getId());
             j.addProperty("name", c.getName());
             taps.add(j);
-            names.merge(c.getName(), 1, Integer::sum);
+            (c.isInZone(forge.game.zone.ZoneType.Hand) ? hand : names).merge(c.getName(), 1, Integer::sum);
         }
         extra.add("plannedTaps", taps);
         List<String> parts = new ArrayList<>();
@@ -139,7 +139,14 @@ final class AutoPay {
                 if (!takes.isEmpty() && (shortPlain || outletUsed(c, owed, pool)) && !outlets.contains(c.getName())) { outlets.add(c.getName()); gives.addAll(takes); }
             } catch (RuntimeException e) { /* only a hint */ }
         }
-        String text = "Auto-pay will tap: " + String.join(", ", parts);
+        String text = parts.isEmpty() ? "Auto-pay will " : "Auto-pay will tap: " + String.join(", ", parts);
+        // 0.3.3: Elvish or Simian Spirit Guide is exiled from your hand for its mana: said, and the table doesn't press Auto by itself
+        if (!hand.isEmpty()) {
+            List<String> gone = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : hand.entrySet()) gone.add(e.getValue() > 1 ? e.getKey() + " ×" + e.getValue() : e.getKey());
+            extra.addProperty("autoSacrifices", true);
+            text += (parts.isEmpty() ? "" : ", and ") + "exile " + String.join(" and ", gone) + " from your hand";
+        }
         if (!outlets.isEmpty()) {
             extra.addProperty("autoSacrifices", true);
             text += ", and " + String.join(" and ", gives) + " for " + String.join(" and ", outlets) + " without asking which: pay by hand to choose";

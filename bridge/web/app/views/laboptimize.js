@@ -81,7 +81,7 @@ const CSS = `
 .op-intro dt { color: var(--ink-dim); }
 .op-cards ul { columns: 3 220px; margin: 0; padding-left: 18px; }
 .op-needs ul { margin: 0; padding-left: 18px; } .op-needs li { margin: 2px 0; }
-.op-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-height: 62vh; overflow: auto; font-size: 13px; }
+.op-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-height: calc(62vh / var(--a11y-zoom, 1)); overflow: auto; font-size: 13px; }
 .op-diff ul { list-style: none; margin: 0; padding: 0; columns: 2 170px; }
 .op-diff li.out { color: #ff9a8f; text-decoration: line-through; } .op-diff li.in { color: #6fdca6; font-weight: 600; }
 .op-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; align-items: center; }

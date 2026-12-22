@@ -1392,7 +1392,6 @@ public final class HeadlessGui implements InvocationHandler {
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
                     } else {
                         AutoPay.describe(AutoPay.previewPlan(pay, forgePlan), me(), extra, pay);   // 0.3.1: not a stale plan
-                        if (field(pay, "saPaidFor") instanceof SpellAbility psa2) controller.restoreCostSacrifice(psa2);   // previewPlan's planning cleared it (G-13)
                     }
                     SmartPay.report(payment, used, forgePlan, extra);   // R26 mana: "Keeps open: ...", "holdWarning"
                 }

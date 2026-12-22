@@ -1790,7 +1790,7 @@ public final class AppServer {
         private boolean humanOut() {
             try {
                 Decider d = human == null ? null : Decider.forChannel(human);
-                if (d == null || d.player() == null) return false;
+                if (d == null || d.player() == null || d.inSubgame()) return false;
                 return d.hasConceded() || d.player().hasLost() || !stopped && human.takeConcede() != null;   // 0.3.3 (J-2): conceded, and the game hasn't read it yet
             } catch (RuntimeException e) {
                 return false;

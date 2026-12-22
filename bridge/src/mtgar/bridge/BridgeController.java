@@ -2010,7 +2010,7 @@ public class BridgeController extends PlayerControllerHuman {
                 for (Playable p : playable) {
                     SpellAbility sa = p.sa();
                     if (sa.isManaAbility() || !p.affordable()) continue;
-                    for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                    for (SpellAbility s : answerParts(sa)) {   // 0.3.3 (ST-20 B): a charm's modes too (Rakdos Charm)
                         boolean exilesYards = s.getApi() == forge.game.ability.ApiType.ChangeZoneAll && s.getParamOrDefault("Origin", "").contains("Graveyard")
                                 && s.getParamOrDefault("Destination", "").contains("Exile");
                         boolean hitsCard = false;
@@ -2024,13 +2024,14 @@ public class BridgeController extends PlayerControllerHuman {
                 if (sa.isManaAbility() || !p.affordable()) continue;
                 if (!mine && countersAtX(sa, top)) return nameOf(sa.getHostCard());
                 for (SpellAbility s : answerParts(sa)) {
+                    if (!mine && countersWithoutTarget(s, top)) return nameOf(sa.getHostCard());
                     // 0.3.3 (triggers audit, batch 1 #9: Strionic Resonator needed Hold): your OWN item on top counts only for
                     // something that copies / targets abilities you control (not a counterspell, which could target anything)
                     if (mine && !(s.getParamOrDefault("TargetType", "").matches(".*(Triggered|Activated).*")
                             && (s.getParamOrDefault("TargetType", "") + s.getParamOrDefault("ValidTgts", "")).contains("YouCtrl")))
                         continue;
                     if (!(s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
-                            && s.canTargetSpellAbility(top))) continue;
+                            && (s.canTargetSpellAbility(top) || targetsWithItself(sa, s, top)))) continue;
                     // 0.3.3 (hunt batch 1 #9: Deflecting Swat / Spellskite asked about every spell and trigger): a redirect
                     // answers only an item with chosen targets, and Spellskite only one that could target Spellskite
                     if (s.getApi() == forge.game.ability.ApiType.ChangeTargets && !redirectable(top, s.hasParam("DefinedMagnet") ? sa.getHostCard() : null)) continue;
@@ -2091,6 +2092,42 @@ public class BridgeController extends PlayerControllerHuman {
             sa.setXManaCostPaid(was);
         }
         return false;
+    }
+
+    /**
+     * 0.3.3 (ST-20 A: Spellstutter Sprite and two Islands against Llanowar Elves got no window): "counter target spell with mana
+     * value X or less, where X is the number of Faeries you control" as this enters: the card counts itself by then.
+     */
+    private boolean targetsWithItself(SpellAbility cast, SpellAbility s, SpellAbility top) {
+        Card c = cast.getHostCard();
+        if (!cast.isSpell() || !s.isTrigger() && !s.getRootAbility().isTrigger() || c == null || c.isInZone(ZoneType.Battlefield)) return false;
+        String x = s.getSVar("X");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Count\\$Valid ([^/$]*YouCtrl[^/$]*)").matcher(x);
+        if (!m.matches() || !CastWhy.X_TARGET.matcher(s.getParamOrDefault("ValidTgts", "")).find() || !c.isValid(m.group(1).split(","), player, c, s)) return false;
+        try {
+            s.setSVar("X", x + "/Plus.1");
+            return s.canTargetSpellAbility(top);
+        } finally {
+            s.removeSVar("X");
+            if (!x.equals(s.getSVar("X"))) s.setSVar("X", x);
+        }
+    }
+
+    /**
+     * 0.3.3 (ST-20 B: Whirlwind Denial and Summary Dismissal got no window): counters or exiles what is on the stack without a
+     * target, and the opponent's item on top is among it. (Cards that end the turn are left out on purpose.)
+     */
+    private boolean countersWithoutTarget(SpellAbility s, SpellAbility top) {
+        if (s.usesTargeting()) return false;
+        Card c = s.getHostCard();
+        forge.game.ability.ApiType api = s.getApi();
+        String which = null;
+        if (api == forge.game.ability.ApiType.Counter && s.getParamOrDefault("Defined", "").startsWith("ValidStack ")) which = s.getParam("Defined").substring("ValidStack ".length());
+        else if (api == forge.game.ability.ApiType.RepeatEach && s.hasParam("RepeatSpellAbilities") && s.getAdditionalAbility("RepeatSubAbility") != null
+                && s.getAdditionalAbility("RepeatSubAbility").getApi() == forge.game.ability.ApiType.Counter) which = s.getParam("RepeatSpellAbilities");
+        if (which != null) return top.isValid(which.split(","), player, c, s);
+        return api == forge.game.ability.ApiType.ChangeZoneAll && "Stack".equals(s.getParam("Origin")) && top.isSpell() && top.getHostCard() != null
+                && top.getHostCard().isValid(s.getParamOrDefault("ChangeType", "Card").split(","), player, c, s);
     }
 
     /** CastBack.payableAt with an AI controller in place (it never prompts): TRUE, FALSE, or null when it can't be told. */
@@ -2596,6 +2633,11 @@ public class BridgeController extends PlayerControllerHuman {
                     // sacrifice and the {1} (also when Forge's own test already says no and our check can't tell: two Treasures)
                     if ((affordable || chain == ChainPay.Verdict.UNKNOWN) && !xCost && sa.getPayCosts() != null && sa.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class)
                             && ChainPay.sacrificeEatsMana(board[0] == null ? (board[0] = ChainPay.board(player)) : board[0], sa, player) == ChainPay.Verdict.NO) {
+                        affordable = false;
+                        chain = ChainPay.Verdict.NO;
+                    }
+                    // 0.3.3 (ST-20 C1: Three Steps Ahead with one Island up): the spell itself could be paid, but none of its modes with it
+                    if ((affordable || chain == ChainPay.Verdict.UNKNOWN) && !xCost && CastQuestions.everyModeSurelyTooDear(sa, player, board)) {
                         affordable = false;
                         chain = ChainPay.Verdict.NO;
                     }

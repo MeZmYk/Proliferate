@@ -361,6 +361,10 @@ final class BigNumberTests {
         JsonObject r = sweep(passer(), 90, "20", "20", "Chandra, Flamecaller|Counters:LOYALTY=1200000000" + ROCKS);
         System.out.println("  Flamecaller: " + r);
         check(!r.has("timedOut") && r.get("ms").getAsLong() < 45_000, "the AI's decision ends: " + r);
+        // the time alone proves nothing: on 0.3.2 the AI's time limit ends the search too, and then it does nothing with Chandra
+        String after = r.get("after").getAsString();
+        check(after.contains("yours [Forest],"), "the AI uses Chandra, your three creatures die: " + after);
+        check(after.contains("Chandra, Flamecaller{\"Loyalty\":999999996}"), "for the 4 it takes, not more: " + after);
     }
 
     /** You, Ally (an AI, a billion life, Time Bomb) and Friend against Rival. What is left after Ally's turn: "bomb there, you 5000" or who won. */
@@ -488,6 +492,8 @@ final class BigNumberTests {
     }
 
     static void flamecallerSearch() throws Exception {
+        // A guard only: it passes on 0.3.2 too, where the AI's time limit ends the search. What the AI should do here isn't known yet, so the
+        // board is printed and not checked.
         // the strong AI (Play setup): its search is off otherwise. One 1/1 is too little for DamageAllAi, so the search looks for an X itself
         long t0 = System.currentTimeMillis();
         You you = passer();
@@ -499,6 +505,12 @@ final class BigNumberTests {
                 forge.game.GameType.Constructed, 0, 90, new Shortcuts.Options(false, false, 3, true));
         long ms = System.currentTimeMillis() - t0;
         System.out.println("  Flamecaller, the search: " + ms + " ms " + r);
+        for (String who : new String[] { "You", "Opponent" }) {
+            List<String> there = new ArrayList<>();
+            for (JsonElement e : player(you.end(), who).getAsJsonArray("battlefield"))
+                there.add(ScriptPolicy.str(e.getAsJsonObject(), "name") + (e.getAsJsonObject().has("counters") ? e.getAsJsonObject().get("counters") : ""));
+            System.out.println("    the search, afterwards, " + who + ": " + there);
+        }
         check(!r.has("timedOut") && ms < 45_000, "the AI's decision ends: " + ms + " ms " + r);
     }
 

@@ -32,6 +32,7 @@ import forge.game.spellability.SpellAbility;
  *   leaveCompanion  leaving at the very first question, before a card is dealt
  *   leaveRematch    nothing a friend said in the last game counts in the rematch, and one who is gone doesn't hold it up
  *   leaveMeanwhile  you concede, leave or stop the game while another person is asked: out at once, not at your own next question
+ *   subgameBack     Shahrazad: after the subgame, lost, won, drawn or conceded, you are asked in the main game again (SG-1)
  *   leaveBusy       the game is over but its thread stays busy: the result comes anyway
  *   concedeOnAiTurn you concede while an AI thinks (main phase, attack, end step), against one and three, and in the whole app
  *   concedeMidStackFour  ... with your own spell, or one aimed at you, on the stack; the others play on
@@ -1709,5 +1710,97 @@ final class LeaveTests {
     private static boolean stands(forge.game.Game g, RuntimeException e) {
         try { GoneSeat.run(g, () -> { throw e; }); } catch (RuntimeException x) { return false; }
         return true;
+    }
+
+    /**
+     * SG-1: Shahrazad's game inside the game. When it ended nobody asked you anything for turns, the seat still belonged to it. After it
+     * you are asked on your own turn in the main game, play a land, take it back, play it again, attack, and conceding ends the game.
+     */
+    static void subgameBack() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (String what : new String[] { "she runs out of cards in the subgame", "End turn pressed in the subgame", "you concede the subgame",
+                "The Countdown Is at One, a draw", "a subgame in the subgame", "two people", "two people, she concedes the subgame",
+                "four players, you concede the subgame", "your connection is gone in the subgame" }) {
+            String w = subgame(what);
+            if (w != null) { bad.add(w); System.out.println("      WRONG: " + w); }
+        }
+        LiveTests.check(bad.isEmpty(), String.join("\n    ", bad));
+    }
+
+    private static String subgame(String what) throws Exception {
+        boolean endTurn = what.startsWith("End turn"), quit = what.contains("you concede"), draw = what.contains("draw"), nested = what.startsWith("a subgame"),
+                people = what.startsWith("two people"), sheQuits = what.contains("she concedes"), four = what.startsWith("four"), gone = what.contains("gone");
+        String spell = draw ? "The Countdown Is at One" : "Shahrazad", mine = "Forest", cards = ";Forest;Forest;Forest;Forest";
+        if (draw) mine = "Mountain;Flame Rift";
+        if (nested) mine = "Plains;Shahrazad";
+        String lib = String.join(";", java.util.Collections.nCopies(draw || nested ? 12 : 20, mine));
+        Case c = new Case(what, four ? 4 : 2, "p0hand=" + spell + ";Swamp", "p0battlefield=" + (draw ? "Mountain;Mountain;Mountain;Mountain;Mountain" : "Plains;Plains") + ";Grizzly Bears",
+                "p1battlefield=Forest", "p0library=" + lib, "p1library=Forest;Forest;Forest;Forest;Forest" + cards + (nested ? cards : "") + (draw ? ";" + lib.replace("Flame Rift", "Mountain") : ""));
+        Channel[] seat = { null, null };
+        c.wrap = inner -> seat[0] = inner;
+        c.rivalWrap = inner -> seat[1] = inner;
+        List<Integer> depths = java.util.Collections.synchronizedList(new ArrayList<>());   // how deep in subgames each question was
+        List<String> back = new ArrayList<>();
+        int[] rivalBack = { 0 }, life = { 0, 0 };
+        boolean[] did = new boolean[6];   // the land, taken back, the land again, attacked, conceded the subgame; the rival conceded it
+        Function<Integer, Integer> deep = i -> {
+            int n = 0;
+            for (forge.game.Game g = Decider.forChannel(seat[i]).game(); g != null && g.getMaingame() != null; g = g.getMaingame()) n++;
+            return n;
+        };
+        java.util.function.BooleanSupplier main = () -> depths.contains(1) && deep.apply(0) == 0;
+        c.play = d -> {
+            int n = deep.apply(0);
+            depths.add(n);
+            if (n > 0) {
+                if (quit && !did[4] && BoardsQaTests.is(d, "priority")) { did[4] = true; return BoardsQaTests.concede(); }
+                JsonObject r = nested && n == 1 && !depths.contains(2) ? cast(d, "Cast Shahrazad") : draw ? cast(d, "Cast Flame Rift") : null;
+                if (r == null && (draw || nested)) r = cast(d, "Play ");
+                if (r == null && endTurn && BoardsQaTests.is(d, "priority")) {
+                    r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
+                    r.add("smartStops", BoardsQaTests.j("{'enabled':true,'endTurn':true}"));
+                }
+                return r;
+            }
+            if (!main.getAsBoolean()) return cast(d, "Cast " + spell);
+            if (back.isEmpty()) {
+                life[0] = BoardsQaTests.player(d.getAsJsonObject("state"), "You").get("life").getAsInt();
+                life[1] = BoardsQaTests.player(d.getAsJsonObject("state"), "Ashling").get("life").getAsInt();
+            }
+            back.add(ScriptPolicy.str(d, "kind") + " on turn " + BoardsQaTests.turn(d) + " of " + ScriptPolicy.str(d.getAsJsonObject("state"), "activePlayer"));
+            if (did[0] && !did[1] && d.has("undo") && d.getAsJsonObject("undo").get("can").getAsBoolean()) {
+                did[1] = true;
+                JsonObject r = new JsonObject();
+                r.addProperty("seq", d.get("seq").getAsInt());
+                r.addProperty("undo", true);
+                return r;
+            }
+            JsonObject r = cast(d, "Play Swamp");
+            if (r != null) { if (did[0]) did[2] = did[1]; did[0] = true; return r; }
+            if (BoardsQaTests.is(d, "attack") && BoardsQaTests.opt(d, "Grizzly Bears") >= 0 && did[0]) { did[3] = true; return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Grizzly Bears")); }
+            return null;
+        };
+        if (people) c.rival = d -> {
+            int n = deep.apply(1);
+            if (n > 0 && sheQuits && !did[5] && BoardsQaTests.is(d, "priority")) { did[5] = true; return BoardsQaTests.concede(); }
+            if (n == 0 && depths.contains(1)) rivalBack[0]++;
+            return null;
+        };
+        // two people: you stay until she has been asked in the main game too
+        c.leaveAt = d -> gone ? deep.apply(0) == 1 && BoardsQaTests.is(d, "priority") : main.getAsBoolean() && did[3] && BoardsQaTests.is(d, "priority") && (!people || rivalBack[0] > 0);
+        if (gone) { c.way = "gone"; Function<JsonObject, Boolean> at = c.leaveAt; c.leaveAt = d -> { boolean now = at.apply(d); if (now) depths.add(1); return now; }; }
+        c.maxTurns = 9;
+        c.run();
+        System.out.println("      how deep the questions were: " + depths + "; back in the main game: " + back + "; life You " + life[0] + ", Ashling " + life[1]
+                + (people ? "; she was asked " + rivalBack[0] + " times after it" : ""));
+        if (!depths.contains(1) || nested && !depths.contains(2)) return what + ": BOARD NOT REACHED, no subgame began (" + depths + ")";
+        String w = c.wrong();
+        if (gone) return w;
+        if (back.isEmpty()) return what + ": never asked again in the main game (result " + c.result + ")";
+        if (!back.get(0).endsWith("on turn 1 of You")) return what + ": first asked later than on your own turn: " + back;
+        if (!did[0] || !did[1] || !did[2] || !did[3]) return what + ": land, undo, land again, attack: " + java.util.Arrays.toString(did) + ", " + back;
+        int you = quit ? 15 : 30, she = quit || draw ? 30 : 15;   // half of 30 for who didn't win (The Countdown takes none)
+        if (!four && !people && !nested && (life[0] != you || life[1] != she)) return what + ": life after the subgame: You " + life[0] + ", Ashling " + life[1] + ", not " + you + " and " + she;
+        return w;
     }
 }

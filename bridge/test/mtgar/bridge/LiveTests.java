@@ -124,6 +124,7 @@ public class LiveTests {
         run("leaveMeanwhile", only, LeaveTests::leaveMeanwhile);
         run("concedeOnAiTurn", only, LeaveTests::concedeOnAiTurn);
         run("concedeMidStackFour", only, LeaveTests::concedeMidStackFour);
+        run("subgameBack", only, LeaveTests::subgameBack);   // 0.3.3 (SG-1)
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);
@@ -180,6 +181,9 @@ public class LiveTests {
         run("phyrexianLife", only, Reliability033Tests::phyrexianLife);   // 0.3.3: GitHub issue #3
         run("portAfterGame", only, Reliability033Tests::portAfterGame);   // 0.3.3: GitHub issue #1
         run("stopPassingNow", only, Reliability033Tests::stopPassingNow);   // 0.3.3: a way out of End turn
+        run("endTurnEndsAtYourTurn", only, StopPassingTests::endTurnEndsAtYourTurn);   // 0.3.3: the same in real games, also on 0.3.2
+        run("endTurnOffByHand", only, StopPassingTests::endTurnOffByHand);
+        run("resolveAllOffByHand", only, StopPassingTests::resolveAllOffByHand);
         run("endTurnMustAttack", only, MustAttackTests::endTurnMustAttack);
         run("concedeMustAttack", only, MustAttackTests::concedeMustAttack);
         run("dummyMustAttack", only, MustAttackTests::dummyMustAttack);
@@ -392,6 +396,10 @@ public class LiveTests {
         for (String[] t : TokenBatchTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> TokenBatchTests.run(t[0]));   // 0.3.3: many tokens at once (GitHub issue 6)
         for (String[] t : Reports4Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports4Tests.run(t[0]));   // 0.3.3: player reports fb-0078, fb-0079
         for (String[] t : OwnStealTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> OwnStealTests.run(t[0]));   // 0.3.3: Simic Manipulator with only your own creatures
+        for (String[] t : StopsSacrificeTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsSacrificeTests.run(t[0]));
+        for (String[] t : StopsSelfCountTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsSelfCountTests.run(t[0]));
+        for (String[] t : StopsSpreeTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsSpreeTests.run(t[0]));
+        for (String[] t : StopsUntargetedTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsUntargetedTests.run(t[0]));
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
         for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
         for (String[] t : HuntCombatTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntCombatTests.run(t[0]));

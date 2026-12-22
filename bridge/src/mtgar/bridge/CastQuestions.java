@@ -117,6 +117,47 @@ final class CastQuestions {
         }
     }
 
+    /**
+     * 0.3.3 (ST-20 C1: Three Steps Ahead with one Island up was asked about at every spell): a Spree or Tiered spell always costs
+     * one of its modes too. Is it certain that not even the cheapest can be paid?
+     */
+    static boolean everyModeSurelyTooDear(SpellAbility sa, Player p, ChainPay.Board[] board) {
+        List<? extends SpellAbility> modes = mustPayForAMode(sa);
+        for (SpellAbility m : modes) if (!modeSurelyTooDear(sa, m, List.of(), p, board)) return false;
+        return !modes.isEmpty();
+    }
+
+    /** The modes of a spell that must take at least one of them and pay for it; empty for every other spell. */
+    private static List<? extends SpellAbility> mustPayForAMode(SpellAbility sa) {
+        if (sa == null || !sa.isSpell() || sa.getApi() != forge.game.ability.ApiType.Charm || !hasPricedModes(sa.getHostCard())
+                || sa.hasParam("Optional") || "0".equals(sa.getParam("MinCharmNum"))) return List.of();
+        List<? extends SpellAbility> modes = sa.getAdditionalAbilityList("Choices");
+        return modes == null ? List.of() : modes;
+    }
+
+    /** What such a spell costs with each of its modes; empty for every other spell. */
+    static List<ManaCostBeingPaid> withEachMode(SpellAbility sa, Player p) {
+        List<ManaCostBeingPaid> out = new ArrayList<>();
+        for (SpellAbility m : mustPayForAMode(sa)) {
+            ManaCost own = modeMana(sa.getHostCard(), m, 0);
+            out.add(costWith(sa, own == null ? List.of() : List.of(own), p));
+        }
+        return out;
+    }
+
+    /**
+     * What the spell costs with these mana costs on top. They are added before the discounts and before "costs at least three",
+     * as Forge does: Three Steps Ahead's {U} alone has nothing Sapphire Medallion could make cheaper, {U} and {2} have.
+     */
+    private static ManaCostBeingPaid costWith(SpellAbility sa, List<ManaCost> extra, Player p) {
+        Cost all = sa.getPayCosts().copy();
+        for (ManaCost m : extra) all.add(new Cost(m, false), false, sa);
+        int x = sa.getXManaCostPaid() == null ? 0 : sa.getXManaCostPaid();
+        ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(all, sa, p, true, StackCost.xInMana(sa) ? x : 0, false);   // 0.3.3: "sacrifice X creatures" costs no mana
+        StackCost.adjust(c, sa, p);
+        return c;
+    }
+
     /** Is it certain that the spell plus these mana costs can't be paid? (both tests, no other way to pay) */
     static boolean surelyTooDear(SpellAbility sa, List<ManaCost> extra, Player p, ChainPay.Board[] board) {
         try {
@@ -126,9 +167,7 @@ final class CastQuestions {
             if (sa.isEmerge() || sa.isOffering() || StackCost.otherWaysOnStack(sa, p)) return false;
             boolean[] no = { false };
             p.runWithController(() -> {
-                int x = sa.getXManaCostPaid() == null ? 0 : sa.getXManaCostPaid();
-                ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, StackCost.xInMana(sa) ? x : 0, false);   // 0.3.3: "sacrifice X creatures" costs no mana
-                for (ManaCost m : extra) c.addManaCost(m);
+                ManaCostBeingPaid c = costWith(sa, extra, p);
                 if (c.isPaid() || ComputerUtilMana.canPayManaCost(new ManaCostBeingPaid(c), sa, p, false)) return;
                 if (board[0] == null) board[0] = ChainPay.board(p);
                 no[0] = ChainPay.check(board[0], sa, p, c).verdict() == ChainPay.Verdict.NO;

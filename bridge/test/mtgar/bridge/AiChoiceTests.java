@@ -741,6 +741,13 @@ final class AiChoiceTests {
         f.check(i.cast("Opponent", plan).isEmpty(), "Contentious Plan with nothing to proliferate stays in hand: " + i.cast("Opponent", plan));
         Seat r = board(2, 5, null, "p1hand=Ripples of Potential", "p1battlefield=" + many("Island", 2) + ";" + bears);
         f.check(r.cast("Opponent", "Ripples of Potential").isEmpty(), "Ripples of Potential doesn't phase out its own Bears for one counter: " + r.cast("Opponent", "Ripples of Potential"));
+        String ring = "p0battlefield=Island;Sol Ring|Counters:STUN=1";
+        Seat o = board(2, 5, null, "p1hand=Radstorm", "p1battlefield=" + many("Island", 4), ring);
+        f.check(o.cast("Opponent", "Radstorm").isEmpty() && countersOn(o, "You", "Sol Ring") == 1,
+                "Radstorm is kept when only your Sol Ring has a counter, a stun counter: " + countersOn(o, "You", "Sol Ring") + " (1), " + o.cast("Opponent", "Radstorm"));
+        Seat q = board(2, 5, null, "p1hand=Radstorm", "p1battlefield=" + many("Island", 4) + ";" + bears, ring);
+        f.check(!q.cast("Opponent", "Radstorm").isEmpty() /* its storm trigger is listed too */ && countersOn(q, "Grizzly Bears") == 2 && countersOn(q, "You", "Sol Ring") == 1,
+                "and cast for its own Bears: Bears " + countersOn(q, "Grizzly Bears") + " (2), your Sol Ring " + countersOn(q, "You", "Sol Ring") + " (1), " + q.cast("Opponent", "Radstorm"));
         Seat v = board(2, 3, null, "p1battlefield=Vraska, Betrayal's Sting|Counters:LOYALTY=6");
         f.check(library(v) == 10 && countersOn(v, "Vraska, Betrayal's Sting") == 7, "Vraska's 0: library " + library(v) + " (10), loyalty " + countersOn(v, "Vraska, Betrayal's Sting") + " (7)");
         Seat w = board(2, 3, null, "p1life=2", "p1battlefield=Vraska, Betrayal's Sting|Counters:LOYALTY=6");
@@ -759,9 +766,11 @@ final class AiChoiceTests {
     private static int library(Seat s) { return BoardsQaTests.player(s.seen, "Opponent").get("librarySize").getAsInt(); }
     private static int life(Seat s) { return s.life("Opponent"); }
 
-    /** All counters on the AI's first permanent with this name, or -1 when it isn't there. */
-    private static int countersOn(Seat s, String card) {
-        for (com.google.gson.JsonElement e : BoardsQaTests.player(s.seen, "Opponent").getAsJsonArray("battlefield")) {
+    private static int countersOn(Seat s, String card) { return countersOn(s, "Opponent", card); }
+
+    /** All counters on this player's first permanent with this name, or -1 when it isn't there. */
+    private static int countersOn(Seat s, String who, String card) {
+        for (com.google.gson.JsonElement e : BoardsQaTests.player(s.seen, who).getAsJsonArray("battlefield")) {
             JsonObject c = e.getAsJsonObject();
             if (!card.equals(c.get("name").getAsString())) continue;
             int n = 0;

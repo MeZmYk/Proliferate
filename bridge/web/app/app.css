@@ -657,7 +657,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; font-vari
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 dialog.modal {
-  border: 1px solid var(--line-strong); border-radius: 18px; padding: 0; width: min(520px, calc(100vw - 40px));
+  border: 1px solid var(--line-strong); border-radius: 18px; padding: 0; width: min(520px, calc(100vw / var(--a11y-zoom, 1) - 40px));   /* 0.3.3: larger text (common/a11y.css) enlarges the whole dialog, a width in vw or vh with it: shared out again, so it stays on the screen */
   background: linear-gradient(180deg, #172039, #0f1528); color: var(--ink); box-shadow: 0 40px 120px -20px rgba(0,0,0,.9);
 }
 dialog.modal[open] { animation: modal-in var(--med) var(--ease-out); }
@@ -666,7 +666,7 @@ dialog.modal .m-body { padding: 24px 26px 8px; }
 dialog.modal .m-body h2 { margin-bottom: 10px; }
 dialog.modal .m-body p { color: var(--ink-dim); }
 dialog.modal .m-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 16px 26px 22px; }   /* 2026-12-18 final QA (P-3): three long buttons wrap instead of leaving the dialog */
-dialog.modal.wide { width: min(760px, calc(100vw - 40px)); }
+dialog.modal.wide { width: min(760px, calc(100vw / var(--a11y-zoom, 1) - 40px)); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 /* ---------------------------------------------------------------- responsiveness */

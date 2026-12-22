@@ -10,6 +10,7 @@ import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.player.GameLossReason;
 import forge.game.player.Player;
+import forge.game.player.PlayerPredicates;
 import forge.game.spellability.Spell;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -101,15 +102,25 @@ public class CountersProliferateAi extends SpellAbilityAi {
         // if value is half mana cost, rating is 50, etc.
         int rating = manaCost == 0 ? value : Math.min(100, value / manaCost * 100);
         // Proliferate: a spell is spent once, so any gain is worth it. Abilities keep Forge's rule above (value of at least the mana
-        // cost), or they would take the mana every turn, and so do spells with X, which nobody sizes here
+        // cost), or they would take the mana every turn, and so do spells with X, which nobody sizes here. The value counts a rival's
+        // stunned Sol Ring too, which is never chosen below: there has to be something the AI would choose
         if (value > 0 && sa instanceof Spell && !sa.costHasManaX()
-                && sa.findSubAbilityByType(ApiType.Phases) == null) { // Ripples of Potential phases out what got a counter
+                && sa.findSubAbilityByType(ApiType.Phases) == null // Ripples of Potential phases out what got a counter
+                && choosesSomething(ai, sa)) {
             rating = 100;
         }
         if (value > 0) {
             return new AiAbilityDecision(rating, AiPlayDecision.WillPlay);
         }
         return new AiAbilityDecision(rating, AiPlayDecision.CantPlayAi);
+    }
+
+    /** Proliferate: asks the choice itself, with the same options as CountersProliferateEffect. */
+    private boolean choosesSomething(final Player ai, final SpellAbility sa) {
+        final List<GameEntity> options = Lists.newArrayList();
+        options.addAll(ai.getGame().getPlayers().filter(PlayerPredicates.hasCounters()));
+        options.addAll(CardLists.filter(ai.getGame().getCardsIn(ZoneType.Battlefield), CardPredicates.hasCounters()));
+        return chooseSingleEntity(ai, sa, options, true, null, null) != null;
     }
 
     @Override
