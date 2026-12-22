@@ -599,7 +599,7 @@ export function createDialogs(ctx) {
       verb, card, src, cost, free, ifNot,
       title: verb === 'put' ? `Put ${name} onto the battlefield?` : `${V} ${name}?`,
       // 0.3.3 (hunt batch 2 #20): the same offer again after Cancel says so
-      prompt: (o.again ? 'You took it back. ' : '') + (src && src.name ? `${src.name}: ` : '') + (verb === 'put' ? 'you may put this card onto the battlefield.' : `you may ${verb} this card${free ? ' without paying its mana cost' : ''}.`),
+      prompt: (o.again ? 'It isn’t cast yet. ' : '') + (src && src.name ? `${src.name}: ` : '') + (verb === 'put' ? 'you may put this card onto the battlefield.' : `you may ${verb} this card${free ? ' without paying its mana cost' : ''}.`),
       yesLabel: verb === 'put' ? 'Put it onto the battlefield' : V, noLabel: verb === 'put' ? "Don't" : `Don't ${verb}`,
     };
   }
