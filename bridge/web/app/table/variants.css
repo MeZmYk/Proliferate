@@ -23,7 +23,7 @@
 .tw-vcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .tw-vcard .tw-card { width: 62px; cursor: zoom-in; }
 /* the plane: a wide card (planes are printed sideways) */
-.tw-vcard.tw-vplane { --pw: 150px; }
+.tw-vcard.tw-vplane { --pw: clamp(150px, 12vw, 240px); }   /* 0.3.3 (hunt): it stayed 150 px on a big screen */
 .tw-vcollapsed .tw-vcard.tw-vplane { --pw: 96px; }
 .tw-vcard.tw-vplane .tw-card { width: var(--pw); aspect-ratio: 7 / 5; height: auto; }
 /* card images of planes come upright (portrait, the card turned on its side): turn them back to landscape */

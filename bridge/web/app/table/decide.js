@@ -558,6 +558,7 @@ export function createDecider(ctx) {
     const srcs = new Set(items.map(srcOf));
     const texts = new Set(items.map(text));
     if (texts.size === 1) return `Ordered ${items.length} identical triggers for you`;
+    if (d.lifeOrder !== 'lethal' && sameButForACard(items, items.map(text), srcs)) return `Ordered ${items.length} triggers of ${items[0].card.name} for you (they differ only in what set them off)`;
     // 0.3.3 (hunt batch 2 #23: at 1 life Phyrexian Arena was put ahead of Fountain of Renewal, and you died): the server says
     // when a loss among them could kill you before the rest resolves: then it is your call. Gain and loss merely mixed
     // (Arena and Fountain at 40 life) is ordered for you, the gain first (gainLifeFirst)
@@ -574,6 +575,21 @@ export function createDecider(ctx) {
     if (pumps.length === 1 && selfPump(pumps[0])) return `Ordered ${items.length} triggers for you (order can't matter)`;
     if (items.every(o => harmless(text(o)))) return `Ordered ${items.length} life/draw triggers for you (order can't matter)`;
     return null;
+  }
+
+  /**
+   * 0.3.3 (hunt): five Kazuul triggers that differ only in the attacker's name asked for an order. True when every item comes
+   * from the same permanent, the texts are the same but for ONE card name in the same place, and nothing in them is chosen.
+   */
+  function sameButForACard(items, texts, srcs) {
+    if (srcs.size !== 1 || !items.every(o => o.card && o.card.id != null) || new Set(items.map(o => cleanForge(o.effect || '').toLowerCase())).size > 1) return false;
+    if (texts.some(t => /\b(target\w*|choose\w*|may|copy|copies|divide\w*)\b/.test(t))) return false;
+    const names = new Set();
+    for (const p of ctx.state?.players || []) for (const z of ['battlefield', 'graveyard', 'exile', 'command']) for (const c of p[z] || []) if (c?.name) names.add(c.name.toLowerCase());
+    // each text without one known name (the source's own name does not count): one rest must be shared by all of them
+    const own = items[0].card.name.toLowerCase(), rests = t => new Set([...names].filter(n => n !== own && t.includes(n)).map(n => t.split(n).join('\u0001')));
+    const all = texts.map(rests);
+    return [...all[0]].some(r => all.every(x => x.has(r)));
   }
 
   /**
@@ -1839,8 +1855,12 @@ export function createDecider(ctx) {
     return null;
   }
   const defenderEl = (d, o) => o.defenderId != null ? cardEl(o.defenderId) : (playerEl(o.defender) || defenderCard(d, o.defender));
+  let lastAtkClick = { id: null, at: 0 };
   function toggleAttacker(cardId, ev) {
     const d = ctx.decision;
+    // 0.3.3 (hunt): a double-click put the creature in the attack and took it out again: the second click on the same one is ignored
+    const again = lastAtkClick.id === cardId && performance.now() - lastAtkClick.at < 400;
+    lastAtkClick = { id: cardId, at: performance.now() };
     const members = [cardId, ...ctx.pileMembers(cardId)];
     const candidates = members.filter(id => d.options.some(o => o.card.id === id));
     if (!candidates.length) {
@@ -1883,7 +1903,7 @@ export function createDecider(ctx) {
       const o = pick(id);
       if (isMinus(ev)) { atk.delete(id); return render(); }
       if (cur != null && d.options.find(x => x.id === cur).defender !== defender && o.defender === defender) atk.set(id, o.id);   // retarget
-      else if (cur != null) atk.delete(id);
+      else if (cur != null) { if (again) return; atk.delete(id); }
       else { atk.set(id, o.id); say(id, o); }
     }
     render();
@@ -2219,6 +2239,8 @@ export function createDecider(ctx) {
     const rest = m[3].replace(/\s+/g, ' ').trim();
     return `Pay ${joinGeneric(m[2].trim())} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
   }
+  /** Paying for an ability of something already in play (or the planar die): there is no card to take back. */
+  const isAbilityPay = d => d.source?.name === 'Planar Dice' || (d.source?.id != null && (ctx.state?.players || []).some(p => (p.battlefield || []).some(c => c.id === d.source.id)));
   const payAskKey = d => [d.unless ? 1 : 0, d.payFor || '', d.unlessCard || '', d.source?.id ?? d.source?.name ?? ''].join('|');
   function renderPay(d) {
     // soak B6 (0.2.4 audit): a source whose mana can't pay anything still owed ("useless") doesn't glow; a click says why
@@ -2276,7 +2298,7 @@ export function createDecider(ctx) {
     const cantWhy = noCancelText(d.reason || 'not enough mana').replace(/\.\s*$/, '');
     // R30 (m10): on a phone the payment says what the spell is aimed at ("Pay {R} for Shock -> Brannoc")
     const aimed = ctx.phone?.active && lastAim && lastAim.src != null && d.source?.id === lastAim.src ? lastAim.names.filter(n => n && n !== '(none)') : [];
-    setPrompt(cant ? "Can't pay this" : 'Pay the cost', payText(d) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant ? ` — ${cantWhy}.${optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ' Cancel takes the card back.' : ''}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant ? 'tw-bad-prompt' : '');
+    setPrompt(cant ? "Can't pay this" : 'Pay the cost', payText(d) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant ? ` — ${cantWhy}.${optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ` Cancel takes ${isAbilityPay(d) ? 'it' : 'the card'} back.` : ''}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant ? 'tw-bad-prompt' : '');
     if (payText(d) !== String(d.prompt || '')) els.prompt.title = d.prompt;   // R17 mana: Forge's whole prompt
     for (const o of d.options.filter(o => !o.card && o !== auto && o !== cancel && !o.useless)) dyn(esc(shortLabel(o.label)), () => choose(o.id));   // soak B6: no pool button that pays nothing
     if (cant && cancel) {
@@ -2378,12 +2400,12 @@ export function createDecider(ctx) {
       const all = PHASES.map(p => p[0]).filter(k => !['UNTAP', 'CLEANUP'].includes(k));
       ctx.send({ type: 'settings', smartStops: pending.stopNext ? Object.assign({}, ctx.settings.stops, { theirStops: all, stopOnEveryOpponentSpell: true }) : Object.assign({}, ctx.settings.stops) });
       showHold();
-      ctx.toast(pending.stopNext ? 'The game stops at your next chance to act' : 'Hold off: the game goes on to your usual stops');
+      if (!pending.stopNext) ctx.toast('Hold off: the game goes on to your usual stops');
       return;
     }
     pending.hold = !pending.hold;
     showHold();
-    ctx.toast(pending.hold ? 'Hold on: after your next play, pass or attack the game stops once, at your next chance to act' : 'Hold off');
+    if (!pending.hold) ctx.toast('Hold off');   // 0.3.3 (hunt): turning it on is said by the banner; a notice said it twice
   }
   /** Hold armed: the button stays lit and a small banner says so until it is used or switched off (QA #28). */
   function showHold() {

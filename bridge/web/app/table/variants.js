@@ -29,10 +29,10 @@ export function createVariants(ctx, root) {
   (root.querySelector('.tw-mid') || root).append(bar);
   let lastSig = '', collapsed = false;
   // a decision can arrive without a new state: follow whether the die may be rolled now (cheap check, twice a second)
-  let dieWas = false;
+  let dieWas = '';
   const poll = setInterval(() => {
     if (!root.isConnected) { clearInterval(poll); return; }
-    const now = !!dieOption();
+    const od = dieOption(), now = od ? (od.affordable === false ? 'no' : 'yes') : '';
     if (now !== dieWas) { dieWas = now; if (ctx.state && ctx.state.variant) render(ctx.state); }
   }, 500);
 
@@ -48,12 +48,15 @@ export function createVariants(ctx, root) {
   function roll() {
     const o = dieOption();
     if (!o) { ctx.toast('You can roll the planar die in your main phase, with an empty stack, when the game asks you to play.'); return; }
+    if (o.affordable === false) return;
     ctx.pickOption(o.id, o.card ? o.card.id : undefined);
   }
 
   function cardBox(c, cls) {
     const wrap = el('div', 'tw-vcard ' + (cls || ''));
-    wrap.append(ctx.cards.copy(c));   // hover preview + click for details, like any card
+    const e = ctx.cards.copy(c);   // hover preview, like any card
+    e.addEventListener('click', ev => { if (ctx.phone?.active) return; ev.stopPropagation(); ctx.inspect?.openPin(c); });   // 0.3.3 (hunt): only a right-click opened its details
+    wrap.append(e);
     return wrap;
   }
 
@@ -113,8 +116,9 @@ export function createVariants(ctx, root) {
     if (!collapsed) {
       const cost = v.dieCost || 0;
       const btn = el('button', 'tw-vdie', `${DIE_SVG}<span>Roll planar die</span><em>${cost ? `{${cost}}` : 'free'}</em>`);
-      btn.disabled = !die;
-      btn.title = die ? `Roll the planar die (costs {${cost}}: the number of times you rolled this turn). Chaos = the plane's chaos ability; Planeswalk = move to the next plane.`
+      const poor = !!die && die.affordable === false;   // 0.3.3 (hunt): it could be pressed without the mana for it
+      btn.disabled = !die || poor;
+      btn.title = poor ? `Needs {${cost}}: you don't have the mana.` : die ? `Roll the planar die (costs {${cost}}: the number of times you rolled this turn). Chaos = the plane's chaos ability; Planeswalk = move to the next plane.`
         : v.canRollNow ? 'Roll in your main phase with an empty stack, when it is your move.' : 'You can roll on your own turn.';
       btn.onclick = ev => { ev.stopPropagation(); roll(); };
       sec.append(btn);

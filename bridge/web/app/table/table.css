@@ -589,6 +589,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-pip { --pc: var(--m-c); display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .82em; line-height: 1; background: var(--pc); color: #111; box-shadow: 0 1px 1px rgba(0, 0, 0, .5); flex: none; }
 .tw-pip-W { --pc: var(--m-w); } .tw-pip-U { --pc: var(--m-u); color: #fff; } .tw-pip-B { --pc: var(--m-b); color: #fff; } .tw-pip-R { --pc: var(--m-r); color: #fff; } .tw-pip-G { --pc: var(--m-g); color: #fff; } .tw-pip-C, .tw-pip-N { --pc: var(--m-c); } .tw-pip-H { --pc: linear-gradient(135deg, var(--m-w), var(--m-r)); background: var(--pc); } .tw-pip-T { --pc: var(--t-ink); }
 .tw-pool .tw-pip { font-size: 13px; }
+.tw-poolx { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* 0.3.3 (hunt): a question open while the game is paused says so in its own heading (no extra line) */
+.tw-table.tw-paused .tw-actions .tw-prompt:not(.tw-idle) .tw-why::before { content: 'Paused \00b7  '; }
 .tw-pip-pop { animation: tw-pop var(--t-med) var(--t-ease); }
 .tw-inline { vertical-align: -.15em; }
 

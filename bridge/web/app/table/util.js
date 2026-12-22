@@ -233,6 +233,9 @@ const COUNT_LEAD = '(?:Select|Choose|Return|Sacrifice|Discard|Exile|Tap|Untap|Re
 const ADJ = '(?:(?:other|another|target|tapped|untapped|nontoken|token|attacking|blocking|legendary|basic|nonland|creature|artifact|enchantment|land|permanent|planeswalker|instant|sorcery|time) )*';
 function countWords(s) {
   return s
+    // The Wise Mothman, Harold and Bob: "Select up to 1 another creature to sacrifice", "up to 3 another creatures"
+    .replace(/\bup to 1 another ([^.,;:\n]*[^.,;:\s])/gi, 'another $1, or none')
+    .replace(/\b((?:up to )?(?:[2-9]|\d\d+)) another /gi, '$1 other ')
     // The Dining Car: "Select 1 a creature with the least toughness"
     .replace(new RegExp(`\\b(${COUNT_LEAD}) 1 (an?) `, 'gi'), '$1 $2 ')
     // web-slinging: "Return 1 tapped creature cards to Hand" is a creature on the battlefield
@@ -274,7 +277,8 @@ export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   // "Soul Warden (12) : you gain 1 life" loses the space before its colon ("Soul Warden: you gain 1 life")
   .replace(/^([^\n]{0,59}[^\s.!?:;,(—-])[ \t]*(?:\r?\n[ \t]*){2,}(?=\S)/, '$1: ')
   .replace(/(\S)[ \t]+:(?=\s)/g, '$1:')
-  .replace(/\s{2,}/g, ' ').trim();
+  .replace(/\s{2,}/g, ' ').trim()
+  .replace(/(\S)\s+[-\u2013\u2014]$/, '$1');   // 0.3.3 (hunt): "All Shall Smolder in My Wake -" once its tag is gone
 
 /**
  * 0.3.3: a question put in the player's words as it arrives (its option ids and everything the answer needs stay as sent):

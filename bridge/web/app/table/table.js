@@ -733,7 +733,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show message` : `${icon('eye')} View board`;
     };
-    setTimeout(() => over.querySelector('.tw-over-new')?.focus(), 30);
+    focusOver();   // 0.3.3: as on the result screen: an Esc or Space still meant for the game doesn't leave it unseen
   }
   function showReplaced(text) {
     replaced = true;
@@ -3051,7 +3051,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const psig = pool.join('');
     if (poolEl._sig !== psig) {
       poolEl._sig = psig;
-      poolEl.innerHTML = pool.length ? pool.map(k => `<i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>`).join('') : '<span class="tw-dim">No floating mana</span>';
+      const pip = k => `<i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>`;
+      // 0.3.3 (hunt): fourteen red ran out of the panel: from five of a colour (or a dozen in all) one symbol and its count
+      poolEl.innerHTML = pool.length ? Object.entries(p.manaPool).filter(([, v]) => v > 0).map(([k, v]) => v >= 5 || (v > 1 && pool.length > 12) ? `<span class="tw-poolx" title="${v} floating">${pip(k)}<b>\u00d7${v}</b></span>` : pip(k).repeat(v)).join('') : '<span class="tw-dim">No floating mana</span>';
     }
     renderCommandZone(box.querySelector('.tw-me-cmd'), p);
   }
@@ -4074,7 +4076,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     box.append(t);
     setTimeout(() => t.classList.add('tw-out'), ms);
     setTimeout(() => t.remove(), ms + 400);
-    while (box.children.length > 4) box.firstChild.remove();
+    // 0.3.3 (hunt): two at most over your creatures; a red or yellow one is never dropped for a plain one
+    const live = [...box.children].filter(x => !x.classList.contains('tw-out'));
+    while (live.length > 2) { const i = Math.max(0, live.findIndex(x => !/\b(?:bad|warn|tw-notice)\b/.test(x.className))); live.splice(i, 1)[0].remove(); }
   }
   /** R2-6: after a click on a control (checkbox, select, button) the keyboard belongs to the table again. */
   function refocus() {
@@ -4184,6 +4188,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     $('.tw-turn-av').textContent = ''; $('.tw-turn-av').classList.remove('tw-me-av');
     $('.tw-b-concede').disabled = true;
     const over = $('.tw-over');
+    { const aw = $('.tw-away'); aw.hidden = true; clearTimeout(aw._t); }   // 0.3.3 (hunt): it lay over the finished game (View board)
     over.classList.remove('tw-peek');            // a second game over at the same table shows its card again (QA #8)
     const won = m.winner === ctx.me || (Array.isArray(m.winners) && m.winners.includes(ctx.me));   // R10 formats: a team wins together
     if (Array.isArray(m.winners) && m.winners.length > 1 && !won) m = { ...m, winner: 'Team ' + m.winners.join(' & ') };   // "Team Brannoc & Corvina wins"
@@ -4207,7 +4212,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (m.state) recap.record(m.state);   // R10: the final life totals end the chart
     over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
       <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
-      <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} wins`}</h2>
+      <h2>${m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} ${(m.winners || []).length > 1 ? 'win' : 'wins'}`}</h2>
       <p class="tw-dim">${m.draw ? esc(drawText(m)) : won ? (Array.isArray(m.winners) && m.winners.length > 1 ? `Your team wins: ${m.winners.map(n => n === ctx.me ? 'you' : esc(n)).join(' and ')}.` : m.wonBy ? `You won the game with ${esc(m.wonBy)}.` : 'You are the last one standing.') : `${m.wonBy ? `${esc(m.winner)} won the game with ${esc(m.wonBy)}. ` : ''}Better luck next game.`}</p><!-- R15 live-modes: a team win is not "the last one standing" -->
       <div class="tw-over-stats">
         <div title="${myTurns != null ? `Turns of the game; ${myTurns} of them were yours` : 'Turns of the game'}"><b>${m.turns ?? ctx.state?.turn ?? '?'}</b><span>Turns${myTurns != null && seatStats.length <= 1 ? ` · ${myTurns} yours` : ''}</span></div><!-- R17 mana: "8 yours" only when the "Turns taken" line below doesn't say it -->
@@ -4475,6 +4480,18 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const mid = $('.tw-mid'), lift = mid ? Math.max(0, Math.round(mid.getBoundingClientRect().bottom - acts.getBoundingClientRect().top + 6)) + 'px' : '0px';
         if (root.style.getPropertyValue('--dock-lift') !== lift) root.style.setProperty('--dock-lift', lift);
       } else if (grown) { root.classList.remove('tw-dock-grow'); root.style.removeProperty('--dock-row'); }
+      // 0.3.3 (hunt): in a small window the grown dock lay over your planeswalker: it steps aside while the dock is up, when
+      // there is room between it and your creatures
+      const pw = $('.tw-myfield [data-row="pw"]'), first = pw?.firstElementChild;
+      if (pw) {
+        const now = parseFloat(pw.style.translate) || 0, a = acts.getBoundingClientRect(), p = first && first.getBoundingClientRect(), q = pw.lastElementChild?.getBoundingClientRect();
+        const lastCre = $('.tw-myfield [data-row="cre"]')?.lastElementChild?.getBoundingClientRect();
+        let dx = 0;
+        if (want > base + 1 && p && p.bottom > a.top + 4 && q.right - now > a.left) dx = Math.round(q.right - now - a.left + 8);
+        if (dx && p.left - now - dx < (lastCre ? lastCre.right + 8 : 8)) dx = 0;
+        const t = dx ? -dx + 'px' : '';
+        if (pw.style.translate !== t) pw.style.translate = t;
+      }
     };
     const go = () => { if (!raf) raf = requestAnimationFrame(fitDock); };
     const mo = new MutationObserver(go);
