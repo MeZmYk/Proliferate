@@ -70,6 +70,7 @@ final class InstallTests {
         m.put("storeLogPath", InstallTests::storeLogPath);
         m.put("settingsNoticeOnlyOnFailedWrite", InstallTests::settingsNoticeOnlyOnFailedWrite);
         m.put("macBrowserNative", InstallTests::macBrowserNative);
+        m.put("updateSpaceReported", InstallTests::updateSpaceReported);
         m.put("clickGoesBackToTheGame", InstallTests::clickGoesBackToTheGame);
         return m;
     }
@@ -472,6 +473,30 @@ final class InstallTests {
             if (plat == null) System.clearProperty("proliferate.updatePlatform"); else System.setProperty("proliferate.updatePlatform", plat);
             ProliferateMain.deleteTree(app);
         }
+    }
+
+    /** The free space the page asks for before the download; nothing at all when it is not known. */
+    static void updateSpaceReported() throws Exception {
+        long mb = 1L << 20, zip = 119 * mb;
+        check(said(900 * mb, 900 * mb, true, zip).equals(900 * mb + "/-"), "one drive: free only, the page knows the rest");
+        for (long[] x : new long[][] {{0, 900 * mb}, {900 * mb, 0}, {0, 0}}) for (boolean same : new boolean[] {true, false})
+            check(said(x[0], x[1], same, zip).equals("-/-"), "an unreadable drive: nothing is said");
+        check(said(300 * mb, 9000 * mb, false, zip).startsWith(300 * mb + "/"), "two drives: the full install drive");
+        String c = said(9000 * mb, 400 * mb, false, zip);
+        check(c.equals(400 * mb + "/" + 288 * mb), "400 MB left on C: is enough for the download there: " + c);
+        check(said(9000 * mb, 400 * mb, false, 0).equals(400 * mb + "/-"), "size not known yet: the smaller one");
+        Path dir = Files.createTempDirectory("prolif-space");
+        JsonObject o = new JsonObject();
+        AppUpdate.space(o, dir, dir.resolve("not/made/yet"), zip);
+        long real = dir.toFile().getUsableSpace();
+        check(Math.abs(o.get("freeBytes").getAsLong() - real) < 500 * mb && !o.has("needBytes"), "the real drive: " + o + " " + real);
+        ProliferateMain.deleteTree(dir);
+    }
+
+    private static String said(long root, long updates, boolean same, long zip) {
+        JsonObject o = new JsonObject();
+        AppUpdate.space(o, root, updates, same, zip);
+        return (o.has("freeBytes") ? o.get("freeBytes").getAsString() : "-") + "/" + (o.has("needBytes") ? o.get("needBytes").getAsString() : "-");
     }
 
     /** The daily check while an update waits: only a newer, signed version replaces it. */
