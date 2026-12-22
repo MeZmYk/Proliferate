@@ -147,7 +147,7 @@ final class WatchMode {
         if (game == null || game.isGameOver()) return;
         if (leaving) { end(game); return; }
         if (dirty && !paused) dirty = false;   // the next state carries the new settings anyway
-        if (!paused) return;
+        if (!paused || game.getAction().isEnteringTogether()) return;   // tokens entering together: when all are there
         if (GamePause.aiDeciding(game)) return;   // R19 pause: never inside an AI's timed decision (it would eat its thinking time)
         d.flushPending();
         long t0 = System.currentTimeMillis();
@@ -280,7 +280,7 @@ final class WatchMode {
                 int power = 0;
                 for (CardView cv : en.getValue()) {
                     names.add(cv.getName());
-                    try { power += Math.max(0, cv.getCurrentState().getPower()); } catch (RuntimeException ex) { /* unknown */ }
+                    try { power = forge.util.BigNum.add(power, Math.max(0, cv.getCurrentState().getPower())); } catch (RuntimeException ex) { /* unknown */ }
                 }
                 parts.add(en.getKey() + " with " + (names.size() > 3 ? names.size() + " creatures" : String.join(", ", names)));
                 Integer life = null;
@@ -378,6 +378,22 @@ final class WatchMode {
         return parts.isEmpty() ? null : String.join("; ", parts);
     }
 
+    private static boolean fetchLand(SpellAbility s) {
+        SpellAbility root = s.getRootAbility();
+        if (s.getHostCard() == null || !s.getHostCard().isLand() || root.getPayCosts() == null) return false;
+        for (forge.game.cost.CostPart p : root.getPayCosts().getCostParts()) if (p instanceof forge.game.cost.CostSacrifice && p.payCostFromSource()) return true;
+        return false;
+    }
+
+    /** Does a later part of this ability let someone play the cards (an effect with a MayPlay static ability)? */
+    private static boolean mayPlayAfter(SpellAbility s) {
+        for (SpellAbility n = s.getSubAbility(); n != null; n = n.getSubAbility()) {
+            if (!n.hasParam("StaticAbilities")) continue;
+            for (String st : n.getParam("StaticAbilities").split(",")) if (n.getSVar(st.trim()).contains("MayPlay$ True")) return true;
+        }
+        return false;
+    }
+
     private static String whyOne(SpellAbility s) {
         if (s.getApi() == null) return null;
         String api = s.getApi().name();
@@ -387,6 +403,8 @@ final class WatchMode {
         switch (api) {
             case "ChangeZone", "ChangeZoneAll": {
                 if (origin.contains("Library")) {
+                    // 0.3.3 (F-26): a land that sacrifices itself for another one (Evolving Wilds) is no ramp
+                    if (type.contains("Land") && fetchLand(s)) return "Fetches a land";
                     if (type.contains("Land") && dest.contains("Battlefield")) return "Ramp: puts a land onto the battlefield";
                     if (type.contains("Land")) return "Fetches a land";
                     if (dest.contains("Hand")) return "Tutor: searches the library for a card";
@@ -414,7 +432,12 @@ final class WatchMode {
             case "DealDamage": return "Deals damage";
             case "DamageAll": return "Damages everything at once";
             case "Draw": return "Card draw";
-            case "Dig", "DigUntil": return "Digs for cards";
+            case "Dig", "DigUntil": {
+                // 0.3.3 (F-26): Prosper, Light Up the Stage: exiled to be played, not dug for
+                if (("" + s.getParam("DestinationZone") + s.getParam("FoundDestination")).contains("Exile") && mayPlayAfter(s))
+                    return "1".equals(s.getParam("DigNum")) ? "Exiles a card it may play" : "Exiles cards it may play";
+                return "Digs for cards";
+            }
             case "Scry": return "Scry: sets up its next draws";
             case "Surveil": return "Surveil: sets up its next draws";
             case "Counter": return "Counters a spell";

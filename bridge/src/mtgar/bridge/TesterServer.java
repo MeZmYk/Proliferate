@@ -73,7 +73,7 @@ public final class TesterServer {
         } else if (t.app != null && Boolean.parseBoolean(opt.getOrDefault("quiet", "false"))) {
             t.app.value.setRecords(null);   // a --quiet test server never touches the real records (unless --records is given)
         }
-        CardSync.applyPending(java.nio.file.Path.of("").toAbsolutePath(), System.out::println);   // a staged card update goes in before Forge opens the zips
+        AppUpdate.cardsAtStart(java.nio.file.Path.of("").toAbsolutePath(), System.out::println);   // a staged card update goes in before Forge opens the zips
         boolean appMode = t.app != null;
         Thread loader = new Thread(() -> loadForge(appMode), "forge-loader");   // load cards while the page opens
         loader.start();
@@ -652,17 +652,21 @@ public final class TesterServer {
             out.addProperty("error", "no such deck file: " + name);
             return out;
         }
+        String no = Notices.notADeck(f);
+        if (no != null) {
+            out.addProperty("error", name + ": " + no);
+            return out;
+        }
         if (name.toLowerCase().endsWith(".dck")) {
             DeckImport.Result r = DeckImport.read(f, true);
-            out.addProperty("text", r.parsed() == null ? "" : DeckImport.toText(r.parsed()));
+            if (r.parsed() == null) {
+                out.addProperty("error", name + ": " + DeckImport.notADeck(r));
+                return out;
+            }
+            out.addProperty("text", DeckImport.toText(r.parsed()));
         } else {
             // 0.3.3 (deck audit): a list saved by Notepad as ANSI or UTF-16 imported fine but Open / Share / Play failed with
             // "Server error 500: MalformedInputException": read it as DeckImport does (BOM-aware, UTF-8 else Windows-1252)
-            String no = Notices.notADeck(f);
-            if (no != null) {
-                out.addProperty("error", name + ": " + no);
-                return out;
-            }
             out.addProperty("text", DeckImport.readText(f.toPath()));
         }
         out.addProperty("name", name.replaceFirst("\\.[^.]+$", ""));
@@ -679,6 +683,11 @@ public final class TesterServer {
         JsonArray problems = new JsonArray();
         r.problems().forEach(problems::add);
         out.add("problems", problems);
+        if (!r.notes().isEmpty()) {   // 0.3.3 (checklist A-154, A-163): cards read as outside the deck, or as a heading; never stops a game
+            JsonArray notes = new JsonArray();
+            r.notes().forEach(notes::add);
+            out.add("notes", notes);
+        }
         out.addProperty("legality", r.legality());
         forge.deck.Deck d = r.parsed();
         out.addProperty("cards", d.getAllCardsInASinglePool().countAll());
@@ -708,10 +717,11 @@ public final class TesterServer {
         }
         // 2026-12-18 QA F1: every problem of the deck at once ("legality" keeps Forge's first one, for older callers)
         try {
-            out.add("issues", issues(fmt, d, r.problems(), houseRules, r.legality()));
+            out.add("issues", issues(fmt, d, r.problems(), houseRules, r.legality(), meantCompanions(r.lines())));
         } catch (RuntimeException e) {
             out.add("issues", new JsonArray());   // Forge still loading
         }
+        companion(out, fmt, d, r.lines());
         if (fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker")) {
             String problem = d.getMain().countAll() > 0 ? Formats.legality(fmt, d, houseRules) : null;
             out.addProperty("legality", problem);
@@ -746,7 +756,7 @@ public final class TesterServer {
      * plays as a casual game. Commander is checked rule by rule; the other formats keep their one Forge / Formats answer
      * (still shown in "formatNote"). Unrecognized names are reported per line, not here.
      */
-    static JsonArray issues(String fmt, forge.deck.Deck d, List<String> problems, boolean houseRules, String legality) {
+    static JsonArray issues(String fmt, forge.deck.Deck d, List<String> problems, boolean houseRules, String legality, java.util.Set<String> companions) {
         JsonArray out = new JsonArray();
         boolean cmdFormat = fmt.equals("commander") || fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker");
         if (!cmdFormat || d == null) {
@@ -777,9 +787,11 @@ public final class TesterServer {
             int mask = 0;
             for (forge.item.PaperCard c : cmds) mask |= c.getRules().getColorIdentity().getColor();
             List<String> off = new java.util.ArrayList<>();
-            for (Map.Entry<forge.item.PaperCard, Integer> e : d.getMain()) {
-                int ci = e.getKey().getRules().getColorIdentity().getColor();
-                if ((ci & ~mask) != 0 && !off.contains(e.getKey().getName())) off.add(e.getKey().getName());
+            List<forge.item.PaperCard> own = new java.util.ArrayList<>(d.getMain().toFlatList());
+            if (d.has(forge.deck.DeckSection.Sideboard)) for (forge.item.PaperCard pc : d.get(forge.deck.DeckSection.Sideboard).toFlatList()) if (companions.contains(pc.getName())) own.add(pc);   // CO-7
+            for (forge.item.PaperCard pc : own) {
+                int ci = pc.getRules().getColorIdentity().getColor();
+                if ((ci & ~mask) != 0 && !off.contains(pc.getName())) off.add(pc.getName());
             }
             if (!off.isEmpty()) out.add(issue("identity", (off.size() == 1 ? "Outside the commander's colour identity: " : off.size() + " cards outside the commander's colour identity: ")
                     + String.join(", ", off) + ".", off, false));
@@ -803,6 +815,42 @@ public final class TesterServer {
         // anything else Forge objects to (e.g. a companion or sideboard rule) that the checks above do not name
         if (out.isEmpty() && legality != null && !legality.contains("banned list")) out.add(issue("legality", legality.replace("\n", ", "), List.of(), false));
         return out;
+    }
+
+    /**
+     * 0.3.3 (CO-7: a companion whose rule the deck breaks was left out of the game without a word): kind "companion" for a card
+     * under a Companion heading. A card with companion that is only in the sideboard may be there for another reason: a note.
+     */
+    private static void companion(JsonObject out, String fmt, forge.deck.Deck d, JsonArray lines) {
+        if (!List.of("commander", "brawl", "brawl100", "oathbreaker", "constructed").contains(fmt) || d.getMain().countAll() == 0) return;
+        java.util.Set<String> meant = meantCompanions(lines);
+        for (CompanionCheck.Problem p : CompanionCheck.problems(d)) {
+            if (!fmt.equals("commander")) p = companionIn(fmt, p, d);
+            if (p == null) continue;
+            if (meant.contains(p.companion())) { out.getAsJsonArray("issues").add(issue("companion", p.text() + " The game starts without it.", p.cards(), false)); continue; }
+            if (!out.has("notes")) out.add("notes", new JsonArray());
+            out.getAsJsonArray("notes").add("In the sideboard: " + p.text());
+        }
+    }
+
+    /** CompanionCheck answers for Commander. In the other formats the game doesn't ban Lutri, and Yorion needs 60 + 20 cards where a deck has 60. Null = it fits. */
+    private static CompanionCheck.Problem companionIn(String fmt, CompanionCheck.Problem p, forge.deck.Deck d) {
+        String c = p.companion(), start = c + " can't be your companion: ";
+        if (c.equals("Yorion, Sky Nomad") && !fmt.startsWith("brawl")) return d.getMain().countAll() + d.getCommanders().size() >= 80 ? null : new CompanionCheck.Problem(c, start + "it needs a deck of at least 80 cards.", p.cards());
+        if (!c.equals("Lutri, the Spellchaser")) return p;
+        java.util.Set<String> names = new java.util.HashSet<>();
+        List<forge.item.PaperCard> deck = new java.util.ArrayList<>(d.getCommanders());
+        deck.addAll(d.getMain().toFlatList());
+        for (forge.item.PaperCard pc : deck)
+            if (!pc.getRules().getType().isLand() && !names.add(pc.getName())) return new CompanionCheck.Problem(c, start + pc.getName() + " doesn't fit its rule.", List.of(c, pc.getName()));
+        return null;
+    }
+
+    /** The cards under a Companion heading. */
+    private static java.util.Set<String> meantCompanions(JsonArray lines) {
+        java.util.Set<String> meant = new java.util.HashSet<>();
+        for (JsonElement e : lines) if (e.getAsJsonObject().has("companion")) meant.add(e.getAsJsonObject().get("name").getAsString());
+        return meant;
     }
 
     private static JsonObject issue(String kind, String text, List<String> cards, boolean blocks) {
@@ -892,12 +940,14 @@ public final class TesterServer {
         JsonObject out = new JsonObject();
         File root = results;
         if (id != null && !id.isBlank()) {
-            if (!id.matches("[A-Za-z0-9_.-]{1,160}") || id.startsWith(".")) { out.addProperty("error", "no such run"); return out; }
-            File f = new File(new File(root, id), "summary.json");
+            File dir = new File(root, id), f = new File(dir, "summary.json");
             try {
+                // 0.3.3 (E-9): a folder directly in results, whatever it is called (a renamed one, "Copy of ...", was "no such run")
+                if (id.startsWith(".") || id.matches("(?s).*[/\\\\:].*") || !root.getCanonicalFile().equals(dir.getCanonicalFile().getParentFile())) throw new IOException("not a run");
                 JsonObject s = com.google.gson.JsonParser.parseString(Files.readString(f.toPath())).getAsJsonObject();
                 s.addProperty("id", id);
-                unfinished(s, new File(root, id));
+                unfinished(s, dir);
+                report(s, dir);
                 return s;
             } catch (Exception e) {
                 out.addProperty("error", "no such run");
@@ -910,6 +960,7 @@ public final class TesterServer {
             java.util.Arrays.sort(dirs, (a, b) -> b.getName().compareTo(a.getName()));   // folder names start with the time
             for (File d : dirs) {
                 if (runs.size() >= 60) break;
+                if (runningTest(d)) continue;   // 0.3.3: still being played: it joins the list when it ends
                 File f = new File(d, "summary.json");
                 if (!f.isFile()) continue;
                 try {
@@ -918,12 +969,13 @@ public final class TesterServer {
                     if (src != null && !src.equals("test") && !src.equals("tournament")) continue;   // the Real curve's and Optimize's quick games
                     JsonObject r = new JsonObject();
                     r.addProperty("id", d.getName());
-                    r.addProperty("when", s.has("finishedAt") ? s.get("finishedAt").getAsString()
+                    r.addProperty("when", s.has("finishedAt") ? s.get("finishedAt").getAsString() : s.has("savedAt") ? s.get("savedAt").getAsString()
                             : java.time.Instant.ofEpochMilli(f.lastModified()).toString());
                     for (String k : List.of("games", "players", "format", "yourDeck", "yourWinRate", "houseRules", "champion", "rounds", "status",
                             "partial", "gamesPlanned", "gamesFailed", "errors", "error"))
                         if (s.has(k)) r.add(k, s.get(k));
                     unfinished(r, d);
+                    report(r, d);
                     if ("tournament".equals(src)) {   // 0.3.2: an AI tournament: its standings (points) instead of seats
                         r.addProperty("kind", "tournament");
                         if (s.has("decks") && s.get("decks").isJsonPrimitive()) r.add("decks", s.get("decks"));
@@ -948,10 +1000,28 @@ public final class TesterServer {
         return out;
     }
 
-    /** 0.3.3: a tournament saved as "running" is only running if it is this app's own: otherwise the app or the PC went down
-     *  during it, and Past runs says "unfinished" (the file itself is not touched). */
+    /** 0.3.3 (E-9): the run's full report, "/results/<folder>/report.html", only when the file is there: Past runs could not open it. */
+    private static void report(JsonObject run, File dir) {
+        run.remove("report");
+        if (!new File(dir, "report.html").isFile()) return;
+        try {
+            run.addProperty("report", new java.net.URI(null, null, "/results/" + dir.getName() + "/report.html", null).toASCIIString());
+        } catch (java.net.URISyntaxException e) {
+            // no address for it: no link
+        }
+    }
+
+    /** This folder holds the games so far of the test that is running now (DeckTester.saveSoFar). */
+    private boolean runningTest(File dir) {
+        DeckTester.Progress p = progress;
+        String now = p.savedDir;
+        return now != null && active(p) && new File(now).equals(dir.getAbsoluteFile());
+    }
+
+    /** 0.3.3: a tournament or test saved as "running" is only running if it is this app's own: otherwise the app or the PC went
+     *  down during it, and Past runs says "unfinished" (the file itself is not touched). */
     private void unfinished(JsonObject run, File dir) {
-        if (!run.has("status") || !"running".equals(run.get("status").getAsString())) return;
+        if (!run.has("status") || !"running".equals(run.get("status").getAsString()) || runningTest(dir)) return;
         Tournament t = tournament;
         String now = t == null ? null : t.resultsDir;
         if (now == null || !tournamentActive() || !new File(now).equals(dir.getAbsoluteFile())) run.addProperty("status", "unfinished");

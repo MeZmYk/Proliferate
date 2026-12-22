@@ -320,6 +320,13 @@ installCardPreview();
     }).finally(() => { open = false; });
   });
 })();
+// 0.3.3 (lost data): the browser's storage is full or blocked (common/store.js): said, at most every five minutes
+let saidFull = 0;
+window.addEventListener('not-stored', e => {
+  if (!/^stackwise\.(labDraft|lobby|recent)$/.test(e.detail) || Date.now() - saidFull < 300000) return;
+  saidFull = Date.now();
+  toast('The browser\'s storage is full, so lists you haven\'t saved are only kept until you close this window or Proliferate restarts. Save your deck to keep it.', 'bad', 15000);
+});
 window.addEventListener('hashchange', route);
 document.getElementById('skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 window.addEventListener('storage', e => { if (e.key === 'app.settings') applyAppSettings(); });
@@ -387,10 +394,11 @@ lateModule('./common/mobile.js', m => m.initMobile());   // R21 mscreens: phone 
  */
 window.proliferateBack = () => {
   const esc = target => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
-  const dlg = document.querySelector('dialog[open]');
+  // 0.3.3 (lost data): what Esc does, to the dialog on top: "cancel" first, so Import asks before a pasted list is thrown
+  // away (it was closed at once), and a second Back answers that question. A key something else used (a card preview) stops there
+  const dlg = [...document.querySelectorAll('dialog[open]')].pop();
   if (dlg) {
-    esc(dlg);
-    if (dlg.open) dlg.close();
+    if (esc(dlg) && dlg.open && dlg.dispatchEvent(new Event('cancel', { cancelable: true })) && dlg.open) dlg.close();
     return true;
   }
   const sheet = document.querySelector('.more-sheet.open, .m-sheet.open');

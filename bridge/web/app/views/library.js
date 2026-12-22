@@ -1,10 +1,10 @@
 // Proliferate: Deck Library. Your deck files, new deck, import by pasting, open in the Deck Lab. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks } from '../common/api.js';
-import { saveDraft } from '../common/store.js';
+import { saveDraft, loadDraft, keepList, dropKept, newLine } from '../common/store.js';
 import { esc, icon, toast, deckTitle, isDeckFile, dialog, confirmDialog, errorNotice } from '../common/ui.js';   // R14 final: + confirmDialog
 import { saveDeckFlow, deckMeta, fillDeckMeta, cleanDeckName } from '../common/decksave.js';   // R15 screens-firstrun: + cleanDeckName
 import { deckTile, newDeckTile, keepTiles, tileBracket, tileRecord, ensureExtras } from '../common/decktile.js';   // 0.3.2: + sort keys
-import { openInLab, confirmReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
+import { openInLab, mayReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
 
@@ -29,11 +29,13 @@ export async function render(view, params) {
   const $ = s => view.querySelector(s);
 
   $('#new').onclick = async () => {
-    if (!await confirmReplaceDraft()) return;   // 2026-12-18 QA F19: unsaved Deck Lab work is not thrown away without asking
+    if (!await mayReplaceDraft()) return;   // 2026-12-18 QA F19: unsaved Deck Lab work is not thrown away without asking
     saveDraft({ name: 'New deck', text: '', format: 'commander', commanders: [] }); location.hash = '#/lab';
   };
   $('#import').onclick = () => importFlow();
-  if (params.new) setTimeout(() => importFlow(takeShared()), 50);   // R21 mscreens: + a list shared from another app (common/mobile.js)
+  const box = takeShared('app.importBox');   // 0.3.3 (lost data): the page was loaded again with a list in the Import box
+  if (box && box.kept) dropKept(box.kept);
+  if (params.new || box) setTimeout(() => importFlow(box || takeShared()), 50);   // R21 mscreens: + a list shared from another app (common/mobile.js)
   // QA #35: never print the folder's full path (it contains the Windows user name); offer to open it instead
   $('#openFolder').onclick = async () => {
     try {
@@ -125,10 +127,10 @@ export async function render(view, params) {
 }
 
 /** R21 mscreens: a list handed over by the phone app (Android share sheet / "open with"), see proliferateImportText in common/mobile.js. */
-function takeShared() {
+function takeShared(key = 'app.sharedImport') {
   try {
-    const v = JSON.parse(sessionStorage.getItem('app.sharedImport') || 'null');
-    sessionStorage.removeItem('app.sharedImport');
+    const v = JSON.parse(sessionStorage.getItem(key) || 'null');
+    sessionStorage.removeItem(key);
     return v && typeof v.text === 'string' ? v : null;
   } catch { return null; }
 }
@@ -137,6 +139,20 @@ function takeShared() {
 // 2026-12-18 final QA (w10): the list box is capped (34% of the window's height; the dialog is zoomed by the text size, and
 // so is vh: hence / zoom) so the three buttons stay in a 720 / 768 px tall window at 130% text size
 async function importFlow(pre = null) {
+  // 0.3.3 (lost data): the window loads itself again when the server is back (shell.js): the list in the box comes back too
+  let dlg = null;
+  const val = n => dlg.querySelector(`[name=${n}]`).value;
+  // ... and when the window was closed, it is in Recent decks at the next start (capture: before prefsync.js sends the last changes)
+  const kept = 'import-' + newLine();
+  const keep = () => {
+    if (!dlg || !val('text').trim()) return;
+    keepList({ text: val('text'), format: val('format') }, kept);
+    try { sessionStorage.setItem('app.importBox', JSON.stringify({ text: val('text'), name: val('name'), format: val('format'), kept })); } catch { /* blocked */ }
+  };
+  window.addEventListener('pagehide', keep, true);
+  try { await importSteps(pre, d => { dlg = d; }); } finally { window.removeEventListener('pagehide', keep, true); }
+}
+async function importSteps(pre, opened) {
   const r = await dialog({
     title: 'Import a deck list',
     wide: true,
@@ -149,7 +165,7 @@ async function importFlow(pre = null) {
       <div class="m-only m-file-row"><label class="btn sm">${icon('import', 'sm')} Open a deck file…<input type="file" name="file" accept=".txt,.dck,.dec,text/plain" hidden></label><span class="small dim">or paste the list above</span></div>`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Save to library', value: 'save' }, { label: 'Open in Deck Lab', value: 'lab', kind: 'primary' }],
     // R14 final: Esc used to close the dialog and throw a pasted list away: with a list in the box, ask first
-    onOpen: d => { mobileImport(d, pre);
+    onOpen: d => { opened(d); mobileImport(d, pre);
       const askDiscard = async e => {
         if (!d.querySelector('[name=text]').value.trim()) return;
         e.preventDefault();
@@ -164,12 +180,7 @@ async function importFlow(pre = null) {
   if (!r || !r.value) return;
   const chosen = r.dialog.querySelector('[name=format]').value;
   if (!r.dialog.querySelector('[name=text]').value.trim()) { toast('Nothing pasted.', 'bad'); return; }   // 0.3.3 (hunt): before the question about the Lab's draft
-  if (!await confirmReplaceDraft()) {   // 2026-12-18 QA F19: the import replaces the Deck Lab's draft
-    // 0.3.3 (deck audit): Cancel there threw the pasted list away (the import dialog was already closed): open it again
-    const dd = r.dialog;
-    return importFlow({ text: dd.querySelector('[name=text]').value, name: dd.querySelector('[name=name]').value, format: chosen });
-  }
-  const d = r.dialog;
+  const d = r.dialog, at = location.hash;
   const typed = d.querySelector('[name=name]').value.trim();
   const format = chosen;
   // 2026-12-18 final QA (minor 2): the Format chosen here opens the Deck Lab in it for this visit (the Lab opens on
@@ -182,9 +193,20 @@ async function importFlow(pre = null) {
   const shared = (text.match(/^\s*\/\/\s*Proliferate deck:\s*(.+?)\s*$/m) || [])[1];
   const named = arenaName(text);   // 2026-12-18 QA F6: an Arena export's "About / Name ..." names the deck
   const name = typed || (shared && cleanDeckName(shared)) || (named && cleanDeckName(named)) || await autoName(text, format);
+  // 0.3.3 (lost data): the answers above can take seconds, and a list typed in the Deck Lab meanwhile was replaced. Asked after
+  // them; on another screen by then, the pasted list goes to Recent decks and nothing is opened
+  const aside = () => { if (keepList({ text, format })) toast('Your pasted list is in Recent decks, on Home. It is not saved yet.', '', 7000); };
+  if (location.hash !== at) { aside(); return; }
+  if (!await mayReplaceDraft()) {   // 2026-12-18 QA F19: the import replaces the Deck Lab's draft
+    // 0.3.3 (deck audit): Cancel there threw the pasted list away (the import dialog was already closed): open it again
+    opened(null);   // 0.3.3 (hunt): this window is done; its list came back after a restart although the new one had been emptied
+    return importFlow({ text, name: d.querySelector('[name=name]').value, format });
+  }
   if (r.value === 'save') {
+    const before = JSON.stringify(loadDraft());
     const file = await saveDeckFlow(text, name, null, { askName: false });   // R14 final: the name was typed above
-    if (file) { saveDraft({ name: deckTitle(file), file, text, format, commanders: [] }); location.hash = labHash; return; }
+    if (location.hash !== at || JSON.stringify(loadDraft()) !== before) { if (!file) aside(); return; }
+    if (file) { saveDraft({ name: deckTitle(file), file, base: text, text, format, commanders: [] }); location.hash = labHash; return; }
     // R14 shell: not saved (cancelled or refused): never lose the pasted list; it opens in the Deck Lab unsaved
     saveDraft({ name, text, format, commanders: [] });
     toast('Not saved yet: your list is open in the Deck Lab. Save it from there.');

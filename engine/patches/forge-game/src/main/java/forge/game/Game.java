@@ -1382,7 +1382,7 @@ public class Game {
                 if (e.getKey().isValid(validPlayer.split(","), sourceController, source, ctb)) {
                     for (Pair<Card, Integer> p : e.getValue()) {
                         if (p.getKey().isValid(validCard.split(","), sourceController, source, ctb)) {
-                            result += p.getValue();
+                            result = forge.util.BigNum.add(result, p.getValue());
                         }
                     }
                 }
@@ -1404,7 +1404,7 @@ public class Game {
             for (List<Pair<Card, Integer>> l : countersAddedThisTurn.row(type).values()) {
                 for (Pair<Card, Integer> p : l) {
                     if (p.getKey().equalsWithGameTimestamp(card)) {
-                        result += p.getValue();
+                        result = forge.util.BigNum.add(result, p.getValue());
                     }
                 }
             }
@@ -1428,7 +1428,7 @@ public class Game {
         int result = 0;
         for (Pair<GameEntity, Integer> p : countersRemovedThisTurn.get(cType)) {
             if (p.getKey().isValid(valid.split(","), sourceController, source, ctb)) {
-                result += p.getValue();
+                result = forge.util.BigNum.add(result, p.getValue());
             }
         }
         return result;

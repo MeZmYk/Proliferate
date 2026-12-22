@@ -12,6 +12,9 @@ export default async ({ eq, page, root, here }) => {
   eq('counters', ['P1P1', 'LOYALTY', 'M1M1', 'P1P0', 'Charge'].map(counterName), ['+1/+1', 'Loyalty', '-1/-1', '+1/+0', 'Charge']);
   // every creature type in Forge's own list, one and two of it ("Foxs" is how the engine writes the plural)
   const list = path.join(process.env.FORGE_DIR || path.join(root, 'engine/forge'), 'forge-gui/res/lists/TypeLists.txt');
+  // the same notes in a line on the stack (D-39, D-73, D-223)
+  const { cleanStackText } = await page('table/util.js');
+  for (const [t, want] of [['Goad that creature. ([Bob])', 'Goad that creature. (Bob)'], ['Return it. ([Soul Warden (71)])', 'Return it. (Soul Warden)'], ['Put it back. Parent Targeted:[Bear (12)]', 'Put it back.'], ['Each opponent sacrifices a creature. [Added once: The Eldest Reborn]', 'Each opponent sacrifices a creature.']]) eq('stack: ' + t, cleanStackText(t), want);
   if (!fs.existsSync(list)) { console.log('words        (creature types skipped: no engine/forge here; FORGE_DIR can name one)'); return; }
   let sec = '';
   for (const l of fs.readFileSync(list, 'utf8').split(/\r?\n/)) {

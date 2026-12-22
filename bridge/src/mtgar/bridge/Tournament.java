@@ -290,6 +290,7 @@ final class Tournament {
         c.quiet = true;
         c.houseRules = cfg.base.houseRules;
         c.source = "tournament-pod";
+        c.replayFailed = true;   // 0.3.3 (checklist B-107): a failed game left the whole pod one result short
         c.inline.putAll(cfg.base.inline);
         DeckTester.Progress p = new DeckTester.Progress();
         running.add(p);
@@ -313,6 +314,7 @@ final class Tournament {
             running.remove(p);
         }
         count(pod, s, p.error, log, counted);
+        if (p.replayed > 0) synchronized (this) { log.addProperty("replayed", p.replayed); }   // 0.3.3: games that failed once and then counted
         // 0.3.3: every finished pod is on disk before the next one starts
         if (s != null && s.has("seats")) keep(podsDir.getParentFile(), "running");
     }

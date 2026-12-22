@@ -30,7 +30,21 @@ final class MechanicsQaTests {
          * numbers and question counts are then the same in any test order. null = answer it like any other question.
          */
         Boolean tossYouStart = null;
+        /** Every yes/no question with these words gets No, whatever is asked before it; saidNo = how often. */
+        String noTo = null;
+        int saidNo = 0;
         Recorder(List<JsonObject> intents) { super(intents); }
+        @Override
+        protected JsonObject decide(JsonObject msg) {
+            if (noTo != null && "confirm".equals(ScriptPolicy.str(msg, "kind")) && ScriptPolicy.str(msg, "prompt").contains(noTo)) {
+                for (com.google.gson.JsonElement o : msg.getAsJsonArray("options")) {
+                    if (!ScriptPolicy.str(o.getAsJsonObject(), "label").equals("No")) continue;
+                    saidNo++;
+                    return choose(msg, List.of(o.getAsJsonObject().get("id").getAsInt()));
+                }
+            }
+            return super.decide(msg);
+        }
         @Override
         public synchronized JsonObject onMessage(JsonObject msg) {
             if (tossYouStart != null && "decision".equals(ScriptPolicy.str(msg, "type")) && ScriptPolicy.str(msg, "prompt").contains("won the coin toss")) {
@@ -285,7 +299,11 @@ final class MechanicsQaTests {
         JsonObject rot = qs(you, "select", "Discard 2 cards").get(0);
         check(rot.get("min").getAsInt() == 2 && rot.get("max").getAsInt() == 2, "Mind Rot: discard exactly two, chosen by You");
         check(count(fin, "You", "graveyard", "Shock") == 1 && count(fin, "You", "graveyard", "Giant Growth") == 1, "Shock + Giant Growth discarded");
-        check(qs(you, "select", "Vote").size() == 1, "Council's Judgment: You voted");
+        // 0.3.3 (D51, on purpose): the question names the votes already cast; it was "... Vote:" and nothing more
+        List<JsonObject> vote = qs(you, "select", "Your vote?");
+        check(vote.size() == 1, "Council's Judgment: You voted once: " + vote.size());
+        check(ScriptPolicy.str(vote.get(0), "prompt").contains("Council's Judgment: Opponent: Grizzly Bears. Your vote?"),
+                "and you see the Opponent's vote: " + ScriptPolicy.str(vote.get(0), "prompt"));
         check(count(fin, "You", "exile", "Hill Giant") == 1, "Hill Giant (your vote, tied) was exiled");
         JsonObject barter = qs(you, "select", "Select 2 creatures to sacrifice").get(0);
         check(barter.get("min").getAsInt() == 2, "Barter in Blood: You chose two creatures");

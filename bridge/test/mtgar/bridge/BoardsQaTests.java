@@ -186,6 +186,15 @@ final class BoardsQaTests {
         return pick(d, ids.stream().mapToInt(Integer::intValue).toArray());
     }
 
+    /** The option that rolls the planar die, by its card's name (its label changes), or -1. */
+    static int planarDie(JsonObject d) {
+        for (JsonElement e : d.getAsJsonArray("options")) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.has("card") && "Planar Dice".equals(ScriptPolicy.str(o.getAsJsonObject("card"), "name"))) return o.get("id").getAsInt();
+        }
+        return -1;
+    }
+
     static JsonObject pick(JsonObject d, int... ids) {
         JsonObject r = new JsonObject();
         r.addProperty("seq", d.get("seq").getAsInt());

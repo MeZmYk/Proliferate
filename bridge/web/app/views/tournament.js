@@ -4,6 +4,7 @@ import { decks, get, post, askAgainIn } from '../common/api.js';
 import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';
 import { makePicker } from '../common/picker.js';
 import { readJson, writeJson } from '../common/store.js';
+import { savedDeckLine } from '../common/saveddeck.js';
 
 const KEY = 'stackwise.tournamentOpts';
 const DEFAULTS = { decks: [], rounds: 3, gamesPerPod: 1, finalTable: true, strongAi: false, maxRounds: 25, maxMinutes: 20, threads: 2, seed: 1 };
@@ -73,7 +74,8 @@ export function podNotes(p) {
   const bits = [];
   if (p.errors) bits.push(`${gamesWord(p.errors)} failed (engine error), not counted`);
   if (p.note) bits.push(String(p.note));
-  return bits.length ? ` <span style="color:var(--warn)">· ${esc(bits.join('. '))}</span>` : '';
+  const again = p.replayed ? ` <span class="dim">· ${gamesWord(p.replayed)} failed once and ${p.replayed === 1 ? 'was' : 'were'} played again</span>` : '';
+  return again + (bits.length ? ` <span style="color:var(--warn)">· ${esc(bits.join('. '))}</span>` : '');
 }
 
 export function podsHtml(st) {
@@ -123,6 +125,7 @@ export async function render(view) {
       <div class="step"><div class="num">1</div><div class="grow">
         <h2>Pick the decks <span class="dim small" style="font-weight:400">· ${n} picked (${MIN} to ${MAX})</span></h2>
         <div class="chips" id="chips">${o.decks.map(s => `<span class="tchip" data-spec="${esc(s)}">${esc(nameOf(s))}<button type="button" aria-label="Remove ${esc(nameOf(s))}" data-rm>&times;</button></span>`).join('') || '<span class="small dim">No decks yet.</span>'}</div>
+        <div id="deckNotes" class="editor" style="display:flex;flex-direction:column;gap:6px;margin-top:10px" hidden></div>
         <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn sm" data-add="mine"${mine.length ? '' : ' disabled title="No decks of your own yet"'}>+ My decks</button>
           <button type="button" class="btn sm" data-add="precon">+ Precons</button>
@@ -153,13 +156,26 @@ export async function render(view) {
            <span class="small dim">About <b style="color:var(--ink)">${minutes(secs)}</b> on this PC (${fromRuns ? `from your last ${fromRuns} ${own ? 'Strong AI ' : ''}test run${fromRuns === 1 ? '' : 's'}` : 'measured on a typical PC'}: about <b style="color:var(--ink)">${Math.round(perGame / Math.min(o.threads, 2))} s</b> per 4-player game with ${o.threads} at once; one long game can add a few minutes${o.strongAi && !own ? '; Strong AI takes longer than this' : ''}).</span>`
         : `<span class="small">${n === 5 ? 'Pick one more deck (or one fewer): 5 decks can\'t be split into pods of 3 or 4.' : `Pick at least ${MIN} decks to see how long it takes.`}</span>`}</div>
       <div class="row" style="margin:18px 0 0 38px"><button type="button" class="btn lg primary" id="start"${ok ? '' : ' disabled'}>${icon('flask')} Start tournament</button><span id="startErr" class="small" style="color:var(--bad)"></span></div>`;
+    drawNotes();
     bindSetup();
+  }
+
+  // 0.3.3: a short deck, or cards in its file that are not in the deck: said here, as in Play setup; it never blocks Start
+  const lines = new Map();
+  let notesRun = 0;
+  async function drawNotes() {
+    const my = ++notesRun, box = $('#deckNotes');
+    for (const f of o.decks.filter(s => !s.startsWith('precon:'))) {
+      if (!lines.has(f)) { const l = await savedDeckLine(f); if (l != null) lines.set(f, l); }   // not read: asked again at the next change
+      if (!alive || my !== notesRun) return;
+      if (lines.get(f)) { box.hidden = false; box.insertAdjacentHTML('beforeend', `<div class="problem soft">${icon('info', 'sm')}<span><b>${esc(nameOf(f))}</b>: ${esc(lines.get(f))}</span></div>`); }
+    }
   }
 
   function bindSetup() {
     body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { o.decks = o.decks.filter(s => s !== b.parentElement.dataset.spec); save(); drawSetup(); });
     const pane = $('#pickpane');
-    const addSpec = s => { if (!o.decks.includes(s) && o.decks.length < MAX) { o.decks.push(s); save(); } };
+    const addSpec = s => { if (!o.decks.includes(s) && o.decks.length < MAX) { o.decks.push(s); lines.delete(s); save(); } };
     body.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
       const kind = b.dataset.add;
       if (kind === 'random4') {

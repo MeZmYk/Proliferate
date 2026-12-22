@@ -80,7 +80,7 @@ export function createCards(ctx) {
 
   function build(c, tracked) {
     const e = el('div', 'tw-card');
-    e.dataset.cid = c.id;
+    if (c.id != null) e.dataset.cid = c.id; else delete e.dataset.cid;
     e.innerHTML = `<div class="tw-face"><div class="tw-frame"></div><img alt="" draggable="false" decoding="async"><i class="tw-ring"></i></div>`
       + `<div class="tw-tuck"></div><div class="tw-ov">${BADGES}<div class="tw-stats"></div></div>`;
     e._tracked = tracked;

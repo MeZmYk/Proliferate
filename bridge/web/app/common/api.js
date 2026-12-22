@@ -49,18 +49,26 @@ async function request(path, opts = {}) {
     const text = await res.text();
     try { return JSON.parse(text); } catch { throw new ApiError(`Unexpected reply from ${path}`, 'server', res.status); }
   }
-  return res.json();
+  const json = await res.json();
+  for (const f of answered) { try { f(path, json); } catch { /* only listening */ } }
+  return json;
 }
+/** 0.3.3: hears every answer of the server: f(path, json) (common/leaveguard.js follows running tests that way). */
+const answered = new Set();
+export const onAnswer = f => { answered.add(f); };
 
 export const get = path => request(path);
 // No Content-Type header: a "simple" request, exactly like the old tester page (the server reads the raw body).
 export const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 
 // ------------------------------------------------------------------ typed helpers
+const unexpected = () => new ApiError('Unexpected reply from /api/check', 'server');
+/** 0.3.3: something that says nothing about the list is no answer: it never counts as "the list has problems". */
+const checked = r => { if (r && Array.isArray(r.lines)) return r; throw r && r.error ? new ApiError(String(r.error), 'server') : unexpected(); };
 export const api = {
   decks: () => get('/api/decks'),
   deckFile: name => get('/api/deckfile?name=' + encodeURIComponent(name)),
-  check: (text, format, commanders = [], name, extra = {}) => post('/api/check', { text, format, commanders, name, ...extra }),   // 2026-12-17: extra = {houseRules}
+  check: (text, format, commanders = [], name, extra = {}) => post('/api/check', { text, format, commanders, name, ...extra }).then(checked, e => { throw e instanceof SyntaxError ? unexpected() : e; }),   // 2026-12-17: extra = {houseRules}
   run: body => post('/api/run', body),
   status: () => get('/api/status'),
   saveDeck: (name, text, overwrite = false) => post('/api/deck/save', { name, text, overwrite }),

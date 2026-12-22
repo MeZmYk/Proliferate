@@ -11,7 +11,6 @@ import forge.card.CardEdition;
 import forge.card.CardRules;
 import forge.item.IPaperCard;
 import forge.item.PaperToken;
-import forge.util.Aggregates;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -50,6 +49,14 @@ public class TokenDb implements ITokenDatabase {
     // release date is closest to the host's, so eras match (e.g. a 1999 card
     // gets a 1998 Unglued token rather than a 2002 Player Rewards print).
     private boolean preferEraMatchedArt = false;
+
+    // Proliferate patch (0.3.3, PC-10h): which artwork a token gets is not a random event of the game. Drawn from the game's
+    // random numbers it counted as one, and Undo refused after Deadly Dispute ("something random happened").
+    private static final Random ART = new Random();
+
+    private static <T> T anyArt(final Collection<T> printings) {
+        return printings == null || printings.isEmpty() ? null : Iterables.get(printings, ART.nextInt(printings.size()));
+    }
 
     public TokenDb(Map<String, CardRules> rules, CardEdition.Collection editions) {
         this.rulesByName = rules;
@@ -121,7 +128,7 @@ public class TokenDb implements ITokenDatabase {
                 if (restrictedTokenEntries.contains(edition.getCode() + "/" + tokenName)) continue;
                 String fullName = String.format("%s_%s", tokenName, edition.getCode().toLowerCase());
                 if (loadTokenFromSet(edition, tokenName)) {
-                    return Aggregates.random(allTokenByName.get(fullName));
+                    return anyArt(allTokenByName.get(fullName));
                 }
             }
             return null;
@@ -145,10 +152,10 @@ public class TokenDb implements ITokenDatabase {
                 }
             }
         } else {
-            pick = Aggregates.random(legal);
+            pick = anyArt(legal);
         }
         String fullName = String.format("%s_%s", tokenName, pick.getCode().toLowerCase());
-        return Aggregates.random(allTokenByName.get(fullName));
+        return anyArt(allTokenByName.get(fullName));
     }
 
     protected synchronized PaperToken fallbackToken(String name, String hostEditionCode) {
@@ -187,7 +194,7 @@ public class TokenDb implements ITokenDatabase {
             Collection<PaperToken> collection = allTokenByName.get(fullName);
 
             if (artIndex < 1 || artIndex > collection.size()) {
-                return Aggregates.random(collection);
+                return anyArt(collection);
             }
 
             return Iterables.get(collection, artIndex - 1);

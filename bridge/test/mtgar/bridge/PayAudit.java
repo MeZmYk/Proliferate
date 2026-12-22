@@ -88,6 +88,7 @@ public final class PayAudit {
         Map<String, String> opt = new HashMap<>();
         for (int i = 2; i + 1 < args.length; i += 2) opt.put(args[i], args[i + 1]);
         init();
+        BoardNames.watchToTheEnd();   // 0.3.3: a card Forge doesn't know makes a board worthless: said at the end
         switch (mode) {
             case "inventory" -> PayAuditInventory.run(out, opt);
             case "sweep" -> sweep(out, opt);

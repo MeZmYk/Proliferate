@@ -310,12 +310,11 @@ final class SoakFixTests {
         print(t);
         JsonObject last = t.pays.isEmpty() ? null : t.pays.get(t.pays.size() - 1);
         JsonObject cancel = last == null ? null : button(last, "cancel");
-        String w = cancel == null ? "" : ScriptPolicy.str(cancel, "warning");
-        System.out.println("    warning: " + w);
-        check(w.contains("Treasure") && w.contains("mana pool"), "the Cancel option warns that the Treasure can't come back: " + w);
-        check(inZone(t, "hand", "Knight of the White Orchid") && !onBattlefield(t, "Treasure Token"), "Cancel: Knight back in hand, the Treasure stays gone");
+        // 0.3.3 (E-8): Cancel goes back to the moment before the cast, so the Treasure comes back too and needs no warning
+        check(cancel != null && !cancel.has("warning"), "no Cancel warning for a Treasure: " + cancel);
+        check(inZone(t, "hand", "Knight of the White Orchid") && onBattlefield(t, "Treasure Token") && LiveTests.manaPool(t.lastState, "You").isEmpty(), "Cancel: Knight back in hand, the Treasure back, no mana floating");
         String hint = CastBack.hintFor(null, null);
-        check(!hint.contains("Nothing is paid") && hint.contains("stays in your mana pool"), "the Back hint says what can't be undone: " + hint);
+        check(!hint.contains("Nothing is paid") && hint.contains("unless you have seen hidden cards"), "the Back hint says what can't be undone: " + hint);
     }
 
     // ------------------------------------------------------------------ B6

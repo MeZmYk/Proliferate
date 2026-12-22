@@ -203,6 +203,8 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, .45); font-size: 12px; overflow: hidden;
 }
 .tw-table.tw-p2.tw-p2-ask .tw-actions > .tw-prompt { display: flex; }
+/* 0.3.3 (J-38): "This is taking longer than usual" and "Could not join" have no question to show them */
+.tw-table.tw-p2 .tw-actions > .tw-prompt:has(> .tw-longwait) { display: flex; }
 .tw-table.tw-p2 .tw-actions > .tw-prompt.tw-aim-prompt { border-left-color: var(--t-target); }
 .tw-table.tw-p2 .tw-actions > .tw-prompt > .tw-why { margin: 0 !important; padding: 0; background: none; font-size: 12px; }
 .tw-table.tw-p2 .tw-actions .tw-ptext, .tw-table.tw-p2 .tw-actions .tw-has-what .tw-ptext, .tw-table.tw-p2 .tw-actions .tw-what { -webkit-line-clamp: 1; font-size: 12px; line-height: 1.35; }

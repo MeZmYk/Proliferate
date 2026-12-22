@@ -19,8 +19,9 @@ import forge.game.player.Player;
 /**
  * Round 10 value pack: AI personalities (Forge's own AI profiles, res/ai/*.ai) and the "AI never mulligans" switch.
  * The profile only changes how Forge's AI weighs its choices (attacking, trading, countering, holding tricks); the
- * Standard/Strong difficulty switch (Forge's look-ahead AI) is separate. Hard and Hardest mostly give the look-ahead
- * AI more thinking time, so they matter most with Strong on.
+ * Standard/Strong difficulty switch (Forge's look-ahead AI) is separate. 0.3.3 (AI-2: "Hard" and "Hardest" promised longer
+ * thinking): LiveGame gives every Strong seat the same look-ahead and every Standard seat none, so these two only start to
+ * defend at a higher life total and, with Strong, weigh risk and held mana a little more.
  */
 final class AiStyles {
     private AiStyles() {}
@@ -31,8 +32,8 @@ final class AiStyles {
         KNOWN.put("Default", "Balanced: Forge's usual AI.");
         KNOWN.put("Cautious", "Careful: trades and counters less, holds back tricks, rarely attacks into open mana.");
         KNOWN.put("Reckless", "Aggressive: attacks into trades, counters cheap spells, takes risks.");
-        KNOWN.put("Hard", "Default play, but the look-ahead AI thinks longer (best with Strong).");
-        KNOWN.put("Hardest", "Default play, thinks the longest and plans further ahead (best with Strong; slower turns).");
+        KNOWN.put("Hard", "Like Default, but starts defending itself a little earlier when its life is low. A style, not a stronger AI: for that, pick Strong.");
+        KNOWN.put("Hardest", "Like Hard, a little more careful still. A style, not a stronger AI: for that, pick Strong.");
         KNOWN.put("Experimental", "Forge's test profile: unusual choices, sometimes brilliant, sometimes odd.");
     }
 

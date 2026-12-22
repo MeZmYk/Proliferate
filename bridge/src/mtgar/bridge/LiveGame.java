@@ -16,7 +16,6 @@ import com.google.gson.JsonObject;
 
 import forge.GuiDesktop;
 import forge.deck.Deck;
-import forge.deck.io.DeckSerializer;
 import forge.game.Game;
 import forge.game.GameOutcome;
 import forge.game.GameRules;
@@ -172,7 +171,7 @@ public class LiveGame {
             Deck deck = seat.deck();
             if (deck == null) {
                 File f = deckFile(deckDir, seat.deckFile());
-                if (f.getName().toLowerCase().endsWith(".dck")) deck = DeckSerializer.fromFile(f);
+                if (f.getName().toLowerCase().endsWith(".dck")) deck = DeckImport.readDck(f);   // 0.3.3: a byte order mark, UTF-16, "[Metadata]"
                 else {   // a text list (Moxfield/Arena/MTGO export, e.g. my-decks/*.txt)
                     DeckImport.Result r = DeckImport.read(f, Formats.commanderDeck(format));   // R10 formats: Brawl/Oathbreaker decks have a commander too
                     if (!r.ok()) throw new IllegalArgumentException("Could not load deck " + seat.deckFile() + ": " + r.problems());
@@ -228,6 +227,9 @@ public class LiveGame {
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
         if (setup.houseRules()) HouseRules.attach(game);   // 2026-12-17: "Allow banned cards": log line, state.houseRules (table chip)
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
+        List<Decider> inOrder = new ArrayList<>(deciders.values());
+        inOrder.sort(Decider.BY_SEAT);
+        game.getPhaseHandler().beforePriority = () -> Decider.takeOut(inOrder);   // 0.3.3 (J-2)
         pause.bind(game);   // R19 pause
         GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
         game.subscribeToEvents(watchdog);
@@ -265,10 +267,7 @@ public class LiveGame {
         // only used as deep as the game really goes. -Dmtgar.gameStackMb changes it (0 = Forge's pool thread, as before).
         Runnable gameBody = () -> {
             try {
-                match.startGame(game, fixedStart == null ? null : () -> fixedStart.applyToGame(game));
-                done.complete(null);
-            } catch (HeadlessGui.GameOverStop e) {   // 0.3.3 (E-1)
-                System.err.println("[game] over; stopped an effect that kept asking");
+                GoneSeat.run(game, () -> match.startGame(game, fixedStart == null ? null : () -> fixedStart.applyToGame(game)));   // 0.3.3 (E-1)
                 done.complete(null);
             } catch (Throwable t) {
                 done.completeExceptionally(t);
@@ -279,9 +278,11 @@ public class LiveGame {
         else {
             Thread gt = new Thread(null, gameBody, "Game-live-" + GAME_THREADS.incrementAndGet(), stackMb << 20);
             gt.setDaemon(true);   // like Forge's pool threads: never keeps the app alive
+            watchdog.gameThread = gt;   // 0.3.3 (E-1)
             gt.start();
         }
         boolean timedOut = false;
+        boolean leftBehind = false;   // 0.3.3 (E-1): the game is over, its thread still busy
         try {
         if (maxSeconds > 0) {
             try {
@@ -302,12 +303,21 @@ public class LiveGame {
         } else {
             // R14 engine: wait for the game, but stop waiting if the watchdog ended a game whose thread no longer moves
             watchdog.start();
+            long overSince = 0;
             while (true) {
                 try {
-                    done.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    done.get(1, java.util.concurrent.TimeUnit.SECONDS);
                     break;
                 } catch (java.util.concurrent.TimeoutException e) {
                     if (watchdog.abandoned()) { timedOut = true; break; }
+                    // 0.3.3 (E-1): over, but the game's thread doesn't come back: nobody waits for it with the end screen
+                    if (watchdog.endedBecause != null || game.getAge() != forge.game.GameStage.GameOver) continue;
+                    if (overSince == 0) overSince = System.currentTimeMillis();
+                    else if (System.currentTimeMillis() - overSince > 3000) {
+                        System.err.println("[game] over, but its thread is still busy: the result goes out without it");
+                        leftBehind = true;
+                        break;
+                    }
                 }
             }
         }
@@ -342,7 +352,7 @@ public class LiveGame {
         watchdog.stop();
         pause.finish();   // R19 pause: a game that ended while paused is not paused any more (every seat is told)
         if (watchdog.endedBecause != null) System.err.println("[watchdog] game ended: " + watchdog.endedBecause);
-        if (!timedOut) UndoSupport.release(game);   // R14 engine (perf): free the finished game's undo snapshots now
+        if (!timedOut && !leftBehind) UndoSupport.release(game);   // R14 engine (perf): free the finished game's undo snapshots now
         // R21 memory: Forge's AI keeps its last decision's results in a static cache (forge.ai.AiCache, cleared only when an AI
         // next decides), and those hold this game's Players and Cards: the whole finished game (~110 MB live in a 4-player pod)
         // stayed in memory until the next game's first AI decision. Clearing it costs nothing (it is a per-decision cache).
@@ -356,7 +366,10 @@ public class LiveGame {
                 || watchdog.endedBecause != null   // R14 engine: stopped by the watchdog (endless loop / AI stall) = a draw
                 || deciders.values().stream().anyMatch(d -> d.watch != null && d.watch.leaving);   // R18 watch: the viewer left
         boolean early = shortcuts.likelyWinner != null;   // stopped early by the deck tester's rule: not a real win
-        result.addProperty("winner", draw || early ? null : outcome.getWinningLobbyPlayer().getName());
+        // 0.3.3 (D210: "Alice won on turn 5" about a game you had left): stopped while others played on. Forge ends it as its
+        // "Draw" and marks everyone still in as a winner, so nobody has won (not a draw either: you were out)
+        boolean left = !draw && !early && outcome.getWinCondition() == forge.game.GameEndReason.Draw;
+        result.addProperty("winner", draw || early || left ? null : outcome.getWinningLobbyPlayer().getName());
         if (early) {
             draw = false;
             result.addProperty("likelyWinner", shortcuts.likelyWinner);
@@ -391,6 +404,7 @@ public class LiveGame {
         result.add("eliminated", watcher.eliminated);   // [{"player","reason","how","turn"}] in order
         if (timedOut) result.addProperty("timedOut", true);
         if (watchdog.endedBecause != null) result.addProperty("stoppedBy", watchdog.endedBecause);   // R14 engine
+        if (watchdog.stuck) result.addProperty("stuck", true);   // 0.3.3 (E-1): stopped because of a player who left: no draw for the others
         result.add("cast", watcher.cast);               // {"player":["Sol Ring",...]} spells each player cast
         result.add("stats", mana.stats);                // {"player":{openingHand, turns[], drawn[], commanderCast}}
         // QA R2-5: counters kept on the server, so a client that reloaded or rejoined still shows the right numbers.
@@ -417,9 +431,10 @@ public class LiveGame {
             JsonObject msg = result.deepCopy();
             msg.remove("stats");   // only the deck tester uses these
             Player p = e.getValue().player();
-            if (p != null) msg.add("state", ViewJson.view(game, p));
+            try { if (p != null) msg.add("state", ViewJson.view(game, p)); }
+            catch (RuntimeException x) { System.err.println("[game] the result goes out without the board: " + x); }   // 0.3.3 (E-1): an effect broke off half-way, or still runs
             if (msg.has("houseRules") && msg.get("state") != null && msg.get("state").isJsonObject()) msg.getAsJsonObject("state").addProperty("houseRules", true);   // 2026-12-17: the chip stays on the final board
-            e.getValue().send(msg);
+            e.getValue().finish(msg, leftBehind || timedOut);
         }
         HouseRules.forget(game);   // 2026-12-17
         return result;
@@ -452,7 +467,9 @@ public class LiveGame {
         // the last life each player lost: {turn, combat damage?} - to tell combat deaths from other life loss
         private final Map<String, int[]> lastDamage = new HashMap<>();
         // 0.3.3: players dealt damage whose loss of life is still to come (Forge reports the damage first, then the life)
-        private final java.util.Set<String> damaged = new java.util.HashSet<>();
+        // 0.3.3 (D217): player -> the damaged players of their team whose loss is still to come (Team battle: one shared life
+        // total, so damage to either head is a loss of life for both, and each head hit is a loss of its own)
+        private final Map<String, java.util.Set<String>> damaged = new HashMap<>();
         private int lastOutFrom = 0;    // 0.3.3: where in "eliminated" the players who went out last (together) start
         private String drawCard = null; // 0.3.3: the card that made the game a draw (Divine Intervention)
         private boolean enginesDraw = false, stackFull = false;   // 0.3.3: Forge itself called a draw (an endless loop, a huge stack)
@@ -473,6 +490,33 @@ public class LiveGame {
             this.maxTurns = maxTurns;
         }
 
+        /** The loss of life just reported belongs to damage dealt before it (each damaged player of the team counts once). */
+        private boolean damageLoss(String who) {
+            java.util.Set<String> of = damaged.get(who);
+            if (of == null || of.isEmpty()) return false;
+            of.remove(of.iterator().next());
+            return true;
+        }
+
+        /**
+         * 0.3.3 (D218: "you lost by drawing from an empty library" when the ally's library ran out): in a Team battle a player
+         * who loses takes the team along (CR 810.8a) and Forge copies the reason. The team mate it was really about, or null:
+         * they ran out of cards and you didn't, or they conceded and you didn't.
+         */
+        private String teammateLost(Player p, String how) {
+            if (!"decked".equals(how) && !"conceded".equals(how)) return null;
+            for (Player mate : game.getRegisteredPlayers()) {
+                if (mate == p || !mate.sharesTeamWith(p)) continue;
+                if ("decked".equals(how)) {
+                    if (!p.getCardsIn(forge.game.zone.ZoneType.Library).isEmpty() && mate.getCardsIn(forge.game.zone.ZoneType.Library).isEmpty()) return mate.getName();
+                } else {
+                    Decider mine = seats.get(p.getName()), theirs = seats.get(mate.getName());
+                    if (mine != null && mine.concededTurn() == 0 && theirs != null && theirs.concededTurn() > 0) return mate.getName();
+                }
+            }
+            return null;
+        }
+
         private String how(Player p) {
             return howLost(p, lastDamage.get(p.getName()), game.getPhaseHandler().getTurn());
         }
@@ -491,6 +535,8 @@ public class LiveGame {
                     e.addProperty("reason", ViewJson.lossReason(p));
                     String how = how(p);
                     e.addProperty("how", how);
+                    String mate = teammateLost(p, how);
+                    if (mate != null) e.addProperty("teammate", mate);
                     // 2026-12-18 final QA (8): a concession made in another player's turn is applied by Forge later
                     // (the conceding player's next turn): file it under the turn it was made on
                     Decider d = seats.get(p.getName());
@@ -505,12 +551,15 @@ public class LiveGame {
                 turnsTaken.merge(tb.turnOwner().getName(), 1, Integer::sum);
             }
             if (event instanceof forge.game.event.GameEventPlayerDamaged d && d.amount() > 0) {
-                lastDamage.put(d.target().getName(), new int[] {game.getPhaseHandler().getTurn(), d.combat() ? 1 : 0});
-                if (!d.infect()) damaged.add(d.target().getName());
+                for (Player p : game.getRegisteredPlayers()) {
+                    if (p.getId() != d.target().getId() && !p.sharesTeamWith(game.getPlayer(d.target()))) continue;
+                    lastDamage.put(p.getName(), new int[] {game.getPhaseHandler().getTurn(), d.combat() ? 1 : 0});
+                    if (!d.infect()) damaged.computeIfAbsent(p.getName(), k -> new java.util.LinkedHashSet<>()).add(d.target().getName());
+                }
             }
             // 0.3.3: life lost without damage (Gray Merchant's drain after combat) was still called "combat damage"
             if (event instanceof forge.game.event.GameEventPlayerLivesChanged lc && lc.newLives() < lc.oldLives()
-                    && !damaged.remove(lc.player().getName())) {
+                    && !damageLoss(lc.player().getName())) {
                 lastDamage.put(lc.player().getName(), new int[] {game.getPhaseHandler().getTurn(), 0});
             }
             if (event instanceof forge.game.event.GameEventSpellResolved || event instanceof forge.game.event.GameEventTurnPhase) damaged.clear();

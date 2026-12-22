@@ -12,6 +12,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import forge.game.Game;
+import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -64,6 +65,8 @@ final class CombatDamage {
     private final List<Rep> reps = new ArrayList<>();
     private boolean unreadable = false;
     private int steps;
+    private int work;                         // effects looked at so far, over all calls
+    private int limit = Integer.MAX_VALUE;    // of `work`: only the block screen has one (addToBlock)
 
     CombatDamage(Game game) {
         try {
@@ -79,8 +82,8 @@ final class CombatDamage {
         }
     }
 
-    /** What n combat damage assigned by this attacker to this player comes to. */
-    Hit hit(Card attacker, Player target, int n) {
+    /** What n combat damage assigned by this attacker to this player (or creature: addToBlock) comes to. */
+    Hit hit(Card attacker, GameEntity target, int n) {
         if (n <= 0) return new Hit(0, 0);
         if (unreadable) return new Hit(n, 0);
         if (reps.isEmpty()) return new Hit(n, n);
@@ -93,7 +96,7 @@ final class CombatDamage {
         }
     }
 
-    private Left left(Card attacker, Player target, int n, boolean cantPrevent, java.util.BitSet used, Map<List<Object>, Left> memo) {
+    private Left left(Card attacker, GameEntity target, int n, boolean cantPrevent, java.util.BitSet used, Map<List<Object>, Left> memo) {
         if (n <= 0) return new Left(0, true);
         List<Object> key = List.of(n, used.clone());
         Left known = memo.get(key);
@@ -102,12 +105,16 @@ final class CombatDamage {
         boolean exact = true;
         for (int i = 0; i < reps.size(); i++) {
             if (used.get(i)) continue;
+            if (++work > limit) throw new IllegalStateException("too many damage effects for one block question");
             Map<AbilityKey, Object> params = AbilityKey.mapFromAffected(target);
             params.put(AbilityKey.DamageSource, attacker);
             params.put(AbilityKey.DamageAmount, n);
             params.put(AbilityKey.IsCombat, true);
             params.put(AbilityKey.NoPreventDamage, cantPrevent);
-            if (!reps.get(i).re.canReplace(params)) continue;
+            if (!reps.get(i).re.canReplace(params)) {
+                if (blockDecides(reps.get(i).re, attacker, target)) { min = 0; exact = false; }
+                continue;
+            }
             if (++steps > MAX_STEPS) throw new IllegalStateException("too many damage effects to forecast");
             Left step = step(reps.get(i), params, target, n, cantPrevent);
             if (reps.get(i).re.hasParam("Optional") && step.n != n) step = new Left(step.n, false);   // "you may": either way
@@ -123,8 +130,19 @@ final class CombatDamage {
         return l;
     }
 
+    /**
+     * 0.3.3 (hunt BL10: Veteran Bodyguard takes the damage of unblocked creatures, and the block screen said LETHAL): while you
+     * choose blocks Forge calls no attacker blocked or unblocked yet, so such an effect applies to none: it can't be told.
+     */
+    private static boolean blockDecides(ReplacementEffect re, Card attacker, GameEntity target) {
+        if (!re.getParamOrDefault("ValidSource", "").contains("blocked") || !re.matchesValidParam("ValidTarget", target)) return false;
+        forge.game.combat.Combat combat = attacker.getGame().getCombat();
+        forge.game.combat.AttackingBand band = combat == null ? null : combat.getBandOfAttacker(attacker);
+        return band != null && band.isBlocked() == null;
+    }
+
     /** What one effect leaves of n damage to the target, as ReplacementHandler.executeReplacement and the effect would do it. */
-    private static Left step(Rep rep, Map<AbilityKey, Object> params, Player target, int n, boolean cantPrevent) {
+    private static Left step(Rep rep, Map<AbilityKey, Object> params, GameEntity target, int n, boolean cantPrevent) {
         ReplacementEffect re = rep.re;
         boolean prevent = "True".equals(re.getParam("Prevent"));
         if ((prevent || re.hasParam("PreventionEffect")) && cantPrevent) return new Left(n, true);
@@ -177,5 +195,37 @@ final class CombatDamage {
             hits.add(row);
         }
         if (changed) json.add("hits", hits);
+    }
+
+    /**
+     * 0.3.3 (block screen, "who dies": it ignored doublers, protection and prevention): on a block option (one attacker, one
+     * blocker), what the full combat damage of each comes to when dealt to the other, as [assigned, shown, sure] (see hits):
+     * "hitBlocker" from the attacker, "hitAttacker" from the blocker. Only when that isn't simply its power.
+     * One object serves one block question, with one limit for all its pairs: past it nothing more is sent, and the table counts
+     * power as before (a big board with several damage effects would otherwise hold up the question).
+     */
+    void addToBlock(JsonObject option, Card attacker, Card blocker) {
+        limit = MAX_BLOCK_WORK;
+        JsonArray one = pair(attacker, blocker), two = pair(blocker, attacker);
+        if (work > limit) return;   // reached in this pair or an earlier one: this pair isn't worked out
+        if (one != null) option.add("hitBlocker", one);
+        if (two != null) option.add("hitAttacker", two);
+    }
+
+    static final int MAX_BLOCK_WORK = 50_000;
+
+    /** Effects looked at so far (tests). */
+    int work() { return work; }
+
+    private JsonArray pair(Card from, Card to) {
+        if (work > limit) return null;
+        int n = Math.max(0, from.getNetCombatDamage());
+        Hit h = hit(from, to, n);
+        if (h.shown == n && h.sure == n && n == Math.max(0, from.getNetPower())) return null;
+        JsonArray row = new JsonArray();
+        row.add(n);
+        row.add(h.shown);
+        row.add(h.sure);
+        return row;
     }
 }

@@ -71,6 +71,10 @@ final class InstallTests {
         m.put("storeLogPath", InstallTests::storeLogPath);
         m.put("settingsNoticeOnlyOnFailedWrite", InstallTests::settingsNoticeOnlyOnFailedWrite);
         m.put("macBrowserNative", InstallTests::macBrowserNative);
+        m.put("oldCardUpdateAfterUnzip", InstallTests::oldCardUpdateAfterUnzip);
+        m.put("oldCardUpdateFileInUse", InstallTests::oldCardUpdateFileInUse);
+        m.put("oldCardUpdateOwnList", InstallTests::oldCardUpdateOwnList);
+        m.put("cardCheckInstalledSince", InstallTests::cardCheckInstalledSince);
         m.put("updateSpaceReported", InstallTests::updateSpaceReported);
         m.put("clickGoesBackToTheGame", InstallTests::clickGoesBackToTheGame);
         return m;
@@ -100,6 +104,8 @@ final class InstallTests {
                         System.exit(Integer.parseInt(early));
                     }
                     Thread.sleep(Long.parseLong(System.getenv().getOrDefault("FAKE_DELAY", "0")));
+                    String once = System.getenv("FAKE_RESTART_ONCE");   // restarted before the launcher saw it answer
+                    if (once != null && new java.io.File(once).createNewFile()) System.exit(75);
                     var s = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(o.get("--port"))), 50);
                     Map<String, String> say = new HashMap<>();
                     say.put("/app/", "<title>Proliferate</title>");
@@ -199,7 +205,7 @@ final class InstallTests {
                 p.descendants().forEach(ProcessHandle::destroyForcibly);
                 p.destroyForcibly();
             }
-            for (Process p : started) p.waitFor();
+            for (Process p : started) p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
             Thread.sleep(300);
             try { Updater.deleteTree(dir); } catch (IOException e) { System.out.println("  left " + dir + ": " + e); }
         }
@@ -321,6 +327,11 @@ final class InstallTests {
     static void startClickDuringRestart() throws Exception {
         clickDuringRestart(false);
         clickDuringRestart(true);   // the old server ends 15 s after its port is free: the click has started the app by then
+        try (Fake f = new Fake("Proliferate")) {   // "restart" before the launcher has seen the server answer: no failed start
+            Click a = f.click("anna", "FAKE_DELAY", "1000", "FAKE_RESTART_ONCE", f.dir.resolve("restarted").toString());
+            check(!f.waitFor(f.port).isEmpty(), "the server is started again: " + a.text());
+            check(a.p.isAlive() && Files.exists(f.dir.resolve("restarted")) && !a.text().contains("stopped while starting"), a.text());
+        }
     }
 
     private static void clickDuringRestart(boolean slowExit) throws Exception {
@@ -339,7 +350,7 @@ final class InstallTests {
             check(left.text().contains(clickLeft ? "already starting" : "already started again by another click"), "because it found the other one" + both);
             String after = f.waitFor(f.port);
             check(!after.isEmpty() && !after.equals(before), "the restarted server runs: " + after + both);
-            check(!both.contains("stopped unexpectedly"), both);
+            check(!both.contains("stopped unexpectedly") && !both.contains("stopped while starting"), both);
             if (!clickLeft) System.out.println("  the click was first this time" + (slowExit ? " (slow end)" : ""));
             if (slowExit) return;   // the old server still wrote to the log when the new one started
             String log = Files.readString(f.log("anna"));
@@ -538,6 +549,291 @@ final class InstallTests {
         }
     }
 
+    /** A forge-run as after unzipping a new version over one with a waiting card update, a backup and loose files. */
+    private static Path unzippedOver() throws Exception {
+        Path run = Files.createTempDirectory("prolif-cards").resolve("forge-run");
+        put(run, "res/cardsfolder/cardsfolder.zip", "NEW cards");
+        put(run, "res/tokenscripts/cardsfolder.zip", "NEW tokens");
+        put(run, "res/editions/A.txt", "NEW edition");
+        put(run, "res/cardsync.json", "{\"new\":1}");
+        staged(run, "OLD");
+        put(run, "backups/cards-20261201-101010/cardsfolder.zip", "OLD backup");
+        put(run, "backups/cards-20261201-101010/backup.json", "{}");
+        put(run, "res/cardsfolder/_cardsync/x.txt", "OLD loose");
+        put(run, "res/tokenscripts/_cardsync/y.txt", "OLD loose");
+        put(run, "cardsync-staging/z.txt", "OLD");
+        put(run, "cardsync-auto.json", "{}");
+        put(run, "res/cardsync-check.json", "{\"upToDate\":true}");
+        put(run, "PACKED_FROM.txt", "x");   // no list of our own cards in this made-up folder; with one: oldCardUpdateOwnList, CardSyncTests
+        return run;
+    }
+
+    private static void staged(Path run, String who) throws Exception {
+        put(run, "cardsync-pending/cardsfolder.zip", who + " cards");
+        put(run, "cardsync-pending/tokenscripts.zip", who + " tokens");
+        put(run, "cardsync-pending/editions/A.txt", who + " edition");
+        put(run, "cardsync-pending/cardsync.json", "{\"" + who + "\":1}");
+        put(run, "cardsync-pending/apply.json", "{\"kind\":\"update\",\"editions\":[\"A.txt\"],\"deleteEditions\":[]"
+                + (who.equals("OWN") ? ",\"app\":\"" + Release.current() + "\",\"keepsOurs\":true" : "") + "}");   // as CardSync.stage() writes it; 0.3.2 and older wrote neither
+    }
+
+    /** What check() hands to stage(): one changed edition. The list of our own cards (Plan.ours) came with fix/0.3.3-group4; without it there is nothing to set. */
+    private static CardSync.Plan plan(CardSync cs, String commit) throws Exception {
+        CardSync.Plan plan = new CardSync.Plan();
+        plan.up = new CardSync.Upstream(commit, "2026-12-22T00:00:00Z", new java.util.HashMap<>(Map.of("editions/A.txt", "sha")));
+        for (var f : CardSync.Plan.class.getDeclaredFields()) {
+            if (!f.getName().equals("ours")) continue;
+            var ours = CardSync.class.getDeclaredMethod("ours");
+            ours.setAccessible(true);
+            f.setAccessible(true);
+            f.set(plan, ours.invoke(cs));
+        }
+        return plan;
+    }
+
+    private static void put(Path run, String file, String text) throws IOException {
+        Files.createDirectories(run.resolve(file).getParent());
+        Files.writeString(run.resolve(file), text);
+    }
+
+    private static String cards(Path run) throws IOException {
+        return Files.readString(run.resolve("res/cardsfolder/cardsfolder.zip")) + ", " + Files.readString(run.resolve("res/tokenscripts/cardsfolder.zip")) + ", "
+                + Files.readString(run.resolve("res/editions/A.txt"));
+    }
+
+    /** Every file below run with its text. */
+    private static String all(Path run) throws IOException {
+        StringBuilder b = new StringBuilder();
+        try (Stream<Path> s = Files.walk(run)) {
+            for (Path p : s.filter(Files::isRegularFile).sorted().toList()) b.append(run.relativize(p)).append('=').append(Files.readString(p)).append('\n');
+        }
+        return b.toString();
+    }
+
+    /** One start of an installed app (its folder has Proliferate.exe and app), as TesterServer does it. */
+    private static String startCards(Path run) throws Exception {
+        Path root = run.resolveSibling("install");
+        Files.createDirectories(root.resolve("app"));
+        Files.writeString(root.resolve("Proliferate.exe"), "");
+        Path data = run.resolveSibling("data");
+        String before = System.getProperty("proliferate.root"), dataBefore = System.getProperty("proliferate.data");
+        StringBuilder log = new StringBuilder();
+        System.setProperty("proliferate.root", root.toString());
+        System.setProperty("proliferate.data", data.toString());
+        try {
+            put(data, "update-settings.json", "{\"autoInstallCards\":true}");
+            AppUpdate.cardsAtStart(run, x -> log.append(x).append('\n'));
+            check(AppUpdate.autoInstallCards(), "\"Install new cards automatically\" stays on");
+        } finally {
+            if (dataBefore == null) System.clearProperty("proliferate.data"); else System.setProperty("proliferate.data", dataBefore);
+            if (before == null) System.clearProperty("proliferate.root"); else System.setProperty("proliferate.root", before);
+        }
+        return log.toString();
+    }
+
+    /** A version unzipped over the old folder keeps its own cards: nothing the old version staged or backed up covers them. */
+    static void oldCardUpdateAfterUnzip() throws Exception {
+        String fresh = "NEW cards, NEW tokens, NEW edition";
+        Path run = unzippedOver();
+        String log = startCards(run);
+        check(cards(run).equals(fresh), "the new version's cards stay: " + cards(run) + "\n" + log);
+        check(Files.readString(run.resolve("res/cardsync.json")).contains("new"), "and its list");
+        for (String gone : List.of("cardsync-pending", "cardsync-staging", "backups", "res/cardsfolder/_cardsync", "res/tokenscripts/_cardsync", "cardsync-auto.json", "res/cardsync-check.json"))
+            check(!Files.exists(run.resolve(gone)), gone + " is gone\n" + log);
+        Path kept = run.resolve("cards-before-" + Release.current()).resolve("cards-20261201-101010/cardsfolder.zip");
+        check(Files.readString(kept).equals("OLD backup"), "the old backup is kept under another name");
+        check(new CardSync(run, x -> { }).latestBackup() == null, "Undo does not find it");
+        String after = all(run);
+        log = startCards(run);
+        check(log.isEmpty(), "a second start says nothing, but it logged: " + log);
+        String then = all(run);
+        check(then.equals(after), "a second start changes no file:\nbefore: " + after + "\nafter: " + then);
+
+        staged(run, "OWN");   // this version's own card update, with its backup
+        put(run, "backups/cards-20261222-101010/cardsfolder.zip", "NEW cards");
+        put(run, "backups/cards-20261222-101010/backup.json", "{\"app\":\"" + Release.current() + "\"}");
+        log = startCards(run);
+        check(cards(run).equals("OWN cards, OWN tokens, OWN edition"), "an update staged by this version goes in: " + cards(run) + "\n" + log);
+        check(new CardSync(run, x -> { }).latestBackup() != null && Files.exists(kept), "with its Undo, and the old backup still there");
+
+        staged(run, "OLD");   // back to 0.3.2, which stages an update, and this version unzipped over it again: the note is already there
+        put(run, "cardsync-auto.json", "{}");
+        put(run, "res/cardsfolder/cardsfolder.zip", "NEW cards");
+        put(run, "res/tokenscripts/cardsfolder.zip", "NEW tokens");
+        put(run, "res/editions/A.txt", "NEW edition");
+        log = startCards(run);
+        check(cards(run).equals(fresh) && !Files.exists(run.resolve("cardsync-pending")), "back and forth: the new version's cards stay: " + cards(run) + "\n" + log);
+        check(Files.exists(kept) && !Files.exists(run.resolve("cardsync-auto.json")), "the first old backup is still there, the old card count is not");
+
+        CardSync cs = new CardSync(run, x -> { });   // staged by the real CardSync: its mark must be there, or a start could remove it
+        CardSync.Plan plan = plan(cs, "0123456789abcdef");
+        cs.stage(plan, new java.util.LinkedHashMap<>(java.util.Map.of("editions/A.txt", "REAL edition".getBytes())), new java.util.HashSet<>(), new JsonObject(), new com.google.gson.JsonArray());
+        log = startCards(run);
+        check(cards(run).equals("NEW cards, NEW tokens, REAL edition"), "what CardSync itself staged goes in: " + cards(run) + "\n" + log);
+        ProliferateMain.deleteTree(run.getParent());
+
+        Path clean = Files.createTempDirectory("prolif-cards").resolve("forge-run");   // a first start without anything old
+        put(clean, "res/cardsfolder/cardsfolder.zip", "NEW cards");
+        put(clean, "res/cardsync.json", "{}");
+        put(clean, "PACKED_FROM.txt", "x");   // as in unzippedOver
+        String was = all(clean);
+        log = startCards(clean);
+        Files.delete(clean.resolve(AppUpdate.CARDS_STAMP));
+        check(log.isEmpty() && all(clean).equals(was), "only the note of the version is new: " + log + all(clean));
+        ProliferateMain.deleteTree(clean.getParent());
+    }
+
+    /** One old file in use: the other steps still run, nothing old is applied, and the next start finishes it. */
+    static void oldCardUpdateFileInUse() throws Exception {
+        if (!System.getProperty("os.name", "").startsWith("Windows")) return;   // only Windows keeps an open file from being deleted
+        for (String busy : List.of("cardsync-pending/apply.json", "cardsync-pending/cardsfolder.zip", "backups/cards-20261201-101010/cardsfolder.zip")) {
+            Path run = unzippedOver();
+            String log;
+            try (java.io.RandomAccessFile open = new java.io.RandomAccessFile(run.resolve(busy).toFile(), "r")) {   // without the right to delete
+                log = startCards(run);
+            }
+            check(cards(run).startsWith("NEW cards, NEW tokens"), busy + ": the new cards stay: " + cards(run) + "\n" + log);
+            check(log.contains("could not"), busy + ": said in the log: " + log);
+            check(!Files.exists(run.resolve(AppUpdate.CARDS_STAMP)), busy + ": not marked as done");
+            check(!Files.exists(run.resolve("res/cardsfolder/_cardsync")) && !Files.exists(run.resolve("cardsync-staging")), busy + ": the other steps ran\n" + log);
+            log = startCards(run);
+            check(cards(run).equals("NEW cards, NEW tokens, NEW edition") && !Files.exists(run.resolve("backups")) && !Files.exists(run.resolve("cardsync-pending"))
+                    && Files.exists(run.resolve(AppUpdate.CARDS_STAMP)), busy + ": the next start finishes it\n" + log);
+            ProliferateMain.deleteTree(run.getParent());
+        }
+        Path run = unzippedOver();   // a backup in use for two starts: this version's own card update goes in all the same
+        try (java.io.RandomAccessFile open = new java.io.RandomAccessFile(run.resolve("backups/cards-20261201-101010/cardsfolder.zip").toFile(), "r")) {
+            String log = startCards(run);
+            check(log.contains("could not rename") && !Files.exists(run.resolve(AppUpdate.CARDS_STAMP)), "the backups could not be renamed: " + log);
+            staged(run, "OWN");
+            log = startCards(run);
+            check(cards(run).equals("OWN cards, OWN tokens, OWN edition"), "the update staged by this version goes in: " + cards(run) + "\n" + log);
+        }
+        String log = startCards(run);
+        check(cards(run).startsWith("OWN cards") && !Files.exists(run.resolve("backups")) && Files.exists(run.resolve(AppUpdate.CARDS_STAMP)), "free again: finished: " + log);
+        ProliferateMain.deleteTree(run.getParent());
+    }
+
+    /**
+     * As a player has it (no PACKED_FROM.txt), with an old backup in use: this version's own card update goes in with the list of
+     * our own cards, and also if that list got lost, because stage() marked it (keepsOurs). Without that mark and without the list it waits.
+     */
+    static void oldCardUpdateOwnList() throws Exception {
+        for (String state : List.of("list", "no list", "no list, no mark")) {
+            Path run = unzippedOver();
+            Files.delete(run.resolve("PACKED_FROM.txt"));
+            zip(run, "res/cardsfolder/cardsfolder.zip", "z/zz_card.txt", "NEW cards");
+            zip(run, "res/tokenscripts/cardsfolder.zip", "zz_token.txt", "NEW tokens");
+            if (state.equals("list")) {
+                String ours = "[metadata]\nCode=ZZO\nName=Zz Ours\n";
+                put(run, "res/editions/Zz Ours.txt", ours);
+                JsonObject e = new JsonObject(), files = new JsonObject(), list = new JsonObject();
+                e.addProperty("sha", CardSync.blobSha(ours.getBytes(StandardCharsets.UTF_8)));
+                e.add("before", new com.google.gson.JsonArray());
+                e.addProperty("text", ours);
+                files.add("editions/Zz Ours.txt", e);
+                list.add("files", files);
+                put(run, "res/proliferate-cards.json", list.toString());
+            }
+            try (java.io.RandomAccessFile open = new java.io.RandomAccessFile(run.resolve("backups/cards-20261201-101010/cardsfolder.zip").toFile(), "r")) {
+                String log = startCards(run);
+                check(zipped(run).equals("NEW cards, NEW tokens, NEW edition") && !Files.exists(run.resolve("cardsync-pending")), state + ": the old update is gone: " + zipped(run) + "\n" + log);
+                if (System.getProperty("os.name", "").startsWith("Windows")) check(log.contains("could not rename"), state + ": the backup is in use: " + log);
+                staged(run, "OWN");
+                zip(run, "cardsync-pending/cardsfolder.zip", "z/zz_card.txt", "OWN cards");
+                zip(run, "cardsync-pending/tokenscripts.zip", "zz_token.txt", "OWN tokens");
+                Path apply = run.resolve("cardsync-pending/apply.json");
+                if (state.endsWith("no mark")) Files.writeString(apply, Files.readString(apply).replace(",\"keepsOurs\":true", ""));
+                log = startCards(run);
+                boolean waits = state.endsWith("no mark");
+                check(log.contains("proliferate-cards.json is missing") != state.equals("list"), state + ": the list: " + log);
+                check(zipped(run).equals(waits ? "NEW cards, NEW tokens, NEW edition" : "OWN cards, OWN tokens, OWN edition"), state + ": " + zipped(run) + "\n" + log);
+                check(Files.exists(apply) == waits, state + ": " + (waits ? "it waits" : "nothing waits any more") + "\n" + log);
+            }
+            ProliferateMain.deleteTree(run.getParent());
+        }
+    }
+
+    /** Settings and the notice after a card update is in: nothing offered; after its Undo it is offered again; newer cards always are. */
+    static void cardCheckInstalledSince() throws Exception {
+        String a = "a".repeat(40), b = "b".repeat(40);
+        Path run = Files.createTempDirectory("prolif-cards").resolve("forge-run");
+        put(run, "res/cardsfolder/cardsfolder.zip", "NEW cards");
+        put(run, "res/tokenscripts/cardsfolder.zip", "NEW tokens");
+        put(run, "res/editions/A.txt", "NEW edition");
+        put(run, "PACKED_FROM.txt", "x");   // as in unzippedOver
+        startCards(run);
+        checked(run, a);
+        check(offered(run).equals("Settings true, notice true"), "checked, not installed: " + offered(run));
+        CardSync cs = new CardSync(run, x -> { });
+        CardSync.Plan plan = plan(cs, a);
+        cs.stage(plan, new java.util.LinkedHashMap<>(Map.of("editions/A.txt", "REAL edition".getBytes())), new java.util.HashSet<>(), new JsonObject(), new com.google.gson.JsonArray());
+        String log = startCards(run);
+        check(cards(run).endsWith("REAL edition"), "installed: " + cards(run) + "\n" + log);
+        check(offered(run).equals("Settings false, notice false"), "installed and restarted: " + offered(run));
+        checked(run, b);
+        check(offered(run).equals("Settings true, notice true"), "newer cards: " + offered(run));
+        checked(run, a);
+        Path record = run.resolve("res/cardsync.json");
+        String was = Files.readString(record);
+        JsonObject m = com.google.gson.JsonParser.parseString(was).getAsJsonObject();
+        for (String error : List.of("download failed: HTTP 503", "unknown parameter Station$")) {
+            m.getAsJsonObject("lastUpdate").add("failed", com.google.gson.JsonParser.parseString("[{\"file\":\"cardsfolder/z/z.txt\",\"error\":\"" + error + "\"}]"));
+            Files.writeString(record, m.toString());
+            check(offered(run).startsWith("Settings " + error.startsWith("download")), error + ": " + offered(run));
+        }
+        Files.writeString(record, was);
+        JsonObject r = new CardSync(run, x -> { }).rollback();
+        check(r.get("ok").getAsBoolean(), "undone: " + r);
+        log = startCards(run);
+        check(cards(run).endsWith("NEW edition"), "undone and restarted: " + cards(run) + "\n" + log);
+        check(offered(run).equals("Settings true, notice true"), "offered again after the Undo: " + offered(run));
+        ProliferateMain.deleteTree(run.getParent());
+    }
+
+    /** The two files a check leaves, from a minute ago: one new card. */
+    private static void checked(Path run, String commit) throws IOException {
+        String at = java.time.Instant.now().minusSeconds(60).toString();
+        put(run, "res/cardsync-check.json", "{\"upstreamCommit\":\"" + commit + "\",\"checkedAt\":\"" + at + "\",\"new\":1,\"changed\":0,\"upToDate\":false}");
+        put(run, "cardsync-auto.json", "{\"upstreamCommit\":\"" + commit + "\",\"checkedAt\":\"" + at + "\",\"checkedAtMs\":" + (System.currentTimeMillis() - 60_000) + ",\"newCards\":1,\"changedCards\":0}");
+    }
+
+    /** Whether Settings (the stored check) and the notice offer cards. */
+    private static String offered(Path run) throws Exception {
+        var shared = CardSync.class.getDeclaredField("shared");
+        shared.setAccessible(true);
+        Object before = shared.get(null);
+        String data = System.getProperty("proliferate.data");
+        try {
+            System.setProperty("proliferate.data", run.resolveSibling("data").toString());
+            shared.set(null, new CardSync(run, x -> { }));
+            return "Settings " + !CardSync.shared().status().getAsJsonObject("lastCheck").get("upToDate").getAsBoolean()
+                    + ", notice " + AppUpdate.cardsJson().get("available").getAsBoolean();
+        } finally {
+            shared.set(null, before);
+            if (data == null) System.clearProperty("proliferate.data"); else System.setProperty("proliferate.data", data);
+        }
+    }
+
+    private static void zip(Path run, String file, String entry, String text) throws IOException {
+        Files.createDirectories(run.resolve(file).getParent());
+        try (var z = new java.util.zip.ZipOutputStream(Files.newOutputStream(run.resolve(file)))) {
+            z.putNextEntry(new java.util.zip.ZipEntry(entry));
+            z.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** cards(), for real zips. */
+    private static String zipped(Path run) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (String[] x : new String[][] {{"res/cardsfolder/cardsfolder.zip", "z/zz_card.txt"}, {"res/tokenscripts/cardsfolder.zip", "zz_token.txt"}}) {
+            try (var z = new java.util.zip.ZipFile(run.resolve(x[0]).toFile())) {
+                b.append(new String(z.getInputStream(z.getEntry(x[1])).readAllBytes(), StandardCharsets.UTF_8)).append(", ");
+            }
+        }
+        return b + Files.readString(run.resolve("res/editions/A.txt"));
+    }
+
     /** The free space the page asks for before the download; nothing at all when it is not known. */
     static void updateSpaceReported() throws Exception {
         long mb = 1L << 20, zip = 119 * mb;
@@ -584,7 +880,7 @@ final class InstallTests {
                 ProcessBuilder pb = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dproliferate.data=" + data, "-Dproliferate.updatePlatform=zip",
                         "-cp", System.getProperty("java.class.path"), "mtgar.bridge.InstallTests", "updateNewerWhileReady").redirectErrorStream(true);
                 pb.environment().putAll(Map.of("PROLIFERATE_UPDATE_URL", base + "/latest.json", "PROLIFERATE_UPDATE_KEY", java.util.Base64.getEncoder().encodeToString(k.getPublic().getEncoded())));
-                Process p = pb.start();
+                Process p = LiveTests.atMost(300, pb.start());
                 String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
                 check(p.waitFor() == 0, out);
             } finally {
@@ -657,7 +953,7 @@ final class InstallTests {
     private static void icacls(Path p, String... a) throws Exception {
         List<String> c = new ArrayList<>(List.of("icacls", p.toString()));
         c.addAll(List.of(a));
-        new ProcessBuilder(c).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor();
+        LiveTests.atMost(120, new ProcessBuilder(c).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()).waitFor();
     }
 
     static void recordsDamaged() throws Exception {
@@ -773,7 +1069,7 @@ final class InstallTests {
         } finally {
             alive.descendants().forEach(ProcessHandle::destroy);
             alive.destroy();
-            alive.waitFor();
+            LiveTests.atMost(60, alive).waitFor();
         }
         check(!ProliferateMain.stillOpening(alive, false, true, false), "a window that was closed: a click opens one");
     }

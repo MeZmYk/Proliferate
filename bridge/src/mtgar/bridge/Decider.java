@@ -87,6 +87,21 @@ public class Decider {
         return null;
     }
 
+    /**
+     * 0.3.3 (E-10): does another person see this game? Whoever still plays, also while their connection is lost (they come back to
+     * this board), and whoever is out and still watches; not somebody who is gone for good, and never an AI.
+     */
+    static boolean anotherPerson(Game game, Player p) {
+        if (game == null || p == null) return false;
+        synchronized (BY_CHANNEL) {
+            for (java.lang.ref.WeakReference<Decider> r : BY_CHANNEL.values()) {
+                Decider d = r.get();
+                if (d != null && d.game == game && d.player != null && d.player.getId() != p.getId() && !(d.disconnected && d.hasConceded())) return true;
+            }
+        }
+        return false;
+    }
+
     /** R14 engine (leak test): how many Deciders are still registered and alive. */
     static int liveCount() {
         synchronized (BY_CHANNEL) {
@@ -98,6 +113,8 @@ public class Decider {
 
     /** Decisions sent to this seat this game (each seq counts once, re-asks after an error don't). */
     public volatile int decisionsAsked = 0;
+    /** 0.3.3 (A138): the same without "put these in order" questions: a loop that only asks those can't be stopped by the player. */
+    volatile int choicesAsked = 0;
     /** Turns this seat has begun this game. */
     public volatile int turnsTaken = 0;
     /** When this seat's game began (epoch ms; set on attach). */
@@ -156,6 +173,8 @@ public class Decider {
         loop.requestStop(why);
         cycle.requestStop(why);
     }
+    /** 0.3.3 (A33): while an order of replacement effects is asked: less of it is better for the player who orders (ChoiceWords.lessIsBetter), and the counters are harmful ones. */
+    volatile boolean orderLessIsBetter = false, orderHarmfulCounters = false;
     /** How many priorities were passed without asking (shown to the client, for measuring). */
     public int autoPassCount = 0;
     public Game game() { return game; }
@@ -165,6 +184,9 @@ public class Decider {
      * after that; every question gets its default answer at once, while updates keep flowing so they can watch.
      */
     public boolean hasConceded() { return conceded || (player != null && player.hasLost()); }
+    private final GoneSeat goneSeat = new GoneSeat();
+    /** 0.3.3 (E-1): before every question on the game's thread: stops an effect that asks for ever with nobody there (GoneSeat). */
+    void checkGone() { goneSeat.check(game, hasConceded()); }
     public synchronized boolean autoPasses(String phase) { return autoPass.contains(phase); }
 
     // ------------------------------------------------------------------ options
@@ -274,7 +296,12 @@ public class Decider {
      * conceded or disconnected.
      */
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
+        checkGone();   // 0.3.3 (E-1)
+        if (!callingFlip) tellFlips();   // 0.3.3 (D44)
         if (hasConceded()) return null;  // out of the game (conceded or lost): never ask, the caller uses its default
+        // 0.3.3 (E-1): nor anybody once it is over: Fact or Fiction, the opponent leaves over the piles, and you were asked for one
+        // before the end screen came (getAge(): isGameOver() waits for the game's lock)
+        if (game != null && game.getAge() == forge.game.GameStage.GameOver) return null;
         cancelOwedPause();   // Round 8: never delay a question; the question itself shows the opponent's action
         // The card the question is about (the spell being cast or resolved, the ability's host), unless the caller
         // already set one. {"source":{card json}}; old clients ignore it.
@@ -319,12 +346,24 @@ public class Decider {
             } catch (RuntimeException e) {
                 err = String.valueOf(e.getMessage());
             }
-            if (err == null) return auto;
+            if (err == null) {
+                if (!"order".equals(kind)) choicesAsked++;   // the player chose to repeat it: their loop, never the watchdog's draw
+                return auto;
+            }
             if (byCycle) cycle.abort("The combo's answer was refused (" + err + ")");
             else loop.abort("The loop's answer was refused (" + err + ")");   // never a bad answer for the player: ask them
         }
+        if ("order".equals(kind)) {
+            JsonObject kept = keptOrder(question, check);
+            if (kept != null) {
+                ordersKept++;
+                answered(kind, question, kept);   // a combo's record has it like an answer by hand, or its repeat would miss a step
+                return kept;
+            }
+        }
         seq++;
         decisionsAsked++;
+        if (!"order".equals(kind)) choicesAsked++;
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
         } catch (RuntimeException e) {
@@ -344,7 +383,7 @@ public class Decider {
             if (lastError != null) msg.addProperty("lastError", lastError);
             synchronized (out) {   // held-back updates go first, with the same fresh state as the decision
                 addStateAndLog(msg);
-                channel.send(msg);
+                push(msg);
             }
 
             JsonObject reply = receiveWaiting();
@@ -352,7 +391,7 @@ public class Decider {
                 // A card lookup while a decision is open (stdin/in-memory clients; WebSocket answers them directly):
                 // answer it and keep waiting for the decision's reply.
                 if (reply.has("type") && "lookup".equals(reply.get("type").getAsString())) {
-                    channel.send(CardLookup.answer(reply));
+                    push(CardLookup.answer(reply));
                     reply = receiveWaiting();
                     continue;
                 }
@@ -377,10 +416,9 @@ public class Decider {
             if (reply == null || (reply.has("concede") && reply.get("concede").getAsBoolean())) {
                 if (reply == null) disconnected = true;   // Round 8: nobody to pace for
                 // 2026-12-18 final QA (w10): the table sends the turn it showed when you conceded ("turn"): a concession made
-                // while no decision was open is only read here, at this seat's next decision, possibly turns later
-                int shownTurn = 0;
-                try { if (reply != null && reply.has("turn") && reply.get("turn").isJsonPrimitive()) shownTurn = reply.get("turn").getAsInt(); } catch (RuntimeException e) { /* not a number: ignore */ }
-                concede(reply == null ? "Client disconnected" : "Client conceded", shownTurn);
+                // while no decision was open is read here or by takeOut()
+                othersFirst();
+                concede(reply == null ? "Client disconnected" : "Client conceded", reply == null ? 0 : shownTurn(reply));
                 return null;
             }
             if (reply.has("autoPass") && reply.get("autoPass").isJsonArray()) {
@@ -399,19 +437,15 @@ public class Decider {
                 lastError = "Could not read the reply: " + e.getMessage();
             }
             if (lastError == null) {
-                try {
-                    loop.answered(kind, question, reply, game, player);   // R26 loops
-                    cycle.answered(kind, question, reply, game, player);   // 0.3.3: combos the player drives
-                } catch (RuntimeException e) {
-                    System.err.println("[decider] loop bookkeeping failed: " + e);   // only a convenience: never break the answer
-                }
+                if ("order".equals(kind)) keepOrder(question, reply);
+                answered(kind, question, reply);
                 return reply;
             }
             JsonObject err = new JsonObject();
             err.addProperty("type", "error");
             err.addProperty("seq", seq);
             err.addProperty("error", SmartStops.cap(lastError));
-            synchronized (out) { channel.send(err); }
+            synchronized (out) { push(err); }
         }
     }
 
@@ -438,14 +472,86 @@ public class Decider {
             int n = sameAsked.merge(key, 1, Integer::sum);
             if (n < LOOP_NOTICE_AT || (n - LOOP_NOTICE_AT) % LOOP_NOTICE_EVERY != 0) return;
             if (loopKey != null && !loopKey.equals(key)) return;   // one loop, one notice (not one per question of the loop)
+            // 0.3.3 (A129: the notice never spoke of Repeat, and came for combos already offered one): not while a combo's repeat is
+            // on offer elsewhere in its round; with the offer on this very question, it says so
+            boolean offer = q.has("loopOffer") || q.has("cycleOffer");
+            if (q.has("cycleOffer") || !offer && cycle.offered()) return;   // a combo's offer comes with each question of its round: you have seen it many times
             loopKey = key;
             String line = "";
             for (String l : prompt.split("\n")) if (!l.isBlank()) line = l.trim();   // the question itself is the last line
             if (line.length() > 90) line = line.substring(0, 87) + "...";
             note("notice", "This looks like a loop: the same question" + (line.isEmpty() ? "" : " (\"" + line + "\")") + " has come " + n
-                    + " times this step. To end it, answer No, Cancel or Keep next time; to go on, just keep answering.");
+                    + " times this step. To end it, answer No, Cancel or Keep next time; to go on, "
+                    + (offer ? "press Repeat, or keep answering." : "just keep answering."));
         } catch (RuntimeException e) {
             // only a hint
+        }
+    }
+
+    private void answered(String kind, JsonObject question, JsonObject reply) {
+        try {
+            loop.answered(kind, question, reply, game, player);   // R26 loops
+            cycle.answered(kind, question, reply, game, player);   // 0.3.3: combos the player drives
+        } catch (RuntimeException e) {
+            System.err.println("[decider] loop bookkeeping failed: " + e);   // only a convenience: never break the answer
+        }
+    }
+
+    /**
+     * 0.3.3 (A138: your own Worldgorger Dragon + Animate Dead asked the order of your returning lands about 750 times before the
+     * game could be a draw): the same things to order, in the same step, on the same board, with nothing else asked in between.
+     * Once you gave the same answer in ORDERS_BY_HAND resolutions, it is a loop and your order is kept. Never within one
+     * resolution (+1/+1 and then -1/-1 counters under Doubling Season are two different choices). Anything else (another card, a
+     * life total, a choice of yours) asks as before.
+     */
+    private record KeptOrder(JsonObject question, JsonObject reply, int times, int resolved) {}
+    private static final int ORDERS_BY_HAND = 3;
+    /** 0.3.3 (F-5): how often a kept order was given for you: that is your loop running (GameWatchdog.longStep). */
+    volatile int ordersKept = 0;
+    private final Map<String, KeptOrder> orders = new java.util.HashMap<>();
+    private int ordersAt = -1;
+    private String ordersStep = "";
+
+    private String orderKey(JsonObject q) {
+        List<String> l = new ArrayList<>();
+        for (JsonElement e : q.getAsJsonArray("options")) l.add(CycleRepeat.optSig(e.getAsJsonObject()) + e.getAsJsonObject().get("about"));   // (H-11: and the same cards moved)
+        java.util.Collections.sort(l);
+        return CycleRepeat.questionSig("order", q) + "|" + l + "|" + GameWatchdog.boardState(game);
+    }
+
+    private void ordersFresh() {
+        String step = LoopRepeat.stepOf(game);
+        if (ordersAt == choicesAsked && step.equals(ordersStep) && orders.size() < 50) return;
+        ordersAt = choicesAsked;
+        ordersStep = step;
+        orders.clear();
+    }
+
+    private JsonObject keptOrder(JsonObject q, java.util.function.Function<JsonObject, String> check) {
+        if (game == null || OrderLife.lethal(q)) return null;   // 0.3.3 (J-23): one that could kill now is asked
+        try {
+            ordersFresh();
+            KeptOrder was = orders.get(orderKey(q));
+            if (was == null || was.times < ORDERS_BY_HAND || was.resolved == cycle.resolved()) return null;
+            JsonObject r = CycleRepeat.repeated("order", was.question, was.reply, q);
+            return r != null && check.apply(r) == null ? r : null;
+        } catch (RuntimeException e) {
+            return null;   // ask
+        }
+    }
+
+    private void keepOrder(JsonObject q, JsonObject reply) {
+        if (game == null || !reply.has("choose")) return;
+        try {
+            ordersFresh();
+            String key = orderKey(q);
+            KeptOrder was = orders.get(key);
+            JsonObject before = was == null ? null : CycleRepeat.repeated("order", was.question, was.reply, q);
+            boolean same = before != null && reply.get("choose").equals(before.get("choose"));
+            int now = cycle.resolved();
+            orders.put(key, new KeptOrder(q, reply, !same ? 1 : was.resolved == now ? was.times : was.times + 1, now));
+        } catch (RuntimeException e) {
+            // it is asked again
         }
     }
 
@@ -518,7 +624,8 @@ public class Decider {
 
     /**
      * Round 10: tell the client an undo happened: {"type":"update","event":"Undo","undone":"Cast Lightning Bolt"} with the
-     * restored state (the same priority question follows).
+     * restored state (the same priority question follows). 0.3.3: the other seats get the restored state too (they went on seeing
+     * the spell on the stack until something else happened), as "TakenBack" without what it was: that may be a face-down card.
      */
     public void undone(String what) {
         JsonObject msg = new JsonObject();
@@ -531,6 +638,7 @@ public class Decider {
             pending.add(msg);
             flushPendingLocked(null);
         }
+        if (game != null) for (Decider d : otherSeats()) d.pushState("TakenBack");
     }
 
     /** Like ask(), with extra fields on the decision message (e.g. "stop": why we asked). */
@@ -582,17 +690,23 @@ public class Decider {
         if (pm.find()) t = t.substring(0, pm.start()) + pm.group(1).replace('(', '{').replace(')', '}') + t.substring(pm.end());
         t = REPEAT.matcher(t).replaceFirst("$1");
         t = cleanMore(t);
-        return t;
+        return CostWords.asPrinted(t, option != null && option.has("card") && option.get("card").isJsonObject() && option.getAsJsonObject("card").has("name")
+                ? option.getAsJsonObject("card").get("name").getAsString() : null);   // 0.3.3: "Tap X untapped Knights", as on the card
     }
 
     // ---- QA3 #23/#29/N20/N22: one pipeline for the rest of Forge's raw text (prompts, labels, log, stack, notices)
     private static final java.util.regex.Pattern BRACKETS2 = java.util.regex.Pattern.compile("\\[\\[([^\\]]*)\\]\\]");
     private static final java.util.regex.Pattern PHASE_TAG = java.util.regex.Pattern.compile("\\s*\\[(?:Phase|Turn|Controller|Owner|Remembered|Imprinted|Chosen[A-Za-z]*)\\b[^\\]]*\\]");
+    // 0.3.3 (row F-20: Coveted Jewel on the stack ended with "[AttackingPlayer: AliceDefenders: You]"): the same kind of tag
+    private static final java.util.regex.Pattern ATTACK_TAG = java.util.regex.Pattern.compile("\\s*\\[AttackingPlayer: (?:\\[[^\\]]*\\]|[^\\[\\]])*\\]");
     private static final java.util.regex.Pattern TARGETING = java.util.regex.Pattern.compile("\\(Targeting: ([^)]*)\\)");
     // "Deep-Sea Kraken - Creature 6/6" / "Scrawling Crawler - Creature 3 / 2" at the end of a line: drop the type line
     private static final java.util.regex.Pattern TYPE_LINE_END = java.util.regex.Pattern.compile(
             " - (?:(?:Legendary|Artifact|Enchantment|Snow|Kindred|Tribal) )*Creature(?: [A-Z][A-Za-z'\\-]+)* [0-9*+\\-X]+ ?/ ?[0-9*+\\-X]+(?=[.)]?$)");
-    private static final java.util.regex.Pattern CARDS_S = java.util.regex.Pattern.compile("\\b(\\d+) ([a-z]+)\\(s\\)");
+    // 0.3.3: also "2 +1/+1 counter(s)", where the last "1" was taken for the number, and "1 charge counter(s)"
+    private static final java.util.regex.Pattern CARDS_S = java.util.regex.Pattern.compile("(?<![+\\-/])\\b(\\d+) +((?:[+\\-]\\d+/[+\\-]\\d+ |[a-z]+ )?[a-z]+)\\(s\\)");
+    // 0.3.3 (Resonance Technician, Glacian, Arcanis: "Tap any number of untapped artifacts you controls you control"): said twice
+    private static final java.util.regex.Pattern CONTROL_TWICE = java.util.regex.Pattern.compile("\\byou controls?( with (?:flying|mana value X))? you control\\b");
     private static final java.util.regex.Pattern ANY_S = java.util.regex.Pattern.compile("([a-z])\\(s\\)");
     // "You activated Boros Charm - Choose a mode" (Forge says "activated" for spells too) -> "Boros Charm - Choose a mode"
     private static final java.util.regex.Pattern YOU_ACTIVATED = java.util.regex.Pattern.compile("^You activated (.{1,80}?) - (?=Choose|Select)");
@@ -600,7 +714,8 @@ public class Decider {
             "\\bYou (has|is|was|does|loses|gains|draws|discards|sacrifices|reveals|puts|exiles|chooses|controls|pays|mills|"
             + "searches|shuffles|returns|creates|gets|takes|deals|adds|casts|plays|attacks|blocks|wins|keeps|looks|scries|"
             + "untaps|taps|activates|assigns|skips|flips|rolls|owns|mulligans|proliferates|investigates|surveils|fights|"
-            + "becomes|loses|counters|destroys|copies|cycles|explores|connives|discovers|manifests|venture|ventures)\\b");
+            + "becomes|loses|counters|destroys|copies|cycles|explores|connives|discovers|manifests|venture|ventures|"
+            + "levels|removes|unlocks|locks|receives|names|goads|prevents|distributes|accepts|declines)\\b");   // 0.3.3 (D25, D40: "You levels up", "You removes", "You unlocks")
     private static final Map<String, String> YOU_FORMS = Map.ofEntries(
             Map.entry("has", "have"), Map.entry("is", "are"), Map.entry("was", "were"), Map.entry("does", "do"),
             Map.entry("searches", "search"), Map.entry("scries", "scry"), Map.entry("venture", "venture"));
@@ -613,13 +728,20 @@ public class Decider {
     private static final java.util.regex.Pattern YOU_NOUN = java.util.regex.Pattern.compile(
             "\\bYou(?:'s)? (ability|abilities|spell|spells|library|hand|graveyard|battlefield|commander|life total|turn's)\\b");
     private static final java.util.regex.Pattern ORDER_TRIGGERS = java.util.regex.Pattern.compile(
-            "Select order for simultaneous abilities(?: \\(first = Resolve first\\))?");
+            "(?:Select order for|Reorder) simultaneous abilities(?: \\(first = Resolve first\\))?");   // 0.3.3 (F-28): Forge says "Reorder" when it remembers an order
     private static final java.util.regex.Pattern CLEANUP_DISCARD = java.util.regex.Pattern.compile(
             "(?:Cleanup Phase\\s*[\u00b7:\\-\u2013]?\\s*)?Select (\\d+) cards?(?:\\(s\\))? to discard to bring your hand down to the maximum of (\\d+) cards?(?:\\(s\\))?\\.?");
     private static final java.util.regex.Pattern TARGETING_BRACKET = java.util.regex.Pattern.compile("(?<=targeting )\\[([^\\[\\]]{1,80})\\]");
+    // 0.3.3 (D69, CA-22: "triggers, targeting []", "targeting [] Craw Wurm"): Forge writes one bracket per part of the spell, also
+    // for a part with no target. The empty ones go, and "targeting" with them when nothing is left
+    private static final java.util.regex.Pattern TARGETING_EMPTY = java.util.regex.Pattern.compile("(?<=targeting )(?:\\[\\] ?)+|(?<=\\])(?: \\[\\])+");
+    private static final java.util.regex.Pattern TARGETING_NOTHING = java.util.regex.Pattern.compile(",? targeting *(?=$|[.,)])");
     private static final java.util.regex.Pattern MULLIGANED = java.util.regex.Pattern.compile("\\b(has|have) mulliganed down to (\\d+) cards?\\b");
     private static final java.util.regex.Pattern LOOK_LIBRARY = java.util.regex.Pattern.compile("^Looking at cards? in (.{1,40}?)(?:'s|\u2019s)? library");
     private static final java.util.regex.Pattern TRANSFORMED_IN = java.util.regex.Pattern.compile("^Transformed cards? in (.{1,40}?)(?:'s|\u2019s)? battlefield");
+
+    // "Harold and Bob, First Numens - Select a card to attach to." (F-25)
+    private static final java.util.regex.Pattern ATTACH_TO = java.util.regex.Pattern.compile("(?m)^(.{2,80}?) - Select a card to attach to\\.");
 
     private static String forgeCopy(String t) {
         if (t.contains("You, you")) t = YOU_COMMA_YOU.matcher(t).replaceAll("You");
@@ -631,12 +753,19 @@ public class Decider {
             if (m.find()) t = t.substring(0, m.start()) + "Discard " + m.group(1) + ("1".equals(m.group(1)) ? " card" : " cards")
                     + " (your maximum hand size is " + m.group(2) + ")." + t.substring(m.end());
         }
+        if (t.contains(" to attach to.")) t = ATTACH_TO.matcher(t).replaceAll("$1: choose what it enchants or equips");   // 0.3.3 (F-25)
         t = t.replace("Cleanup Phase", "Cleanup");
         if (t.startsWith("Move cards to top or bottom of library")) {
             t = "Top or bottom of your library" + t.substring("Move cards to top or bottom of library".length());
             t = t.replace("put on the BOTTOM", "put on the bottom");
         }
-        if (t.contains("targeting [")) t = TARGETING_BRACKET.matcher(t).replaceAll("$1");
+        if (t.contains("targeting [")) {
+            if (t.contains("[]")) {
+                t = TARGETING_EMPTY.matcher(t).replaceAll("");
+                t = TARGETING_NOTHING.matcher(t).replaceAll("");
+            }
+            t = TARGETING_BRACKET.matcher(t).replaceAll("$1");
+        }
         if (t.contains("mulliganed down to")) {
             java.util.regex.Matcher m = MULLIGANED.matcher(t);
             if (m.find()) t = t.substring(0, m.start()) + "took a mulligan (" + m.group(2) + " cards)" + t.substring(m.end());
@@ -666,17 +795,21 @@ public class Decider {
     }
 
     private static String possessive(String who) {
+        who = who.trim();   // 0.3.3 (CO-10: "Transformed on Your's battlefield"): Forge writes two spaces before the name
+        if (who.endsWith("'")) who = who.substring(0, who.length() - 1);   // "James' battlefield"
         return who.equalsIgnoreCase("You") || who.equalsIgnoreCase("your") ? "your" : who + "'s";
     }
 
     private static String cleanMore(String t) {
-        t = forgeCopy(t);
+        t = forgeCopy(t.replace("(Targeting: [[], ", "(Targeting: ["));   // 0.3.3 (D69: "(targeting [[], Denethor])")
         if (t.indexOf('[') >= 0) {
             t = BRACKETS2.matcher(t).replaceAll("$1");
             t = PHASE_TAG.matcher(t).replaceAll("");
+            t = ATTACK_TAG.matcher(t).replaceAll("");
         }
-        if (t.contains("(Targeting: ")) t = TARGETING.matcher(t).replaceAll("(targeting $1)");
+        if (t.contains("(Targeting: ")) t = TARGETING.matcher(t).replaceAll("(targeting $1)").replaceAll("\\s*\\(targeting (?:\\[\\])?\\)", "");   // 0.3.3 (D69): "(targeting )"
         t = TYPE_LINE_END.matcher(t).replaceAll("");
+        if (t.contains(" you control")) t = CONTROL_TWICE.matcher(t).replaceAll("you control$1");
         if (t.contains("(s)")) {
             java.util.regex.Matcher m = CARDS_S.matcher(t);
             StringBuffer b = new StringBuffer();   // R22 artsweep: Matcher.appendReplacement(StringBuilder) is API 34 on Android
@@ -754,7 +887,8 @@ public class Decider {
         }
         java.util.regex.Matcher m = ZONE_MOVE.matcher(msg);
         if (m.find()) msg = m.replaceFirst("went from the " + zoneWord(m.group(2)) + " to the " + zoneWord(m.group(1)));
-        msg = cleanText(msg, null);
+        msg = cleanText(LogWords.log(msg), null);   // 0.3.3: D25, D28, D39, D42, D52
+        if (msg.isBlank()) return "";   // 0.3.3 (D16: an empty "Combat:" line)
         // QA4 item 5: "Brannoc cast Into the Roil targeting [Llanowar Elves]" -> plain names in the log
         boolean sandbox = msg.startsWith("[Sandbox] ");   // R10 goldfish: keep the "[Sandbox]" tag of practice tools
         if (sandbox) msg = msg.substring(10);
@@ -774,7 +908,7 @@ public class Decider {
         return ask(kind, prompt, options, 1, 1, false).get(0);
     }
 
-    private static String validate(JsonObject reply, int n, int min, int max) {
+    static String validate(JsonObject reply, int n, int min, int max) {
         List<Integer> ids;
         try {
             ids = chosen(reply);
@@ -796,7 +930,7 @@ public class Decider {
         try { return reply.get("seq").getAsInt(); } catch (RuntimeException e) { return -1; }
     }
 
-    private static List<Integer> chosen(JsonObject reply) {
+    static List<Integer> chosen(JsonObject reply) {
         JsonElement c = reply.get("choose");
         List<Integer> ids = new ArrayList<>();
         if (c.isJsonArray()) {
@@ -827,9 +961,61 @@ public class Decider {
         return ids;
     }
 
+    /**
+     * 0.3.3 (J-2): before anybody gets priority (PhaseHandler.beforePriority, the game's thread): a player who conceded or left while
+     * somebody else was asked, or an AI was thinking, is out now, not at their own next question, turns later. Only here: in the
+     * middle of an effect that goes through the players nobody may drop out, except the one it asks.
+     * Several at once: who said it before whose connection was lost, then by seat (the first out can end the game, and the next one
+     * would have won it). Once the game is over nobody's connection is looked at: they are not out.
+     */
+    static void takeOut(List<Decider> seats) {
+        for (Decider d : seats) d.takeOut(false);
+        for (Decider d : seats) if (!d.hasConceded()) d.takeOut(true);
+    }
+
+    static final java.util.Comparator<Decider> BY_SEAT = java.util.Comparator.comparingInt(d -> d.player == null ? Integer.MAX_VALUE : d.player.getId());
+
+    /** Takes this player out if they conceded, or are gone for good (goneToo), and nobody has read it yet. */
+    private void takeOut(boolean goneToo) {
+        if (game == null || player == null || watch != null || game.getAge() == forge.game.GameStage.GameOver) return;
+        JsonObject m = goneToo ? channel.takeConcede() : channel.takeSaid();
+        if (m == null || hasConceded() || game.getAge() == forge.game.GameStage.GameOver) return;
+        if (m.has("gone")) disconnected = true;
+        concede(m.has("gone") ? "Client disconnected" : "Client conceded", shownTurn(m));
+    }
+
+    /**
+     * 0.3.3 (J-1): this player gives up at their own question, and that ends the game. Who conceded while they were being asked is out
+     * first: you conceded, your friend's connection was lost for good, and My stats filed a win for you. When the game goes on it is
+     * left to takeOut(seats), at a safe moment. Calls no other seat's othersFirst(), so two seats can't call each other for ever.
+     */
+    private void othersFirst() {
+        if (game == null || player == null || hasConceded() || game.getAge() == forge.game.GameStage.GameOver) return;
+        Set<Integer> teams = new HashSet<>();
+        for (Player p : game.getPlayers()) if (!p.hasLost() && !player.getSharedTeam().contains(p)) teams.add(p.getTeam());
+        if (teams.size() > 1) return;   // others play on
+        List<Decider> others = otherSeats();
+        others.sort(BY_SEAT);
+        for (Decider d : others) d.takeOut(false);
+    }
+
+    /** 0.3.3 (J-1): the app ends this game because this player left it: they (and a team that wins and loses together) have lost. */
+    void outBeforeTheEnd(Game g) {
+        if (game != g || player == null || watch != null || player.hasLost()) return;
+        conceded = true;
+        if (concededTurn == 0) concededTurn = g.getPhaseHandler().getTurn();
+        for (Player p : player.getSharedTeam()) if (!p.hasLost()) p.concede();
+    }
+
+    /** The turn the table showed when this player conceded, 0 = not said. */
+    private static int shownTurn(JsonObject m) {
+        try { return m.has("turn") && m.get("turn").isJsonPrimitive() ? m.get("turn").getAsInt() : 0; } catch (RuntimeException e) { return 0; }
+    }
+
     private void concede(String why, int shownTurn) {
         if (conceded) return;
         conceded = true;
+        if (game != null && game.getAge() == forge.game.GameStage.GameOver) return;   // 0.3.3 (J-1): the result stands, a winner stays one
         // 2026-12-18 final QA (8): the turn it happened on; Forge applies a concession made during another player's turn
         // later, so the game-over list used to file it under the conceding player's next turn
         try { if (game != null) concededTurn = game.getPhaseHandler().getTurn(); } catch (RuntimeException e) { /* no turn yet */ }
@@ -838,9 +1024,31 @@ public class Decider {
         onConcede.run();
         // 0.3.3 (E-1): nobody's Undo, and no cancelled cast, may go back to when this player was still in the game
         UndoSupport.barrier(game, "A player left the game");
+        // 0.3.3 (J-18): whoever comes back after their time ran out gets this board, not the one from before
+        if (disconnected) pushState("PlayerOut");
     }
 
     // ------------------------------------------------------------------ notifications
+
+    private volatile boolean finished = false;   // 0.3.3 (E-1): the result went out, nothing may follow it
+
+    /** Everything this seat sends goes through here. */
+    private void push(JsonObject msg) { if (!finished) channel.send(msg); }
+
+    /**
+     * 0.3.3 (E-1): the result, the last this seat hears of the game. busy: the game's thread was left behind and still runs; what
+     * it does from now on is not told (an update would take the end screen away, or land in the next game), and it may be changing
+     * cards right now, so no board is built here.
+     */
+    void finish(JsonObject result, boolean busy) {
+        synchronized (out) {
+            try {
+                if (!busy) flushPendingLocked(null);
+                else if (result.has("state")) flushPendingLocked(result.getAsJsonObject("state"));
+            } catch (RuntimeException x) { System.err.println("[game] held-back updates dropped: " + x); }
+            try { channel.send(result); } finally { finished = true; }
+        }
+    }
 
     /** Tell the client something without asking (no reply expected). Held-back updates are sent first (Round 6). */
     public synchronized void send(JsonObject msg) {
@@ -848,7 +1056,7 @@ public class Decider {
         if (msg.has("type") && "reveal".equals(msg.get("type").getAsString())) UndoSupport.barrier(game, "Information revealed");
         synchronized (out) {
             flushPendingLocked(null);
-            channel.send(msg);
+            push(msg);
         }
     }
 
@@ -873,7 +1081,7 @@ public class Decider {
         msg.addProperty("phase", phase);
         msg.addProperty("count", autoPassCount);
         synchronized (out) {
-            if (pending.isEmpty()) channel.send(msg);
+            if (pending.isEmpty()) push(msg);
             else pending.add(msg);  // keeps its place after the held-back updates (it gets no state)
         }
     }
@@ -899,7 +1107,7 @@ public class Decider {
         msg.addProperty("phase", String.valueOf(game.getPhaseHandler().getPhase()));
         msg.addProperty("count", autoPassCount);
         synchronized (out) {
-            if (pending.isEmpty()) channel.send(msg);
+            if (pending.isEmpty()) push(msg);
             else pending.add(msg);
         }
     }
@@ -910,6 +1118,29 @@ public class Decider {
 
     /** "autoDecided" = Forge's AI answered a question for this player (a gap in the bridge). Also used for small notes. */
     public void note(String type, String text) {
+        // 0.3.3 (D44): coin flips are told together
+        CoinFlips.Flip f = flipping;
+        if (f != null && "message".equals(type)) {
+            if (!flips.fits(f)) tellFlips();
+            flips.add(f, text);
+            return;
+        }
+        tellFlips();
+        say(type, text);
+    }
+
+    /** 0.3.3 (D44): the coin flip whose result Forge is telling right now (BridgeController.notifyOfValue), or null. */
+    volatile CoinFlips.Flip flipping = null;
+    final CoinFlips flips = new CoinFlips();
+    /** While "call the flip" is asked: the earlier flips are in the question, not told yet. */
+    volatile boolean callingFlip = false;
+
+    void tellFlips() {
+        String t = flips.take();
+        if (t != null) say("message", t);
+    }
+
+    private void say(String type, String text) {
         JsonObject msg = new JsonObject();
         msg.addProperty("type", type);
         text = SmartStops.cap(text);  // Round 6: everything the player reads starts with a capital
@@ -926,16 +1157,36 @@ public class Decider {
         send(msg);
     }
 
+    /** 0.3.3 (F-10): what another player chose, where Forge's script doesn't announce it and it isn't secret (ChoiceWords.chose). */
+    private void tellChoice(forge.game.event.GameEventCardModeChosen e) {
+        try {
+            if (e.player() == null || e.player().getId() == player.getId()) return;
+            String oracle = null;
+            for (forge.game.card.Card c : game.getCardsInGame()) if (c.getName().equals(e.cardName())) { oracle = c.getOracleText(); break; }
+            if (oracle == null) {
+                var pc = forge.StaticData.instance().getCommonCards().getCard(e.cardName());
+                if (pc == null) pc = forge.StaticData.instance().getVariantCards().getCard(e.cardName());   // schemes, planes
+                if (pc != null) oracle = pc.getRules().getOracleText();
+            }
+            String t = ChoiceWords.chose(e.player().getName(), e.cardName(), cleanText(e.mode(), null), oracle);
+            if (t != null) note("message", t);
+        } catch (RuntimeException x) {
+            // only news
+        }
+    }
+
     /** Push a fresh view when something visible happens (turn, phase, spell, combat, life). */
     @Subscribe
     public void onGameEvent(GameEvent event) {
-        if (player == null) return;
+        if (player == null || finished) return;
+        if (event instanceof GameEventSpellResolved || event instanceof GameEventTurnPhase || event instanceof GameEventGameOutcome) tellFlips();   // 0.3.3 (D44)
         try {
             loop.onEvent(event, game, player);   // R26 loops: resolutions counted; a running loop stops on an opponent's spell / game end
             cycle.onEvent(event, game, player);   // 0.3.3: the same for a repeating combo
         } catch (RuntimeException e) {
             // only a convenience
         }
+        if (event instanceof forge.game.event.GameEventCardModeChosen e && !e.log() && !e.random()) tellChoice(e);   // 0.3.3 (F-10)
         if (watch != null) watch.gate(this, game);   // R18 watch: Pause / Leave (game thread)
         else if (pause != null) pause.gate(this, game);   // R19 pause: Pause / Play in a normal game (game thread)
         undoBarriers(event);   // Round 10: what makes an undo unfair from here on (UndoSupport)
@@ -983,6 +1234,7 @@ public class Decider {
         }
         if (watch != null) watch.onEvent(this, game, event);   // R18 watch: what the watched AI decided (a caption)
         if (event instanceof GameEventSpellResolved sr && !myTargeted.isEmpty()) targetedResolved(sr);   // R14 engine
+        if (event instanceof forge.game.event.GameEventCardChangeZone cz) takenFromLibrary(cz);   // 0.3.3 (F-8)
         // Multiplayer: tell this seat when someone is knocked out (Forge decides; we only report it).
         if (game != null) {
             for (Player p : game.getRegisteredPlayers()) {
@@ -1016,6 +1268,10 @@ public class Decider {
     /** R14 engine: called after this seat cast or activated something (targets are chosen by then). */
     public void rememberTargets(forge.game.spellability.SpellAbility sa) {
         try {
+            // 0.3.3 (D78): an activated ability goes on the stack as a copy, and the one played loses its targets (MagicStack.add),
+            // so nothing was ever said about an ability
+            if (!sa.isSpell() && game != null) for (forge.game.spellability.SpellAbilityStackInstance si : game.getStack())
+                if (si.getSpellAbility() != null && si.getSpellAbility().getOriginalAbility() == sa) { sa = si.getSpellAbility(); break; }
             int parts = 0, chosen = 0;
             for (forge.game.spellability.SpellAbility s = sa; s != null; s = s.getSubAbility()) {
                 if (!s.usesTargeting()) continue;
@@ -1025,7 +1281,10 @@ public class Decider {
             if (parts == 0) return;
             if (myTargeted.size() > 200) myTargeted.clear();
             String name = sa.getHostCard() == null ? "Your spell" : sa.getHostCard().getName();
-            myTargeted.put(sa.getId(), new Object[] { name, chosen, sa.isSpell() });
+            // 0.3.3 (D86, D78): a bestowed or mutating creature still enters without its target; an Equipment just isn't attached
+            forge.game.card.Card on = sa.isEquip() ? sa.getTargetCard() : null;
+            boolean enters = sa.isBestow() || sa.isMutate();
+            myTargeted.put(sa.getId(), new Object[] { name, chosen, sa.isSpell(), on == null ? null : on.getName(), enters });
         } catch (RuntimeException e) {
             // only a hint
         }
@@ -1038,8 +1297,27 @@ public class Decider {
         String name = (String) t[0];
         int chosen = (Integer) t[1];
         String what = Boolean.TRUE.equals(t[2]) ? "spell" : "ability";
-        if (e.hasFizzled()) note("notice", name + ": its targets are no longer legal, so the " + what + " did nothing");
+        if (e.hasFizzled() && Boolean.TRUE.equals(t[4]) && onBattlefield(e.spell().getHostCard()))
+            note("notice", name + ": its target is no longer legal, so it entered as a creature");
+        else if (e.hasFizzled() && t[3] != null) note("notice", name + " wasn't attached: " + t[3] + " is no longer a legal target");
+        else if (e.hasFizzled()) note("notice", name + ": its targets are no longer legal, so the " + what + " did nothing");
         else if (chosen == 0) note("notice", name + " resolved with no targets chosen (every \"up to\" target was skipped)");
+    }
+
+    /**
+     * 0.3.3 (F-8: Bribery took a card from your library and nothing named it): said to the player whose library it was. Only
+     * for a card that went onto the battlefield face up, where everyone can see it.
+     */
+    private void takenFromLibrary(forge.game.event.GameEventCardChangeZone e) {
+        if (player == null || e.card() == null || e.from() == null || e.to() == null || e.from().player() == null || e.to().player() == null) return;
+        if (e.from().zoneType() != forge.game.zone.ZoneType.Library || e.to().zoneType() != forge.game.zone.ZoneType.Battlefield) return;
+        if (e.from().player().getId() != player.getId() || e.to().player().getId() == player.getId() || e.card().isFaceDown()) return;
+        note("message", e.to().player().getName() + " put " + e.card().getName() + " from your library onto the battlefield");
+    }
+
+    private boolean onBattlefield(forge.game.card.CardView v) {
+        forge.game.card.Card c = v == null || game == null ? null : game.findById(v.getId());
+        return c != null && c.isInPlay();
     }
 
     /** True between Forge's "undo restore started" and "restored" events: events fired by the restore itself. */
@@ -1074,6 +1352,7 @@ public class Decider {
         HouseRules.decorate(game, state);   // 2026-12-17: state.houseRules (the table's "House rules" chip)
         if (watch != null) watch.decorate(game, player, state);   // R18 watch: state.watch (+ every hand with Show all hands)
         if (pause != null) pause.decorate(state);   // R19 pause: state.pause while paused
+        if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
         flushPendingLocked(state);
         msg.add("state", state);
         addLogLocked(msg);
@@ -1103,7 +1382,21 @@ public class Decider {
     static final long COALESCE_MS = Long.getLong("mtgar.coalesceMs", 80L);
     /** R26 loops: while a loop repeats for the player, one board update per LOOP_COALESCE_MS (not one per drain). */
     static final long LOOP_COALESCE_MS = 400L;
-    private long coalesceMs() { return loop.running() ? Math.max(COALESCE_MS, LOOP_COALESCE_MS) : COALESCE_MS; }
+    /**
+     * 0.3.3 (GitHub issue 6: 6,144 tokens): a view of a huge board takes far longer than 80 ms to build, send and draw, so a
+     * burst waits VIEW_REST times as long as its last view took. Tokens that enter together show when all are there.
+     */
+    static final int VIEW_REST = 6;
+    static final long MAX_REST_MS = 1500;   // an old board never stays longer than this while something happens
+    private long lastViewMs = 0;
+    private boolean batchHeld = false;   // updates wait for tokens that enter together: shown as soon as all are there
+    private long coalesceMs() {
+        if (game != null && game.getAction().isEnteringTogether()) { batchHeld = true; return Long.MAX_VALUE; }
+        if (batchHeld) return 0;
+        // 0.3.3 (G-17: 300 rounds of Kiki-Jiki took over a minute): the combo repeat too, it built the whole board 12 times a second
+        long usual = loop.running() || cycle.running() ? Math.max(COALESCE_MS, LOOP_COALESCE_MS) : COALESCE_MS;
+        return COALESCE_MS <= 0 ? usual : Math.max(usual, Math.min(MAX_REST_MS, lastViewMs * VIEW_REST));
+    }
     /** Guards pending, logSent, lastStateAt and the order of everything this seat sends. Never held while waiting. */
     private final Object out = new Object();
     private final List<JsonObject> pending = new ArrayList<>();
@@ -1111,15 +1404,19 @@ public class Decider {
 
     /** Send the held-back messages; updates get 'state' (built now if null). Hold 'out'. */
     private void flushPendingLocked(JsonObject state) {
-        if (pending.isEmpty() || game == null || player == null) return;
+        if (pending.isEmpty() || game == null || player == null || finished) return;
         if (state == null) {
+            long began = System.nanoTime();
             state = ViewJson.view(game, player);
+            lastViewMs = (System.nanoTime() - began) / 1_000_000;
             SandboxSupport.decorate(game, player, state);   // R10 goldfish
             HouseRules.decorate(game, state);   // 2026-12-17
             if (watch != null) watch.decorate(game, player, state);   // R18 watch
             if (pause != null) pause.decorate(state);   // R19 pause
+            if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
         }
         lastStateAt = System.currentTimeMillis();
+        batchHeld = false;
         for (int i = 0; i < pending.size(); i++) {
             JsonObject m = pending.get(i);
             // R15 wire (perf P1, boards-b P-2): the state goes on the LAST update of each run of updates only; the ones
@@ -1127,7 +1424,7 @@ public class Decider {
             // (autoPassed, notice...) ends a run, so the update before it carries the state (the table draws what it has
             // queued before any other message). Every update without a state is followed at once by one with it.
             if (isUpdate(m) && (!ONE_STATE_PER_BATCH || i == pending.size() - 1 || !isUpdate(pending.get(i + 1)))) m.add("state", state);
-            channel.send(m);
+            push(m);
         }
         pending.clear();
     }
@@ -1166,7 +1463,7 @@ public class Decider {
      * thread. Held-back updates are NOT flushed here (that builds a view: game thread only); they follow at the next flush.
      */
     void sendLight(JsonObject msg) {
-        synchronized (out) { channel.send(msg); }
+        synchronized (out) { push(msg); }
     }
 
     /** R19 pause: the game was held for ms: a presentation pause owed (and the beat after it) moves later by that much. */
@@ -1178,11 +1475,15 @@ public class Decider {
 
     private void flushOtherSeats() {
         if (game == null) return;
+        for (Decider d : otherSeats()) d.flushPending();
+    }
+
+    private List<Decider> otherSeats() {
         List<Decider> others = new ArrayList<>();
         synchronized (BY_CHANNEL) {
             for (java.lang.ref.WeakReference<Decider> r : BY_CHANNEL.values()) { Decider d = r.get(); if (d != null && d != this && d.game == game) others.add(d); }
         }
-        for (Decider d : others) d.flushPending();
+        return others;
     }
 
     // ------------------------------------------------------------------ Round 8/9: opponent pacing
@@ -1266,7 +1567,11 @@ public class Decider {
     /** The client's animation speed is "Instant" (optional "animSpeed":0 in a reply or its smartStops): no pause. */
     private volatile boolean instantAnimations = false;
 
+    /** 0.3.3 (A143): this client reads a packed stack ("packStack":true in a reply or its smartStops; see StackPack). */
+    private volatile boolean packStack = false;
+
     private void readAnimSpeed(JsonObject o) {
+        if (o != null && o.has("packStack") && o.get("packStack").isJsonPrimitive()) packStack = o.get("packStack").getAsBoolean();
         if (o == null || !o.has("animSpeed") || !o.get("animSpeed").isJsonPrimitive()) return;
         try {
             instantAnimations = o.get("animSpeed").getAsDouble() <= 0;

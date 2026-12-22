@@ -75,9 +75,11 @@ public final class SmartStops {
     private boolean stopOnEveryOpponentSpell = false; // "full control" for opponents' spells
     private boolean endTurnInterrupts = true;
     private boolean hold = false;                     // hold priority (one stop, then it clears)
+    private int holdTurn = -1;                        // 0.3.3 (A82): the turn Hold was armed in (-1: at the next look)
     private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
     private Set<String> yieldTo = new HashSet<>();    // card names whose spells/abilities always resolve without a stop
                                                       // (unless they target you)
+    private Set<String> yieldBefore = null;           // 0.3.3 (A72): names the table still had from earlier games
     private int endTurnUntil = -1;                    // "end turn": pass until a turn after this one begins
     private int aiPaceMs = 0;                         // pause after each opponent spell, so a person can see it
     // R14 engine: "End my turn automatically when I have nothing to play" (default on). On your own turn, with an empty
@@ -135,7 +137,7 @@ public final class SmartStops {
     public synchronized boolean holding() { return hold; }
 
     /** 0.3.3 (undo audit #3, H2): a held cast was cancelled: arm Hold again for the recast. */
-    public synchronized void rearmHold() { hold = true; }
+    public synchronized void rearmHold() { hold = true; holdTurn = -1; }
 
     /** Read settings sent by the client: {"enabled":true,"myStops":["MAIN1"],"hold":true,"endTurn":true,...}. */
     public synchronized void apply(JsonObject s, Game game) {
@@ -148,14 +150,23 @@ public final class SmartStops {
         if (s.has("stopBeforeMyTurn")) stopBeforeMyTurn = s.get("stopBeforeMyTurn").getAsBoolean();
         if (s.has("stopOnEveryOpponentSpell")) stopOnEveryOpponentSpell = s.get("stopOnEveryOpponentSpell").getAsBoolean();
         if (s.has("endTurnInterrupts")) endTurnInterrupts = s.get("endTurnInterrupts").getAsBoolean();
-        if (s.has("hold")) hold = s.get("hold").getAsBoolean();
+        if (s.has("hold")) { hold = s.get("hold").getAsBoolean(); holdTurn = -1; }
         if (s.has("resolveAll")) {
             resolveAll = s.get("resolveAll").getAsBoolean();
             resolveAllKey = resolveAll && repeatCount >= 2 ? repeatKey : null;   // 0.3.3 (combos audit #6): pressed at a repeating trigger
             resolveAllItems = null;   // 0.3.3 (hunt batch 2 #22): what is on the stack now (without a game: at the next look)
             if (resolveAll && game != null) resolveAllCovers(game);
         }
-        if (s.has("yieldTo")) yieldTo = strings(s.get("yieldTo"));
+        if (s.has("yieldTo")) {
+            // 0.3.3 (A72, settled: "always let X resolve" lasts for this game only): the table keeps the list in its settings, so
+            // what it sends first in a game (this object lives for one game) comes from earlier ones and doesn't count; a name
+            // that was taken off and put on again does
+            Set<String> sent = strings(s.get("yieldTo"));
+            if (yieldBefore == null) yieldBefore = new HashSet<>(sent);
+            yieldBefore.retainAll(sent);
+            sent.removeAll(yieldBefore);
+            yieldTo = sent;
+        }
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
         // R26 loops: the table's Stop for a loop repeating for the player (one-shot; LiveGame's settings sink delivers it while
         // the game runs on its own; Decider.askRaw reads it before the next question)
@@ -289,6 +300,25 @@ public final class SmartStops {
      */
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
                                        boolean couldPay, String answerTop) {
+        return decide(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop, Held.NONE);
+    }
+
+    /**
+     * 0.3.3: what the player holds for one special moment: trick = an affordable instant or flash card (A56, A69), attack = an
+     * affordable pump or ability that can still help an attacking creature of theirs (A57), mine = their hand and what they
+     * can play, as one text (D221: did anything change for them?), ally = their teammates' creatures (",12,15,") when they can
+     * pay for something of sorcery speed, reached = those of them that such a play would help ("creatures your team
+     * controls", "all creatures"; not Overrun, which is for your own). Names, or null.
+     */
+    public record Held(String trick, String attack, String mine, String ally, String reached) {
+        static final Held NONE = new Held(null, null, null, null, null);
+    }
+
+    private Held held = Held.NONE;
+
+    public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
+                                       boolean couldPay, String answerTop, Held held) {
+        this.held = held;
         Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
         // 0.3.3 (combos audit #6: an AI's Vito + Exquisite Blood loop stopped you at every trigger): count the stops for the same
         // opponent trigger in a row in this step (repeatedStop: the table then offers Resolve all with one item on the stack)
@@ -319,7 +349,12 @@ public final class SmartStops {
         java.util.ArrayDeque<forge.game.spellability.SpellAbilityStackInstance> bottomUp = new java.util.ArrayDeque<>();
         for (forge.game.spellability.SpellAbilityStackInstance si : game.getStack()) bottomUp.addFirst(si);
         boolean first = resolveAllItems == null, foreign = !first && resolveAllNewSeen;
-        if (first) { resolveAllItems = new HashSet<>(); resolveAllNew.clear(); }
+        if (first) {
+            resolveAllItems = new HashSet<>();
+            resolveAllNew.clear();
+            SpellAbility at = bottomUp.isEmpty() ? null : bottomUp.peekLast().getSpellAbility();
+            resolveAllAt = at == null || at.isSpell() || at.getHostCard() == null ? -1 : at.getHostCard().getId();
+        }
         resolveAllNewSeen = false;
         for (forge.game.spellability.SpellAbilityStackInstance si : bottomUp) {
             int id = si.getId();
@@ -332,6 +367,8 @@ public final class SmartStops {
         }
         return !bottomUp.isEmpty() && resolveAllItems.contains(bottomUp.peekLast().getId());
     }
+
+    private int resolveAllAt = -1;   // 0.3.3 (ST-7): the card whose ability Resolve all was pressed at
 
     private String repeatStep = null, repeatKey = null, resolveAllKey = null;
     private int repeatCount = 0;
@@ -362,24 +399,36 @@ public final class SmartStops {
         // "nothing you can do" pass below (it returned first, so with nothing to do neither was ever cleared)
         if (endTurnUntil >= 0 && myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;
         if (resolveAll && top == null) resolveAll = false;
-        if (!hasActions) { noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
+        // 0.3.3 (A82, PC-22: an unused Hold stopped you turns later at an empty moment): it is for this turn, and it is used up
+        // by the first moment you could have held, also when there was nothing you could do then
+        if (hold) {
+            if (holdTurn < 0) holdTurn = ph.getTurn();
+            else if (holdTurn != ph.getTurn()) hold = false;
+        }
+        if (top != null && !ally(top.getActivatingPlayer(), player)) mainAsked = null;   // 0.3.3 (D221): not only your ally acted
+        if (!hasActions) { hold = false; noteIfTargeted(top, player); return Verdict.pass("Nothing you can do"); }
 
         // "End turn": runs until your next turn begins
         if (endTurnUntil >= 0) {
             if (myTurn && ph.getTurn() != endTurnUntil) endTurnUntil = -1;   // your new turn: it's over
             else {
                 if (endTurnInterrupts) {
-                    String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
+                    String why = couldPay ? answered(threat(player, top), top, answerTop) : null;   // 0.3.3: affordable or not (see the class comment)
                     if (why == null && worthResponding) why = targetedOrAttacked(game, player, top);
                     // 0.3.3 (priority audit #6): "every opponent spell", your answer to the top item, and the steps you ticked
                     // for opponents' turns interrupt End turn too
-                    if (why == null && top != null && top.getActivatingPlayer() != player && !ally(top.getActivatingPlayer(), player) && couldPay) {
-                        if (stopOnEveryOpponentSpell && top.isSpell()) why = top.getActivatingPlayer().getName() + " put " + topName(top) + " on the stack";
-                        else if (answerTop != null) why = whose(top) + " is on the stack: your " + answerTop + " can respond to it";
+                    // 0.3.3 (ST-8: End turn asked about Soul Warden's trigger although it is on the "always let resolve" list)
+                    if (why == null && top != null && top.getActivatingPlayer() != player && !ally(top.getActivatingPlayer(), player) && couldPay && !yielded(top)) {
+                        // 0.3.3 (channel review: with "every opponent spell" on, your Counterspell wasn't named): your answer first, as below
+                        if (answerTop != null) why = whose(top) + " is on the stack: your " + answerTop + " can respond to it";
+                        else if (stopOnEveryOpponentSpell && top.isSpell()) why = top.getActivatingPlayer().getName() + " put " + topName(top) + " on the stack";
                     }
                     // (0.3.3, channel review: couldPay, not the affordability answer the normal path no longer trusts here)
                     if (why == null && top == null && !myTurn && couldPay && theirStops.contains(phase))
                         why = stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)";
+                    // 0.3.3 (A69, settled): End turn keeps the last window before your turn for an instant or flash card you can pay
+                    if (why == null && top == null && !myTurn && held.trick() != null && stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN && nextOpponentTurnIsMine(game, player))
+                        why = "Last chance before your turn: you can still cast " + held.trick();
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
                 noteIfTargeted(top, player);
@@ -406,7 +455,10 @@ public final class SmartStops {
                 resolveAll = left;
                 return v;
             } else {
-                String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
+                String why = couldPay ? answered(threat(player, top), top, answerTop) : null;   // 0.3.3: affordable or not (see the class comment)
+                // 0.3.3 (ST-7: ten Pestilence activations, ten questions): pressed at an ability, Resolve all covers that card's
+                // other abilities already on the stack; one that targets you still stops
+                if (why != null && !top.isSpell() && top.getHostCard() != null && top.getHostCard().getId() == resolveAllAt && targetsMine(top, player) == null) why = null;
                 // 0.3.3 (combos audit #6): Resolve all pressed at an opponent's repeating trigger lets that same trigger through
                 // each time it comes back (a drain loop); anything else that targets you still stops you
                 if (why != null && resolveAllKey != null && resolveAllKey.equals(repeatKeyOf(top, player))) {
@@ -430,13 +482,14 @@ public final class SmartStops {
                 if (otherZone != null) return Verdict.stop(otherZone);
                 return Verdict.pass("Your own " + (top.isSpell() ? "spell" : "ability") + " resolves");
             }
-            boolean yielded = top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName());
+            boolean yielded = yielded(top);
             // 0.3.3: targeted or hit by everything: stop before (and whatever) the affordability answer says
             String targeted = stopWhenTargeted && couldPay ? targetsMine(top, player) : null;
-            if (targeted != null) return Verdict.stop(whose(top) + " targets " + targeted);
+            if (targeted != null) return Verdict.stop(answered(whose(top) + " targets " + targeted, top, answerTop));
             // 0.3.3 (priority audit #7): "always let X resolve" never waves a wipe through
-            String mass = stopOnMassEffects && couldPay ? massReason(top, player) : null;
-            if (mass != null) return Verdict.stop(whose(top) + " " + mass);
+            // 0.3.3 (ST-7: "always" could not quiet Pestilence's ability): a spell that is a wipe still stops; an ability doesn't
+            String mass = stopOnMassEffects && couldPay && !(yielded && !top.isSpell()) ? massReason(top, player) : null;
+            if (mass != null) return Verdict.stop(answered(whose(top) + " " + mass, top, answerTop));
             if (yielded) return Verdict.pass("You always let " + top.getHostCard().getName() + " resolve");
             // 0.3.3 (priority audit): your affordable Counterspell (or any spell / ability) can target it
             if (answerTop != null) return Verdict.stop(whose(top) + " is on the stack: your " + answerTop + " can respond to it");
@@ -465,12 +518,38 @@ public final class SmartStops {
                 boolean beforeCombat = "MAIN1".equals(phase) && idle.canAttack();
                 return Verdict.pass(beforeCombat ? IDLE_BEFORE_COMBAT : IDLE_TURN_PASSED);
             }
-            if (myStops.contains(phase)) return Verdict.stop(stepName(phase) + " (your turn)");
+            if (myStops.contains(phase)) {
+                // 0.3.3 (D221: Team battle asked your main phase again after every spell of your ally): once, until something
+                // changes for you (your hand, what you can play, or anyone else's spell or ability)
+                String now = ph.getTurn() + "|" + phase + "|" + held.mine();
+                if (held.mine() != null && player.getSharedTeam().size() > 1 && now.equals(mainAsked)) {
+                    // (channel review: Overrun in hand, and your ally's new creatures never brought the phase back): once more
+                    // for anything, then again after each new creature that a play of yours would reach (Dwarven Lightsmith)
+                    String look = allyAgain ? held.reached() : held.ally();
+                    boolean more = false;
+                    if (look != null && allySeen != null) for (String id : look.split(",")) more |= !id.isEmpty() && !allySeen.contains("," + id + ",");
+                    if (!more) return Verdict.pass("Your ally acted: nothing changed for you");
+                    allySeen = held.ally();
+                    allyAgain = true;
+                    return Verdict.stop(stepName(phase) + " again: your ally has new creatures");
+                }
+                mainAsked = now;
+                allySeen = held.ally();
+                allyAgain = false;
+                // 0.3.3 (B97): a land that can only be played now is worth more than the step's name
+                if (otherZone != null && otherZone.startsWith("Last chance")) return Verdict.stop(otherZone);
+                return Verdict.stop(stepName(phase) + " (" + LogWords.turnOf(player) + ")");   // 0.3.3 (G-15)
+            }
             // 0.3.3 (priority audit): your attack was blocked and you hold a response (a pump, a sacrifice...)
             if (worthResponding && "COMBAT_DECLARE_BLOCKERS".equals(phase)) {
                 String blocked = attackedReason(game, player, phase);
                 if (blocked != null) return Verdict.stop(blocked);
             }
+            // 0.3.3 (A57, B24: Kessig Wolf Run, Najeela and a pump for lethal were skipped straight to damage): nobody blocked, and
+            // something affordable can still help an attacker
+            if (stopWhenAttacked && held.attack() != null && "COMBAT_DECLARE_BLOCKERS".equals(phase)) return Verdict.stop("Your attack isn't blocked: you can still use " + held.attack());
+            String strikes = betweenStrikes(game, player, phase);
+            if (strikes != null) return Verdict.stop(strikes);
             if (otherZone != null) return Verdict.stop(otherZone);
             return Verdict.pass("Not one of your stops");
         }
@@ -480,6 +559,8 @@ public final class SmartStops {
         if (!worthResponding) return Verdict.pass("Nothing you can afford right now");
         String attacked = attackedReason(game, player, phase);
         if (attacked != null) return Verdict.stop(attacked);
+        String strikes = betweenStrikes(game, player, phase);
+        if (strikes != null) return Verdict.stop(strikes);
         if (stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN
                 && nextOpponentTurnIsMine(game, player)) {
             return Verdict.stop("Last chance before your turn (" + ph.getPlayerTurn().getName() + "'s end step)");
@@ -490,6 +571,30 @@ public final class SmartStops {
     }
 
     /** What interrupts "End turn": only being targeted or attacked (what the setting promises). */
+    private String mainAsked = null;   // 0.3.3 (D221): turn, phase and what you had when your main phase was last asked
+    private String allySeen = null;    // 0.3.3 (D221): your teammates' creatures then
+    private boolean allyAgain = false; // 0.3.3 (D221): asked once more for those already
+
+    /** 0.3.3: on your "Always let ... resolve" list. */
+    private boolean yielded(SpellAbility top) { return top.getHostCard() != null && yieldTo.contains(top.getHostCard().getName()); }
+
+    /**
+     * 0.3.3 (A56, D32, settled): between first-strike and regular damage, when you hold an affordable instant and a creature of
+     * yours is still in that combat with regular damage to come. The step exists only when something strikes first.
+     */
+    private String betweenStrikes(Game game, Player player, String phase) {
+        if (!stopWhenAttacked || held.trick() == null || !"COMBAT_FIRST_STRIKE_DAMAGE".equals(phase) || game.getCombat() == null) return null;
+        Combat combat = game.getCombat();
+        for (Card a : combat.getAttackers()) {
+            boolean mine = a.getController() == player, regular = strikesNow(a);
+            for (Card b : combat.getBlockers(a)) { mine |= b.getController() == player; regular |= strikesNow(b); }
+            if (mine && regular) return "First-strike damage is dealt, regular damage is next: you can still cast " + held.trick();
+        }
+        return null;
+    }
+
+    private static boolean strikesNow(Card c) { return !c.hasFirstStrike() || c.hasDoubleStrike(); }
+
     private String targetedOrAttacked(Game game, Player player, SpellAbility top) {
         if (top != null && top.getActivatingPlayer() != player && stopWhenTargeted) {
             String t = targetsMine(top, player);
@@ -538,6 +643,17 @@ public final class SmartStops {
     private static boolean nextOpponentTurnIsMine(Game game, Player player) {
         PhaseHandler ph = game.getPhaseHandler();
         Player next = ph.getNextTurn();
+        // 0.3.3 (A83: the player before you skips their turn, so no "last chance"): whoever's turn will be skipped is passed over
+        java.util.Map<Player, Integer> used = new java.util.HashMap<>();
+        boolean skipped = false;
+        for (int i = 0; i < 12 && next != null && next.isInGame() && skips(game, next) > used.getOrDefault(next, 0); i++) {
+            used.merge(next, 1, Integer::sum);
+            skipped = true;
+            Player after = game.getNextPlayerAfter(next);
+            for (int k = 0; k < 8 && after != null && after != next && after.sharesTeamWith(next); k++) after = game.getNextPlayerAfter(after);
+            next = after;
+        }
+        if (skipped) return next != null && next.sharesTeamWith(player);
         if (next != null && next.isInGame()) return ph.isPlayerNextTurn(player);
         // the player waiting for the turn after an extra turn has just lost: it goes to the next one still in the game
         next = game.getNextPlayerAfter(ph.getPlayerTurn());
@@ -581,19 +697,11 @@ public final class SmartStops {
         if (!attackers && !blockers) return null;
         Combat combat = game.getCombat();
         if (combat == null) return null;
-        int n = 0, ally = 0, unblockedAtMe = 0;
-        CombatDamage damage = blockers ? new CombatDamage(game) : null;
+        int n = 0, ally = 0;
         for (GameEntity d : combat.getDefenders()) {
             if (!mineOrTeam(d, player)) continue;
             boolean me = attackedPlayer(d) == player;
-            for (Card a : combat.getAttackersOf(d)) {
-                if (me) n++; else ally++;
-                // 0.3.3 (table audit): a double striker deals its damage twice
-                // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, 10 life, Craw Wurm: "you are attacked", then 12): doubled,
-                // prevented... as Forge will deal it; infect gives poison, not life loss
-                if (blockers && d == player && !combat.isBlocked(a) && !a.isInfectDamage(player))
-                    unblockedAtMe += damage.hit(a, player, a.getNetCombatDamage()).sure() * (a.hasDoubleStrike() ? 2 : 1);
-            }
+            for (Card a : combat.getAttackersOf(d)) if (me) n++; else ally++;
         }
         String who = game.getPhaseHandler().getPlayerTurn().getName();
         if (attackers) {
@@ -603,8 +711,11 @@ public final class SmartStops {
         }
         // declare blockers
         if (n > 0 || ally > 0) {
-            boolean lethal = unblockedAtMe > 0 && unblockedAtMe >= player.getLife() && player.canLoseLife();
-            return "Blocks are set" + (lethal ? ": " + unblockedAtMe + " unblocked damage at you is lethal" : n > 0 ? " (you are attacked)" : " (your teammate is attacked)");
+            // 0.3.3 (ST-6b, D211): the block screen's own count: double strike, doublers and prevention, a trampler's excess, poison,
+            // commander damage, a teammate who shares your life; Worship and the like are never lethal (see Lethal)
+            String lethal;
+            try { lethal = Lethal.of(game, combat, player, false).text(player); } catch (RuntimeException e) { lethal = ""; }
+            return "Blocks are set" + (!lethal.isEmpty() ? lethal : n > 0 ? " (you are attacked)" : " (your teammate is attacked)");
         }
         if (game.getPhaseHandler().isPlayerTurn(player)) {
             for (GameEntity d : combat.getDefenders()) for (Card a : combat.getAttackersOf(d))
@@ -621,8 +732,21 @@ public final class SmartStops {
         if (top == null || top.getActivatingPlayer() == player) return null;
         String t = stopWhenTargeted ? targetsMine(top, player) : null;
         if (t != null) return whose(top) + " targets " + t;
-        String mass = stopOnMassEffects ? massReason(top, player) : null;
+        String mass = stopOnMassEffects && !(yielded(top) && !top.isSpell()) ? massReason(top, player) : null;   // 0.3.3 (ST-7)
         return mass == null ? null : whose(top) + " " + mass;
+    }
+
+    /**
+     * 0.3.3 (channel review: Living Death with Tormod's Crypt up said what it does and no longer that the Crypt can answer it):
+     * for everything that returns cards from graveyards or targets one there (Reanimate on a creature in YOUR graveyard), your
+     * answer is named too: exiling them afterwards is too late.
+     */
+    private static String answered(String why, SpellAbility top, String answerTop) {
+        if (why == null || answerTop == null) return why;
+        boolean yard = !returnedWithoutTargets(top).isEmpty();
+        for (SpellAbility s = top; s != null && !yard; s = s.getSubAbility())
+            if (s.getTargets() != null) for (Card c : s.getTargets().getTargetCards()) yard |= c.isInZone(forge.game.zone.ZoneType.Graveyard);
+        return yard ? why + ": your " + answerTop + " can respond to it" : why;
     }
 
     /** Name of the first thing of yours the stack object (or its sub-abilities) targets, or null. */
@@ -663,6 +787,12 @@ public final class SmartStops {
         boolean reanimate = false;   // 0.3.3: a return from the graveyard is not "affects everyone" (Animate Dead, Replenish)
         int repeats = 1;             // 0.3.3: Torment of Hailfire's "repeat X times"
         boolean eachInTurn = false;  // 0.3.3 (A79): a RepeatEach that comes to you (Pox)
+        boolean mayRefuse = false;      // 0.3.3 (A79): a sacrifice here is optional
+        boolean randomPlayer = false;   // 0.3.3 (F-1): a player chosen at random, and you may be the one
+        String massReturn = null;    // 0.3.3 (channel review: Living Death, Living End)
+        boolean missesYou = false;   // 0.3.3 (ST-9): an effect here says what it hits, and nothing of yours is among it
+        String statics = weakens(sa, me);
+        if (statics != null) return statics;
         while (!todo.isEmpty()) {
             SpellAbility s = todo.poll();
             if (s == null || !seen.add(s) || seen.size() > 60) continue;
@@ -676,31 +806,65 @@ public final class SmartStops {
             forge.game.ability.ApiType api = s.getApi();
             if (api == null) continue;
             switch (api) {
-                case DestroyAll, DamageAll, SacrificeAll, Balance -> { if (canHit(s, me, ally)) return "affects everyone"; }
+                case DestroyAll, DamageAll, SacrificeAll, Balance -> { if (canHit(s, me)) return "affects everyone"; missesYou = true; }
                 case ChangeZoneAll -> {
                     String from = s.getParamOrDefault("Origin", "");
-                    if (from.contains("Battlefield") && canHit(s, me, ally)) return "affects everyone";
-                    if (from.contains("Graveyard") && s.getParamOrDefault("Destination", "").contains("Battlefield")) reanimate = true;
+                    if (from.contains("Battlefield")) { if (canHit(s, me)) return "affects everyone"; missesYou = true; }
+                    if (from.contains("Graveyard") && (s.getParamOrDefault("Destination", "").contains("Battlefield") || returnsFromExile(s))) {
+                        reanimate = true;
+                        // 0.3.3 (A61: Rise of the Dark Realms gave no stop): every graveyard at once, not only its caster's own
+                        String type = s.getParamOrDefault("ChangeType", "");
+                        if (!ally && s.getActivatingPlayer() != me && !type.contains("You") && !type.contains("Remembered") && !s.usesTargeting() && !s.hasParam("Defined")
+                                && !matching(me.getGame().getCardsIn(forge.game.zone.ZoneType.Graveyard), type, s).isEmpty())
+                            massReturn = "returns " + (type.startsWith("Creature") ? "creatures" : "cards") + " from all graveyards";
+                    }
                 }
                 case ChangeZone -> {
                     if (s.getParamOrDefault("Origin", "").contains("Graveyard") && s.getParamOrDefault("Destination", "").contains("Battlefield")) reanimate = true;
                 }
                 // 0.3.3 (priority audit #8): more ways a single spell changes the game for everyone
                 case PutCounterAll -> {
-                    if (s.getParamOrDefault("CounterType", "").startsWith("M1M1") && canHit(s, me, ally)) return "affects everyone";
+                    if (s.getParamOrDefault("CounterType", "").startsWith("M1M1")) { if (canHit(s, me)) return "affects everyone"; missesYou = true; }
                 }
                 case AddTurn -> { if (!ally && s.getActivatingPlayer() != me) return "gives an extra turn"; }
                 case AddPhase -> { if (!ally && s.getActivatingPlayer() != me) return "gives an extra combat or phase"; }
                 case GainControl -> {
-                    if (s.hasParam("AllValid") && !ally && s.getActivatingPlayer() != me) return "takes control of " + (s.getParam("AllValid").startsWith("Creature") ? "creatures" : "permanents");
+                    if (s.hasParam("AllValid") && !ally && s.getActivatingPlayer() != me && canHit(s, me)) return "takes control of " + (s.getParam("AllValid").startsWith("Creature") ? "creatures" : "permanents");
+                    // 0.3.3 (F-1): one is picked while it resolves, and it can be yours (Seize the Spotlight)
+                    if (s.hasParam("Choices") && !ally && s.getActivatingPlayer() != me && !matching(me.getCardsIn(forge.game.zone.ZoneType.Battlefield), s.getParam("Choices"), s).isEmpty())
+                        return "may take one of your " + (s.getParam("Choices").startsWith("Creature") ? "creatures" : "permanents");
                 }
+                // 0.3.3 (F-1: Trap the Trespassers, Truth or Consequences and Seize the Spotlight gave no stop): a vote about
+                // permanents, yours among them; big or unknown damage to a player picked at random
+                case Vote -> {
+                    String about = s.getParamOrDefault("VoteCard", "");
+                    if (!about.isEmpty() && s.getParamOrDefault("Zone", "Battlefield").contains("Battlefield")
+                            && !matching(me.getCardsIn(forge.game.zone.ZoneType.Battlefield), about, s).isEmpty()) return "starts a vote about your permanents";
+                }
+                case ChoosePlayer -> randomPlayer |= s.hasParam("Random") && (eachPlayer(s.getParamOrDefault("Choices", "Player"), ally) || definedIsMe(s, s.getParamOrDefault("Choices", "Player"), me, false));
+                case DealDamage -> {
+                    if (randomPlayer && s.getParamOrDefault("Defined", "").matches("ChosenPlayer|Player\\.Chosen")) {
+                        int n = 0;
+                        try { n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("NumDmg", "0"), s); } catch (RuntimeException e) { /* not known yet */ }
+                        if (n <= 0 ? sa.isSpell() : n >= 3 && 2L * n >= me.getLife()) return "may deal " + (n > 0 ? n + " " : "") + "damage to you";
+                    }
+                }
+                // 0.3.3 (A74: Scrambleverse gave no stop): permanents of yours get new controllers
+                case GainControlVariant -> { if (canHit(s, me)) return "changes who controls " + (s.getParamOrDefault("AllValid", "").startsWith("Creature") ? "creatures" : "permanents"); }
                 case Repeat -> {
                     try { repeats = Math.max(repeats, forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("MaxRepeat", "1"), s)); }
                     catch (RuntimeException e) { /* unknown: once */ }
                 }
                 case PumpAll -> {
-                    if ((s.getParamOrDefault("NumAtt", "").startsWith("-") || s.getParamOrDefault("NumDef", "").startsWith("-")) && canHit(s, me, ally))
-                        return "affects everyone";
+                    if (s.getParamOrDefault("NumAtt", "").startsWith("-") || s.getParamOrDefault("NumDef", "").startsWith("-")) {
+                        if (canHit(s, me)) return "affects everyone";
+                        missesYou = true;
+                    }
+                    // 0.3.3 (A60: Triumph of the Hordes, +1/+1 and infect, gave no stop): infect or double strike for a whole team
+                    String kw = s.getParamOrDefault("KW", "");
+                    if (!ally && s.getActivatingPlayer() != null && s.getActivatingPlayer() != me && (kw.contains("Infect") || kw.contains("Double Strike"))
+                            && !matching(s.getActivatingPlayer().getCreaturesInPlay(), s.getParamOrDefault("ValidCards", ""), s).isEmpty())
+                        return "gives their whole team " + (kw.contains("Infect") ? "infect" : "double strike");
                     // 0.3.3 (priority audit #8): an opponent's big team pump (Craterhoof Behemoth, Overrun): +2 or more for each
                     if (!ally && s.getActivatingPlayer() != me && s.getParamOrDefault("NumAtt", "").startsWith("+")) {
                         try {
@@ -711,9 +875,12 @@ public final class SmartStops {
                 }
                 case RepeatEach -> eachInTurn |= s.hasParam("RepeatPlayers") && (eachPlayer(s.getParam("RepeatPlayers"), ally) || definedIsMe(s, s.getParam("RepeatPlayers"), me, false));
                 case Sacrifice -> {
+                    // 0.3.3 (A79: Braids, Arisen Nightmare "makes you sacrifice" at each of her controller's end steps): one you
+                    // may refuse, and are asked about anyway, isn't a stop; what refusing costs you is looked at below
+                    if ("True".equals(s.getParam("Optional"))) { missesYou = mayRefuse = true; break; }
                     String who = s.getParamOrDefault("Defined", "");
-                    if (eachPlayer(who, ally)) return "affects everyone";
-                    if (definedIsMe(s, who, me, eachInTurn)) { String what = sacrifices(s, me); if (what != null) return what; }
+                    if (eachPlayer(who, ally)) { if (sacrifices(s, me) != null) return "affects everyone"; missesYou = true; }
+                    else if (definedIsMe(s, who, me, eachInTurn)) { String what = sacrifices(s, me); if (what != null) return what; }
                 }
                 case WinsGame -> { if (!ally && s.getActivatingPlayer() != me) return "could win the game"; }   // 0.3.3: "could" (Approach, Thassa's Oracle)
                 case LoseLife -> {
@@ -722,6 +889,8 @@ public final class SmartStops {
                         try {
                             int n = repeats * forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
                             if (n >= me.getLife() && me.canLoseLife()) return "could end the game for you (lose " + n + " life)";
+                            // 0.3.3 (A62, settled: Exsanguinate from 20 to 3 gave no stop): half your life or more; a drain of 1 or 2 never
+                            if (!mayRefuse && n >= 3 && 2L * n >= me.getLife() && me.canLoseLife()) return "makes you lose " + n + " of your " + me.getLife() + " life";
                         } catch (RuntimeException e) {
                             // unknown amount: not a stop by itself
                         }
@@ -730,7 +899,8 @@ public final class SmartStops {
                 default -> { }
             }
         }
-        return !reanimate && isMassEffect(sa, me, ally) ? "affects everyone" : null;
+        if (massReturn != null) return massReturn;
+        return !reanimate && !missesYou && isMassEffect(sa, me, ally) ? "affects everyone" : null;
     }
 
     /**
@@ -739,7 +909,8 @@ public final class SmartStops {
      */
     static boolean eachPlayer(String defined) {
         return defined.equals("Player") || defined.equals("Opponent") || defined.equals("Player.Opponent") || defined.equals("Player.nonYou")
-                || defined.equals("Player.OpponentOf You") || defined.equals("OppNonTeammate");
+                || defined.equals("Player.OpponentOf You") || defined.equals("OppNonTeammate")
+                || defined.equals("Player.Other");   // 0.3.3 (ST-10: Grave Pact, Savra, Syphon Flesh, "each other player", gave no stop)
     }
 
     /**
@@ -780,23 +951,114 @@ public final class SmartStops {
         return ally ? defined.equals("Player") || defined.equals("Player.nonYou") || defined.equals("Player.Other") : eachPlayer(defined);
     }
 
-    /** A board-wide effect limited to creatures (ValidCards / ChangeType / Valid) only matters if you have creatures. */
-    private static boolean canHit(SpellAbility s, Player me, boolean ally) {
-        String valid = s.getParamOrDefault("ValidCards", s.getParamOrDefault("ChangeType", s.getParamOrDefault("Valid", "")));
-        if (valid.startsWith("Creature") && !valid.contains(",") && me.getCreaturesInPlay().isEmpty()) return false;
-        // 0.3.3 (hunt batch 1 #12): your ally's wipe of "permanents your opponents control" isn't one for you
-        if (ally && !(valid.isEmpty() && !s.hasParam("ValidPlayers"))) {
-            try {
-                Player by = s.getActivatingPlayer();
-                if (by == null) return true;
-                if (s.hasParam("ValidPlayers") && me.isValid(s.getParam("ValidPlayers").split(","), by, s.getHostCard(), s)) return true;
-                for (Card c : me.getCardsIn(forge.game.zone.ZoneType.Battlefield)) if (!valid.isEmpty() && c.isValid(valid.split(","), by, s.getHostCard(), s)) return true;
-                return false;
-            } catch (RuntimeException e) {
-                return true;   // can't tell: a stop, as before
+    /**
+     * Does a board-wide effect reach you or anything of yours? 0.3.3 (ST-9, A80: Ghostway, Yukora and Hellion Eruption, which hit
+     * their caster's own side, and a Maelstrom Pulse on another player's card "affect everyone"): Forge's own filter over your
+     * permanents, for every caster (it was only used for your ally's effects). What isn't known yet (a card or type chosen, or
+     * remembered, while it resolves) is left out of the filter, so on doubt it still stops you.
+     */
+    private static boolean canHit(SpellAbility s, Player me) {
+        String valid = s.getParamOrDefault("ValidCards", s.getParamOrDefault("ChangeType", s.getParamOrDefault("AllValid", s.getParamOrDefault("Valid", ""))));
+        try {
+            boolean players = s.hasParam("ValidPlayers");
+            if (players && (eachPlayer(s.getParam("ValidPlayers"), ally(s.getActivatingPlayer(), me)) || definedIsMe(s, s.getParam("ValidPlayers"), me, false))) return true;
+            if (valid.isEmpty()) return !players;
+            // aimed at one player's side ("destroy all creatures target player controls"): you would be told "targets you"
+            if (s.usesTargeting() && s.getTargets() != null && s.getTargets().getTargetPlayers().iterator().hasNext()) {
+                boolean atMe = false;
+                for (Player p : s.getTargets().getTargetPlayers()) atMe |= p == me;
+                if (!atMe) return false;
             }
+            if (s.hasParam("Controller") && !forge.game.ability.AbilityUtils.getDefinedPlayers(s.getHostCard(), s.getParam("Controller"), s).contains(me)) return false;
+            return !matching(me.getCardsIn(forge.game.zone.ZoneType.Battlefield), valid, s).isEmpty();
+        } catch (RuntimeException e) {
+            return true;   // can't tell: a stop, as before
         }
-        return true;
+    }
+
+    private static final java.util.regex.Pattern LATER = java.util.regex.Pattern.compile("(?i)chosen|remember|imprint|namedcard|replaced|choosing");
+    private static final java.util.regex.Pattern COMPARED = java.util.regex.Pattern.compile("(?:LE|LT|GE|GT|EQ|NE)([A-Z]\\w*)$");
+
+    /** The cards a script's filter means, without the parts only known while it resolves (then more cards match, never fewer). */
+    private static forge.game.card.CardCollectionView matching(forge.game.card.CardCollectionView from, String valid, SpellAbility s) {
+        if (valid.isEmpty()) return from;
+        forge.game.card.CardCollection out = new forge.game.card.CardCollection();
+        for (String one : valid.split(",")) {
+            int dot = one.indexOf('.');
+            String type = dot < 0 ? one : one.substring(0, dot);
+            if (LATER.matcher(type).find()) return from;   // "Remembered": nobody knows yet
+            StringBuilder known = new StringBuilder();
+            if (dot > 0) for (String q : one.substring(dot + 1).split("\\+")) {
+                if (LATER.matcher(q).find()) continue;
+                java.util.regex.Matcher m = COMPARED.matcher(q);
+                if (m.find()) {
+                    String x = s.getSVar(m.group(1)).isEmpty() ? s.getHostCard().getSVar(m.group(1)) : s.getSVar(m.group(1));
+                    if (!x.startsWith("Count$") || LATER.matcher(x).find()) continue;
+                }
+                known.append(known.length() == 0 ? "." : "+").append(q);
+            }
+            out.addAll(forge.game.ability.AbilityUtils.filterListByType(from, type + known, s));
+        }
+        return out;
+    }
+
+    /**
+     * 0.3.3 (channel review: with no creatures of your own Living Death and Living End gave no stop): graveyard cards exiled
+     * and remembered, and a later part puts them onto the battlefield.
+     */
+    private static boolean returnsFromExile(SpellAbility s) {
+        if (!s.hasParam("RememberChanged") || !s.getParamOrDefault("Destination", "").contains("Exile")) return false;
+        for (SpellAbility r = s.getSubAbility(); r != null; r = r.getSubAbility())
+            if ((r.getApi() == forge.game.ability.ApiType.ChangeZone || r.getApi() == forge.game.ability.ApiType.ChangeZoneAll)
+                    && r.getParamOrDefault("Origin", "").contains("Exile") && r.getParamOrDefault("Destination", "").contains("Battlefield")) return true;
+        return false;
+    }
+
+    /** 0.3.3 (A65): the graveyard cards an item brings back without targeting them (Rise of the Dark Realms, Replenish). */
+    static java.util.List<Card> returnedWithoutTargets(SpellAbility top) {
+        java.util.List<Card> out = new java.util.ArrayList<>();
+        for (SpellAbility s = top; s != null; s = s.getSubAbility()) {
+            if (s.getApi() != forge.game.ability.ApiType.ChangeZoneAll || !s.getParamOrDefault("Origin", "").contains("Graveyard")
+                    || !(s.getParamOrDefault("Destination", "").contains("Battlefield") || returnsFromExile(s)) || s.getActivatingPlayer() == null) continue;
+            for (Card c : matching(s.getActivatingPlayer().getGame().getCardsIn(forge.game.zone.ZoneType.Graveyard), s.getParamOrDefault("ChangeType", ""), s)) out.add(c);
+        }
+        return out;
+    }
+
+    /**
+     * 0.3.3 (A75: Elesh Norn, Grand Cenobite killed a board with no stop): an opponent's permanent spell whose own static gives
+     * your creatures -N/-N once it is on the battlefield.
+     */
+    private static String weakens(SpellAbility sa, Player me) {
+        try {
+            Card h = sa == null || !sa.isSpell() ? null : sa.getHostCard();
+            if (h == null || !h.isPermanent() || h.isFaceDown() || sa.getActivatingPlayer() == null || sa.getActivatingPlayer() == me) return null;
+            for (forge.game.staticability.StaticAbility st : h.getStaticAbilities()) {
+                if (!st.checkMode(forge.game.staticability.StaticAbilityMode.Continuous) || !st.hasParam("Affected")) continue;
+                if (!st.getParamOrDefault("AddPower", "").startsWith("-") && !st.getParamOrDefault("AddToughness", "").startsWith("-")) continue;
+                for (Card c : me.getCreaturesInPlay()) if (c.isValid(st.getParam("Affected").split(","), sa.getActivatingPlayer(), h, st)) return "makes your creatures smaller";
+            }
+        } catch (RuntimeException e) {
+            // no such static we can read
+        }
+        return null;
+    }
+
+    /** 0.3.3 (A83): how many of this player's coming turns are skipped (Meditate, Eater of Days); a "may skip" isn't sure. */
+    private static int skips(Game game, Player p) {
+        int n = 0;
+        try {
+            for (Player t : p.getSharedTeam()) {
+                java.util.Map<forge.game.ability.AbilityKey, Object> params = forge.game.ability.AbilityKey.mapFromAffected(t);
+                params.put(forge.game.ability.AbilityKey.ExtraTurn, false);
+                for (forge.game.replacement.ReplacementLayer l : forge.game.replacement.ReplacementLayer.values())
+                    for (forge.game.replacement.ReplacementEffect re : game.getReplacementHandler().getReplacementList(forge.game.replacement.ReplacementType.BeginTurn, params, l))
+                        if (!re.hasParam("Optional")) n++;
+            }
+        } catch (RuntimeException e) {
+            // as if none
+        }
+        return n;
     }
 
     /** Heuristic: THIS stack item hits everyone's board (wipes, "each player sacrifices", "damage to each creature"). */
@@ -810,6 +1072,11 @@ public final class SmartStops {
             // 0.3.3 (hunt batch 1 #12): from your ally, "each opponent" and "you control" are not you
             String near = text.substring(m.start(), Math.min(text.length(), m.end() + 40)).toLowerCase();
             found = !ally || !(near.contains("opponent") || (near.contains("you control") && !near.contains("don't control")));
+            // 0.3.3 (F-6: "Custodi Squire affects everyone" when it returns cards from its owner's graveyard): cards coming back
+            // to their caster's own hand, or out of their own graveyard, are nobody else's
+            int dot = text.indexOf('.', m.start());
+            String sentence = text.substring(m.start(), dot < 0 ? text.length() : dot).toLowerCase();
+            if (sentence.startsWith("return") && (sentence.contains("to your hand") || sentence.contains("from your graveyard"))) found = false;
         }
         if (!found) return false;
         String low = text.toLowerCase();

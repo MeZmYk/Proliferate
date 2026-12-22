@@ -463,6 +463,12 @@ final class EngineQaTests {
 
     /** Leak check: after several finished games in one JVM, no finished game's Decider (and so its Game) stays alive. */
     static void finishedGamesAreFreed() throws Exception {
+        // what earlier tests left behind is named, and not taken for a leak: only the five games played here count
+        System.gc();
+        Thread.sleep(200);
+        java.util.Set<Object> before = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        int left = 0;
+        for (java.lang.ref.WeakReference<Decider> r : deciders()) { before.add(r); if (r.get() != null) left++; }
         for (int i = 0; i < 5; i++) {
             ScriptPolicy you = smart(null, "{'kind':'priority','pick':'Play Forest'}", "{'concede':true,'if':{'turn':3}}");
             game("autoadvance-land-only.state", you, policy("{'concede':true,'if':{'turn':4}}"));
@@ -471,10 +477,20 @@ final class EngineQaTests {
         for (int i = 0; i < 10 && live > 1; i++) {
             System.gc();
             Thread.sleep(200);
-            live = Decider.liveCount();
+            live = 0;
+            for (java.lang.ref.WeakReference<Decider> r : deciders()) if (!before.contains(r) && r.get() != null) live++;
         }
-        System.out.println("  live Deciders after 5 games (10 per game seat) + GC: " + live);
-        check(live <= 2, "finished games are freed (live Deciders " + live + ")");
+        System.out.println("  live Deciders of these 5 games (2 per game) after GC: " + live + "; left by earlier tests: " + left + " before, " + (Decider.liveCount() - live) + " now");
+        check(live <= 2, "finished games are freed (live Deciders " + live + ", and " + left + " of earlier tests)");
+    }
+
+    /** Every seat's Decider the bridge knows (Decider.BY_CHANNEL). */
+    @SuppressWarnings("unchecked")
+    private static List<java.lang.ref.WeakReference<Decider>> deciders() throws Exception {
+        java.lang.reflect.Field f = Decider.class.getDeclaredField("BY_CHANNEL");
+        f.setAccessible(true);
+        var all = (java.util.Map<Channel, java.lang.ref.WeakReference<Decider>>) f.get(null);
+        synchronized (all) { return new ArrayList<>(all.values()); }
     }
 
     static void probeFind() throws Exception {

@@ -139,6 +139,7 @@ public final class CardSweep {
     }
 
     public static void main(String[] args) throws Exception {
+        BoardNames.watchToTheEnd();   // 0.3.3: a card Forge doesn't know makes a board worthless: said at the end
         int fails = run(parse(List.of(args)));
         System.exit(fails == 0 ? 0 : 1);
     }

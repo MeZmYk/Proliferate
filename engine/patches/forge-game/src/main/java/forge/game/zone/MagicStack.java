@@ -17,7 +17,9 @@
  */
 package forge.game.zone;
 
+import com.google.common.collect.HashMultiset;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Multiset;
 import com.google.common.collect.Sets;
 
 import forge.game.*;
@@ -27,6 +29,7 @@ import forge.game.ability.ApiType;
 import forge.game.ability.effects.PlayEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCopyService;
+import forge.game.card.CounterType;
 import forge.game.event.*;
 import forge.game.keyword.Keyword;
 import forge.game.mana.Mana;
@@ -78,6 +81,12 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     private Player undoStackOwner;
 
     private SpellAbility primaryAbility = null;
+    // Proliferate (0.3.3, PC-16): whose costs are being paid right now, the outermost first (a spell, then the Signet that helps to
+    // pay for it). Not primaryAbility: a mana trigger that resolves in between (Wild Growth) unfreezes the stack and clears that
+    private final Deque<SpellAbility> paying = new LinkedBlockingDeque<>();
+    public final Deque<SpellAbility> getPaying() {
+        return paying;
+    }
     private boolean frozen = false;
 
     private final List<SpellAbility> thisTurnCast = Lists.newArrayList();
@@ -87,6 +96,8 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     private SpellAbility curResolving = null;
     // Proliferate: trigger id -> stack size when it was put on the stack -> how often, see isRepeatingTrigger
     private final Map<Integer, TreeMap<Integer, Integer>> triggerRepeats = new HashMap<>();
+    // Proliferate: player id -> the smallest their library has been while triggers were being counted, see libraryShrank
+    private final Map<Integer, Integer> smallestLibraries = new HashMap<>();
     // Proliferate: the biggest pile of waiting triggers since the stack was last empty
     private int biggestTriggerPile = 0;
     /** Card id -> how often it could not be added to the stack this turn because its targets were not legal. */
@@ -113,11 +124,12 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         simultaneousStackEntryList.clear();
         frozen = false;
         primaryAbility = null;
+        paying.clear();
         lastTurnCast.clear();
         thisTurnCast.clear();
         thisTurnActivated.clear();
         curResolving = null;
-        triggerRepeats.clear();
+        clearTriggerRepeats();
         biggestTriggerPile = 0;
         illegalAdditions.clear();
         clearUndoStack();
@@ -487,8 +499,8 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
      * Costs that can't be reversed without the original payment (sacrifice, discard, life) stay paid.
      */
     private void abortIllegalAddition(final SpellAbility sp, final Card source) {
-        final String str = source + " - [Couldn't add to stack, failed to target] - " + sp.getDescription();
-        System.err.println(str + sp.getAllTargetChoices());
+        final String str = logText(sp, sp.isSpell() ? source.getCastFrom() : source.getZone(), "[Couldn't add to stack, failed to target]");
+        System.err.println(source + ": " + str + sp.getAllTargetChoices());
         game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_ADD, str));
 
         illegalAdditions.merge(source.getId(), 1, Integer::sum);
@@ -501,6 +513,58 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         }
     }
 
+    // Proliferate (0.3.3): the last card that left exile face down to be cast, as it is in the stack zone
+    private Card castFaceDown = null;
+    public final void setCastFaceDown(final Card onStack) {
+        castFaceDown = onStack;
+    }
+
+    /** Proliferate (0.3.3): everyone reads the log, so a cast that came to nothing names its card only if all could see it where it was. */
+    private boolean isSecret(final Card c, final Zone from) {
+        return from == null || from.getZoneType().isHidden() || c.isFaceDown() || c == castFaceDown;
+    }
+    public final String logText(final SpellAbility sa, final Zone from, final String what) {
+        final Card c = sa.getHostCard();
+        return isSecret(c, from) ? (sa.isSpell() ? "A spell - " : "An ability - ") + what : c + " - " + what + " - " + sa.getDescription();
+    }
+
+    /**
+     * Proliferate (0.3.3, J-14): what ties a card to the zone it is cast from. Its new object on the stack has none of it, and by the time
+     * the stack refuses the spell exiledWith is cleaned up too (addAndUnfreeze). effects: "you may play it this turn", cards in the
+     * command zone that remember it; many of them are gone as soon as the card leaves exile (ExileOnMoved: Abbot of Keral Keep).
+     */
+    private record CastTies(Card card, Card exiledWith, Player exiledBy, boolean untilHostLeaves, boolean foretold, boolean foretoldByEffect, boolean plotted,
+            int turnInZone, Multiset<CounterType> counters, List<Card> effects) { }
+    private CastTies castTies = null;
+
+    /** Before the card leaves the zone it is cast from. */
+    public final void setCastTies(final Card c) {
+        final Card with = c.getExiledWith();
+        final List<Card> effects = Lists.newArrayList();
+        for (final Card eff : game.getCardsIn(ZoneType.Command)) {
+            if (eff.isImmutable() && eff.isRemembered(c)) {
+                effects.add(eff);
+            }
+        }
+        castTies = new CastTies(c, with, c.getExiledBy(), with != null && with.getUntilLeavesBattlefield().contains(c), c.isForetold(),
+                c.isForetoldCostByEffect(), c.isPlotted(), c.getTurnInZone(), HashMultiset.create(c.getCounters()), effects);
+    }
+
+    /** The cast of this card came to nothing: the effects that let it be cast are there again, and still know it. */
+    public final void restoreCastEffects(final Card back) {
+        if (castTies == null || !castTies.card.equals(back)) {
+            return;
+        }
+        for (final Card eff : castTies.effects) {
+            final PlayerZone command = eff.getOwner().getZone(ZoneType.Command);
+            if (!command.contains(eff)) {
+                command.add(eff);
+                game.getTriggerHandler().registerActiveTrigger(eff, false);
+            }
+            eff.addRemembered(back);
+        }
+    }
+
     /**
      * Puts a spell that was moved to the stack zone, but never made it onto the stack, back into the zone it was cast
      * from (the hand of its owner when that is not known). For a cast that is abandoned before it is added too.
@@ -509,6 +573,8 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
      */
     public final Card returnStrandedSpell(final Card source, final Zone castFrom) {
         final Card back;
+        final String name = isSecret(source, castFrom) ? "A spell" : source.toString();
+        final boolean faceDown = source == castFaceDown;
         if (castFrom == null) {
             // not known: the hand of the owner is where it was cast from in nearly every case, and never lost there
             back = game.getAction().moveToHand(source, null);
@@ -517,13 +583,47 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             back = game.getAction().moveToLibrary(source, 0, null);
         } else {
             // keeps the zone of its real owner (a card cast from the graveyard of another player, a commander, flashback)
-            back = game.getAction().moveTo(castFrom, source, null);
+            final SpellAbility cause = faceDown ? new SpellAbility.EmptySa(source) : null;
+            if (faceDown) {
+                cause.putParam("ExileFaceDown", "True"); // Proliferate (0.3.3): for SecretExile, so that it arrives face down
+            }
+            back = game.getAction().moveTo(castFrom, source, cause);
+        }
+        if (faceDown && back != null && back.isInZone(ZoneType.Exile)) {
+            back.turnFaceDown(true);
+            back.addMayLookFaceDownExile(source.getController());
+        }
+        if (back != null) {
+            game.getTriggerHandler().forgetStackMoves(back);
+        }
+        if (back != null && castTies != null && castTies.card.equals(back) && castFrom != null && back.isInZone(castFrom.getZoneType())) {
+            // Proliferate (0.3.3, J-14: Mosswort Bridge's card could never be played again): CR 601.2e, the cast is reversed, so
+            // everything that knew the card still does: the permanent that exiled it, the effect that lets you play it this turn; it is
+            // still foretold or plotted, since an earlier turn, and has its counters
+            back.setTurnInZone(castTies.turnInZone);
+            if (back.isInZone(ZoneType.Exile)) {
+                if (castTies.exiledWith != null) {
+                    back.setExiledWith(castTies.exiledWith);
+                    back.setExiledBy(castTies.exiledBy);
+                    castTies.exiledWith.addExiledCard(back);
+                    if (castTies.untilHostLeaves) {
+                        castTies.exiledWith.addUntilLeavesBattlefield(back);
+                    }
+                }
+                back.setForetold(castTies.foretold);
+                back.setForetoldCostByEffect(castTies.foretoldByEffect);
+                back.keepPlotted(castTies.plotted);
+                if (!castTies.counters.isEmpty()) {
+                    back.setCounters(HashMultiset.create(castTies.counters));
+                }
+            }
+            restoreCastEffects(back);
         }
         if (back != null) {
             back.setCastFrom(null);
             back.setCastSA(null);
         }
-        game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_ADD, source + " - returned to "
+        game.fireEvent(new GameEventAddLog(GameLogEntryType.STACK_ADD, name + " - returned to "
                 + (castFrom == null ? ZoneType.Hand : castFrom.getZoneType()) + " (could not be put on the stack)"));
         return back == null ? source : back;
     }
@@ -559,6 +659,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
     private boolean isRepeatingTrigger(final SpellAbility sp) {
         if (!sp.isTrigger()) {
             // a player did something
+            clearTriggerRepeats();
+        }
+        if (libraryShrank()) {
             triggerRepeats.clear();
         }
         if (!sp.isMandatory() || sp.usesTargeting()) {
@@ -582,6 +685,25 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
 
     public final void clearTriggerRepeats() {
         triggerRepeats.clear();
+        smallestLibraries.clear();
+    }
+
+    /**
+     * Proliferate: a chain of triggers that draws (Drogskol Reaver with Sheoldred, the Apocalypse) ends when a library is
+     * empty, so it is no endless loop and the count starts again. Only a library smaller than it has been since the
+     * counting began counts: a loop that puts the cards back is still a draw, at most 50 rounds after its smallest library.
+     */
+    private boolean libraryShrank() {
+        boolean shrank = false;
+        for (final Player p : game.getPlayers()) {
+            final int size = p.getZone(ZoneType.Library).size();
+            final Integer smallest = smallestLibraries.get(p.getId());
+            if (smallest == null || size < smallest) {
+                smallestLibraries.put(p.getId(), size);
+                shrank |= smallest != null;
+            }
+        }
+        return shrank;
     }
 
     private void recordUndoableActions(SpellAbility sa) {
@@ -678,6 +800,11 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         final Card source = sa.getHostCard();
         curResolving = sa;
 
+        // Proliferate: what the log needs from before it resolves, see resolvedText
+        final String textBefore = sa.getStackDescription();
+        final Player controllerBefore = source.getController();
+        final Card equipTarget = sa.isEquip() ? sa.getTargetCard() : null;
+
         boolean thisHasFizzled = hasFizzled(sa, null);
 
         if (!thisHasFizzled) {
@@ -689,6 +816,8 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             sa.getActivatingPlayer().addController(sa.getControlledByPlayer().getLeft(), sa.getControlledByPlayer().getRight());
         }
 
+        boolean stopped = false; // Proliferate (0.3.3, E-1)
+        try { // Proliferate (0.3.3, E-1)
         if (thisHasFizzled) { // Fizzle
             if (sa.isBestow()) {
                 // 702.102e: if its target is illegal, the effect making it an Aura spell ends.
@@ -716,6 +845,14 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             sa.resolve();
             // do creatures ETB from here?
         }
+        } catch (final LeftGameStop stop) {
+            // Proliferate (0.3.3, E-1): it kept asking a player who left: it ends here, the others play on
+            if (game.isGameOver()) {
+                throw stop;
+            }
+            stopped = true;
+            System.err.println("[game] stopped resolving " + sa + ": " + stop.getMessage());
+        }
 
         // Change controller back if it was changed
         if (sa.getControlledByPlayer() != null) {
@@ -725,7 +862,9 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             sa.setManaCostBeingPaid(null);
         }
 
-        game.fireEvent(new GameEventSpellResolved(sa, thisHasFizzled));
+        game.fireEvent(new GameEventSpellResolved(SpellAbilityView.get(sa), thisHasFizzled,
+                stopped ? source.getTranslatedName() + (sa.isSpell() ? "" : "'s ability") + " was stopped partway: a player it kept asking had left the game."
+                        : resolvedText(sa, thisHasFizzled, textBefore, controllerBefore, equipTarget)));
 
         game.getAction().checkStaticAbilities();
 
@@ -736,6 +875,27 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
             // assuming that if the stack is empty, no reason to hold on to old LKI data (everything is a new object)
             game.clearChangeZoneLKIInfo();
         }
+    }
+
+    /**
+     * Proliferate: the log line of something that resolved. An ability that gave its own card away (Wishclaw Talisman) was
+     * described from the new controller's side, so the text from before is used. One that fizzled says what that meant: a
+     * bestowed or mutating creature still enters, an Equipment stays where it was, anything else did nothing.
+     */
+    private static String resolvedText(final SpellAbility sa, final boolean fizzled, final String textBefore,
+            final Player controllerBefore, final Card equipTarget) {
+        final Card source = sa.getHostCard();
+        if (!fizzled) {
+            return sa.isAbility() && source.getController() != controllerBefore ? textBefore : sa.getStackDescription();
+        }
+        final String name = source.getTranslatedName();
+        if ((sa.isBestow() || sa.isMutate()) && source.isInPlay()) {
+            return name + " entered as a creature: its target was no longer legal.";
+        }
+        if (equipTarget != null) {
+            return name + " wasn't attached: " + equipTarget.getTranslatedName() + " was no longer a legal target.";
+        }
+        return name + (sa.isSpell() ? "" : "'s ability") + " did nothing: its targets were no longer legal.";
     }
 
     private void finishResolving(final SpellAbility sa, final boolean fizzle) {

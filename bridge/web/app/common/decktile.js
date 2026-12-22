@@ -6,8 +6,8 @@
 // F2 (rename) and Delete on a focused tile.
 import { h, esc, pips, identityGradient, deckTitle, icon, glyph, toast } from './ui.js';
 import { textWithCommanders, pickLost } from './deckeditor.js';
-import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
-import { removeRecent, recentSaved, recentEditSaved } from './store.js';
+import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow, belongsTo } from './decksave.js';
+import { removeRecent, recentSaved, recentEditSaved, looseName } from './store.js';
 import { cardImage } from './images.js';
 import { get, decksSnapshot } from './api.js';
 import { longPress } from './mobile.js';   // R21 mscreens: a long-press on a tile opens its menu (phones have no hover or right-click)
@@ -128,7 +128,7 @@ export function deckTile(input, opts = {}) {
         <button type="button" class="dtile-act" data-act="menu" title="More" aria-label="Actions for ${esc(name)}" aria-haspopup="menu" aria-expanded="false">${glyph('more', 'sm')}</button>
       </div>` : recentOnly ? `<div class="dtile-acts">
         ${d.text ? `<button type="button" class="dtile-act" data-act="save" tabindex="-1" title="Save to my decks" aria-label="Save ${esc(name)} to my decks">${icon('save', 'sm')}</button>` : ''}
-        <button type="button" class="dtile-act" data-act="forget" tabindex="-1" title="Remove from Recent decks (nothing is deleted)" aria-label="Remove ${esc(name)} from Recent decks">${icon('close', 'sm')}</button>
+        <button type="button" class="dtile-act" data-act="forget" tabindex="-1" title="Remove from Recent decks (${d.text ? 'this list is not saved in your decks' : 'nothing is deleted'})" aria-label="Remove ${esc(name)} from Recent decks">${icon('close', 'sm')}</button>
         <button type="button" class="dtile-act" data-act="menu" title="More" aria-label="Actions for ${esc(name)}" aria-haspopup="menu" aria-expanded="false">${glyph('more', 'sm')}</button>
       </div>` : ''}
     </div>`);
@@ -180,13 +180,16 @@ async function recentRun(el, d, opts, m) {
   if (m === 'save') {
     // 0.3.3 (hunt): the commander picked for this list was saved nowhere, so the new deck had none
     const c = await textWithCommanders(d.text, d.commanders);
-    const file = await saveDeckFlow(c.text, d.from ? deckTitle(d.from) : d.name || 'My deck');
+    // 0.3.3: the deck's own name is offered only while its file is what these changes started from
+    const file = await saveDeckFlow(c.text, d.from ? (await belongsTo(d.from, d.base, d.text, d.commanders) ? deckTitle(d.from) : looseName(deckTitle(d.from))) : d.name || 'My deck');
     if (file && !c.kept) toast(pickLost(d.commanders), 'bad', 9000);
-    if (file) { if (d.from === file) recentEditSaved(file, deckTitle(file)); else recentSaved(d, file); opts.onChange && opts.onChange(); }
+    if (file) { if (d.from === file) recentEditSaved(file, deckTitle(file), { text: d.text, line: d.line }); else recentSaved(d, file); opts.onChange && opts.onChange(); }
   } else if (m === 'forget') {
-    removeRecent(d);
+    const back = removeRecent(d);
     el.remove();
     opts.onChange && opts.onChange();
+    // 0.3.3 (lost data): a list that was never saved was gone at once, with no way back
+    if (d.text) toast(`Removed “${d.name}” from Recent decks.`, '', 15000, { label: 'Undo', run: () => { back(); opts.onChange && opts.onChange(); } });
   }
 }
 

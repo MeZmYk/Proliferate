@@ -822,6 +822,69 @@ final class AppUpdate {
         }
     }
 
+    // ------------------------------------------------------------------ card updates of an older version
+
+    /** In forge-run: the version whose start last looked after the old card-update files (dropOldCardState). */
+    static final String CARDS_STAMP = "cards-of-version.txt";
+
+    /** First thing at a start, before Forge opens the card zips: old card-update files away, then a staged update goes in. */
+    static void cardsAtStart(Path run, java.util.function.Consumer<String> log) {
+        if (packagedRoot() == null || dropOldCardState(run, Release.current(), log)) CardSync.applyPending(run, log);
+    }
+
+    /**
+     * 0.3.3: a new version unzipped over the old folder (the README's "Updating by hand") brings a new card zip, but what the
+     * old version had staged or backed up stays, and each holds the old version's WHOLE card zip: the staged one replaced the
+     * new zip at the first start, Undo did later. So once per version: staged and loose files go (they are downloads); backups\\
+     * gets another name, where Undo does not look (it may hold cards someone added by hand). Each step on its own; if one
+     * fails, the next start tries again.
+     * What this version staged itself always stays (CardSync writes "app" into apply.json; the old ones have none): a step
+     * that keeps failing does not stop it, and an old update staged after going back and forth between versions still goes.
+     *
+     * @return false when an old staged update is still there: it must not be applied
+     */
+    static boolean dropOldCardState(Path run, String version, java.util.function.Consumer<String> log) {
+        Path stamp = run.resolve(CARDS_STAMP), staged = run.resolve("cardsync-pending/apply.json");
+        boolean waiting = Files.exists(staged), own = waiting && version.equals(str(readJson(staged), "app"));
+        try {
+            if ((own || !waiting) && Files.exists(stamp) && version.equals(Files.readString(stamp).trim())) return true;
+        } catch (IOException e) {
+            log.accept("Card updates: could not read " + stamp + ": " + e);
+        }
+        boolean ok = true;
+        // apply.json first: without it nothing is applied, even when the rest of the folder is in use
+        for (String old : own ? List.<String>of() : List.of("cardsync-pending/apply.json", "cardsync-pending", "cardsync-staging", "res/cardsfolder/" + CardSync.OVERLAY,
+                "res/tokenscripts/" + CardSync.OVERLAY, "cardsync-auto.json", "res/cardsync-check.json")) {   // the last two: what the old version's check found (Settings said "up to date")
+            Path p = run.resolve(old);
+            try {
+                if (!Files.exists(p)) continue;
+                Updater.deleteTree(p);
+                log.accept("Card updates: removed " + old + " of an older version.");
+            } catch (IOException | RuntimeException e) {
+                ok = false;
+                log.accept("Card updates: could not remove " + old + " of an older version: " + e);
+            }
+        }
+        Path backups = run.resolve("backups");
+        try {
+            if (Files.isDirectory(backups)) {
+                Path to = run.resolve("cards-before-" + version);
+                for (int i = 2; Files.exists(to); i++) to = run.resolve("cards-before-" + version + "-" + i);
+                Files.move(backups, to);
+                log.accept("Card updates: the backups of an older version are now in " + to.getFileName() + ".");
+            }
+        } catch (IOException | RuntimeException e) {
+            ok = false;
+            log.accept("Card updates: could not rename the backups of an older version: " + e);
+        }
+        try {
+            if (ok) Files.writeString(stamp, version);
+        } catch (IOException e) {
+            log.accept("Card updates: could not write " + stamp + ": " + e);
+        }
+        return own || !Files.exists(staged);
+    }
+
     // ------------------------------------------------------------------ automatic card updates
 
     static Path cardAutoFile() { return CardSync.shared().run.resolve("cardsync-auto.json"); }
@@ -829,13 +892,14 @@ final class AppUpdate {
     static volatile String cardsError;
 
     /** Card scripts the last update left out (most need a newer engine): they are not counted in the notice, or it
-     *  would offer the same unusable scripts every day. They are still tried whenever an update installs. */
+     *  would offer the same unusable scripts every day. They are still tried whenever an update installs.
+     *  0.3.3: not the ones whose download failed: those are offered again. */
     static Set<String> needsNewerEngine(JsonObject manifest) {
         Set<String> out = new HashSet<>();
         JsonObject last = CardSync.obj(manifest, "lastUpdate");
         if (last.has("failed")) for (JsonElement e : last.getAsJsonArray("failed")) {
             JsonObject f = e.getAsJsonObject();
-            if (str(f, "file") != null) out.add(str(f, "file"));
+            if (str(f, "file") != null && !String.valueOf(str(f, "error")).startsWith("download failed")) out.add(str(f, "file"));
         }
         return out;
     }

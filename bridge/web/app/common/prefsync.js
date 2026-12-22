@@ -9,7 +9,10 @@
 //      keys when the server has none (this also creates prefs.json, which tells the launcher the own profile is safe);
 //      when both have keys, the newer side wins per key (the server copy when it changed since this profile last
 //      synced, else this profile) and keys only one side has are kept.
-//   2. then mirrors every change: every few seconds, and on pagehide / hidden (sendBeacon).
+//   2. then mirrors every change: every few seconds, when the window is hidden (minimised) and on pagehide (sendBeacon).
+//      0.3.3 (lost data): the server's savedAt is kept after every save. A beacon gives no answer, so a save on minimising
+//      left the older mark: if the server then stopped, what was typed after that lost to the server's older copy at the
+//      next start. So does the mark when the server's newer copy was taken over at load. Nothing in the stored data changed.
 // Only the app's own keys (app.* play.* stackwise.* tw.* updates.*) and never caches or per-game session data.
 // window.__prefsync = {state, restored, pushed, ...} for tests. A server without /api/prefs (or a --quiet test server
 // without --prefs): nothing happens.
@@ -49,7 +52,8 @@
     for (k in from) if (Object.prototype.hasOwnProperty.call(from, k) && !Object.prototype.hasOwnProperty.call(to, k)) { remove.push(k); n++; }
     return n ? { set: set, remove: remove } : null;
   }
-  function mark(savedAt) { if (savedAt) try { localStorage.setItem(MARK, String(savedAt)); } catch (e) { /* ignore */ } }
+  var marked = 0;   // answers can come in another order than they were asked for: never back to an older one
+  function mark(savedAt) { if (savedAt && Number(savedAt) >= marked) try { localStorage.setItem(MARK, String(savedAt)); marked = Number(savedAt); } catch (e) { /* ignore */ } }
 
   // ---------------------------------------------------------------- 1. at load (asynchronous, R24 final)
   var done = false;
@@ -87,6 +91,7 @@
       for (k2 in remote) {
         if (!(k2 in local) || (serverNewer && local[k2] !== remote[k2])) { localStorage.setItem(k2, remote[k2]); info.merged++; }
       }
+      if (serverNewer) mark(server.savedAt);   // everything newer is here now
       info.state = 'merged';
     } else {
       info.state = count(local) ? 'pushing' : 'empty';
@@ -97,36 +102,39 @@
   var known = server.exists ? remote : null;
 
   function send(body, beacon) {
-    var text = JSON.stringify(body);
-    if (beacon && navigator.sendBeacon && text.length < 60000) {
-      try { if (navigator.sendBeacon(API, new Blob([text], { type: 'text/plain;charset=UTF-8' }))) return Promise.resolve({ ok: true }); } catch (e) { /* fall back */ }
+    // a browser sends at most 64 KB (bytes, not letters) for a page that is going away, all such requests together. A bigger
+    // copy goes as an ordinary request: fine while the page stays; if it closes first, this profile's own copy is the newer one
+    var text = JSON.stringify(body), small = new Blob([text]).size < 60000;
+    if (beacon && navigator.sendBeacon && small) {
+      try { if (navigator.sendBeacon(API, new Blob([text], { type: 'text/plain;charset=UTF-8' }))) return Promise.resolve({ ok: true, unsure: true }); } catch (e) { /* fall back */ }
     }
-    return fetch(API, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, keepalive: text.length < 60000 })
+    return fetch(API, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, keepalive: small })
       .then(function (r) { return r.ok ? r.json() : { ok: false }; });
   }
 
   var busy = false;
-  function sync(beacon) {
-    if (busy && !beacon) return;
+  function sync(beacon, now0) {   // now0: do not wait for a save that is under way
+    if (busy && !beacon && !now0) return;
     var now = snapshot();
     var d = known ? diff(known, now) : { set: now, remove: [] };   // no prefs.json yet: create it (even if empty)
     if (!d) return;
     busy = true;
     var sent = now;
     var p = send(d, beacon).then(function (r) {
-      if (r && r.ok) {
+      if (r && r.ok && !r.unsure) {   // a beacon: not known; if the page stays after all, the next save asks again and gets the savedAt
         known = sent;
         info.pushed += count(d.set) + d.remove.length;
         if (r.savedAt) mark(r.savedAt);
       }
     }, function () { /* server gone: try again on the next tick */ });
-    if (beacon) known = sent;   // the page is going away: assume it arrived
     p.then(function () { busy = false; }, function () { busy = false; });
   }
 
   sync(false);
   setInterval(function () { sync(false); }, 3000);
-  addEventListener('pagehide', function () { sync(true); });
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') sync(true); });
+  var leaving = false;
+  addEventListener('pagehide', function () { leaving = true; sync(true); });
+  addEventListener('pageshow', function () { leaving = false; });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && !leaving) sync(false, true); });
   }
 })();

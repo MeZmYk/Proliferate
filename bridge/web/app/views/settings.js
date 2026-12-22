@@ -9,6 +9,7 @@ import { get, post, askAgainIn } from '../common/api.js';
 import { mountAudioControls } from '../common/audioui.js';
 import { resetAudio } from '../common/audio.js';
 import { mountAppUpdates, mountAutoCards, restartApp } from '../common/updates.js';
+import { cardFailText, failedCardsKey } from '../common/cardfail.js';
 import { insightsOn, setInsights } from '../common/insights.js';   // R13 online deck insights
 import { reenable as reenableNudge } from '../common/supportnudge.js';   // R15 screens-settings
 import { beginnerTipsOn, setBeginnerTips } from '../table/tips.js';   // R15 newcomer
@@ -37,9 +38,9 @@ export function render(view, params = {}) {
   const owner = ownerMode(params);
   const play = loadPlaySettings();
   const app = loadAppSettings();
-  // 0.3.3 (formats audit #8): "Always target X" and "Always let X resolve" are remembered answers too
+  // 0.3.3 (formats audit #8): "Always target X" is a remembered answer too; "Always let X resolve" is for one game only (A-72)
   const remembered = Object.keys(play.remembered || {}).length + Object.keys(play.rememberedOrders || {}).length
-    + Object.keys(play.rememberedTargets || {}).length + ((play.stops && play.stops.yieldTo) || []).length;
+    + Object.keys(play.rememberedTargets || {}).length;
 
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1><p>Changes are saved and apply at once.</p></div>
@@ -212,7 +213,6 @@ export function render(view, params = {}) {
   $('#forget').onclick = async () => {
     if (!await confirmDialog('Forget remembered answers?', `The table will ask again for the ${remembered} answer${remembered === 1 ? '' : 's'} it remembered.`, 'Forget all', 'danger')) return;
     play.remembered = {}; play.rememberedOrders = {}; play.rememberedTargets = {};
-    if (play.stops) play.stops.yieldTo = [];
     savePlay();
     $('#remCount').textContent = '0 remembered.'; $('#forget').disabled = true;
     toast('Remembered answers cleared.', 'good');
@@ -223,9 +223,8 @@ export function render(view, params = {}) {
     // R15 screens-settings: remembered answers have their own "Forget all" (with a count and its own question); Reset
     // used to wipe them too without saying so. They are kept.
     const kept = loadPlaySettings();
-    // 0.3.3 (formats audit #8): remembered targets and "always let resolve" are remembered answers too: kept as well
+    // 0.3.3 (formats audit #8): remembered targets are remembered answers too: kept as well
     const fresh = { ...structuredClone(PLAY_DEFAULTS), remembered: kept.remembered || {}, rememberedOrders: kept.rememberedOrders || {}, rememberedTargets: kept.rememberedTargets || {} };
-    if (kept.stops && kept.stops.yieldTo) fresh.stops.yieldTo = kept.stops.yieldTo;
     savePlaySettings(fresh);
     try { localStorage.removeItem('play.speed'); } catch { /* blocked */ }   // 0.3.3 (formats audit #6): the table's own speed too
     saveAppSettings({ ...APP_DEFAULTS });
@@ -245,6 +244,19 @@ export function render(view, params = {}) {
   if (adv) adv.onclick = () => { const s = view.querySelector('#s-stops'); const open = !s.classList.contains('m-adv-open'); s.classList.toggle('m-adv-open', open); adv.setAttribute('aria-expanded', String(open)); };
 
   // in-page section links without touching the router
+  if (params.show === 'cards') {   // 0.3.3: from the message about a failed card update: the section open (a phone folds them) and in sight
+    const sec = view.querySelector('#s-cards'), head = sec.querySelector('.m-fold-h');
+    sec.classList.add('m-open');
+    if (head) head.setAttribute('aria-expanded', 'true');
+    // to the reason once the server has answered (else to the section), clear of a phone's bottom bar
+    let looks = 0;
+    const go = () => {
+      const why = sec.querySelector('#cuResult .notice');
+      if (sec.isConnected && !why && looks++ < 20) { setTimeout(go, 100); return; }
+      if (sec.isConnected) (why || sec).scrollIntoView({ block: why ? 'center' : 'start' });
+    };
+    setTimeout(go, 150);
+  }
   view.querySelectorAll('.settings nav a').forEach(a => a.onclick = e => { e.preventDefault(); view.querySelector(a.getAttribute('href')).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 
@@ -307,9 +319,12 @@ function cardUpdates(view) {
       <span class="dim">· ${plural(eds.new + eds.changed, 'set file')}${tok.new + tok.changed ? ' · ' + plural(tok.new + tok.changed, 'token') : ''} · Forge ${esc(shortSha(c.upstreamCommit))} (${esc(day(c.upstreamDate))}), checked ${esc(day(c.checkedAt))}</span>
       ${(c.sampleNew || []).length ? `<div class="small" style="margin-top:6px">New: ${c.sampleNew.map(esc).join(', ')}${cards.new > c.sampleNew.length ? (document.documentElement.classList.contains('phone') ? ` and ${cards.new - c.sampleNew.length} more` : '…') : ''}</div>` : ''}
       ${(c.newEditions || []).length ? `<div class="small dim">New sets: ${c.newEditions.map(esc).join(', ')}</div>` : ''}
-      ${kept ? `<div class="small dim" style="margin-top:4px">${plural(kept, 'card')} with Proliferate's own fixes (or changed by hand) ${kept === 1 ? 'stays' : 'stay'} as ${kept === 1 ? 'it is' : 'they are'}: Forge has no newer version.</div>` : ''}${autoLine(cards)}</div></div>`;
+      ${kept ? `<div class="small dim" style="margin-top:4px">${plural(kept, 'card')} you changed by hand ${kept === 1 ? 'stays as it is' : 'stay as they are'}.</div>` : ''}${autoLine(cards)}</div></div>`;
   };
 
+  /** A failed update that changed nothing: said, or "Undo last update" looks like the way to clean up and takes back the last good one. */
+  const untouched = (job, st) => job.kind === 'update' && !st.pendingRestart
+    && !Object.values((job.result && job.result.installed) || {}).some(n => n > 0);
   const resultHtml = r => {
     if (!r) return '';
     const inst = r.installed || { cards: 0, tokens: 0, editions: 0 };
@@ -352,8 +367,9 @@ function cardUpdates(view) {
       $('#cuPhase').textContent = job.phase + (job.total > 0 ? ` (${job.done} of ${job.total})` : '…');
     }
     if (!running && !st.pendingRestart && !$('#cuCheckOut').innerHTML && st.lastCheck) $('#cuCheckOut').innerHTML = checkHtml(st.lastCheck);
-    if (job && !running && lastJob && lastJob.running) {   // a job just finished
-      if (job.error) $('#cuResult').innerHTML = `<div class="notice bad" style="margin:4px 0 10px">${icon('warn')}<div><b>The card ${esc(job.kind)} failed.</b> ${esc(job.error)}</div></div>`;
+    if (job && !running && (lastJob ? lastJob.running : failedCardsKey(job))) {   // a job just finished, or an update failed before this page was opened
+      if (job.error || failedCardsKey(job)) $('#cuResult').innerHTML = `<div class="notice bad" style="margin:4px 0 10px">${icon('warn')}<div><b>The card ${esc(job.kind)} failed.</b> ${esc(cardFailText(job.error))}${untouched(job, st) ? `<div class="small dim" style="margin-top:4px">Your cards are as they were${st.canUndo ? '. Undo would take back the update before this one.' : ', so there is nothing to undo.'}</div>` : ''}</div></div>`
+        + (job.result && (job.result.failed || []).length ? resultHtml(job.result) : '');   // every card refused: which ones, and why
       else if (job.kind === 'check') $('#cuCheckOut').innerHTML = checkHtml(job.result);
       else { $('#cuCheckOut').innerHTML = ''; $('#cuResult').innerHTML = resultHtml(job.result); }
     }

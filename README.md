@@ -32,6 +32,9 @@ updates itself.
    a folder whose name has a semicolon (`;`), or letters your Windows language does not use (inside some user folders).
 3. Double-click `Proliferate.exe`. The first start reads the card database (up to a minute); later starts are faster.
 
+Updating by hand? Close every Proliferate window, wait half a minute, then unzip the new version to the same place as
+before and let Windows replace the files. If you had added new cards, install them once more (Settings > Card updates).
+
 **"Windows protected your PC" / SmartScreen.** The portable ZIP is not code-signed (signing certificates cost money
 each year), so Windows may show a blue warning for a new download. Click **More info**, check that the file is
 `Proliferate.exe`, then **Run anyway**. Some antivirus programs also scan the bundled Java for a while on the first

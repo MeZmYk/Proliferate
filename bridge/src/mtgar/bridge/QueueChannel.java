@@ -44,6 +44,21 @@ public class QueueChannel implements Channel {
         }
     }
 
+    @Override
+    public JsonObject takeConcede() {
+        for (JsonObject m : toBridge) {
+            if (m == CLOSED) return Channel.gone();
+            if (Channel.concedes(m) && toBridge.remove(m)) return m;
+        }
+        return null;
+    }
+
+    @Override
+    public JsonObject takeSaid() {
+        for (JsonObject m : toBridge) if (m != CLOSED && Channel.concedes(m) && toBridge.remove(m)) return m;
+        return null;
+    }
+
     /** Tell the other side we are gone. */
     public void close() {
         toClient.add(CLOSED);

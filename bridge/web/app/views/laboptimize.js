@@ -574,7 +574,7 @@ export function renderOptimize(body, ctx) {
     const m = new Map();
     for (const l of text.split('\n')) {
       if (/^\/\/ Sideboard/.test(l)) break;
-      const x = /^(\d+) (.+?)(?: \([A-Za-z0-9]{2,6}\))?$/.exec(l.trim());
+      const x = /^(\d+) (.+?)(?: \([A-Za-z0-9]{2,6}\)(?: \S+)?)?$/.exec(l.trim());   // 0.3.3: a line may name its set and number
       if (x) m.set(x[2], (m.get(x[2]) || 0) + Number(x[1]));
     }
     return m;
@@ -612,7 +612,7 @@ export function renderOptimize(body, ctx) {
     // 0.3.3 (optimize audit): a card the app doesn't recognise was dropped from the saved version (100 typed, 99 saved);
     // "Test it" already refuses such a list, Save now does too
     const r0 = ed.ok() ? ed.result : await ed.check();
-    if (!r0 || !r0.ok) { toast('Fix the problems in the list first (left side): a card that isn\u2019t recognised would be left out of the new version.', 'warn', 7000); return; }
+    if (!r0 || !r0.ok) { toast(ed.whyNot('Fix the problems in the list first (left side): a card that isn\u2019t recognised would be left out of the new version.'), 'warn', 7000); return; }
     const g = p.goal || {};
     const suggested = `${ctx.name()} - ${(p.style ? p.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'} B${landsAt(p)}${budgetApplied(p) ? ' under ' + g.budget + ' USD' : ''}`;   // 0.3.3: no budget claim without prices
     let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'A new deck in your Deck Library. Your current list stays as it is.' : 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library (R23 shell2: no folder in the phone app)
@@ -634,7 +634,7 @@ export function renderOptimize(body, ctx) {
     const p = shownPlan();
     if (!p) return;
     const r0 = ed.ok() ? ed.result : await ed.check();
-    if (!r0 || !r0.ok) { toast('Fix the problems in the list first (left side).', 'warn'); return; }
+    if (!r0 || !r0.ok) { toast(ed.whyNot('Fix the problems in the list first (left side).'), 'warn'); return; }
     try { const s = await api.status(); if (s && /^(running|starting|cancelling)$/.test(s.status)) { toast('A test is already running (see the Test vs AI tab).', 'warn'); return; } } catch { /* try anyway */ }
     const base = ed.payload(ctx.name());
     const upgraded = p.text;

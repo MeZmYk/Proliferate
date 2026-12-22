@@ -26,7 +26,8 @@ import com.google.gson.JsonParser;
  * Writes go to records.json.tmp, the old file is copied to records.json.bak, then the tmp file is moved over
  * records.json (atomic where the disk allows). A broken records.json is read from the .bak instead. Only the newest
  * MAX records are kept. Deck rename moves a deck's history to its new name; delete keeps it (the deck goes to .trash
- * and can come back).
+ * and can come back, with Undo or by hand). Only when a new deck takes a deleted deck's name does that history move aside, to
+ * "Atraxa (deleted 2026-12-21 22.55.00)" (0.3.3, AppServer.setAside).
  */
 final class RecordsStore {
     static final int MAX = 20000;

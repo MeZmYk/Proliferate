@@ -80,11 +80,16 @@ public final class DeckTester {
         public boolean houseRules = false;
         /** 0.3.2: the screen that started the run ("test", "curve", "optimize"), saved in summary.json for Past runs */
         public String source;
+        /** 0.3.3 (checklist B-107): a game the engine failed on is played once more with another seed (tournaments: every deck
+         *  of the pod would be a result short). Test vs AI leaves it out and says so. */
+        public boolean replayFailed = false;
     }
 
     /** Live progress, read by the /tester page. */
     public static class Progress {
         public volatile int done, total;
+        public volatile int replayed;       // 0.3.3: games that failed and were then played with another seed
+        public volatile String savedDir;    // 0.3.3: the folder that holds the games so far (saveSoFar), until the report is written
         public volatile long startedMs;
         public volatile String status = "idle", error, resultsDir;
         /** R18 lab: which screen started the run ("test" = Test vs AI, "curve" = Real curve, "optimize"); null = unknown. */
@@ -226,7 +231,13 @@ public final class DeckTester {
     record GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
                       List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
                       JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early,
-                      List<Integer> ownTurns) {   // 0.3.3: turns each seat really began (null = not known: worked out from the game's turns)
+                      List<Integer> ownTurns,    // 0.3.3: turns each seat really began (null = not known: worked out from the game's turns)
+                      List<Boolean> drew) {      // 0.3.3: out in the game's last moment, with everyone else left (null = not known: Report.drew)
+        GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
+                   List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
+                   JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early, List<Integer> ownTurns) {
+            this(game, seed, decks, winner, turns, timeout, how, lostTurn, yourCasts, error, yourStats, yourColors, seconds, wallLimit, early, ownTurns, null);
+        }
         GameRecord(int game, long seed, List<String> decks, int winner, int turns, boolean timeout,
                    List<String> how, List<Integer> lostTurn, List<String> yourCasts, String error,
                    JsonObject yourStats, String yourColors, double seconds, boolean wallLimit, boolean early) {
@@ -273,6 +284,51 @@ public final class DeckTester {
         }
     }
 
+    static final int SAVE_EVERY = 10;
+    private final Object saveLock = new Object();
+    private File soFar;             // the run's folder once SAVE_EVERY games are in (guarded by saveLock)
+    private int soFarGames;
+    private boolean reporting;      // the report is being written: nothing may be saved over it any more
+
+    /**
+     * 0.3.3 (checklist B-121): the finished games are on disk every SAVE_EVERY games, so a crash or a power cut no longer loses
+     * a long run. Past runs shows such a run as unfinished (Report.write says how it is marked); the report at the end goes
+     * into the same folder. A disk problem here never stops the test: the report at the end tries again and says so.
+     */
+    void saveSoFar(List<GameRecord> finished) {
+        synchronized (saveLock) {
+            if (reporting || finished.size() <= soFarGames) return;   // two games finishing at once: the longer list wins
+            try {
+                finished.sort((a, b) -> Integer.compare(a.game(), b.game()));
+                if (soFar == null) soFar = Report.runDir(cfg, finished);
+                progress.savedDir = soFar.getAbsolutePath();
+                Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs, true, soFar, true);
+                soFarGames = finished.size();
+            } catch (Exception e) {
+                System.err.println("Deck test: could not save the games so far: " + e);
+            }
+        }
+    }
+
+    /** The report of the whole run (or of the games before a cancel), over the games saved so far. */
+    private JsonObject report(List<GameRecord> finished, boolean partial) throws Exception {
+        File dir;
+        synchronized (saveLock) {
+            reporting = true;
+            dir = soFar;
+        }
+        return Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs, partial, dir == null ? Report.runDir(cfg, finished) : dir, false);
+    }
+
+    static final long REPLAY_SEED = 1_000_003;
+
+    /** The game, or when the engine failed on it, one more try with another seed (the first failure stays if that fails too). */
+    static GameRecord orReplay(GameRecord first, java.util.function.LongFunction<GameRecord> again) {
+        if (first.error() == null) return first;
+        GameRecord second = again.apply(first.seed() + REPLAY_SEED);
+        return second != null && second.error() == null ? second : first;
+    }
+
     private JsonObject runGames() throws Exception {
         progress.total = cfg.games;
         progress.done = 0;
@@ -308,15 +364,21 @@ public final class DeckTester {
                     progress.cancel();
                     return null;
                 }
-                GameRecord rec = playOne(game, seed, names);
+                GameRecord first = playOne(game, seed, names);
+                GameRecord rec = !cfg.replayFailed ? first
+                        : orReplay(first, s -> progress.cancelled || !Memory.roomForGame(names.length) ? null : playOne(game, s, names));
                 tell(() -> "game " + game + " ends: " + rec.turns() + " turns in " + rec.seconds() + " s, winner " + (rec.winner() < 0 ? "none" : names[rec.winner()]) + ", how "
                         + rec.how() + (rec.timeout() ? ", turn or time limit" : "") + (rec.wallLimit() ? " (time limit)" : "") + (rec.early() ? ", ended early" : "")
                         + (rec.error() == null ? "" : ", error " + rec.error()) + (progress.cancelled ? ", the run was cancelled" : ""));
+                List<GameRecord> soFar = null;
                 synchronized (records) {   // 0.3.3: counted and kept in one step (two games finishing at once lost one from the counter)
                     if (progress.cancelled) return null;
                     records.add(rec);
+                    if (rec != first) progress.replayed++;
                     progress.done++;
+                    if (records.size() % SAVE_EVERY == 0 && records.size() < cfg.games) soFar = new ArrayList<>(records);
                 }
+                if (soFar != null) saveSoFar(soFar);
                 return null;
             }));
             if (progress.cancelled) futures.get(futures.size() - 1).cancel(true);
@@ -339,7 +401,7 @@ public final class DeckTester {
             }
             finished.sort((a, b) -> Integer.compare(a.game(), b.game()));
             try {
-                JsonObject summary = Report.write(cfg, finished, System.currentTimeMillis() - progress.startedMs, true);
+                JsonObject summary = report(finished, true);
                 if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17
                 storeCurve(finished);   // R10 real curve
                 progress.summary = summary;
@@ -352,8 +414,7 @@ public final class DeckTester {
             return progress.summary == null ? new JsonObject() : progress.summary;
         }
         records.sort((a, b) -> Integer.compare(a.game(), b.game()));
-        long ms = System.currentTimeMillis() - progress.startedMs;
-        JsonObject summary = Report.write(cfg, records, ms);
+        JsonObject summary = report(records, false);
         if (cfg.houseRules) summary.addProperty("houseRules", true);   // 2026-12-17: shown with a "House rules" badge
         storeCurve(records);   // R10 real curve: before "done", so the Deck Lab finds the games when it asks
         progress.summary = summary;
@@ -394,6 +455,7 @@ public final class DeckTester {
             String w = r.get("winner").isJsonNull() ? null : r.get("winner").getAsString();
             List<String> how = new ArrayList<>(Collections.nCopies(names.length, (String) null));
             List<Integer> lostTurn = new ArrayList<>(Collections.nCopies(names.length, (Integer) null));
+            List<Boolean> drew = new ArrayList<>(Collections.nCopies(names.length, false));
             boolean early = r.has("endedEarly");
             if (early) w = r.get("likelyWinner").getAsString();   // a likely win, flagged as such in the report
             for (int i = 0; i < names.length; i++) if (names[i].equals(w)) winner = i;
@@ -404,6 +466,7 @@ public final class DeckTester {
                         how.set(i, el.has("how") && !el.get("how").isJsonNull() ? el.get("how").getAsString() : el.get("reason").getAsString());
                         if ("Conceded".equals(el.get("reason").getAsString())) how.set(i, "conceded (no outs)");
                         lostTurn.set(i, el.get("turn").getAsInt());
+                        drew.set(i, el.has("drew") && el.get("drew").getAsBoolean());
                     }
                 }
             }
@@ -421,7 +484,7 @@ public final class DeckTester {
             for (String n : names) ownTurns.add(Math.max(1, took.getAsJsonObject(n).get("turns").getAsInt()));
             return new GameRecord(game, seed, decks, winner, r.get("turns").getAsInt(), timeout, how, lostTurn, casts, null,
                     you, colors(seats.get(0).deck()),
-                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early, ownTurns);
+                    (System.currentTimeMillis() - t0) / 1000.0, r.has("timedOut"), early, ownTurns, drew);
         } catch (Exception e) {
             while (decks.size() < names.length) decks.add("?");
             return new GameRecord(game, seed, decks, -1, 0, false, Collections.nCopies(names.length, "error"),

@@ -34,13 +34,23 @@ import forge.game.player.Player;
  *    the one option with that label; tokens of one name are interchangeable). It stops, and the question goes to the
  *    player, on: Stop (Decider.stopLoop, also the memory warning), any question that isn't the next one of the cycle (a
  *    new choice, a different prompt), an answer that is no longer possible or not clear, an opponent's spell or ability,
- *    a new step, N rounds done, the game ending, and before a round that could cost your last life (the recorded rounds
+ *    a new step, N rounds done, the game ending, before your library runs out (LibraryGuard), and before a round that could cost your last life (the recorded rounds
  *    cost life, or a step pays life you don't have). Progress and the end are {"type":"loop"} messages, so the dock's
  *    counter and Stop work as for LoopRepeat.
  */
 final class CycleRepeat {
     static final int ROUNDS = 3, MAX_LEN = 40, MAX_STEPS = 400;
     static final int CAP = Integer.getInteger("mtgar.cycleCap", 500);
+    /** 0.3.3 (A135: Kiki-Jiki to 400 copies ran out of memory and the game was a draw): most permanents one repeat may add. */
+    static final int GROW_CAP = Integer.getInteger("mtgar.growCap", 200);
+
+    /** The most rounds one repeat may run when each adds this many permanents. */
+    static int capFor(int growth) { return growth <= 0 ? CAP : Math.max(1, Math.min(CAP, GROW_CAP / growth)); }
+
+    static int permanents(Game game) {
+        try { return game == null ? 0 : game.getCardsIn(forge.game.zone.ZoneType.Battlefield).size(); } catch (RuntimeException e) { return 0; }
+    }
+
     static final long PROGRESS_MS = 250;
 
     private final Decider decider;
@@ -49,7 +59,14 @@ final class CycleRepeat {
 
     /** One answer: the question's and the answer's signatures, the reply to replay, the chosen cards' ids. */
     /** labels: the answer's options as compared (optSig); raw: as shown (summaries, "Pay 2 life"). */
-    private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, List<String> raw, boolean act, int tick, int life) {}
+    /** about (H-11): the cards each chosen trigger brings back (null = none said). */
+    /** tokens (G-16): which of the chosen cards were tokens; split: for "amounts", what each named option got (else null). */
+    private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, List<String> raw, List<Boolean> tokens, List<JsonElement> split, List<JsonElement> about,
+                        boolean act, int tick, int life, int board, int cards) {
+        Step(String q, String a, boolean act, int tick, int life) {
+            this(q, a, new JsonObject(), List.of(), List.of(), List.of(), List.of(), null, List.of(), act, tick, life, 0, 0);
+        }
+    }
 
     private final List<Step> steps = new ArrayList<>();
     private String step = "";
@@ -59,8 +76,9 @@ final class CycleRepeat {
 
     private static final class Plan {
         List<Step> cycle;
-        int pos, rounds, limit, lifeCost;
+        int pos, rounds, limit, lifeCost, cap = CAP, growth;
         String source;
+        LibraryGuard library = new LibraryGuard();   // 0.3.3 (E-2)
         long lastProgress;
     }
 
@@ -76,6 +94,14 @@ final class CycleRepeat {
     boolean running() { return plan != null; }
 
     void abort(String reason) { end(reason); }
+
+    /** 0.3.3 (A129): this combo has been offered a repeat and the player hasn't turned it down (they know about it). */
+    boolean offered() { return !declined && plan == null && cycleLen > 0 && !heldBack; }
+
+    private boolean heldBack = false;   // too few cards in the library for an offer: the loop notice still has to come
+
+    /** How many spells and abilities have resolved so far. */
+    int resolved() { return resolvedTick; }
 
     /** Rounds done by the plan running now (tests). */
     int rounds() { Plan p = plan; return p == null ? 0 : p.rounds; }
@@ -104,12 +130,17 @@ final class CycleRepeat {
         Step want = p.cycle.get(p.pos);
         if (!want.q.equals(questionSig(kind, q))) { end("A different question came: " + shortPrompt(q)); return null; }
         if (p.pos == 0) {
-            if (p.rounds >= p.limit) { end(p.rounds >= CAP ? "Safety cap reached (" + CAP + " rounds)" : "Repeated " + p.rounds + " times"); return null; }
+            if (p.rounds >= p.limit) { end(p.rounds >= p.cap ? "Safety cap reached (" + p.cap + " rounds" + (p.growth > 0 ? ", as each adds permanents" : "") + ")" : "Repeated " + p.rounds + " times"); return null; }
             int life = me == null ? Integer.MAX_VALUE : me.getLife();
             if (p.lifeCost > 0 && life <= p.lifeCost) { end("Another round could cost your last life (" + p.lifeCost + " a round, you have " + life + ")"); return null; }
         }
+        // 0.3.3 (E-2: Kiki-Jiki + Zealous Conscripts + Elemental Bond drew the whole library): never your last cards
+        int cards = LibraryGuard.size(me);
+        if (p.pos == 0) p.library.round(cards); else p.library.seen(cards);
+        if (p.pos == 0 ? !LibraryGuard.room(cards, p.library.cost()) : p.library.lastCard(cards)) { end(LibraryGuard.stopped(cards, p.library.cost())); return null; }
         String lifePay = lifePayment(want.raw);   // 0.3.3 (review): the shown label ("Pay 2 life"), not the blanked one
         if (lifePay != null && me != null && me.getLife() <= Integer.parseInt(lifePay)) { end("Paying " + lifePay + " life now could cost your last life"); return null; }
+        if (OrderLife.lethal(q)) { end("The wrong order could kill a player now, so this one is yours"); return null; }   // 0.3.3 (J-23)
         JsonObject r = replay(want, q);
         if (r == null) { end("The same answer isn't possible (or isn't clear) any more: " + String.join(", ", want.raw)); return null; }
         p.pos++;
@@ -130,13 +161,17 @@ final class CycleRepeat {
         if (!first.q.equals(questionSig(kind, q))) return q;
         JsonObject r = replay(first, q);
         if (r == null || !r.has("choose")) return q;
+        int cards = LibraryGuard.size(decider.player()), libraryCost = libraryCost(cards);
+        heldBack = !LibraryGuard.room(cards, libraryCost);
+        if (heldBack) return q;   // 0.3.3 (E-2): too few cards for a repeat
         JsonObject offer = new JsonObject();
         offer.addProperty("source", sourceOf(cycle));
         offer.addProperty("steps", cycleLen);
         offer.addProperty("rounds", roundsSoFar());
-        offer.addProperty("cap", CAP);
+        offer.addProperty("cap", capFor(growth()));   // 0.3.3 (A135)
         offer.add("answer", r.get("choose"));
-        offer.addProperty("summary", summary(cycle));
+        offer.addProperty("summary", summary(cycle) + (libraryCost > 0 ? "; it " + LibraryGuard.NOTE : ""));
+        LibraryGuard.describe(offer, libraryCost);
         int cost = lifeCost();
         if (cost > 0) offer.addProperty("lifeCost", cost);
         q = q.deepCopy();
@@ -149,19 +184,23 @@ final class CycleRepeat {
         if (game == null || q == null || reply == null) return;
         JsonObject c = reply.has("cycle") && reply.get("cycle").isJsonObject() ? reply.getAsJsonObject("cycle") : null;
         if (c != null && c.has("decline")) declined = true;
-        Step s = stepOf(kind, q, reply, me);
+        Step s = stepOf(kind, q, reply, me, permanents(game));
+        int libraryCost = libraryCost(LibraryGuard.size(me));   // before this answer joins the record
         if (s == null) { reset(); return; }
         if (record(s, c != null && c.has("n"))) return;
-        int n = Math.max(1, Math.min(CAP, intOf(c.get("n"), 10)));
         // the offered cycle starts with the answer just given: the plan goes on from its second answer
         List<Step> rec = steps.subList(steps.size() - 1 - cycleLen, steps.size() - 1);
         Plan p = new Plan();
         p.cycle = new ArrayList<>(rec);
         p.pos = 1 % p.cycle.size();
         p.rounds = p.pos == 0 ? 1 : 0;
-        p.limit = n;
+        p.growth = growth();
+        p.cap = capFor(p.growth);   // 0.3.3 (A135)
+        p.limit = Math.max(1, Math.min(p.cap, intOf(c.get("n"), 10)));
         p.source = sourceOf(p.cycle);
         p.lifeCost = lifeCost();
+        p.library.atLeast(libraryCost);
+        p.library.round(LibraryGuard.size(me));   // this answer began a round
         p.lastProgress = System.currentTimeMillis();
         stopRequested = false;
         plan = p;
@@ -179,6 +218,8 @@ final class CycleRepeat {
             steps.subList(0, Math.min(rebuilt, steps.size())).clear();
             rebuilt = 0;
             carriedLifeCost = -1;
+            carriedGrowth = -1;
+            carriedLibraryCost = -1;
             cycleLen = 0;
         }
         if (steps.size() >= MAX_STEPS) { steps.remove(0); if (rebuilt > 0) rebuilt--; }
@@ -197,13 +238,13 @@ final class CycleRepeat {
     /** Tests: a fresh record of these answers (q, a, act, life), each one a resolved step; returns lifeCost() after them. */
     static int lifeCostAfter(int carried, int rebuiltSteps, int cycle, String[][] answers, int[] lives) {
         CycleRepeat r = new CycleRepeat(null);
-        for (int i = 0; i < rebuiltSteps; i++) r.steps.add(new Step("q" + (i % cycle), "a" + (i % cycle), new JsonObject(), List.of(), List.of(), List.of(), i % cycle == 0, i, 20));
+        for (int i = 0; i < rebuiltSteps; i++) r.steps.add(new Step("q" + (i % cycle), "a" + (i % cycle), i % cycle == 0, i, 20));
         r.rebuilt = rebuiltSteps;
         r.cycleLen = rebuiltSteps > 0 ? cycle : 0;
         r.carriedLifeCost = carried;
         for (int i = 0; i < answers.length; i++) {
             r.resolvedTick = 1000 + i;
-            r.record(new Step(answers[i][0], answers[i][1], new JsonObject(), List.of(), List.of(), List.of(), "act".equals(answers[i][2]), r.resolvedTick, lives[i]), false);
+            r.record(new Step(answers[i][0], answers[i][1], "act".equals(answers[i][2]), r.resolvedTick, lives[i]), false);
         }
         return r.lifeCost();
     }
@@ -220,10 +261,14 @@ final class CycleRepeat {
             if (!same) continue;
             boolean act = false;
             for (int i = n - len; i < n; i++) if (steps.get(i).act) act = true;
-            if (!act) return 0;   // a question with no activation repeating: LoopRepeat's
-            for (int r = 0; r < ROUNDS - 1; r++)   // something resolved in each round (not just mana tapped again and again)
-                if (steps.get(n - 1 - r * len).tick <= steps.get(n - 1 - (r + 1) * len).tick) return 0;
-            return len;
+            // 0.3.3 (A138: Spike Feeder's combo with three or more creatures was never offered): no activation in these answers
+            // (LoopRepeat's), but a round can end in the same order given three times or more, so a longer round may still fit
+            if (!act) continue;
+            boolean resolved = true;   // something in each round (not just mana tapped again and again)
+            for (int r = 0; r < ROUNDS - 1; r++)
+                if (steps.get(n - 1 - r * len).tick <= steps.get(n - 1 - (r + 1) * len).tick) resolved = false;
+            // 0.3.3 (A138: a round ending in three equal mana taps was offered one answer late, in the middle of a round): a longer round may fit
+            if (resolved) return len;
         }
         return 0;
     }
@@ -268,8 +313,44 @@ final class CycleRepeat {
     }
 
     private int carriedLifeCost = -1;   // >= 0: the rebuilt rounds' life cost (see lifeCost)
+    private int carriedGrowth = -1;     // the same for growth()
 
-    private void reset() { steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; rebuilt = 0; }
+    /** 0.3.3 (A135): how many permanents each of the last two rounds added at least (0 = the board doesn't grow every round). */
+    private int growth() {
+        if (carriedGrowth >= 0) return carriedGrowth;
+        int[] board = new int[steps.size()];
+        for (int i = 0; i < board.length; i++) board[i] = steps.get(i).board;
+        return growthOf(board, cycleLen);
+    }
+
+    private int carriedLibraryCost = -1;
+
+    /** 0.3.3 (E-2): the most cards your library lost in one of the recorded rounds, the last one up to now (`cards` left). */
+    private int libraryCost(int cards) {
+        if (carriedLibraryCost >= 0) return carriedLibraryCost;
+        int[] at = new int[steps.size() + 1];
+        for (int i = 0; i < steps.size(); i++) at[i] = steps.get(i).cards;
+        at[steps.size()] = cards;
+        return libraryCostOf(at, cycleLen);
+    }
+
+    /** The library at each answer and, last, now; the round's length: the deepest loss of the last rounds, from their start. */
+    static int libraryCostOf(int[] at, int len) {
+        int n = at.length - 1, worst = 0;
+        if (len <= 0) return 0;
+        for (int start = Math.max(0, n - ROUNDS * len); start + len <= n; start += len)
+            for (int i = start; i <= start + len; i++) worst = Math.max(worst, at[start] - at[i]);
+        return worst;
+    }
+
+    static int growthOf(int[] board, int len) {
+        int n = board.length;
+        if (len <= 0 || n < ROUNDS * len) return 0;
+        int a = board[n - 2 * len] - board[n - 3 * len], b = board[n - len] - board[n - 2 * len];
+        return a > 0 && b > 0 ? Math.max(a, b) : 0;
+    }
+
+    private void reset() { heldBack = false; steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; carriedGrowth = -1; carriedLibraryCost = -1; rebuilt = 0; }
 
     private void end(String reason) {
         Plan p = plan;
@@ -281,12 +362,17 @@ final class CycleRepeat {
         rebuilt = 0;
         // N rounds done at a round's start: the same combo is offered again at once ("Repeat 10 more"); after any other stop
         // the player answers by hand and three new rounds are needed
+        // 0.3.3 (A132: after 500 rounds the combo wasn't offered again until three more were played by hand): at the cap too
         carriedLifeCost = -1;
-        if (p.pos == 0 && p.rounds >= p.limit && p.limit < CAP) {
+        carriedGrowth = -1;
+        carriedLibraryCost = -1;
+        if (p.pos == 0 && p.rounds >= p.limit) {
             for (int r = 0; r < ROUNDS; r++) steps.addAll(p.cycle);
             cycleLen = p.cycle.size();
             rebuilt = steps.size();
             carriedLifeCost = p.lifeCost;   // 0.3.3 (review): the next "Repeat" keeps the real figure
+            carriedGrowth = p.growth;
+            carriedLibraryCost = p.library.cost();
         }
         decider.send(progress(p, false, reason));
     }
@@ -305,7 +391,7 @@ final class CycleRepeat {
     }
 
     // ---------------------------------------------------------------- steps
-    private Step stepOf(String kind, JsonObject q, JsonObject reply, Player me) {
+    private Step stepOf(String kind, JsonObject q, JsonObject reply, Player me, int board) {
         String qs = questionSig(kind, q);
         if (qs == null) return null;
         JsonObject r = reply.deepCopy();
@@ -315,60 +401,103 @@ final class CycleRepeat {
         r.remove("smartStops");
         List<Integer> ids = new ArrayList<>();
         List<String> labels = new ArrayList<>(), raw = new ArrayList<>();
+        List<Boolean> tokens = new ArrayList<>();
+        List<JsonElement> split = null, about = new ArrayList<>();
         boolean act = false;
         if (r.has("choose") && r.get("choose").isJsonArray()) {
             JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
             for (JsonElement x : r.getAsJsonArray("choose")) {
                 if (!x.isJsonPrimitive()) return null;
                 int id = x.getAsInt();
-                JsonObject o = null;
-                for (JsonElement e : opts) if (e.getAsJsonObject().has("id") && e.getAsJsonObject().get("id").getAsInt() == id) o = e.getAsJsonObject();
+                JsonObject o = option(opts, id);
                 if (o == null) return null;
-                labels.add(optSig(o));
+                labels.add(optSig(o, opts));
+                about.add(o.get("about"));
                 raw.add(str(o, "label"));
-                ids.add(o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1);
+                ids.add(cardId(o));
+                tokens.add(isToken(o));
                 // an activated ability (not only casting the same spell again: three Lightning Bolts are no combo)
                 String l = str(o, "label");
                 if ("priority".equals(kind) && !o.has("button") && (l.startsWith("Activate") || l.startsWith("Tap for mana"))) act = true;
             }
         } else if (r.has("undo") || r.has("concede")) return null;
+        else if (r.has("amounts") && r.get("amounts").isJsonObject()) {
+            // 0.3.3 (G-16: "divide damage" was repeated by option number, so with another board the damage went to other cards):
+            // who got how much, by card like any other choice
+            split = new ArrayList<>();
+            JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
+            for (java.util.Map.Entry<String, JsonElement> e : r.getAsJsonObject("amounts").entrySet()) {
+                if (e.getValue().getAsInt() == 0) continue;
+                JsonObject o = option(opts, Integer.parseInt(e.getKey()));
+                if (o == null) return null;
+                labels.add(optSig(o, opts));
+                about.add(o.get("about"));
+                raw.add(str(o, "label"));
+                ids.add(cardId(o));
+                tokens.add(isToken(o));
+                split.add(e.getValue());
+            }
+        }
         // 0.3.3 (review): a typed number (5, then 6, then 7) is compared exactly, never blanked to "#"
-        String a = answerSig(labels, r);
-        return new Step(qs, a, r, ids, labels, raw, act, resolvedTick, me == null ? 0 : me.getLife());
+        String a = answerSig(labels, r) + (split == null ? "" : " " + split);
+        return new Step(qs, a, r, ids, labels, raw, tokens, split, about, act, resolvedTick, me == null ? 0 : me.getLife(), board, LibraryGuard.size(me));
+    }
+
+    private static JsonObject option(JsonArray opts, int id) {
+        for (JsonElement e : opts) if (e.getAsJsonObject().has("id") && e.getAsJsonObject().get("id").getAsInt() == id) return e.getAsJsonObject();
+        return null;
+    }
+
+    private static int cardId(JsonObject o) {
+        return o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1;
+    }
+
+    private static boolean isToken(JsonObject o) {
+        return o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("token") && o.getAsJsonObject("card").get("token").getAsBoolean();
+    }
+
+    /** Tests: this answer to one question, repeated on another question of the same kind (null: it would stop and ask). */
+    static JsonObject repeated(String kind, JsonObject q, JsonObject reply, JsonObject next) {
+        Step s = new CycleRepeat(null).stepOf(kind, q, reply, null, 0);
+        return s == null ? null : replay(s, next);
     }
 
     /** The recorded reply for this question, its option ids mapped to the same cards (null: not possible or not clear). */
     private static JsonObject replay(Step s, JsonObject q) {
         JsonObject r = s.reply.deepCopy();
-        if (!r.has("choose")) return r;
+        if (!r.has("choose") && s.split == null) return r;
         JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
         JsonArray pick = new JsonArray();
+        JsonObject amounts = new JsonObject();
         List<Integer> used = new ArrayList<>();
         for (int i = 0; i < s.labels.size(); i++) {
             String want = s.labels.get(i);
             int wantCard = s.ids.get(i);
-            Integer exact = null;
+            Integer chosen = null;
+            int best = 0;
+            // of look-alikes from one card: the one that brings back the same cards, else the one in the same place
+            JsonElement cards = s.about.get(i);
+            int place = s.split == null ? s.reply.getAsJsonArray("choose").get(i).getAsInt() : -1;
             List<JsonObject> same = new ArrayList<>();
             for (JsonElement e : opts) {
                 JsonObject o = e.getAsJsonObject();
                 int id = o.get("id").getAsInt();
-                if (used.contains(id) || !want.equals(optSig(o))) continue;
+                // 0.3.3 (G-16): a token's part is never taken by the original card of that name (or the other way round)
+                if (used.contains(id) || !want.equals(optSig(o, opts)) || s.tokens.get(i) != isToken(o)) continue;
                 same.add(o);
-                int card = o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1;
-                if (card >= 0 && card == wantCard) exact = id;
+                int card = cardId(o);
+                int fit = (card >= 0 && card == wantCard ? 4 : 0) + (cards != null && cards.equals(o.get("about")) ? 2 : 0) + (id == place ? 1 : 0);
+                if (fit >= 4 && fit > best) { chosen = id; best = fit; }
             }
-            Integer chosen = exact;
-            if (chosen == null && same.size() == 1) chosen = same.get(0).get("id").getAsInt();
-            if (chosen == null && same.size() > 1) {
-                boolean tokens = true;   // tokens of one name are interchangeable; other same-name cards are not
-                for (JsonObject o : same) if (!(o.has("card") && o.getAsJsonObject("card").has("token") && o.getAsJsonObject("card").get("token").getAsBoolean())) tokens = false;
-                if (tokens) chosen = same.get(0).get("id").getAsInt();
-            }
+            // tokens of one name are interchangeable; other same-name cards are not
+            if (chosen == null && (same.size() == 1 || same.size() > 1 && s.tokens.get(i))) chosen = same.get(0).get("id").getAsInt();
             if (chosen == null) return null;
             used.add(chosen);
             pick.add(chosen);
+            if (s.split != null) amounts.add(String.valueOf(chosen), s.split.get(i));
         }
-        r.add("choose", pick);
+        if (s.split != null) r.add("amounts", amounts);
+        else r.add("choose", pick);
         return r;
     }
 
@@ -376,7 +505,20 @@ final class CycleRepeat {
     static String questionSig(String kind, JsonObject q) {
         if (kind == null || q == null || "mulligan".equals(kind) || "confirm".equals(kind) && str(q, "prompt").contains("coin toss")) return null;
         String prompt = "priority".equals(kind) ? "" : str(q, "prompt");
-        return kind + "|" + norm(prompt.replaceAll("(?m)^Triggered by: .*$", ""));
+        return kind + "|" + norm(steady(prompt));
+    }
+
+    /**
+     * 0.3.3 (A106 + A129: a repeated convoke spell stopped with "A different question came"): the question without what the table
+     * adds about the board right now, which comes and goes from round to round: the helpers a payment needs, how many cards fit
+     * (and "1 card" / "2 cards"). "Even all of them isn't enough" stays: that round can't be paid, so the repeat stops.
+     */
+    static String steady(String prompt) {
+        return prompt.replaceAll("(?m)^Triggered by: .*$", "")
+                .replace("Reorder replacement effects", "Select order for replacement effects")   // Forge's words once you have ordered them before
+                .replaceAll("[ ;]*(?:\\bnone is fine|\\bYou need at least \\d+(?: more)? with the mana you have)\\.", "")
+                .replaceAll(" (?:No|\\d+) cards?(?: there| in [^.?!]{1,40})? fits?\\.", "")
+                .replaceAll("\\b1 card\\b", "1 cards");
     }
 
     /** "Zealous Conscripts (You, #145)" -> "Zealous Conscripts (You, #)"; numbers -> # ; spaces folded. */
@@ -392,6 +534,19 @@ final class CycleRepeat {
     static String optSig(JsonObject o) {
         if (o.has("player") && !o.has("button") && o.get("player").isJsonPrimitive()) return "player:" + o.get("player").getAsString();
         return norm(str(o, "label"));
+    }
+
+    /**
+     * 0.3.3 (H-11): the same, and for an option that another one of its question looks like, what it brings back
+     * (Luminous Broodmoth's "Grizzly Bears" trigger and its "Gray Ogre" one). Names, never ids: those can change every round.
+     */
+    static String optSig(JsonObject o, JsonArray opts) {
+        String sig = optSig(o);
+        String back = OrderAbout.key(o.get("about"));
+        if (back.isEmpty()) return sig;
+        int same = 0;
+        for (JsonElement e : opts) if (sig.equals(optSig(e.getAsJsonObject()))) same++;
+        return same < 2 ? sig : sig + " about " + back;
     }
 
     static String norm(String s) {

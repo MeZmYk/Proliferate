@@ -793,8 +793,17 @@ public final class Formats {
         result.addProperty("formatLabel", spec.label());
         JsonArray winners = new JsonArray();
         boolean draw = result.has("draw") && result.get("draw").getAsBoolean();
+        // 0.3.3 (D210): a game you left after you were out ends as Forge's "Draw", with everyone still in it marked as a winner,
+        // on both sides: nobody has won it
+        if (game.getOutcome() == null || game.getOutcome().getWinCondition() == forge.game.GameEndReason.Draw) draw = true;
+        java.util.Set<Integer> wonTeams = new java.util.HashSet<>();
+        if (!draw && (spec.team() || spec.archenemy()))
+            for (Player p : game.getRegisteredPlayers()) if (p.getOutcome() != null && p.getOutcome().hasWon()) wonTeams.add(p.getTeam());
         for (Player p : game.getRegisteredPlayers()) {
-            if (!draw && p.getOutcome() != null && p.getOutcome().hasWon()) winners.add(p.getName());
+            if (draw || p.getOutcome() == null) continue;
+            // 0.3.3 (D210: you died first, your team beat the Archenemy, and it was your loss): everyone on the winning team
+            // wins, also who was out already (CR 104.2c). Who conceded left the game: still a loss
+            if (p.getOutcome().hasWon() || wonTeams.contains(p.getTeam()) && !p.conceded()) winners.add(p.getName());
         }
         result.add("winners", winners);
         if (!game.getRegisteredPlayers().isEmpty()) result.addProperty("startingLife", game.getRegisteredPlayers().get(0).getStartingLife());

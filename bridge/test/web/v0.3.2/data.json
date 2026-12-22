@@ -1,0 +1,55 @@
+{
+ "about": "Invented lists and settings, written by the page files of v0.3.2 (a made-up server). Copyright (C) 2026 Smiles; see NOTICE.md.",
+ "decks": {
+  "Alpha.txt": "Commander\n1 Alpha, the First\nDeck\n99 Forest",
+  "Beta.txt": "Commander\n1 Beta, the Second\nDeck\n99 Swamp"
+ },
+ "profile": {
+  "stackwise.sessions": "6",
+  "app.tourSeen": "1",
+  "stackwise.testOpts": "{\"opps\":[\"Beta.txt\"],\"games\":20}",
+  "stackwise.prefsync.at": "1797920349332",
+  "app.whatsNewSeen": "0.3.3",
+  "app.backHint": "2",
+  "stackwise.recent": "[{\"text\":\"Commander\\n1 Atraxa, Grand Unifier\\nDeck\\n99 Plains\",\"name\":\"Atraxa, Grand Unifier\",\"format\":\"commander\",\"commander\":\"Atraxa, Grand Unifier\",\"at\":1797920337064},{\"text\":\"Commander\\n1 Krenko, Mob Boss\\nDeck\\n99 Mountain\",\"name\":\"Krenko, Mob Boss\",\"format\":\"commander\",\"commander\":\"Krenko, Mob Boss\",\"at\":1797920330087}]",
+  "stackwise.lobby": "{\"format\":\"commander\",\"youMode\":\"paste\",\"file\":null,\"precon\":null,\"text\":\"Commander\\n1 Omnath, Locus of Rage\\nDeck\\n99 Mountain\",\"oppCount\":3,\"opps\":[{\"mode\":\"random\",\"precon\":null,\"text\":\"\"},{\"mode\":\"random\",\"precon\":null,\"text\":\"\"},{\"mode\":\"random\",\"precon\":null,\"text\":\"\"}],\"seed\":\"\",\"strongAi\":false,\"styles\":[\"Default\",\"Default\",\"Default\"],\"life\":\"\",\"customLife\":25,\"aiMulligans\":true,\"matchBracket\":false,\"variant\":\"\",\"archenemySeat\":0,\"planarDeck\":\"random\",\"schemeDeck\":\"random\",\"practice\":false}",
+  "stackwise.librarySort": "colors",
+  "tw.oppView": "grid",
+  "updates.dismissed": "[\"result:1\"]",
+  "stackwise.homeDecks": "{\"mine\":[\"Alpha.txt\",\"Beta.txt\"],\"preconCount\":2}",
+  "stackwise.tournamentOpts": "{\"decks\":[\"Alpha.txt\",\"Beta.txt\"]}",
+  "stackwise.winsSeen": "3",
+  "stackwise.labDraft": "{\"name\":\"Alpha\",\"file\":\"Alpha.txt\",\"text\":\"Commander\\n1 Alpha, the First\\nDeck\\n99 Island\",\"format\":\"commander\",\"commanders\":[]}",
+  "app.walkthrough": "{\"off\":true,\"watched\":true,\"shown\":9}",
+  "stackwise.deckmeta.v1": "{\"Alpha.txt\":{\"cards\":100,\"commander\":\"Alpha, the First\",\"commanders\":[\"Alpha, the First\"],\"top\":null,\"v\":2,\"at\":1797920343013,\"colors\":\"\"},\"Beta.txt\":{\"cards\":100,\"commander\":\"Beta, the Second\",\"commanders\":[\"Beta, the Second\"],\"top\":null,\"v\":2,\"at\":1797920343881}}",
+  "stackwise.supportNudge": "{\"games\":0,\"tests\":0,\"wins\":0,\"dismissals\":0,\"supported\":false,\"snoozeUntil\":0,\"snoozeGames\":0,\"lastShown\":0,\"homeFrom\":0,\"homeTo\":0,\"clickedAt\":0,\"counted\":[],\"migrated\":true}",
+  "app.online": "{\"name\":\"Tester\",\"deck\":\"file:Alpha.txt\"}",
+  "app.settings": "{\"textSize\":\"115\",\"cardSize\":\"lg\",\"animSpeed\":2}",
+  "play.settings": "{\"autoPay\":false,\"remembered\":{\"Rhystic Study\":\"no\"}}"
+ },
+ "prefs": {
+  "version": 1,
+  "savedAt": 1797920349332,
+  "keys": {
+   "stackwise.sessions": "6",
+   "app.tourSeen": "1",
+   "app.whatsNewSeen": "0.3.3",
+   "app.walkthrough": "{\"off\":true,\"watched\":true,\"shown\":9}",
+   "stackwise.homeDecks": "{\"mine\":[\"Alpha.txt\",\"Beta.txt\"],\"preconCount\":2}",
+   "stackwise.lobby": "{\"format\":\"commander\",\"youMode\":\"paste\",\"file\":null,\"precon\":null,\"text\":\"Commander\\n1 Omnath, Locus of Rage\\nDeck\\n99 Mountain\",\"oppCount\":3,\"opps\":[{\"mode\":\"random\",\"precon\":null,\"text\":\"\"},{\"mode\":\"random\",\"precon\":null,\"text\":\"\"},{\"mode\":\"random\",\"precon\":null,\"text\":\"\"}],\"seed\":\"\",\"strongAi\":false,\"styles\":[\"Default\",\"Default\",\"Default\"],\"life\":\"\",\"customLife\":25,\"aiMulligans\":true,\"matchBracket\":false,\"variant\":\"\",\"archenemySeat\":0,\"planarDeck\":\"random\",\"schemeDeck\":\"random\",\"practice\":false}",
+   "stackwise.deckmeta.v1": "{\"Alpha.txt\":{\"cards\":100,\"commander\":\"Alpha, the First\",\"commanders\":[\"Alpha, the First\"],\"top\":null,\"v\":2,\"at\":1797920343013,\"colors\":\"\"},\"Beta.txt\":{\"cards\":100,\"commander\":\"Beta, the Second\",\"commanders\":[\"Beta, the Second\"],\"top\":null,\"v\":2,\"at\":1797920343881}}",
+   "stackwise.recent": "[{\"text\":\"Commander\\n1 Atraxa, Grand Unifier\\nDeck\\n99 Plains\",\"name\":\"Atraxa, Grand Unifier\",\"format\":\"commander\",\"commander\":\"Atraxa, Grand Unifier\",\"at\":1797920337064},{\"text\":\"Commander\\n1 Krenko, Mob Boss\\nDeck\\n99 Mountain\",\"name\":\"Krenko, Mob Boss\",\"format\":\"commander\",\"commander\":\"Krenko, Mob Boss\",\"at\":1797920330087}]",
+   "app.backHint": "2",
+   "stackwise.supportNudge": "{\"games\":0,\"tests\":0,\"wins\":0,\"dismissals\":0,\"supported\":false,\"snoozeUntil\":0,\"snoozeGames\":0,\"lastShown\":0,\"homeFrom\":0,\"homeTo\":0,\"clickedAt\":0,\"counted\":[],\"migrated\":true}",
+   "stackwise.labDraft": "{\"name\":\"Alpha\",\"file\":\"Alpha.txt\",\"text\":\"Commander\\n1 Alpha, the First\\nDeck\\n99 Island\",\"format\":\"commander\",\"commanders\":[]}",
+   "stackwise.testOpts": "{\"opps\":[\"Beta.txt\"],\"games\":20}",
+   "stackwise.librarySort": "colors",
+   "tw.oppView": "grid",
+   "updates.dismissed": "[\"result:1\"]",
+   "stackwise.tournamentOpts": "{\"decks\":[\"Alpha.txt\",\"Beta.txt\"]}",
+   "app.online": "{\"name\":\"Tester\",\"deck\":\"file:Alpha.txt\"}",
+   "app.settings": "{\"textSize\":\"115\",\"cardSize\":\"lg\",\"animSpeed\":2}",
+   "play.settings": "{\"autoPay\":false,\"remembered\":{\"Rhystic Study\":\"no\"}}"
+  }
+ }
+}

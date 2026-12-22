@@ -3,7 +3,7 @@
 // builds any of this. Every tool is a {"type":"sandbox","op":...} message, applied by the server on Forge's game thread
 // while you have priority (docs/PROTOCOL.md "Practice (goldfish) and sandbox tools"); the server logs it as "[Sandbox] ...".
 
-import { el, esc, reasonText } from './util.js';
+import { el, esc, reasonText, appDialogOpen } from './util.js';
 
 const SVG = p => `<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 // original line icons in the table's style
@@ -71,11 +71,11 @@ export function createSandbox(ctx, { signal, recap } = {}) {
     signal?.addEventListener('abort', () => clearInterval(iv));
     root.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !modal.hidden) { modal.hidden = true; e.stopPropagation(); return; }
-      if (e.key === 'Escape' && !drawer.hidden && drawer.contains(e.target) && e.target.tagName !== 'INPUT') { drawer.hidden = true; syncBtn(); e.stopPropagation(); }
+      if (e.key === 'Escape' && !drawer.hidden && !ctx.windowOpen?.() && drawer.contains(e.target) && e.target.tagName !== 'INPUT') { drawer.hidden = true; syncBtn(); e.stopPropagation(); }
     }, { capture: true, signal });
     addEventListener('keydown', e => {   // P opens the tools (only at a practice table; never while typing)
-      if (!root.isConnected || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
-      if (e.key === 'p' || e.key === 'P') { e.preventDefault(); toggle(); }
+      if (!root.isConnected || appDialogOpen() || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+      if ((e.key === 'p' || e.key === 'P') && (!drawer.hidden || !ctx.windowOpen?.())) { e.preventDefault(); toggle(); }
     }, { signal });
     built = true;   // R29 (M9): only once it all stands (a throw above used to leave a half-built tool that threw on every state)
   }
@@ -293,6 +293,8 @@ export function createSandbox(ctx, { signal, recap } = {}) {
     return m.turns ? `Ended on turn ${m.turns}${yours}.` : '';
   }
   return {
+    /** Esc with the focus on the table: closes the tools like the other side panels (0.3.3, D-143). true = they were open. */
+    escape() { if (!built || drawer.hidden) return false; toggle(false); return true; },
     /** Every state the table applies (decisions and updates). */
     state(s) {
       const p = s && s.practice;

@@ -62,6 +62,7 @@ public final class ImportAuditCommanders {
         LiveTests.bridge = CardSweep.root().resolve("bridge");
         if (System.getProperty("proliferate.online") == null) System.setProperty("proliferate.online", "on");
         LiveGame.initForge();
+        BoardNames.watchToTheEnd();   // 0.3.3: a card Forge doesn't know makes a board worthless: said at the end
         dat = JsonParser.parseString(Files.readString(out.resolve("data/commander-dat.json"), StandardCharsets.UTF_8)).getAsJsonObject();
         // spells most commanders' decks share (Sol Ring, Arcane Signet, Greaves...): not "the commander's top cards"
         Map<String, Integer> freq = new HashMap<>();

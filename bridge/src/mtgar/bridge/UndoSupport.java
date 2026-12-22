@@ -100,6 +100,25 @@ final class UndoSupport {
         if (!ENABLED && game != null) game.getUndoManager().setMode(UndoManager.Mode.OFF);
     }
 
+    /** 0.3.3 (E-8): this seat conceded (its Decider knows it before Forge does); set by BridgeController. */
+    java.util.function.BooleanSupplier conceded = () -> false;
+    private int seated = -1;   // players still in the game at the last checkpoint
+
+    /**
+     * 0.3.3 (E-8 trial: conceding at a target or a payment made Forge cancel the cast, the concession looked like something the
+     * cast had left behind, and taking it back brought the player into the game again): nothing is taken back once this player
+     * is out or the game is over, nor to a moment when somebody who has left since was still playing.
+     */
+    private boolean out() {
+        return conceded.getAsBoolean() || player.hasLost() || game.isGameOver() || (seated >= 0 && playing() != seated);
+    }
+
+    private int playing() {
+        int n = 0;
+        for (Player p : game.getPlayers()) if (!p.hasLost()) n++;
+        return n;
+    }
+
     private UndoManager um() { return game.getUndoManager(); }
 
     /**
@@ -110,6 +129,9 @@ final class UndoSupport {
         if (!ENABLED || game == null) return;
         try {
             UndoManager um = um();
+            int now = playing();
+            if (seated >= 0 && now != seated) barrier(game, "A player left the game");   // 0.3.3 (E-8)
+            seated = now;
             // R15 boards-b (perf): a snapshot costs time in proportion to what is in the game, and every stack resolution is a
             // barrier, so a combo loop takes a FULL snapshot before every priority question: Kiki-Jiki + Zealous Conscripts
             // to 300 tokens took 536 s with undo vs 38 s without (about 1.5 s per click at the end). After two snapshots in a
@@ -126,7 +148,11 @@ final class UndoSupport {
                 return;
             }
             long t0 = System.nanoTime();
-            String before = um.whyNot();
+            // 0.3.3 (Vexing Puzzlebox's die roll as the first act of a step: "a new step began"): with a checkpoint there, the reason
+            // before is why nothing EARLIER can be undone; what happened since then is the new one
+            boolean has = AutoPay.field(um, "stack") instanceof java.util.Collection<?> s && !s.isEmpty();
+            if (has) trueReason = null;
+            String before = has ? null : um.whyNot();
             um.checkpoint(game, player);
             keepTrueReason(before, um.whyNot());
             long ms = (System.nanoTime() - t0) / 1_000_000;
@@ -178,6 +204,12 @@ final class UndoSupport {
         // before also "randomness": nothing became undoable in between, keep the reason found earlier (if any)
     }
 
+    /** 0.3.3: a die or coin was shown. Not Forge's own "randomness ...": that gives way to an earlier reason (keepTrueReason). */
+    static final String RANDOM_RESULT = "A random result";
+
+    /** 0.3.3 (E-10): shown as it is. No "taken back", "reveal", "resolved" or "random" in it: friendly() would say something else. */
+    static final String TURNED_UP = "You turned a card face up, and everyone saw it";
+
     /** R21 memory: the reason shown while undo is paused for memory (friendly(): "Not enough memory for undo right now"). */
     static final String LOW_MEMORY = "Low memory: undo paused on this device";
     private boolean pausedForMemory = false;
@@ -227,6 +259,113 @@ final class UndoSupport {
         pendingNoop = false;
         landPlayed = sa != null && sa.isLandAbility() && sa.getHostCard() != null ? sa.getHostCard().getName() : null;
         before = sa == null || sa.isLandAbility() ? null : fingerprint();
+        mine = before == null ? null : Mine.of(player);
+        left = null;
+    }
+
+    private Mine mine = null;     // 0.3.3 (B72): the player's own cards and life before this cast
+    private String left = null;   // 0.3.3 (B72): what the cast just cancelled left behind, not said yet
+
+    /** The player's life and where each of their cards is (with its name, and whether it is tapped). */
+    record Mine(int life, java.util.Map<Integer, String> names, java.util.Map<Integer, forge.game.zone.ZoneType> zones, java.util.Set<Integer> tapped, java.util.Map<Integer, String> counters) {
+        static Mine of(Player p) {
+            Mine m = new Mine(p.getLife(), new java.util.LinkedHashMap<>(), new java.util.HashMap<>(), new java.util.HashSet<>(), new java.util.HashMap<>());
+            for (forge.game.zone.ZoneType z : new forge.game.zone.ZoneType[] { forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Battlefield,
+                    forge.game.zone.ZoneType.Graveyard, forge.game.zone.ZoneType.Exile, forge.game.zone.ZoneType.Command })
+                for (Card c : p.getCardsIn(z)) {
+                    m.names().put(c.getId(), c.getName());
+                    m.zones().put(c.getId(), z);
+                    if (c.isTapped()) m.tapped().add(c.getId());
+                    m.counters().put(c.getId(), c.getCounters().toString());
+                }
+            return m;
+        }
+    }
+
+    /**
+     * 0.3.3 (E-8: City of Brass tapped at priority: its damage resolved at once and Undo said "something on the stack resolved"):
+     * the player's last act was tapping a permanent for mana by hand, and what that triggered is on top of the stack. The
+     * permanent's name, or null. The question asked now is the moment Z can still take it all back.
+     */
+    String tapTriggered() {
+        if (!ENABLED || pendingLabel == null || pendingNoop || pendingCard < 0 || !pendingLabel.startsWith("Tap ") || game.getStack().isEmpty()) return null;
+        try {
+            forge.game.spellability.SpellAbility top = game.getStack().peekAbility();
+            if (top == null || !top.isTrigger() || pausedAt > 0) return null;
+            Card c = game.findById(pendingCard);
+            if (c == null || top.getTrigger() == null) return null;
+            forge.game.trigger.TriggerType m = top.getTrigger().getMode();
+            return m == forge.game.trigger.TriggerType.Taps || m == forge.game.trigger.TriggerType.TapsForMana ? c.getName() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 0.3.3 (E-8): could the cast being made now be taken back to the moment before it? Forge's checkpoint of the last priority
+     * question is there, it is this player's, and nothing random or hidden happened since (a barrier empties the history).
+     */
+    boolean canTakeBackCast() {
+        if (!ENABLED || game == null || out() || pausedAt > 0 || before == null || pendingLabel == null) return false;
+        try {
+            UndoManager um = um();
+            return um.mode() != UndoManager.Mode.OFF && um.isOwner(player)
+                    && AutoPay.field(um, "stack") instanceof java.util.Collection<?> s && !s.isEmpty()
+                    && AutoPay.field(um, "randomMark") instanceof Long mark && mark == forge.util.MyRandom.callCount();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 0.3.3 (E-8: "I can't back out of mana production with cards like City of Brass"): a cast or activation was cancelled and left
+     * something behind (life, damage, a sacrifice, a tapped land, floating mana). CR 733.1: reversing it reverses its mana
+     * abilities too, and what they triggered doesn't happen. So the game goes back to the checkpoint before it, at once,
+     * before state-based actions can see the damage. Returns what was taken back, or null (nothing left behind, or a barrier:
+     * leftBehind() then says so). Game thread, right after played(sa, false).
+     */
+    String takeBackCancelled() {
+        if (pendingLabel == null || pendingNoop || !canTakeBackCast()) return null;
+        String what = pendingLabel.replace(" (cancelled)", "");
+        checkpoint();   // the state now: Forge's undo goes to the one before the newest
+        if (!canUndo() || steps.isEmpty() || steps.peek().noop()) return null;
+        if (undo() == null) return null;
+        game.getTriggerHandler().clearWaitingTriggers();   // none waited at that priority; what waits now belongs to the undone cast
+        left = null;
+        return what;
+    }
+
+    /** B72: "Mountain is still discarded, you are still down 1 life, Llanowar Elves is still tapped", or null (nothing). */
+    static String lost(Mine a, Mine b) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        java.util.List<String> gone = new java.util.ArrayList<>(), tapped = new java.util.ArrayList<>(), counters = new java.util.ArrayList<>();
+        for (var e : a.names().entrySet()) {
+            int id = e.getKey();
+            forge.game.zone.ZoneType from = a.zones().get(id), to = b.zones().get(id);
+            if (from != to) {
+                if (from == forge.game.zone.ZoneType.Hand || from == forge.game.zone.ZoneType.Battlefield) gone.add(e.getValue());
+            } else if (to == forge.game.zone.ZoneType.Battlefield) {
+                if (b.tapped().contains(id) && !a.tapped().contains(id)) tapped.add(e.getValue());
+                if (!a.counters().get(id).equals(b.counters().get(id))) counters.add(e.getValue());
+            }
+        }
+        if (!gone.isEmpty()) parts.add(BridgeController.andList(gone) + (gone.size() == 1 ? " is" : " are") + " still gone");
+        if (b.life() < a.life()) parts.add("you are still down " + (a.life() - b.life()) + " life");
+        if (!tapped.isEmpty()) parts.add(BridgeController.andList(tapped) + (tapped.size() == 1 ? " is" : " are") + " still tapped");
+        if (!counters.isEmpty()) parts.add(BridgeController.andList(counters) + (counters.size() == 1 ? " still has" : " still have") + " different counters");
+        return parts.isEmpty() ? null : String.join(", ", parts);
+    }
+
+    /**
+     * 0.3.3 (B72, B19: Insolent Neonate's Cancel left the card discarded without a word): Cancel takes everything back
+     * (takeBackCancelled). When it couldn't, what stayed is said once, with the reason, or that Z does it. Call after checkpoint().
+     */
+    String leftBehind() {
+        String l = left;
+        left = null;
+        if (l == null) return null;
+        boolean z = canUndo() && !steps.isEmpty() && !steps.peek().noop() && steps.peek().label().endsWith("(cancelled)");
+        return "Cancelled, but " + l + ". " + (z ? "Undo (Z) takes that back too." : "It can't be taken back: " + whyNot() + ".");
     }
 
     private String landPlayed = null;   // 0.3.3 (undo audit #1): the land just played (until the next choice)
@@ -263,10 +402,20 @@ final class UndoSupport {
      * is what Z restores; draws, mills and random results stay barriers as before.
      */
     void played(SpellAbility sa, boolean ok) {
+        // 0.3.3 (E-10: "You saw hidden cards since then" after turning your own card face up): Forge tells the other people about it and
+        // takes that for hidden information; for a double-faced card, and to people who are out and watch, it tells nothing, and Undo
+        // was offered. Only the special action (AbilityStatic): Break Open has turned nothing up yet when it is cast.
+        if (ok && sa instanceof forge.game.spellability.AbilityStatic && "TurnFaceUp".equals(sa.getParam("Mode")) && Decider.anotherPerson(game, player))
+            barrier(game, TURNED_UP);
         if (!ok && pendingLabel != null) {
             String now = fingerprint();
             pendingNoop = before == null || now == null || before.equals(now);
             if (!pendingNoop) pendingLabel = pendingLabel + " (cancelled)";
+            try {
+                left = pendingNoop || mine == null ? null : lost(mine, Mine.of(player));
+            } catch (RuntimeException e) {
+                left = null;   // only a hint
+            }
         }
     }
 
@@ -282,7 +431,7 @@ final class UndoSupport {
 
     /** True when an undo would really change something now. Call after checkpoint(). */
     boolean canUndo() {
-        if (!ENABLED || game == null) return false;
+        if (!ENABLED || game == null || out()) return false;
         try {
             if (!um().canUndo(player)) return false;
         } catch (RuntimeException e) {
@@ -360,8 +509,9 @@ final class UndoSupport {
         if (!canUndo()) return null;
         UndoManager um = um();
         String undone = null;
+        CommanderTrack.undoing(game, true);
         try {
-            while (!steps.isEmpty() && um.canUndo(player)) {
+            while (!steps.isEmpty() && !out() && um.canUndo(player)) {
                 Step s = steps.pop();
                 if (!um.undo(game)) { steps.clear(); return undone; }
                 restoreJournals(game, s.saved());   // newest first: the oldest step undone sets them last
@@ -371,6 +521,8 @@ final class UndoSupport {
             System.err.println("[undo] failed: " + e);
             steps.clear();
             return undone;
+        } finally {
+            CommanderTrack.undoing(game, false);
         }
         pendingLabel = null;
         pendingNoop = false;

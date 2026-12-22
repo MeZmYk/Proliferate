@@ -38,7 +38,11 @@ public final class DeckImport {
     private DeckImport() {}
 
     /** What reading one deck file gave. deck is null if it can't be played (unknown cards, no commander...). */
-    public record Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed) {
+    public record Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes, String unused) {
+        // notes (0.3.3): what was read in a way you may not expect (cards left out of the deck); they never stop a game
+        // unused (0.3.3, D-18): the sections the game doesn't use (Attractions ...) as text, exactly as listed, for a list written from this deck
+        Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes) { this(name, deck, problems, legality, lines, parsed, notes, ""); }
+        Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed) { this(name, deck, problems, legality, lines, parsed, List.of()); }
         Result(String name, Deck deck, List<String> problems, String legality) { this(name, deck, problems, legality, new JsonArray(), deck); }
         public boolean ok() { return deck != null; }
     }
@@ -46,9 +50,9 @@ public final class DeckImport {
     private static final Pattern HEADER = Pattern.compile(
             // 0.2.4 import audit (A3): also "Main Deck" (two words), "Partner" / "Background" (a second commander's own
             // heading) and Moxfield's Unfinity "Attractions" / "Stickers" / "Contraptions" (outside the deck, like tokens)
-            // 0.3.3 (deck audit): Forge .dck text pasted in ("[Commander]", "[Sideboard]")
+            // 0.3.3 (deck audit): Forge .dck text pasted in ("[Commander]", "[Sideboard]"); (F-84) "Oathbreaker" / "Signature Spell"
             "^(?://\\s*)?\\[?(commanders?|companion|deck|main|mainboard|maindeck|main\\s+deck|sideboard|side|maybeboard|maybe|considering|tokens?"
-                    + "|partners?|backgrounds?|attractions?|stickers?|contraptions?)\\]?\\s*:?\\s*(?:\\(\\d+\\))?$",
+                    + "|partners?|backgrounds?|attractions?|stickers?|contraptions?|oathbreakers?|signature\\s+spells?)\\]?\\s*:?\\s*(?:\\(\\d+\\))?$",
             Pattern.CASE_INSENSITIVE);
     // 0.2.4 import audit (A4): "x1 Sol Ring" (the x before the number) reads like "1x Sol Ring"
     private static final Pattern COUNT = Pattern.compile("^(?:[xX]\\s?)?(\\d+)\\s*[xX]?\\s+(.+)$");
@@ -63,7 +67,7 @@ public final class DeckImport {
             Pattern.CASE_INSENSITIVE);
     // R14 shell: "Sol Ring x1", "Sol Ring (x1)", "Sol Ring x 1" (count after the name)
     private static final Pattern TRAIL_COUNT = Pattern.compile("^(.+?)\\s+\\(?[xX]\\s?(\\d{1,3})\\)?$");
-    private static final Pattern LEAD_SET = Pattern.compile("^\\[([A-Za-z0-9]{2,6})(?:[#:][^\\]]*)?\\]\\s+(.+)$");   // 0.3.3: "[M21] Cultivate"
+    private static final Pattern LEAD_SET = Pattern.compile("^\\[([A-Za-z0-9]{2,6})(?:[#:]([^\\]]*))?\\]\\s+(.+)$");   // 0.3.3: "[M21] Cultivate"
     private static final Pattern SET = Pattern.compile("^(.*?)\\s*[(\\[]([A-Za-z0-9]{2,6})[)\\]]\\s*(\\S+)?$");
     // R15 screens-firstrun: any other group heading with a count ("Ramp (8)", "Card Draw (5)", "Mana Base (37)") when it
     // is not a card name; a list bullet ("- 1 Sol Ring", "* 1 Sol Ring"); a divider line; a web address pasted with the list
@@ -71,6 +75,12 @@ public final class DeckImport {
     private static final Pattern BULLET = Pattern.compile("^[-*\\u2022\\u00B7\\u25AA\\u25CF\\u2013]\\s+");
     private static final Pattern DIVIDER = Pattern.compile("^[-=_*~\\u2014\\u2500]{2,}$");
     private static final Pattern URL = Pattern.compile("^(?:https?://|www\\.)\\S*$", Pattern.CASE_INSENSITIVE);
+    // 0.3.3 (checklist A-158): the head of a Forge .dck pasted as text: "[metadata]" and its "Name=Test" lines; its sections
+    // that are not part of the deck you play
+    private static final Pattern DCK_KEY = Pattern.compile("^(?:name|title|comment|description|deck type|source url|tags|draftnotes|keycards|altcommanders"
+            + "|sleeveart|sleeveoffset|player|playertype|custom pool|aihints)\\s*=.*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern KEY_VALUE = Pattern.compile("^[A-Za-z][A-Za-z _-]*=.*$");
+    private static final Pattern DCK_OUTSIDE = Pattern.compile("^\\[(avatar|planes|schemes|conspiracy|dungeon)\\]$", Pattern.CASE_INSENSITIVE);
     // R15 screens-firstrun: MTGO's .dek file is XML: <Cards CatID="1" Quantity="1" Sideboard="false" Name="Sol Ring" />
     private static final Pattern DEK_QTY = Pattern.compile("\\bQuantity=\"(\\d+)\"");
     private static final Pattern DEK_NAME = Pattern.compile("\\bName=\"([^\"]*)\"");
@@ -80,16 +90,17 @@ public final class DeckImport {
     public static Result read(File file, boolean commander) {
         String name = file.getName().replaceFirst("\\.[^.]+$", "");
         try {
+            if (Notices.notText(readText(file.toPath()))) return notADeck(name);
             if (file.getName().toLowerCase().endsWith(".dck")) {
-                Deck deck = DeckSerializer.fromFile(file);
-                if (deck == null) return new Result(name, null, List.of("Forge could not read this .dck file"), null);
+                Deck deck = readDck(file);
+                if (deck == null) return new Result(name, null, List.of(NO_HEAD), null);
                 // 0.2.4 import audit (A7): Forge keeps a card it has no rules for as a blank placeholder ("nonexisting
                 // card"); it used to start a game with it. Name it like an unknown line in a pasted list.
                 List<String> problems = new ArrayList<>();
                 for (var sec : deck) for (var e : sec.getValue())
                     if (e.getKey().getRules().isUnsupported()) problems.add("unknown card: \"" + e.getKey().getName() + "\" - " + unknownNote(e.getKey().getName()));
                 Result r = check(name, deck, problems, commander);
-                return new Result(r.name(), r.deck(), r.problems(), r.legality(), new JsonArray(), deck);
+                return new Result(r.name(), r.deck(), r.problems(), r.legality(), new JsonArray(), deck, unusedNotes(deck), unusedText(deck));
             }
             return parse(name, readText(file.toPath()), commander);
         } catch (Exception e) {
@@ -132,6 +143,48 @@ public final class DeckImport {
         }
     }
 
+    /**
+     * 0.3.3: a .dck file as Forge reads it (DeckSerializer.fromFile), but from readText and with its head in any case. Forge missed
+     * the first line after a byte order mark (Notepad's "UTF-8 with BOM"), read "Unicode" (UTF-16) as UTF-8, and knew "[metadata]"
+     * only in small letters (the other sections in any case): the deck opened empty. Null when there is no head. A head without a
+     * name gets the file's: Forge stopped there with an error of its own.
+     */
+    static Deck readDck(File file) throws java.io.IOException {
+        java.util.Map<String, List<String>> s = dckSections(file);
+        String name = file.getName().replaceFirst("\\.[^.]+$", "");
+        if (s.containsKey("metadata")) {
+            if (s.get("metadata").stream().noneMatch(l -> l.matches("(?i)name\\s*=.*"))) s.get("metadata").add("Name=" + name);
+        } else if (s.containsKey("general") && !s.containsKey("")) s.put("", List.of(name));   // the old head: its name stood above it
+        return DeckSerializer.fromSections(s);
+    }
+
+    static java.util.Map<String, List<String>> dckSections(File file) throws java.io.IOException {
+        String text = readText(file.toPath());
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
+        java.util.Map<String, List<String>> read = forge.util.FileSection.parseSections(forge.util.FileUtil.readAllLines(new java.io.StringReader(text)));
+        if (read.containsKey("metadata") || read.containsKey("general")) return read;
+        java.util.Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        for (var e : read.entrySet()) {
+            String low = e.getKey().trim().toLowerCase(java.util.Locale.ROOT);
+            out.computeIfAbsent(low.equals("metadata") || low.equals("general") ? low : e.getKey(), k -> new ArrayList<>()).addAll(e.getValue());
+        }
+        return out;
+    }
+
+    /** 0.3.3: a picture or a program renamed to .txt (or its raw text pasted): one clear problem instead of hundreds of unknown cards. */
+    private static Result notADeck(String name) {
+        return new Result(name, null, List.of(Notices.NOT_A_DECK), null, new JsonArray(), new Deck(name));
+    }
+
+    /** That problem when it is why nothing was read, else null: for the pages that study a list even when it can't be played. */
+    static String notADeck(Result r) {
+        if (r.problems().contains(Notices.NOT_A_DECK)) return Notices.NOT_A_DECK;
+        return r.parsed() == null && r.deck() == null && !r.problems().isEmpty() ? r.problems().get(0) : null;   // nothing could be read: say why
+    }
+
+    /** Forge gives nothing for a .dck without its head (hand-made, or from another program): the editor opened it empty, without a word. */
+    static final String NO_HEAD = "this .dck file has no [metadata] section, so Forge can't read it. Put the lines [metadata] and Name=My deck at its top, or change its ending to .txt";
+
     /** Parse a text list. */
     public static Result parse(String name, String text, boolean commander) {
         return parse(name, text, commander, List.of());
@@ -145,9 +198,14 @@ public final class DeckImport {
      * cards are not part of the deck you play, so the Deck Lab leaves them out of its counts and sample hands).
      */
     public static Result parse(String name, String text, boolean commander, List<String> chosenCommanders) {
+        if (Notices.notText(text)) return notADeck(name);
         LiveGame.initForge();
         JsonArray lines = new JsonArray();
         int lineNo = 0;
+        List<String> notes = new ArrayList<>();   // 0.3.3: see Result.notes
+        List<Outside> outsides = new ArrayList<>();
+        Outside outside = null;                    // the maybeboard / tokens / sideboard section we are in
+        boolean meta = false, counts = false;      // inside a .dck file's [metadata]; most lines write a count ("1 Sol Ring")
         Deck deck = new Deck(name);
         List<String> problems = new ArrayList<>();
         boolean sawHeader = false, sawCards = false;
@@ -165,8 +223,18 @@ public final class DeckImport {
         java.util.Set<JsonObject> companionLines = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         // R14 shell: a byte-order mark (Notepad), no-break and other odd spaces from web pages, zero-width characters
         text = text.replaceAll("[\\uFEFF\\u200B-\\u200D\\u2060]", "").replaceAll("[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]", " ");
+        int withCount = 0, bracketed = 0;
+        for (String raw : text.split("\\R", -1)) {
+            String l = BULLET.matcher(raw.trim()).replaceFirst("").trim();
+            if (COUNT.matcher(l).matches()) withCount++;
+            else if (GROUP.matcher(l).matches()) bracketed++;
+        }
+        counts = withCount > bracketed;
+        StringBuilder unusedLines = new StringBuilder();
         for (String raw : text.split("\\R", -1)) {
             lineNo++;
+            if (outside != null && outside.unused != null && !raw.isBlank() && !HEADER.matcher(raw.trim()).matches() && !DCK_OUTSIDE.matcher(raw.trim()).matches())
+                unusedLines.append(raw.trim()).append('\n');
             String line = BULLET.matcher(raw.trim()).replaceFirst("").trim();   // R15 screens-firstrun: "- 1 Sol Ring"
             if (line.isEmpty()) {
                 if (!sawHeader && blockHasCards) { block++; blockHasCards = false; }   // R15 screens-firstrun: next block
@@ -174,12 +242,16 @@ public final class DeckImport {
                 else if (section == DeckSection.Commander && deck.has(DeckSection.Commander) && !deck.get(DeckSection.Commander).isEmpty()) section = DeckSection.Main;
                 continue;
             }
+            if (line.equalsIgnoreCase("[metadata]") || line.equalsIgnoreCase("[general]")) { meta = true; continue; }   // 0.3.3: pasted .dck text
+            if (line.startsWith("[")) meta = false;
+            if ((meta ? KEY_VALUE : DCK_KEY).matcher(line).matches()) continue;
             boolean category = CATEGORY.matcher(line).matches();   // R14 shell
             if (line.startsWith("#") || (line.startsWith("//") && !HEADER.matcher(line).matches() && !category)) {   // comments
                 // 0.3.3 (deck import batch 2): "// Ramp" right after the commander, no blank line: a comment heading ends the
                 // Commander section once it holds a card (Sol Ring and Cultivate became commanders)
                 if (line.startsWith("//") && section == DeckSection.Commander && deck.has(DeckSection.Commander) && !deck.get(DeckSection.Commander).isEmpty())
                     section = DeckSection.Main;
+                if (line.startsWith("//") && outside != null) outside.heading(line.replaceFirst("^/+\\s*", ""), lineNo);
                 continue;
             }
             // Arena/Moxfield extras (R15 screens-firstrun: only the bare "About" line, so the card About Face still counts)
@@ -197,26 +269,58 @@ public final class DeckImport {
             }
             if (!category) {   // R15 screens-firstrun: "Ramp (8)", a custom group heading, unless a card is called that
                 Matcher g = GROUP.matcher(line);
-                category = g.matches() && !HEADER.matcher(line).matches() && find(g.group(1).trim(), null, false) == null;
+                if (g.matches() && !HEADER.matcher(line).matches()) {
+                    PaperCard called = find(g.group(1).trim(), null, false);
+                    category = called == null;
+                    // 0.3.3 (checklist A-163): "Counterspell (10)" between counted lines is a heading, not one more Counterspell.
+                    // Not in a list without counts ("Sol Ring (263)" is a card and its number), not for the commander's own line
+                    // and not for a basic land (still read as one land, "Forest (10)", now with a note)
+                    int n = Integer.parseInt(g.group(2));
+                    if (called != null && counts && n > 1 && !(section == DeckSection.Commander && (!deck.has(DeckSection.Commander) || deck.get(DeckSection.Commander).isEmpty()))) {
+                        boolean basic = called.getRules().getType().isBasicLand();
+                        category = !basic;
+                        if (section != null && (!basic || g.group(2).length() > 1)) notes.add("Line " + lineNo + ": \"" + line + "\" is read as " + (basic ? "1 " + called.getName() : "a heading, not as a card")
+                                + ". For " + n + " copies, write \"" + n + " " + called.getName() + "\".");
+                    }
+                }
             }
             if (category) {   // R14 shell: a type group inside the deck ("Creatures (30)"): Main, unless in a side/maybe section
                 sawHeader = true;
                 if (section == DeckSection.Commander) section = DeckSection.Main;
+                if (outside != null) outside.heading(line.replaceFirst("^/+\\s*", ""), lineNo);
+                continue;
+            }
+            Matcher dckOut = DCK_OUTSIDE.matcher(line);
+            if (dckOut.matches()) {   // 0.3.3: these joined the section before them
+                sawHeader = true;
+                companionSec = false;
+                section = null;
+                outsides.add(outside = new Outside(dckOut.group(1), false, false));
+                if (outside.unused != null) unusedLines.append('\n').append(line).append('\n');
                 continue;
             }
             Matcher h = HEADER.matcher(line);
-            if (h.matches()) {
+            // F-84: "Signature Spells" is also a card: in a list without counts the bare name is that card
+            if (h.matches() && (counts || !line.equalsIgnoreCase("Signature Spells"))) {
                 sawHeader = true;
                 String w = h.group(1).toLowerCase();
                 companionSec = w.startsWith("companion");
-                section = w.startsWith("commander") || w.startsWith("partner") || w.startsWith("background") ? DeckSection.Commander   // 0.2.4 audit (A3)
+                section = w.startsWith("commander") || w.startsWith("partner") || w.startsWith("background")
+                          || w.startsWith("oathbreaker") || w.startsWith("signature") ? DeckSection.Commander   // 0.2.4 audit (A3)
                         : w.startsWith("side") || w.startsWith("companion") ? DeckSection.Sideboard   // R14 shell: a companion is outside the deck
                         : w.startsWith("maybe") || w.startsWith("consider") || w.startsWith("token")
                           || w.startsWith("attraction") || w.startsWith("sticker") || w.startsWith("contraption") ? null   // 0.2.4 audit (A3)
                         : DeckSection.Main;   // deck/main
+                outside = null;
+                if (section == null || section == DeckSection.Sideboard && !companionSec)
+                    outsides.add(outside = new Outside(h.group(1), section != null, w.startsWith("maybe") || w.startsWith("consider")));
+                if (outside != null && outside.unused != null) unusedLines.append('\n').append(line).append('\n');
                 continue;
             }
-            if (section == null) continue;
+            if (section == null) {   // 0.3.3 (checklist A-154): left out, but counted: the note below says how many
+                if (outside != null && !line.contains("{noDeck}")) outside.add(countOf(line));
+                continue;
+            }
             boolean sbLine = false;   // R14 shell: MTGO .dec "SB: 2 Pyroblast"
             if (line.regionMatches(true, 0, "SB:", 0, 3)) {
                 sbLine = true;
@@ -228,7 +332,7 @@ public final class DeckImport {
             boolean counted = false;   // 0.3.3: a count was given (prefix or trailing x1)
             String rest = line;
             Matcher c = COUNT.matcher(line);
-            if (c.matches()) {
+            if (c.matches() && !(c.group(1).length() == 4 && startsWithNumberName(line))) {   // 0.3.3 (checklist A-169): "1996 World Champion"
                 if (c.group(1).length() > 3) {   // R14 shell: "99999999999 Mountain" used to fail with a server error
                     problems.add("line " + lineNo + ": " + c.group(1) + " copies is more than any deck can hold");
                     continue;
@@ -262,21 +366,41 @@ public final class DeckImport {
             rest = rest.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("<[^>]*>", "")
                     .replaceAll("\\s+#.*$", "").trim();
             rest = rest.replaceAll("\\s*\\[[^\\]]*[a-z ][^\\]]*\\]\\s*$", "").trim();   // Archidekt [Category] (not [SET])
-            String set = null;
+            String set = null, number = null;
+            // 0.3.3 (checklist A-158): a .dck line "1 Sol Ring|C21|[263]" says the exact printing: Forge reads it itself
+            boolean dck = rest.indexOf('|') > 0;
             // 0.3.3 (deck audit): "1 [M21] Cultivate" (set tag first, .dec / XMage style): SET read it as an empty name, set
             // M21 and number "Cultivate", and the line vanished (a 100-card list became 2 cards). Move a leading tag aside.
             Matcher lead = LEAD_SET.matcher(rest);
             if (lead.matches()) {
                 set = lead.group(1).toUpperCase();
-                rest = lead.group(2).trim();
+                number = lead.group(2);
+                rest = lead.group(3).trim();
             }
-            Matcher m = set != null ? SET.matcher("") : SET.matcher(rest);
+            Matcher m = set != null || dck ? SET.matcher("") : SET.matcher(rest);
             if (set == null && m.matches()) {
                 rest = m.group(1).trim();
                 set = m.group(2).toUpperCase();
+                number = m.group(3);   // 0.3.3 (checklist B-180): "(C21) 263": that printing, when the set has several
             }
-            if (rest.isEmpty()) continue;   // R15 screens-firstrun: only markers or tags ("1 <b>"): it used to be an HTTP 500
-            PaperCard card = find(rest, set, unknown < 30);   // R14 shell: no fuzzy search past 30 unknown names
+            if (rest.isEmpty()) {   // R15 screens-firstrun: only markers or tags ("1 <b>"): it used to be an HTTP 500
+                // 0.3.3 (checklist A-149): "1 (M21) 15": a count and no name is a card that got lost, so it is listed like a name
+                // the game doesn't know (a leftover web tag, "1 <b>", is not)
+                String left = !counted ? "" : c.matches() ? c.group(2).trim() : line;
+                if (left.replaceAll("<[^>]*>", "").isBlank()) continue;
+                JsonObject lost = new JsonObject();
+                lost.addProperty("line", lineNo);
+                lost.addProperty("typed", left);
+                lost.addProperty("count", count);
+                lost.addProperty("ok", false);
+                lost.add("suggestions", new JsonArray());
+                lost.addProperty("note", "This line has a number but no card name.");
+                lines.add(lost);
+                problems.add("unknown card: \"" + left + "\" - line " + lineNo + " has a number but no card name");
+                continue;
+            }
+            PaperCard card = dck ? FModel.getMagicDb().getCommonCards().getCard(rest) : null;
+            if (card == null) card = find(rest, set, number, unknown < 30);   // R14 shell: no fuzzy search past 30 unknown names
             JsonObject info = new JsonObject();
             info.addProperty("line", lineNo);
             info.addProperty("typed", rest);
@@ -303,6 +427,7 @@ public final class DeckImport {
             } else {
                 deck.getOrCreate(target).add(card, count);
                 info.addProperty("section", target.name().toLowerCase());   // R15 screens-firstrun: see lines() in parse
+                if (outside != null && target == DeckSection.Sideboard && !sbLine) outside.add(count);
                 if (companionSec && !sbLine && target == DeckSection.Sideboard) { companions.add(card, count); companionLines.add(info); }
             }
             sawCards = true;
@@ -372,8 +497,81 @@ public final class DeckImport {
             deck.get(DeckSection.Commander).clear();
         }
         if (commander && !chosenCommanders.isEmpty()) chooseCommanders(deck, chosenCommanders);
+        for (Outside o : outsides) {
+            String n = o.note(deck.has(DeckSection.Sideboard) && !deck.get(DeckSection.Sideboard).isEmpty());
+            if (n != null) notes.add(n);
+        }
+        for (JsonObject o : companionLines) o.addProperty("companion", true);   // 0.3.3 (CO-7): meant as the companion, not just in the sideboard
         Result r = check(name, deck, problems, commander);
-        return new Result(r.name(), r.deck(), r.problems(), r.legality(), lines, deck);
+        return new Result(r.name(), r.deck(), r.problems(), r.legality(), lines, deck, notes, unusedLines.toString().trim());
+    }
+
+    /**
+     * 0.3.3 (checklist A-154): a section whose cards are not in the deck you play. A group heading inside it ("Creatures (2)",
+     * "// Ramp") does not end it, and nothing said so: a list with its maybeboard on top lost all its cards without a word.
+     * Which of the two is meant can't be told from the text, so the cards stay out and the note says how many and how to fix it.
+     */
+    private static final class Outside {
+        final String title;
+        final boolean side, maybe;
+        final String unused;   // (checklist D-18): part of a real deck, but the game doesn't use it: said in every case
+        int cards, afterHeading, headingLine;
+        String heading;
+        Outside(String title, boolean side, boolean maybe) { this.title = title; this.side = side; this.maybe = maybe; unused = unusedNote(title); }
+        void add(int n) { cards += n; if (heading != null) afterHeading += n; }
+        void heading(String text, int line) { if (heading == null && !text.isBlank()) { heading = text.trim(); headingLine = line; } }
+        String note(boolean sideboardLeft) {
+            boolean headed = afterHeading > 0;
+            if (cards == 0 || side && !(headed && sideboardLeft) || !side && !maybe && !headed && unused == null) return null;
+            String s = cards + (cards == 1 ? " card" : " cards") + " under \"" + title + "\" " + (cards == 1 ? "is" : "are") + " not in the deck";
+            if (unused != null && !headed) return s + ". " + unused;
+            return !headed ? s + "." : s + ", including everything from \"" + heading + "\" (line " + headingLine + ") on. If those belong in the deck, put a line that says Deck above them." + (unused == null ? "" : " " + unused);
+        }
+    }
+
+    /**
+     * 0.3.3 (checklist D-18, a player's Attractions were dropped without a word): why the cards of this section are not used,
+     * or null for sections that never are part of a deck (tokens, dungeons) or have their own rule (sideboard, maybeboard).
+     */
+    private static String unusedNote(String section) {
+        String w = section.toLowerCase();
+        return w.startsWith("attraction") ? "Proliferate can't play Attractions yet."
+                : w.startsWith("sticker") ? "Proliferate can't play stickers yet."
+                : w.startsWith("contraption") ? "Proliferate can't play Contraptions yet."
+                : w.equals("planes") ? "A Planechase game picks its own planes."
+                : w.equals("schemes") ? "An Archenemy game picks its own schemes."
+                : w.equals("conspiracy") || w.equals("avatar") ? "Proliferate doesn't use these cards." : null;
+    }
+
+    /** The sections of a .dck file that the game doesn't use, with the heading a pasted list has for them. */
+    private static final java.util.Map<DeckSection, String> UNUSED = new java.util.TreeMap<>(java.util.Map.of(DeckSection.Attractions, "Attractions",
+            DeckSection.Stickers, "Stickers", DeckSection.Contraptions, "Contraptions", DeckSection.Planes, "[Planes]", DeckSection.Schemes, "[Schemes]",
+            DeckSection.Conspiracy, "[Conspiracy]", DeckSection.Avatar, "[Avatar]"));
+
+    /** The same notes for a deck read from a .dck file. */
+    private static List<String> unusedNotes(Deck deck) {
+        List<String> notes = new ArrayList<>();
+        for (var e : UNUSED.entrySet()) {
+            if (!deck.has(e.getKey())) continue;
+            Outside o = new Outside(e.getValue().replaceAll("[\\[\\]]", ""), false, false);
+            o.add(deck.get(e.getKey()).countAll());
+            if (o.note(false) != null) notes.add(o.note(false));
+        }
+        return notes;
+    }
+
+    /** How many copies a line stands for ("3 Sol Ring", "Sol Ring x3"), for counting the cards left out. */
+    private static int countOf(String line) {
+        Matcher c = COUNT.matcher(line), t = TRAIL_COUNT.matcher(line);
+        String n = c.matches() ? c.group(1) : t.matches() ? t.group(2) : "1";
+        return n.length() > 3 ? 1 : Integer.parseInt(n);
+    }
+
+    /** The line starts with a card whose own name starts with a number ("1996 World Champion"), not with a count. */
+    private static boolean startsWithNumberName(String line) {
+        Matcher t = TRAIL_COUNT.matcher(line);
+        String n = PRICE.matcher(t.matches() ? t.group(1) : line).replaceFirst("").split("\\s*[(\\[*^#<|\\t]", 2)[0].trim();
+        return !n.isEmpty() && find(n, null, false) != null;
     }
 
     /** R15 screens-firstrun: block b of a headerless list is 1-2 single cards that can each be a commander. */
@@ -428,16 +626,81 @@ public final class DeckImport {
         return new ArrayList<>(out);
     }
 
-    /** A deck as a plain text list (Commander / Deck / Sideboard sections), e.g. to show a .dck in the paste box. */
+    /**
+     * A deck as a plain text list (Commander / Deck / Sideboard sections), e.g. to show a .dck in the paste box. 0.3.3
+     * (checklist D-18): + the sections the game doesn't use (Attractions ...), so the check can say so and they are not lost.
+     */
     static String toText(Deck deck) {
         StringBuilder b = new StringBuilder();
         for (DeckSection sec : List.of(DeckSection.Commander, DeckSection.Main, DeckSection.Sideboard)) {
             if (!deck.has(sec) || deck.get(sec).isEmpty()) continue;
             b.append(sec == DeckSection.Main ? "Deck" : sec.name()).append('\n');
-            for (var e : deck.get(sec)) b.append(e.getValue()).append(' ').append(e.getKey().getName()).append('\n');
+            cardLines(b, deck.get(sec));
             b.append('\n');
         }
-        return b.toString().trim() + "\n";
+        return b.append(unusedText(deck)).toString().trim() + "\n";
+    }
+
+    /** The sections the game doesn't use, as text ("Attractions", its cards, a blank line ...); "" when there are none. */
+    static String unusedText(Deck deck) {
+        StringBuilder b = new StringBuilder();
+        for (var u : UNUSED.entrySet()) {
+            if (!deck.has(u.getKey()) || deck.get(u.getKey()).isEmpty()) continue;
+            b.append(u.getValue()).append('\n');
+            cardLines(b, deck.get(u.getKey()));
+            b.append('\n');
+        }
+        return b.toString().trim();
+    }
+
+    /** One line for each name: Forge spreads a .dck file's "98 Forest" over the card's pictures, and the list said "24 Forest" four times. */
+    private static void cardLines(StringBuilder b, forge.deck.CardPool pool) {
+        java.util.Map<String, Integer> count = new java.util.LinkedHashMap<>();
+        for (var e : pool) count.merge(e.getKey().getName(), e.getValue(), Integer::sum);
+        count.forEach((name, n) -> b.append(n).append(' ').append(name).append('\n'));
+    }
+
+    /**
+     * The same for a list that shows printings (the optimizer's): cards whose lines in the .dck name no picture ("98 Forest",
+     * "24 Forest|C21") get one printing again. A name with a picture on any of its lines ("Forest|C21|2", "Forest|2", foil "Forest+|C21|2")
+     * is left alone. Picture 1 is none: Forge spreads "Forest|C21|1" too. A line without a set gets the usual printing back: Forge
+     * picks one that suits the rest of the deck, basic lands always, and the list showed "10 Forest (TRK) 316".
+     */
+    static void onePicture(Deck deck, String dck) {
+        java.util.Map<String, java.util.Set<String>> sets = new java.util.HashMap<>();
+        java.util.Set<String> chosen = new java.util.HashSet<>();
+        for (String l : dck.split("\\R")) {
+            if (!l.trim().matches("\\d+ .+")) continue;
+            String[] p = l.trim().replaceFirst("^\\d+ +", "").split("\\|");
+            String name = p[0].trim().replaceFirst("\\+$", "").toLowerCase();
+            // as Forge reads it (CardDb.CardRequest): a number is never a set. "[12]" alone: left alone
+            boolean noSet = p.length < 2 || p[1].trim().matches("\\d+|\\[.*");
+            int at = noSet ? 1 : 2;
+            if (p.length > at + 1 || p.length > at && !p[at].trim().equals("1")) chosen.add(name);
+            sets.computeIfAbsent(name, k -> new java.util.HashSet<>()).add(noSet ? "" : setCode(p[1].trim()));
+        }
+        for (var sec : deck) {
+            java.util.Map<PaperCard, Integer> now = new java.util.LinkedHashMap<>();
+            for (var e : sec.getValue()) {
+                PaperCard pc = e.getKey(), one = null;
+                java.util.Set<String> named = sets.get(pc.getName().toLowerCase());
+                if (named != null && !chosen.contains(pc.getName().toLowerCase())) {
+                    boolean usual = named.contains("") && !named.contains(pc.getEdition().toUpperCase());
+                    one = usual ? FModel.getMagicDb().getCommonCards().getCard(pc.getName()) : find(pc.getName(), pc.getEdition(), false);
+                    if (!usual && one != null && !one.getEdition().equals(pc.getEdition())) one = null;
+                }
+                if (one != null && pc.isFoil()) one = one.getFoiled();
+                now.merge(one != null ? one : pc, e.getValue(), Integer::sum);
+            }
+            sec.getValue().clear();
+            now.forEach((pc, n) -> sec.getValue().add(pc, n));
+        }
+    }
+
+    /** The set's code as Forge's cards carry it (a .dck may use another of its codes). */
+    private static String setCode(String code) {
+        var ed = FModel.getMagicDb().getEditions().get(code.toUpperCase());
+        return (ed == null ? code : ed.getCode()).toUpperCase();
     }
 
     /** Forge's legality check; unknown cards or a Commander deck without commander make it unplayable. */
@@ -458,7 +721,21 @@ public final class DeckImport {
     static PaperCard find(String name, String set) { return find(name, set, true); }
 
     /** fuzzy = false: exact names only (R14 shell: a pasted wall of non-card text stays fast). */
-    static PaperCard find(String name, String set, boolean fuzzy) {
+    static PaperCard find(String name, String set, boolean fuzzy) { return find(name, set, null, fuzzy); }
+
+    /**
+     * 0.3.3 (checklist B-180): the printing with this collector number, when the set really has it; otherwise what the set
+     * alone gives (as before: the number was ignored, so of two versions in one set you always got the first).
+     */
+    static PaperCard printing(String name, String set, String number) {
+        var db = FModel.getMagicDb().getCommonCards();
+        PaperCard bySet = db.getCard(name, set);
+        if (bySet == null || number == null || number.isBlank() || number.equals(bySet.getCollectorNumber())) return bySet;
+        PaperCard pc = db.getCard(name, set, number.trim());
+        return pc != null && pc.getEdition().equals(bySet.getEdition()) && number.trim().equals(pc.getCollectorNumber()) ? pc : bySet;
+    }
+
+    static PaperCard find(String name, String set, String number, boolean fuzzy) {
         var db = FModel.getMagicDb().getCommonCards();
         name = name.replace("\u00C6", "Ae").replace("\u00E6", "ae");   // R14 shell: older lists spell Aether Vial with the AE ligature
         // 0.3.3 (decks audit §8): two faces written with one slash, spaces or not ("Brazen Borrower/Petty Theft" was unknown):
@@ -466,7 +743,7 @@ public final class DeckImport {
         // Start // Finish)
         String[] halves = name.split("\\s*/{1,2}\\s*", 2);
         for (String n : halves.length == 2 ? List.of(name, halves[0]) : List.of(name)) {
-            PaperCard pc = set != null ? db.getCard(n, set) : null;
+            PaperCard pc = set != null ? printing(n, set, number) : null;
             if (pc == null) pc = db.getCard(n);
             if (pc == null) continue;
             if (n != name && !otherFaceIs(pc, halves[1])) continue;

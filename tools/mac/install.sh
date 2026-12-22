@@ -81,6 +81,12 @@ if ! { ditto "$TMP/mnt/Proliferate.app" "$NEW" && { xattr -dr com.apple.quaranti
   exit 1
 fi
 hdiutil detach -quiet "$TMP/mnt" || true
+# 0.3.3: opened while the copy was made: the old app must not go from under it (only the new copy is removed)
+if pgrep -U "$(id -u)" -f 'mtgar\.bridge\.(ProliferateMain|TesterServer)' >/dev/null 2>&1; then
+  rm -rf "$NEW"
+  echo "Proliferate was opened during the install. Quit it, then run this again. Your installed version was not changed."
+  exit 1
+fi
 rm -rf "$DEST/Proliferate.app"
 mv "$NEW" "$DEST/Proliferate.app"
 

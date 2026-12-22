@@ -64,8 +64,8 @@ final class ReleaseTests {
                     } }
                     """);
             String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-            Process p = new ProcessBuilder(java, "-D" + ProliferateMain.SOCKET_DIR_PROPERTY + "=" + dir, probe.toString())
-                    .redirectErrorStream(true).start();
+            Process p = LiveTests.atMost(300, new ProcessBuilder(java, "-D" + ProliferateMain.SOCKET_DIR_PROPERTY + "=" + dir, probe.toString())
+                    .redirectErrorStream(true).start());
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             int code = p.waitFor();
             LiveTests.check(code == 0 && out.contains("PROBE ok " + dir), "Selector + HttpClient work with no socket folder: exit " + code + " " + out);
@@ -87,9 +87,9 @@ final class ReleaseTests {
         ProcessBuilder pb = new ProcessBuilder();
         pb.command(ArgsEnv.wrap(cmd, pb.environment()));
         LiveTests.check(pb.command().stream().allMatch(ArgsEnv::ascii), "every argument passed to the child is ASCII: " + pb.command());
-        Process p = pb.redirectErrorStream(true).start();
+        Process p = LiveTests.atMost(300, pb.redirectErrorStream(true).start());
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        p.waitFor();
+        LiveTests.check(p.waitFor() == 0, "the program ended by itself: " + out);
         LiveTests.check(out.contains("\n" + odd) || out.startsWith("--my-decks") && out.contains(odd), "the path arrives intact as an argument: " + out);
         LiveTests.check(out.contains("prop=" + odd), "and as a -D value: " + out);
         LiveTests.check(out.contains("7778"), "plain arguments are unchanged");

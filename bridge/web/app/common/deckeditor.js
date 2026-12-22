@@ -20,6 +20,7 @@ Arena, MTGO, Moxfield and Archidekt exports all work.`;
  *   opts.rows           textarea rows (default 12)
  *   opts.live           check while typing (default true)
  *   opts.label          accessible label for the textarea
+ *   opts.view           'all' | 'notes': only shows what the check says (common/saveddeck.js): no box, nothing to edit
  */
 export function makeDeckEditor(root, opts = {}) {
   const format = opts.format || (() => 'commander');
@@ -33,11 +34,13 @@ export function makeDeckEditor(root, opts = {}) {
     </div>
     <div class="problems"></div>`;
   const ta = root.querySelector('textarea');
+  const view = opts.view || '';
+  if (view) { ta.hidden = true; root.classList.add('ed-view'); if (view === 'notes') root.querySelector('.status').hidden = true; }
   const statusEl = root.querySelector('.status');
   const probEl = root.querySelector('.problems');
   const cmdRow = root.querySelector('.cmd-pick');
   const ed = { result: null, checkedText: null, checkedFormat: null, commanders: [], error: null, checking: false };
-  let seq = 0;
+  let seq = 0, typed = false, waiting = [];   // typed: the text changed and the check for it comes by itself (liveCheck)
 
   ed.text = () => ta.value;
   ed.textarea = ta;
@@ -46,6 +49,8 @@ export function makeDeckEditor(root, opts = {}) {
   ed.setText = (t, commanders = []) => { ta.value = t || ''; ed.result = null; ed.commanders = commanders; ed.error = null; render(); };
   ed.payload = name => ({ name: name || 'My deck', text: ta.value, commanders: ed.commanders });
   ed.focus = () => ta.focus();
+  /** 0.3.3: why the list can't be used after check(): no answer = the reason this box shows, never the list's fault; else what the caller says. */
+  ed.whyNot = says => (ed.error && !ed.result ? ed.error.message : says);
   // 0.3.3: Start refused this list: its problems come into view (they were under Play setup's Start bar). After the
   // message is in the bar, which can make it taller. On a phone the keyboard stays away: it would cover them again.
   ed.showProblems = () => {
@@ -54,27 +59,39 @@ export function makeDeckEditor(root, opts = {}) {
     setTimeout(() => (probEl.firstElementChild ? probEl : root).scrollIntoView({ block: phone ? 'start' : 'center' }), 60);
   };
 
-  ed.check = async () => {
+  /**
+   * Checks the list; the answer is always the one for the list as it is then. 0.3.3: a check overtaken by a newer one (0.65 s
+   * after an edit the box checks by itself) gave its caller the answer from before, so one click on Run test or Start said
+   * "Fix the problems in the list first" about a good list. Now everybody waits for the newest; null = empty, or ed.error.
+   */
+  ed.check = () => new Promise((yes, no) => { waiting.push({ yes, no }); checkNow().catch(e => waiting.splice(0).forEach(w => w.no(e))); });
+  const tell = () => waiting.splice(0).forEach(w => w.yes(ed.result));
+  async function checkNow() {
     const text = ta.value, fmt = format(), my = ++seq;
-    if (!text.trim()) { ed.result = null; ed.error = null; render(); return null; }
+    typed = false;
+    if (!text.trim()) { ed.result = null; ed.error = null; ed.checking = false; render(); tell(); return; }
     ed.checking = true; renderStatus();
     try {
       const r = await api.check(text, fmt, ed.commanders);
-      if (my !== seq) return ed.result;
+      if (my !== seq) return;
       ed.result = r; ed.checkedText = text; ed.checkedFormat = fmt; ed.error = null;
       // keep the server's view of who the commanders are (it may have picked them from the list)
       if (r.commanders && r.commanders.length && !ed.commanders.length) ed.commanders = [];
     } catch (e) {
-      if (my !== seq) return ed.result;
+      if (my !== seq) return;
       ed.error = e; ed.result = null;
     } finally {
       if (my === seq) ed.checking = false;
     }
     render();
-    return ed.result;
-  };
+    if (ta.value === text && format() === fmt) tell();
+    else if (!typed) await checkNow();   // another list or format meanwhile, and no check is on its way
+  }
 
   const liveCheck = debounce(() => ed.check(), 650);
+  // 0.3.3 (lost data): a change made by a click is told at once, as typing is. It was told only with the check's answer, so
+  // leaving the Deck Lab before that lost it
+  const clicked = () => { opts.onResult && opts.onResult(ed); return ed.check(); };
   // 0.3.3 (deck audit): a paste that replaces the whole list starts a new deck: the old Commander-box pick goes with it
   ta.addEventListener('paste', () => {
     const whole = !ta.value.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length);
@@ -83,7 +100,7 @@ export function makeDeckEditor(root, opts = {}) {
   ta.addEventListener('input', () => {
     renderStatus();
     opts.onResult && opts.onResult(ed);
-    if (opts.live !== false) liveCheck();
+    if (opts.live !== false) { typed = true; liveCheck(); }
   });
 
   function renderStatus() {
@@ -117,12 +134,19 @@ export function makeDeckEditor(root, opts = {}) {
     cmdRow.hidden = true;
     if (r && ed.fresh()) {
       let html = '';
+      // 0.3.3 (deck audit): what the server read in a way you may not expect (cards outside the deck, a heading named like a
+      // card): first, so a long list of names below never hides it. It stops nothing
+      for (const n of Array.isArray(r.notes) ? r.notes : []) if (n) html += `<div class="problem soft read-note">${icon('info', 'sm')}<span>${esc(n)}</span></div>`;
       const unknown = r.lines.filter(l => !l.ok);
       for (const l of unknown) {
         const sug = l.suggestions || [];
         // 0.2.4 import audit: a real card the rules engine has no rules for says so (l.tooNew); a name with no close
         // match says what it may be (l.note); a typo keeps its did-you-mean buttons
         const what = l.tooNew ? esc(l.note) : sug.length ? 'Did you mean' : esc(l.note || 'No similar card found');
+        if (view) {
+          html += `<div class="problem"><span class="ln">Line ${l.line}</span><span class="typed">${esc(l.typed)}</span> <span class="dim">${!l.tooNew && sug.length ? `Did you mean ${esc(sug.join(', '))}?` : what}</span></div>`;
+          continue;
+        }
         html += `<div class="problem"><span class="ln">Line ${l.line}</span><span class="typed">${esc(l.typed)}</span>
           <span class="dim">${what}</span>
           ${l.tooNew ? '' : sug.map(s => `<button type="button" class="btn sm fix" data-line="${l.line - 1}" data-typed="${esc(l.typed)}" data-fix="${esc(s)}">${esc(s)}</button>`).join('')}
@@ -130,7 +154,7 @@ export function makeDeckEditor(root, opts = {}) {
       }
       // 0.2.4 import audit: an explicit way to play without the cards the game cannot play (they stay in the list as
       // "# left out" comments, so nothing is lost and the deck can start)
-      if (unknown.length) html += `<div class="problem soft">${icon('info', 'sm')}<span>A deck with unrecognized lines cannot start. Fix them above, or play without ${unknown.length === 1 ? 'this card' : `these ${unknown.length} cards`}.</span>
+      if (unknown.length && !view) html += `<div class="problem soft">${icon('info', 'sm')}<span>A deck with unrecognized lines cannot start. Fix them above, or play without ${unknown.length === 1 ? 'this card' : `these ${unknown.length} cards`}.</span>
           <button type="button" class="btn sm" data-leave-out="1">Play without ${unknown.length === 1 ? 'this card' : 'these cards'}</button></div>`;
       const canPick = ['commander', 'brawl', 'brawl100'].includes(format()) && r.commanderOptions && r.commanderOptions.length;
       const issues = Array.isArray(r.issues) ? r.issues : null;   // 2026-12-18 QA F1: every rule problem (server)
@@ -138,7 +162,8 @@ export function makeDeckEditor(root, opts = {}) {
         if (p.startsWith('unknown card')) continue;
         if (issues && p.startsWith('no commander') && issues.some(i => i.kind === 'commander')) continue;   // said in the list below
         // R15 screens-firstrun: the Commander box is right below; say so (a plain list has no commander line)
-        const text = canPick && p.startsWith('no commander') ? 'No commander yet: pick it in the Commander box, or put it under a "Commander" line in the list.' : capFirst(p);
+        const text = view && p.startsWith('no commander') ? 'No commander yet: pick one in the Deck Lab and save the deck.'
+          : canPick && p.startsWith('no commander') ? 'No commander yet: pick it in the Commander box, or put it under a "Commander" line in the list.' : capFirst(p);
         html += `<div class="problem soft">${icon('warn', 'sm')}<span>${esc(text)}</span></div>`;
       }
       // QA R2-15: while names are unrecognized the card count is short because of them; the note would only confuse
@@ -161,10 +186,12 @@ export function makeDeckEditor(root, opts = {}) {
       // signatures with colour identity); a deck without a planeswalker says so plainly
       const obList = format() === 'oathbreaker' && Array.isArray(r.oathbreakers) ? r.oathbreakers : null;
       if (obList && !obList.length && !r.lines.some(l => !l.ok)) html += `<div class="problem soft">${icon('info', 'sm')}<span>This deck has no planeswalker: pick another deck or paste an Oathbreaker list.</span></div>`;
+      if (view === 'notes') html = (html.match(/^(?:<div class="problem soft read-note">[\s\S]*?<\/div>)+/) || [''])[0];
+      else if (view && html && !r.ok) html += '<div><button type="button" class="btn sm" data-openlab>Open in Deck Lab</button></div>';
       probEl.innerHTML = html;
       requestAnimationFrame(moreBelow);   // 2026-12-18 final QA (minor 4)
       // commander choice
-      if (['commander', 'brawl', 'brawl100', 'oathbreaker'].includes(format()) && r.commanderOptions && r.commanderOptions.length && !(obList && !obList.length)) {   // R10 formats
+      if (!view && ['commander', 'brawl', 'brawl100', 'oathbreaker'].includes(format()) && r.commanderOptions && r.commanderOptions.length && !(obList && !obList.length)) {   // R10 formats
         // 2026-12-18 QA F24: the boxes keep the player's own order (the server may list a pair the other way round, so
         // clearing Partner put the old partner back as the commander)
         const mine = (ed.commanders || []).filter(Boolean);
@@ -211,11 +238,11 @@ export function makeDeckEditor(root, opts = {}) {
       all.splice(+rm.dataset.remove, 1);
     }
     ta.value = all.join('\n');
-    ed.check();
+    clicked();
   });
   const pick = () => {
     ed.commanders = [cmdRow.querySelector('.cmd1').value, cmdRow.querySelector('.cmd2').value].filter(Boolean);
-    ed.check();
+    clicked();
   };
   cmdRow.querySelector('.cmd1').addEventListener('change', pick);
   cmdRow.querySelector('.cmd2').addEventListener('change', pick);
@@ -240,9 +267,21 @@ export function makeDeckEditor(root, opts = {}) {
 // layout but a phone (mobile.css .m-ed).
 const HEADER = /^\s*(\/\/\s*)?(commander|commanders|oathbreakers?|signature\s+spells?|deck|main ?deck|mainboard|main|sideboard|side|companion|maybeboard|maybe|considering|tokens?)\s*:?\s*(\(\d+\))?\s*$/i;
 const LINE = /^\s*(\d+)\s*[xX]?\s+(.+?)\s*$/;
-/** One text line: {count, name} for a card line, {header} for a section heading, null for blanks and comments. */
+// 0.3.3 (D-18): the importer's other headings: a second commander's, sections the game doesn't use (Attractions ...) and a
+// .dck file's own, in brackets ("[Main]", "[Planes]"). They showed as cards, and an added card landed among the
+// Attractions, outside the deck. A .dck file's head ("[metadata]", "Name=...") is no card either. bridge/test/web/
+// deckeditor.check.mjs compares these lists with DeckImport.java's.
+const MORE_HEAD = /^\s*(\/\/\s*)?(partners?|backgrounds?|oathbreakers?|signature\s+spells?|attractions?|stickers?|contraptions?)\s*:?\s*(\(\d+\))?\s*$/i;
+const DCK_META = /^\[(metadata|general)\]$|^(name|title|comment|description|deck type|source url|tags|draftnotes|keycards|altcommanders|sleeveart|sleeveoffset|player|playertype|custom pool|aihints)\s*=/i;
+const DCK_HEAD = /^\[(avatar|planes|schemes|conspiracy|dungeon)\]$/i;
+/** One text line: {count, name} for a card line, {header} for a section heading, null for blanks, comments and a .dck file's head. */
 function parseLine(s) {
-  const t = String(s || '').trim();
+  let t = String(s || '').trim();
+  if (DCK_META.test(t)) return null;
+  if (DCK_HEAD.test(t)) return { header: t.slice(1, -1) };
+  const open = t.replace(/^(\/\/\s*)?\[([a-z ]+)\]/i, '$1$2');
+  if (HEADER.test(open)) t = open;
+  if (MORE_HEAD.test(open)) return { header: open.replace(/^\/\/\s*/, '').replace(/[:\s]*(\(\d+\))?\s*$/, '') };
   if (!t || /^(\/\/|#)/.test(t) && !HEADER.test(t)) return null;
   if (HEADER.test(t)) return { header: t.replace(/^\/\/\s*/, '').replace(/[:\s]*(\(\d+\))?\s*$/, '') };
   const m = LINE.exec(t);
@@ -583,8 +622,8 @@ function touchRows(root, ed, ta) {
     const at = lines.findIndex(s => { const p = parseLine(s); return p && !p.header && p.name.toLowerCase() === name.toLowerCase(); });
     if (at >= 0) lines[at] = setCount(lines[at], parseLine(lines[at]).count + 1);
     else {
-      // before a Sideboard / Maybeboard / Companion heading, else at the end of the list
-      const side = lines.findIndex(s => { const p = parseLine(s); return p && p.header && /^(side|companion|maybe|consider|token)/i.test(p.header); });
+      // before a Sideboard / Maybeboard / Companion / Attractions ... heading, else at the end of the list
+      const side = lines.findIndex(s => { const p = parseLine(s); return p && p.header && /^(side|companion|maybe|consider|token|attraction|sticker|contraption|avatar|planes|schemes|conspiracy|dungeon)/i.test(p.header); });
       let end = side >= 0 ? side : lines.length;
       while (end > 0 && !lines[end - 1].trim()) end--;
       lines.splice(end, 0, `1 ${name}`);

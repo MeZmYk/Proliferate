@@ -295,7 +295,7 @@ final class EndgameTests {
             table = new WebSocketClientChannel(str(ok, "ws"), 1);
             String token = null;
             JsonObject open = null, m;
-            while (open == null && (m = table.receive()) != null) {
+            while (open == null && (m = LiveTests.heard(table)) != null) {
                 if ("welcome".equals(str(m, "type"))) token = str(m, "token");
                 if ("decision".equals(str(m, "type"))) open = m;
             }
@@ -314,7 +314,7 @@ final class EndgameTests {
             check(st.get("running").getAsBoolean() && !st.getAsJsonObject("you").get("out").getAsBoolean(), "still your game after a month away: " + st.get("you"));
             table = new WebSocketClientChannel(str(ok, "ws"), null, token);
             JsonObject back = null;
-            while (back == null && (m = table.receive()) != null) if ("decision".equals(str(m, "type"))) back = m;
+            while (back == null && (m = LiveTests.heard(table)) != null) if ("decision".equals(str(m, "type"))) back = m;
             check(back != null && back.get("seq").equals(open.get("seq")), "the same question is waiting when you come back");
             table.close();
             app.stop("test: next game");

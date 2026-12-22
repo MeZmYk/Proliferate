@@ -66,6 +66,12 @@ final class ManaUntap {
         snaps.put(pay, snap);
     }
 
+    /** A copy of the cost as it was when this payment opened, or null. */
+    ManaCostBeingPaid costAtStart(InputPayMana pay) {
+        Snap snap = snaps.get(pay);
+        return snap == null ? null : new ManaCostBeingPaid(snap.cost0());
+    }
+
     /** One source tapped for this payment: its newest mana ability, and why it can't be untapped (null = it can). */
     record Source(Card card, SpellAbility ability, String why) {}
 
@@ -98,6 +104,13 @@ final class ManaUntap {
                 why = "Can't untap " + e.getKey().getName() + ": its mana was already spent on something else.";
             out.add(new Source(e.getKey(), e.getValue(), why));
         }
+        return out;
+    }
+
+    /** 0.3.3 (E-8): a source that can't be untapped alone says that Cancel takes it back with the whole cast. */
+    static List<Source> cancelInstead(List<Source> sources) {
+        List<Source> out = new ArrayList<>();
+        for (Source s : sources) out.add(s.why() == null ? s : new Source(s.card(), s.ability(), s.why() + " Cancel takes back the whole cast, this included."));
         return out;
     }
 
@@ -179,24 +192,30 @@ final class ManaUntap {
         copyInto(cost, new ManaCostBeingPaid(snap.cost0()));
         // 2. pay again with the other sources' mana (and the source's surplus that was spent: none, it is taken back)
         List<Mana> mine = new ArrayList<>(made);
+        // 0.3.3 (PC-4: untapping a land after paying life charged you twice): the life first, or the other lands' mana takes the
+        // symbols the life paid and the life, still charged, pays nothing
+        int life = field(pay, "phyLifeToLose") instanceof Integer i ? i : 0;
+        for (int k = life0; k < life; k += 2) {
+            if (!cost.payPhyrexian()) cost.decreaseShard(ManaCostShard.BLACK, 1);
+        }
         for (Mana m : tail) {
             Mana own = null;
             for (Mana x : mine) if (x.getManaAbility() == m.getManaAbility() && x.getColor() == m.getColor() && parts.contains(m.getManaAbility())) { own = x; break; }
             if (own != null) { mine.remove(own); continue; }   // this source's mana: stays in the pool for undo()
             if (pool.tryPayCostWithMana(sa, cost, m, false)) paying.add(m);
         }
-        int life = field(pay, "phyLifeToLose") instanceof Integer i ? i : 0;
-        for (int k = life0; k < life; k += 2) {
-            if (!cost.payPhyrexian()) cost.decreaseShard(ManaCostShard.BLACK, 1);
-        }
         // 3. reverse the mana ability itself: its mana leaves the pool, the source untaps
         String result = null;
+        List<Card> wereTapped = new ArrayList<>();
+        for (Card c : player.getCardsIn(ZoneType.Battlefield)) if (c.isTapped()) wereTapped.add(c);
         if (am.undo()) {
             game.getStack().clearUndoStack(am);
             new ManaRefundService(am).refundManaPaid();   // what the ability itself cost (a filter land's mana), recursively
             List<SpellAbility> abs = sa.getPayingManaAbilities();
             int idx = abs.lastIndexOf(am);
             if (idx >= 0) abs.remove(idx);
+            wereTapped.removeIf(Card::isTapped);
+            dropTapTriggers(game, wereTapped);
         } else {
             result = "Couldn't untap " + src.card().getName() + ": its mana went back to your pool.";
             System.err.println("[bridge] untap " + src.card() + ": undo refused; made=" + made + " pool=" + pool.totalMana() + " tail=" + tail.size());
@@ -206,6 +225,20 @@ final class ManaUntap {
         setField(pay, "autoPayManaSources", null);
         try { pay.showMessage(); } catch (RuntimeException e) { System.err.println("[bridge] untap: refresh failed: " + e); }
         return result;
+    }
+
+    /**
+     * 0.3.3 (E-8: City of Brass tapped and untapped while paying still dealt its damage): what the taps just reversed triggered is
+     * still waiting for the payment to end; a trigger of an undone action doesn't happen (CR 733.1).
+     */
+    private static void dropTapTriggers(Game game, List<Card> untapped) {
+        if (untapped.isEmpty() || !(field(game.getTriggerHandler(), "waitingTriggers") instanceof List<?> waiting)) return;
+        try {
+            waiting.removeIf(w -> (field(w, "mode") == forge.game.trigger.TriggerType.Taps || field(w, "mode") == forge.game.trigger.TriggerType.TapsForMana)
+                    && field(w, "params") instanceof Map<?, ?> p && p.get(forge.game.ability.AbilityKey.Card) instanceof Card c && untapped.contains(c));
+        } catch (RuntimeException e) {
+            System.err.println("[bridge] untap: a waiting trigger could not be dropped: " + e);
+        }
     }
 
     /**

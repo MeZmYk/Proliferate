@@ -212,11 +212,11 @@ final class WireTests {
             // compressed replies from the client reach the seat (small and large)
             String reply = "{\"seq\":7,\"choose\":[1],\"pad\":\"" + "x".repeat(5000) + "\"}";
             z.send(reply);
-            JsonObject r = s1.receive();
+            JsonObject r = LiveTests.heard(s1);
             check(r != null && reply.equals(r.toString()), "a compressed reply reaches the seat unchanged");
             String big = "{\"seq\":8,\"pad\":\"" + "ab".repeat(1_500_000) + "\"}";   // 3 MB, under the 4 MB limit
             z.send(big);
-            r = s1.receive();
+            r = LiveTests.heard(s1);
             check(r != null && r.toString().length() == big.length(), "a 3 MB compressed reply (under the 4 MB limit) reaches the seat");
 
             // a decompression bomb (8 MB of spaces, ~8 KB compressed) closes that connection with 1009; the server lives on
@@ -241,7 +241,7 @@ final class WireTests {
     /**
      * For a real browser (only when named): a game WebSocket on PORT with seat 1. After the browser joins, it gets the
      * sample update (39 KB), a 1.5 MB update and a stateless update; the page answers {"echo":[lengths],"extensions":...}
-     * (sent compressed by the browser), and this checks the lengths. Waits up to wire.serveSeconds (default 120).
+     * (sent compressed by the browser), and this checks the lengths. The browser has a minute to join.
      */
     static void browserServe() throws Exception {
         WebSocketServer srv = new WebSocketServer("127.0.0.1", PORT);
@@ -249,7 +249,7 @@ final class WireTests {
         srv.start();
         try {
             System.out.println("  WIRE serving ws://127.0.0.1:" + PORT + "/ for a browser");
-            srv.awaitAllSeats();
+            LiveTests.seatsIn(srv);
             JsonObject sm = JsonParser.parseString(sampleMessage()).getAsJsonObject();
             sm.addProperty("type", "update");
             sm.addProperty("event", "Sample");
@@ -262,7 +262,7 @@ final class WireTests {
             s1.send(sm);
             s1.send(big);
             s1.send(bare);
-            JsonObject r = s1.receive();
+            JsonObject r = LiveTests.heard(s1);
             System.out.println("  WIRE browser answered: " + (r == null ? null : r.toString().substring(0, Math.min(300, r.toString().length()))));
             check(r != null && r.has("echo") && r.get("echo").toString().equals(lens.toString().replace(" ", "")),
                     "the browser received the three messages whole: " + lens + " vs " + (r == null ? null : r.get("echo")));

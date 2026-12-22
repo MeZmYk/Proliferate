@@ -69,7 +69,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             inp.setMessage(Localizer.getInstance().getMessage("lblCollectEvidence", total));
             inp.setCancelAllowed(true);
             inp.showAndWait();
-            if (inp.hasCancelled()) {
+            if (inp.hasCancelled() || !player.isInGame() || player.getGame().isGameOver()) {   // nobody left to ask again
                 return null;
             }
             int got = CardLists.getTotalCMC(inp.getSelected());
@@ -298,17 +298,25 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         if (totalM != null) {
             int needed = Integer.parseInt(cost.getAmount().split("\\+")[0]);
             final int total = AbilityUtils.calculateAmount(source, totalM, ability);
-            final InputSelectCardsFromList inp =
-                    new InputSelectCardsFromList(controller, needed, list.size(), list, ability, "CMC", total);
-            inp.setMessage(Localizer.getInstance().getMessage("lblSelectToExile", Lang.getNumeral(needed)));
-            inp.setCancelAllowed(true);
-            inp.showAndWait();
-
-            int sum = CardLists.getTotalCMC(inp.getSelected());
-            if (inp.hasCancelled() || (sum != total && !totalCMCgreater) || (sum < total && totalCMCgreater)) {
-                return null;
+            // Proliferate (0.3.3, row A28: The Capitoline Triad, Fabrication Foundry): a choice with the wrong total mana value
+            // undid the activation without a word: say the total and ask again, until it fits or the player cancels
+            while (true) {
+                final InputSelectCardsFromList inp =
+                        new InputSelectCardsFromList(controller, needed, list.size(), list, ability, "CMC", total);
+                inp.setMessage("Choose cards to exile with total mana value " + total + (totalCMCgreater ? " or more." : ", exactly."));
+                inp.setCancelAllowed(true);
+                inp.showAndWait();
+                if (inp.hasCancelled() || !player.isInGame() || player.getGame().isGameOver()) {   // nobody left to ask again
+                    return null;
+                }
+                int sum = CardLists.getTotalCMC(inp.getSelected());
+                if (totalCMCgreater ? sum >= total : sum == total) {
+                    return PaymentDecision.card(inp.getSelected());
+                }
+                if (CardLists.getTotalCMC(list) < total) return null;   // can't be done at all
+                controller.getGui().message("Those cards have total mana value " + sum + "; this needs " + (totalCMCgreater ? "" : "exactly ")
+                        + total + ". Choose again, or Cancel.", source.getName());
             }
-            return PaymentDecision.card(inp.getSelected());
         }
 
         if (totalManaSymbolsColor != null) {
@@ -322,7 +330,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             final int right = AbilityUtils.calculateAmount(source, totalManaSymbolsCmp.substring(2), ability);
             final String colorWord = totalManaSymbolsColor.toLowerCase();
             final InputSelectCardsFromList inp =
-                    new InputSelectCardsFromList(controller, needed, list.size(), list, ability, "ManaSymbols", right);
+                    new InputSelectCardsFromList(controller, needed, list.size(), list, ability, "ManaSymbols_" + totalManaSymbolsColor, right);   // 0.3.3 (row A29): + the colour, for the table's running total
             inp.setMessage(manaSymbolsPrompt(list, color, colorWord, right));
             inp.setCancelAllowed(true);
             inp.showAndWait();
@@ -339,18 +347,24 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         }
 
         if (nTypes > -1) {
-            final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 1, list.size(), list, 
-                ability, "Types", nTypes);
-            inp.setMessage(cost.getAmount().equals("X") ?
-                Localizer.getInstance().getMessage("lblSelectAnyNumToExile") :
-                Localizer.getInstance().getMessage("lblSelectToExile", Lang.getNumeral(nTypes)));
-            inp.setCancelAllowed(true);
-            inp.showAndWait();
-            if (inp.hasCancelled() ||
-                !Expressions.compare(AbilityUtils.countCardTypesFromList(inp.getSelected(), false), "GE", nTypes)) {
+            // Proliferate (0.3.3, row A28: Nethergoyf's escape): too few card types undid the cast without a word
+            while (true) {
+                final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 1, list.size(), list,
+                    ability, "Types", nTypes);
+                inp.setMessage("Choose cards to exile with " + nTypes + " or more card types among them.");
+                inp.setCancelAllowed(true);
+                inp.showAndWait();
+                if (inp.hasCancelled() || !player.isInGame() || player.getGame().isGameOver()) {   // nobody left to ask again
                     return null;
+                }
+                int got = AbilityUtils.countCardTypesFromList(inp.getSelected(), false);
+                if (got >= nTypes) {
+                    return PaymentDecision.card(inp.getSelected());
+                }
+                if (AbilityUtils.countCardTypesFromList(list, false) < nTypes) return null;   // can't be done at all
+                controller.getGui().message("Those cards have " + got + " card type" + (got == 1 ? "" : "s") + " among them; this needs "
+                        + nTypes + ". Choose again, or Cancel.", source.getName());
             }
-            return PaymentDecision.card(inp.getSelected());
         }
 
         int c = cost.getAbilityAmount(ability);
@@ -488,41 +502,30 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         }
 
         if (!sharedType) {
-            final List<ZoneType> origin = Lists.newArrayList(cost.from);
-            final List<Card> chosen = controller.chooseCardsForZoneChange(
-                    ZoneType.Exile,
-                    origin,
-                    ability,
-                    typeList,
-                    mandatory ? nNeeded : 0,
-                    nNeeded,
-                    null,
-                    cost.toString(nNeeded),
-                    null
-            );
-
-            if (chosen.size() < nNeeded) {
-                // Proliferate (0.3.3, audit: escape with fewer cards than needed did nothing, without a word)
-                if (!chosen.isEmpty()) {
-                    controller.getGui().message("That is " + chosen.size() + " card" + (chosen.size() == 1 ? "" : "s") + "; this needs exactly "
-                            + nNeeded + " (" + cost.toString(nNeeded) + ").", source.getName());
-                }
-                return null;
-            }
-            return PaymentDecision.card(chosen);
+            // Proliferate (0.3.3, row A25: escape asked for "up to 5" cards when exactly 5 are needed, and a short choice took
+            // the cast back): the exact number, with Cancel, as Forge asks for every other exile cost
+            final InputSelectCardsFromList exact = new InputSelectCardsFromList(controller, nNeeded, nNeeded, typeList, ability);
+            exact.setMessage(cost.toString(nNeeded).replace("%", "%%"));
+            exact.setCancelAllowed(!mandatory);
+            exact.showAndWait();
+            return exact.hasCancelled() || exact.getSelected().size() < nNeeded ? null : PaymentDecision.card(exact.getSelected());
         }
 
         if (typeList.size() < nNeeded) {
             return null;
         }
 
-        final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, mandatory ? nNeeded : 0, nNeeded, typeList, ability) {
+        // Proliferate (0.3.3, row A28: Eye of Ojer Taq): one card, or two that share no type, took the ability back without a word:
+        // the exact number is needed, and a card that doesn't fit says why
+        final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, nNeeded, nNeeded, typeList, ability) {
             private static final long serialVersionUID = 1L;
 
             @Override
             protected boolean onCardSelected(final Card c, final List<Card> otherCardsToSelect, final ITriggerEvent triggerEvent) {
                 final Card firstSelected = Iterables.getFirst(this.selected, null);
-                if (firstSelected != null && !firstSelected.sharesCardTypeWith(c)) {
+                if (firstSelected != null && firstSelected != c && !firstSelected.sharesCardTypeWith(c)) {
+                    controller.getGui().message(c.getName() + " doesn't share a card type with " + firstSelected.getName()
+                            + ". Choose cards that do, or Cancel.", source.getName());
                     return false;
                 }
                 return super.onCardSelected(c, otherCardsToSelect, triggerEvent);
@@ -1220,7 +1223,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
                 if (maxCounters < cntRemoved) {
                     return null;
                 }
-                if (!controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblRemoveNTargetCounterFromCardPayCostConfirm", amount, anyCounters ? "" : cntrs.getName().toLowerCase(), source.getTranslatedName()), ability)) {
+                // Proliferate (0.3.3): the number that is paid, not the "X" of the cost (Simic Manipulator: "Remove X +1/+1 counter")
+                if (!controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblRemoveNTargetCounterFromCardPayCostConfirm", String.valueOf(cntRemoved >= 0 ? cntRemoved : maxCounters), anyCounters ? "" : cntrs.getName().toLowerCase(), source.getTranslatedName()), ability)) {
                     return null;
                 }
             }
@@ -1464,11 +1468,11 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             // creature's power in the prompt, and a short choice says why. new-cards audit #5: Teamwork (Beast Mode with an
             // Ornithopter) took the whole spell back: ask again until the choice is enough or the player cancels
             while (true) {
-                final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 0, typeList.size(), typeList, ability);
+                final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 0, typeList.size(), typeList, ability, "Power", i);   // 0.3.3 (row A29): the goal, for the table's running total
                 inp.setMessage(totalPowerPrompt(typeList, i, ability));
                 inp.setCancelAllowed(true);
                 inp.showAndWait();
-                if (inp.hasCancelled()) {
+                if (inp.hasCancelled() || !player.isInGame() || player.getGame().isGameOver()) {   // nobody left to ask again
                     return null;
                 }
                 int got = CardLists.getTotalPower(inp.getSelected(), ability);
@@ -1563,17 +1567,21 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         return s.append('.').toString();
     }
 
-    /** Proliferate (0.3.3): "Tap creatures with total power N or more. Power: Grizzly Bears 2, ..." (most first, no "%"). */
+    /**
+     * Proliferate (0.3.3): "Tap creatures with total power N or more. Power: Grizzly Bears 2, ..." (most first, no "%").
+     * Row PC-10b (Giant Ox read "0" though it crews with its toughness 6; Pilots 1 instead of 3): what each card really adds
+     * to this cost, as Forge's own total counts it.
+     */
     static String totalPowerPrompt(Iterable<Card> cards, int needed, SpellAbility ability) {
         java.util.List<Card> sorted = new java.util.ArrayList<>();
         cards.forEach(sorted::add);
-        sorted.sort((a, b) -> Integer.compare(b.getNetPower(), a.getNetPower()));
+        sorted.sort((a, b) -> Integer.compare(CardLists.getTotalPower(java.util.List.of(b), ability), CardLists.getTotalPower(java.util.List.of(a), ability)));
         StringBuilder s = new StringBuilder("Tap creatures with total power " + needed + " or more. Power: ");
         int shown = 0;
         for (Card c : sorted) {
             if (shown == 12) { s.append(", ..."); break; }
             if (shown++ > 0) s.append(", ");
-            s.append(c.getName().replace("%", "")).append(' ').append(c.getNetPower());
+            s.append(c.getName().replace("%", "")).append(' ').append(CardLists.getTotalPower(java.util.List.of(c), ability));
         }
         return s.append('.').toString();
     }

@@ -26,7 +26,8 @@ public class LiveTests {
 
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
-        List<String> only = List.of(args).subList(1, args.length);
+        CompanionCheck.rethrow = true;
+        List<String> only = E8Probe.more(List.of(args).subList(1, args.length));
         // 0.3.2: a run that ended without its summary line (some code called System.exit) says during which test, and
         // what every thread was doing, instead of ending silently with exit code 0
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -43,6 +44,7 @@ public class LiveTests {
         // with online play forced on (Release.onlineEnabled); HouseRulesTests.onlineOff sets "off" for its own duration.
         if (System.getProperty("proliferate.online") == null) System.setProperty("proliferate.online", "on");
         LiveGame.initForge();
+        if (only.contains("e8Probe")) run("e8Probe", only, E8Probe::run);
         run("liveDemoVsAi", only, LiveTests::liveDemoVsAi);
         run("opponentRespondsToAttack", only, LiveTests::opponentRespondsToAttack);
         run("weRespondOnTheirTurn", only, LiveTests::weRespondOnTheirTurn);
@@ -100,6 +102,28 @@ public class LiveTests {
         run("offeringAffordable", only, Reliability033Tests::offeringAffordable);
         run("undoLandColours", only, Reliability033Tests::undoLandColours);
         run("concedeEndsGame", only, Reliability033Tests::concedeEndsGame);
+        run("joinSameKey", only, JoinKeyTests::sameKey);   // 0.3.3 (J-38)
+        run("joinKeyOrder", only, JoinKeyTests::order);
+        run("leaveOptional", only, LeaveTests::leaveOptional);
+        run("leaveKinds", only, LeaveTests::leaveKinds);
+        run("leaveDice", only, LeaveTests::leaveDice);
+        run("diceDecline", only, LeaveTests::diceDecline);
+        run("leaveMulligan", only, LeaveTests::leaveMulligan);
+        run("leaveToss", only, LeaveTests::leaveToss);
+        run("leavePlayOn", only, LeaveTests::leavePlayOn);
+        run("leaveTurnOrder", only, LeaveTests::leaveTurnOrder);
+        run("leaveUnknown", only, LeaveTests::leaveUnknown);
+        run("leaveSecret", only, LeaveTests::leaveSecret);
+        run("leaveBack", only, LeaveTests::leaveBack);
+        run("leaveBackEdge", only, LeaveTests::leaveBackEdge);
+        run("leaveRematch", only, LeaveTests::leaveRematch);
+        run("leaveBusy", only, LeaveTests::leaveBusy);
+        run("leaveStuck", only, LeaveTests::leaveStuck);
+        run("leaveOther", only, LeaveTests::leaveOther);
+        run("leaveCompanion", only, LeaveTests::leaveCompanion);
+        run("leaveMeanwhile", only, LeaveTests::leaveMeanwhile);
+        run("concedeOnAiTurn", only, LeaveTests::concedeOnAiTurn);
+        run("concedeMidStackFour", only, LeaveTests::concedeMidStackFour);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);
@@ -120,6 +144,24 @@ public class LiveTests {
         run("thirstOneArtifact", only, Reliability033Tests::thirstOneArtifact);
         run("shortCostSays", only, Reliability033Tests::shortCostSays);
         run("deckImportFixes", only, Reliability033Tests::deckImportFixes);
+        run("decksImportNotes", only, Decks033Tests::importNotes);
+        run("decksImportLines", only, Decks033Tests::importLines);
+        run("decksPrintings", only, Decks033Tests::printings);
+        run("decksDrawMoment", only, Decks033Tests::drawMoment);
+        run("decksReplay", only, Decks033Tests::replay);
+        run("decksSaveSoFar", only, Decks033Tests::saveSoFar);
+        run("decksSaveLive", only, Decks033Tests::saveLive);
+        run("decksOldGames", only, Decks033Tests::oldGames);
+        run("decksOathbreaker", only, Decks033Tests::oathbreaker);
+        run("decksUnusedSections", only, Decks033Tests::unusedSections);
+        run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
+        run("decksUnusedOptimized", only, Decks033Tests::unusedOptimized);
+        run("decksCompanion", only, Decks033Tests::companion);
+        run("decksDckForms", only, Decks033Tests::dckForms);
+        run("decksDckSame", only, Decks033Tests::dckSame);
+        run("decksNotText", only, Decks033Tests::notText);
+        run("decksReportLink", only, Decks033Tests::reportLink);
+        if (!only.isEmpty()) run("decksImportDump", only, Decks033Tests::importDump);   // compare two importers, only when named
         run("xTargetSpells", only, Reliability033Tests::xTargetSpells);
         run("manaDoubler", only, Reliability033Tests::manaDoubler);
         run("blocksWindow", only, Reliability033Tests::blocksWindow);
@@ -209,6 +251,8 @@ public class LiveTests {
         run("houseRulesRivalPrecons", only, HouseRulesTests::rivalPrecons);
         run("houseRulesRecords", only, HouseRulesTests::records);
         run("houseRulesGame", only, HouseRulesTests::game);
+        run("rematchRivalFile", only, RematchDeckTests::rivalFile);   // 0.3.3: Rematch reads a rival's saved deck again
+        run("rivalCopyOfPrecon", only, RematchDeckTests::copyOfPrecon);
         run("onlineOffPublicBuild", only, HouseRulesTests::onlineOff);
         run("updaterKeepsFlavour", only, HouseRulesTests::updaterFlavour);
         run("lutriNotCompanionInCommander", only, HouseRulesTests::lutriNotCompanion);
@@ -280,6 +324,7 @@ public class LiveTests {
         run("userFolderMessages", only, ReleaseTests::userFolderMessages);   // 0.3.3
         run("deckSaveKeepsOldOnFailure", only, ReleaseTests::deckSaveKeepsOldOnFailure);   // 0.3.3
         for (var t : InstallTests.all().entrySet()) run(t.getKey(), only, () -> t.getValue().run());   // 0.3.3: starting, updating, saving (InstallTests)
+        for (var t : CardSyncTests.all().entrySet()) run(t.getKey(), only, () -> t.getValue().run());   // 0.3.3: card updates leave Proliferate's own repaired cards alone
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)
@@ -341,18 +386,32 @@ public class LiveTests {
         for (String[] t : LoopTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LoopTests.run(t[0]));
         // 0.3.3 (EndgameTests.java): finite trigger piles finish, endless loops are draws, records and end screen say how it ended
         for (String[] t : EndgameTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> EndgameTests.run(t[0]));
+        for (String[] t : Reports3Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports3Tests.run(t[0]));   // 0.3.3: player reports fb-0066 to fb-0068
+        for (String[] t : TokenBatchTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> TokenBatchTests.run(t[0]));   // 0.3.3: many tokens at once (GitHub issue 6)
+        for (String[] t : Reports4Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports4Tests.run(t[0]));   // 0.3.3: player reports fb-0078, fb-0079
+        for (String[] t : OwnStealTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> OwnStealTests.run(t[0]));   // 0.3.3: Simic Manipulator with only your own creatures
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
+        for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
         for (String[] t : HuntCombatTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntCombatTests.run(t[0]));
+        for (String[] t : AiStyleTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiStyleTests.run(t[0]));
+        for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
+        for (String[] t : AiTimingTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiTimingTests.run(t[0]));
+        for (String[] t : AiTargetTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiTargetTests.run(t[0]));
         for (String[] t : HuntCardsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntCardsTests.run(t[0]));
         for (String[] t : HuntPromptTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntPromptTests.run(t[0]));
         for (String[] t : RowsStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsStopsTests.run(t[0]));
+        for (String[] t : RowsStopsFreshTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsStopsFreshTests.run(t[0]));
         for (String[] t : RowsAffordTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsAffordTests.run(t[0]));
         for (String[] t : RowsPayTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsPayTests.run(t[0]));
         for (String[] t : RowsCastTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsCastTests.run(t[0]));
         for (String[] t : RowsChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsChoiceTests.run(t[0]));
         for (String[] t : RowsLogTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsLogTests.run(t[0]));
+        for (String[] t : HiddenInfoTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HiddenInfoTests.run(t[0]));   // 0.3.3: what only one seat knows (needs Node)
         for (String[] t : RowsViewTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsViewTests.run(t[0]));
+        for (String[] t : RowsCancelLeakTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsCancelLeakTests.run(t[0]));
         for (String[] t : RowsEngineTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> RowsEngineTests.run(t[0]));
+        // 0.3.3 (BigNumberTests.java): numbers in huge combo turns stop at a limit instead of wrapping
+        for (String[] t : BigNumberTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BigNumberTests.run(t[0]));
         run("wireDeflateSocket", only, WireTests::deflateSocket);   // R15 wire: permessage-deflate on the game WebSocket (WireTests.java)
         run("wireLanFriends", only, WireTests::lanFriends);         // R15 wire: and on the friends' home-network listener
         run("wireRelayFit", only, WireTests::relayFit);             // R15 wire: nothing over the relay's 2 MB frame limit
@@ -467,6 +526,7 @@ public class LiveTests {
         run("soakFixB8Markup", only, SoakFixTests::b8Markup);   // soak B8: no CARDNAME in costs, no "[Discarded: ..., Cause: null]"
         run("soakFixB12NoLegalMode", only, SoakFixTests::b12NoLegalMode);   // soak B12: a modal spell with no legal mode is not offered
         run("soakFixOneColourMana", only, SoakFixTests::oneColourMana);   // 0.3.1 soak: "three mana of any one color" is one colour (ChainPay)
+        run("boardNames", only, BoardNames::boardNames);   // 0.3.3: a misspelt card in a test board fails the test
         run("soakFixPreviewRefresh", only, SoakFixTests::previewRefresh);   // 0.3.1: "Auto-pay will tap" re-planned after a free hand tap
         if (!failed.isEmpty()) OUT.println("FAILED TESTS: " + String.join(" ", failed));   // read by .github/workflows/mac.yml
         OUT.println(System.getenv("LIVETESTS_LIST") != null ? "LIST ONLY, NOTHING WAS TESTED" : failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
@@ -476,13 +536,47 @@ public class LiveTests {
 
     interface Test { void run() throws Exception; }
 
+    /** Another program a test waits for: stopped after this time, so that a stuck one fails its test and not the whole run. */
+    static Process atMost(int seconds, Process p) {
+        Thread t = new Thread(() -> {
+            try {
+                if (p.waitFor(seconds, java.util.concurrent.TimeUnit.SECONDS)) return;
+                System.out.println("  a program the test started was still running after " + seconds + " s: stopped");
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+            } catch (InterruptedException e) { }
+        }, "at-most");
+        t.setDaemon(true);
+        t.start();
+        return p;
+    }
+
+    /** Waits for the players of a test to join, a minute at most: rowsTargetMarks once waited for ever (its player's connection was lost while joining), and the whole run with it. */
+    static void seatsIn(WebSocketServer server) throws InterruptedException {
+        Thread wait = new Thread(() -> { try { server.awaitAllSeats(); } catch (InterruptedException e) { } }, "seats-in");
+        wait.setDaemon(true);
+        wait.start();
+        wait.join(60_000);
+        if (!wait.isAlive()) return;
+        wait.interrupt();
+        throw new AssertionError("a player of the test never got in within a minute: the connection was lost while joining");
+    }
+
     static void run(String name, List<String> only, Test t) {
         if (!only.isEmpty() && !only.contains(name)) return;
         if (System.getenv("LIVETESTS_LIST") != null) { System.out.println("TEST " + name); return; }   // only the names a full run would do (to split one over two places)
         long start = System.currentTimeMillis();
         currentTest = name;
+        BoardNames.watch();   // 0.3.3: a board with a card Forge doesn't know fails its test (BoardNames)
         try {
-            t.run();
+            Throwable error = null;
+            OrderLife.failed = null;
+            try { t.run(); } catch (Throwable e) { error = e; }
+            if (error == null && OrderLife.failed != null) error = new AssertionError("the check for a deadly order broke (the player only sees a question more)", OrderLife.failed);
+            AssertionError board = BoardNames.wrong();
+            if (board != null && error != null) board = new AssertionError(board.getMessage() + "; the test itself: " + error, error);
+            if (board != null) throw board;
+            if (error != null) throw error;
             OUT.println("PASS " + name + " (" + (System.currentTimeMillis() - start) / 1000.0 + " s)");
         } catch (Throwable e) {
             failures++;
@@ -703,19 +797,20 @@ public class LiveTests {
         }, "reconnect-client");
         client.setDaemon(true);
         client.start();
-        server.awaitAllSeats();
+        seatsIn(server);
 
         List<LiveGame.Seat> seats = new ArrayList<>();
         seats.add(new LiveGame.Seat("You", "mono-green.dck", seat));
         seats.add(new LiveGame.Seat("Opponent", "mono-red.dck", null));
         JsonObject result;
         try {
-            result = LiveGame.play(decksDir(), seats, 42, null);
+            result = LiveGame.play(decksDir(), seats, 42, null, forge.game.GameType.Constructed, 0, 600);
         } finally {
             server.stop();
         }
         client.join(5000);
         save(you, "seat1");
+        check(!result.has("timedOut"), "the game was stopped after ten minutes: stuck, or this PC is far too busy: " + result);
         check(pendingAtKill[0] != null, "client was killed in the middle of a decision");
         JsonObject welcome = firstAfterRejoin[0], again = firstAfterRejoin[1];
         check(welcome != null && "welcome".equals(ScriptPolicy.str(welcome, "type")) && welcome.has("rejoined"),
@@ -754,14 +849,14 @@ public class LiveTests {
         }, "quitter");
         quitter.setDaemon(true);
         quitter.start();
-        server2.awaitAllSeats();
+        seatsIn(server2);
         List<LiveGame.Seat> seats2 = new ArrayList<>();
         seats2.add(new LiveGame.Seat("You", "mono-green.dck", seat2));
         seats2.add(new LiveGame.Seat("Opponent", "mono-red.dck", null));
         long start = System.currentTimeMillis();
         JsonObject result2;
         try {
-            result2 = LiveGame.play(decksDir(), seats2, 42, null);
+            result2 = LiveGame.play(decksDir(), seats2, 42, null, forge.game.GameType.Constructed, 0, 600);
         } finally {
             server2.stop();
         }
@@ -784,7 +879,7 @@ public class LiveTests {
                 "mtgar.bridge.LiveGame", "--seat1", "ws", "--host", "127.0.0.1", "--port", String.valueOf(port),
                 "--decks", decksDir(), "--seed", "7");
         pb.redirectErrorStream(true).redirectOutput(log.toFile());
-        Process proc = pb.start();
+        Process proc = atMost(900, pb.start());
         try {
             WebSocketClientChannel ch = null;
             for (int i = 0; i < 100 && ch == null; i++) {   // wait until the server listens
@@ -794,13 +889,13 @@ public class LiveTests {
             List<JsonObject> game1 = untilGameOver(ch, null), game2;
             JsonObject hand1 = lastHandDecision;
             check(game1.stream().anyMatch(m -> "gameOver".equals(ScriptPolicy.str(m, "type"))), "game 1 ended");
-            JsonObject waiting = ch.receive();
+            JsonObject waiting = heard(ch);
             check("waiting".equals(ScriptPolicy.str(waiting, "type")), "server waits for a new game: " + waiting);
 
             JsonObject again = JsonParser.parseString("{'type':'newGame','decks':['mono-red.dck','mono-green.dck']}".replace('\'', '"')).getAsJsonObject();
             long asked = System.currentTimeMillis();
             ch.send(again);
-            JsonObject first2 = ch.receive();
+            JsonObject first2 = heard(ch);
             long took = System.currentTimeMillis() - asked;
             check("decision".equals(ScriptPolicy.str(first2, "type")) && first2.get("seq").getAsInt() == 1, "game 2 starts with decision seq 1: " + first2);
             game2 = untilGameOver(ch, first2);
@@ -810,9 +905,9 @@ public class LiveTests {
             check(game2.stream().anyMatch(m -> "gameOver".equals(ScriptPolicy.str(m, "type"))), "game 2 ended");
             check(took < 5000, "game 2's first state came " + took + " ms after newGame");
 
-            check("waiting".equals(ScriptPolicy.str(ch.receive(), "type")), "waits again after game 2");
+            check("waiting".equals(ScriptPolicy.str(heard(ch), "type")), "waits again after game 2");
             ch.send(JsonParser.parseString("{\"type\":\"newGame\",\"decks\":[\"No Such Deck Anywhere\"]}").getAsJsonObject());
-            JsonObject err = ch.receive();
+            JsonObject err = heard(ch);
             check("error".equals(ScriptPolicy.str(err, "type")), "unknown deck -> error: " + err);
             check(proc.isAlive(), "the server is still running");
             long loads = Files.readAllLines(log).stream().filter(l -> l.startsWith("Read cards") && !l.contains(" 864 ")).count();
@@ -821,7 +916,7 @@ public class LiveTests {
             ch.abort();
         } finally {
             proc.destroy();
-            proc.waitFor();
+            atMost(60, proc).waitFor();
         }
     }
 
@@ -834,7 +929,7 @@ public class LiveTests {
         boolean conceded = false;
         lastHandDecision = null;
         JsonObject m = alreadyReceived;
-        while (m != null || (m = ch.receive()) != null) {
+        while (m != null || (m = heard(ch)) != null) {
             got.add(m);
             if ("decision".equals(ScriptPolicy.str(m, "type")) && !conceded) {
                 if (!hand(m, "You").isEmpty()) {
@@ -1127,9 +1222,9 @@ public class LiveTests {
         server.start();
         try {
             WebSocketClientChannel ch = new WebSocketClientChannel("ws://127.0.0.1:" + port + "/", 1);
-            check("welcome".equals(ScriptPolicy.str(ch.receive(), "type")), "joined");
+            check("welcome".equals(ScriptPolicy.str(heard(ch), "type")), "joined");
             ch.send(JsonParser.parseString("{\"type\":\"lookup\",\"name\":\"Sol Rnig\",\"ref\":7}").getAsJsonObject());
-            JsonObject r = ch.receive();
+            JsonObject r = heard(ch);
             check("card".equals(ScriptPolicy.str(r, "type")) && "Sol Ring".equals(ScriptPolicy.str(r, "name")) && r.get("ref").getAsInt() == 7,
                     "WebSocket lookup answered: " + r);
             ch.abort();
@@ -1173,7 +1268,7 @@ public class LiveTests {
                 "mtgar.bridge.LiveGame", "--seat1", "stdio", "--seat2", "ai", "--seed", "42",
                 "--decks", decksDir(), "--state", bridge.resolve("scenarios").resolve("demo.state").toString());
         pb.redirectError(bridge.resolve("out").resolve("stdioSubprocess-forge.log").toFile());
-        Process proc = pb.start();
+        Process proc = atMost(900, pb.start());
         java.io.BufferedReader out = new java.io.BufferedReader(new java.io.InputStreamReader(proc.getInputStream(), "UTF-8"));
         java.io.Writer in = new java.io.OutputStreamWriter(proc.getOutputStream(), "UTF-8");
 
@@ -1792,7 +1887,7 @@ public class LiveTests {
         ProcessBuilder pb = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
                 "mtgar.bridge.SnapshotGame", decksDir(), "mono-green.dck", "mono-red.dck", "42", out.toString());
         pb.redirectErrorStream(true).redirectOutput(bridge.resolve("out").resolve("snapshotGame-forge.log").toFile());
-        check(pb.start().waitFor() == 0, "SnapshotGame exited cleanly");
+        check(atMost(600, pb.start()).waitFor() == 0, "SnapshotGame exited cleanly");
         List<JsonObject> lines = new ArrayList<>();
         for (String l : Files.readAllLines(out)) if (!l.isBlank()) lines.add(JsonParser.parseString(l).getAsJsonObject());
         int turn = 0;
@@ -1907,6 +2002,18 @@ public class LiveTests {
         QueueChannel[] pair = QueueChannel.pair();
         runClient(pair[1], policy);
         return pair[0];
+    }
+
+    /** The next message for a test that reads on its own thread, or null once the connection is closed. Two minutes of silence fail the test: a lost connection isn't always reported. */
+    static JsonObject heard(Channel c) {
+        JsonObject[] got = { null };
+        Thread t = new Thread(() -> got[0] = c.receive(), "heard");
+        t.setDaemon(true);
+        t.start();
+        try { t.join(120_000); } catch (InterruptedException e) { throw new AssertionError("interrupted while reading"); }
+        if (!t.isAlive()) return got[0];
+        t.interrupt();
+        throw new AssertionError("nothing came over this connection for two minutes: it was lost, or the game stands still");
     }
 
     /** Background "client" thread: read a message, let the policy answer, repeat until game over. */

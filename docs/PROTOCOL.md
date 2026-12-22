@@ -14,7 +14,7 @@ Forge decides every rule; the client only ever picks from the options Forge offe
   (or `/`) gets `bridge/web/window.html`, a small client written against this protocol (good reference code).
 - **stdin/stdout** (default for seat 1): one JSON object per line. Forge's own console output goes to stderr.
 - Seats: `--seat1 stdio|ws|ai`, `--seat2 ai|ws|stdio` (default: you vs Forge AI). Both seats `ws` = two remote players.
-- `{"concede":true}` concedes. stdin closing (stdio seat) also concedes.
+- `{"concede":true}` concedes, also while another player is being asked: you are out before the next player gets priority (0.3.3). stdin closing (stdio seat) also concedes.
 - **Reconnect (WebSocket):** a dropped connection does NOT concede. The game waits at that seat's open decision
   (other seats' messages for it are not queued). Connect again and send `{"type":"join","token":"<secret>"}`; the
   server answers `{"type":"welcome","seat":1,"name":"You","token":...,"rejoined":true,"state":{...}}` (`state` = the
@@ -25,7 +25,12 @@ Forge decides every rule; the client only ever picks from the options Forge offe
   other forever); show the text and offer "Play here instead", which joins again with the same token and takes the
   seat back (the other window then gets `replaced`). If the seat does not rejoin within the grace time
   (`--grace-seconds`, default 300 = 5 min; in the app: no limit alone against the AI, 3 minutes with friends), it concedes (we picked concede over "AI takes over": simpler, and the
-  other players are never surprised by a different player). A seat that was joined once can only be retaken with
+  other players are never surprised by a different player). Who comes back later (0.3.3) gets no old question: `welcome` with a `state`
+  that shows them as `eliminated` (without `state` in the moment before the game has made that board: it follows as an `update`), then once
+  `{"type":"info","text":"You were away too long, so you're out of this game."}`. An answer to the old question is ignored.
+  Who comes back after the end gets that seat's `gameOver` again, last, on every rejoin until the next game begins (0.3.3). From then
+  until the next game's first board the `welcome` has no `state`.
+  A seat that was joined once can only be retaken with
   its token, not with `"seat":1`.
 
 ## Messages from the bridge
@@ -55,6 +60,8 @@ Each player has `command` (cards in the command zone: a commander waiting to be 
 In Commander games each player also has `commanders`:
 `[{"id":230,"name":"The Wise Mothman","zone":"Battlefield","timesCast":2,"tax":4}]` (`tax` = the extra {N}
 the next cast from the command zone costs); commander cards carry `"commander":true`.
+0.3.3: `taxLife` beside `tax` when that tax is paid in life instead of mana (Liesa, Shroud of Dusk): the life the next cast costs, e.g.
+`"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
 `colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art`.
@@ -77,11 +84,30 @@ Equipment/Aura has `attachedTo` (card id) or `attachedToPlayer` (name). Lands an
   there by an effect or test setup), e.g. `{"G":{"id":134,"name":"Forest","set":"MDD","collectorNumber":"301","art":1,"turn":1}}`.
   It never changes for the rest of the game ("the first land sets the look"), even if that land leaves.
 
+**Attackers in `combat`:** `attacking` / `attackingId` as below; `"attacking":"nothing"` without an id when the planeswalker or battle
+it attacked is gone. 0.3.3: `defendingPlayer` (only when a battle is attacked: its protector, whose attack this is), `hitPower` (only
+when it assigns something else than its power: Doran) and `hits` (only when an effect changes its damage to you: doublers, prevention):
+`[[assigned, shown, sure], ...]`, one row for the full amount and, for a trampler, one for every smaller amount. `shown` = the damage
+to show (the plain amount when it can't be told), `sure` = the least that can arrive; only `sure` may be called lethal.
+`asUnblocked: true` (only then) = its controller may have it deal all its damage to what it attacks although it is blocked (Thorn
+Elemental, Predatory Focus, Butcher Orgg): a block keeps none of it away. Not when a blocker with banding lets you divide its damage.
+A player's `commanderDamageKills: true` = 21 combat damage from one commander is a loss for them: only in Commander. While
+something keeps them from losing that way (Platinum Angel; not Platinum Emperion, not The Golden Throne) `commanderDamageNotSure: true`
+is sent instead: it may be gone by the time the damage comes. `savedOnce: true` (you, during combat) = at 0 life something else happens
+instead of losing (The Golden Throne, Exquisite Archangel), but it isn't "can't lose": it helps once, so a second hit can still kill you.
+
+On your player, while you are attacked (0.3.3), so that nothing is called certainly lethal, only "may be lethal": `lethalDoubt: true` = a spell left
+something behind that happens when creatures block (Battle Cry). `lethalDoubtFirst: true` = something may change between the first-strike and
+the regular damage (Spiritualize on a double striker, a player who is knocked out and takes a Crusade or a stolen attacker along): it counts only when a creature with first or
+double strike fights. The stop after blocks asks the same two questions (Lethal.java).
+
 **Multiplayer (3-4 player Commander pods, free-for-all):** `players` lists every player in seat order, each with
 `seat` (1..N). Only your own `hand` is shown; everyone else only has `handSize`. `turnOrder` lists the players
 still in the game in turn order (e.g. `["You","Alice","Bob","Carol"]`). A player who lost has `"eliminated":true`
 and `lostBecause` (Forge's reason: `LifeReachedZero`, `CommanderDamage`, `Poisoned`, `Milled`, `Conceded`...).
 In `combat`, `attacking` is the defending player's name, or for a planeswalker/battle its card text plus `attackingId`.
+An attacker in a band carries `"band":[ids]`, the ids of the band's other creatures (absent when it attacks on its own): blocking one
+of them blocks the whole band, and the attacking player shares out the blockers' damage. Every player gets it.
 `commanderDamage` lists every commander that hit this player, with its `owner`.
 
 Example (real, from a test):
@@ -143,6 +169,10 @@ Three decision kinds take a different answer:
   A target Forge refuses (wrong colour, can't be targeted...) leaves the question as it was: the same prompt comes
   back with `lastError` (Forge's reason, e.g. `Cannot target this card (...)`), and an `error` message says
   `Forge did not accept that target: <reason>` (R15).
+  `"targeted":[{"card":12,"label":"Sol Ring (You, #12)"},{"player":"Alice","label":"Alice"}]` (0.3.3): what is chosen so far for
+  the target step being asked now, in order; `[]` while nothing is, absent only from older servers. An option that is already
+  chosen carries `"selected":true`: choosing it again takes it back. Players stay options after they are chosen, most cards
+  don't, so show `targeted`, not only the marks. A re-sent question (reconnect, `resend`) carries both.
 - `attack`: options like `Llanowar Elves (You, #122) attacks Opponent`; choose any number (0 = no attack).
   One option per (creature, defender) pair Forge allows, with a `defender` field. In a pod every opponent still in
   the game (and each of their planeswalkers) is a separate option, e.g.
@@ -156,6 +186,9 @@ Three decision kinds take a different answer:
   rule), so a client's "all at X" must send it to one of its `mustBest` defenders instead. Identical tokens are separate
   options (one per token): choosing N of them attacks with exactly N (the same holds for `block`).
 - `block`: options like `Runeclaw Bear (You, #133) blocks Hill Giant (Opponent, #147)` with `card` and `attacker` details.
+  0.3.3: `hitBlocker` and `hitAttacker`, each `[assigned, shown, sure]` as in `hits` and only when it isn't simply the creature's power:
+  what the attacker's full combat damage comes to when dealt to this blocker, and the blocker's when dealt to this attacker (doublers,
+  protection, prevention).
 - `select`: choose N cards/players at once (discard, sacrifice, ...): `"min":2,"max":2` for Mind Rot.
 - `choose`: modes (`Boros Charm (#122): ... deals 4 damage ...`), "choose a card/player/color/type" effects, optional
   costs (`Kicker – {4}`), surveil (`Select cards to be put into the graveyard`, choose 0..2), "where in this list"
@@ -199,7 +232,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   R18 undo: the multikicker / replicate / squad count ("Choose Amount for Multikicker: {2}") carries it too: how many
   times the keyword cost can be paid on top of the spell's own cost (Forge's payability test, colours counted: Gigadrowse's
   replicate {U} with 3 Islands = 2). X's value is lowered the same way when only some sources may pay it (Crypt Rats:
-  "Spend only black mana on X" counts only black sources). The stepper starts at `min` (0 kicks), as Forge's own screen does.
+  "Spend only black mana on X" counts only black sources). When X must equal something of the target ("artifact with mana
+  value X"), the options are only the values that have a target (0.3.3); `{"number":n}` with one of them fits too. The stepper starts at `min` (0 kicks), as Forge's own screen does.
 - **A way back while casting (R18 undo):** every question asked while you cast a spell or activate an ability from a
   priority question can take the whole cast back. Where Forge has no cancel of its own (multikicker / replicate / squad
   count, a conspire / casualty / offspring yes-no, the optional-costs list: kicker, entwine, gift, buyback; a charm's
@@ -261,7 +295,15 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   `"effect"` (its text without the card's name) and `"itemKind"` (`"replacement"` / `"trigger"`); labels are unchanged.
   The decision also carries `"autoOrder"`: option ids, first = applies / resolves first, the same for the same items
   every time and good for the choosing player (a damage increase before a full prevention that deals the damage back,
-  else a full prevention first, else by source card). The web table's Auto button sends it.
+  else a full prevention first; of triggers, your life gain before draws and life loss; else by source card). The web table's Auto button sends it.
+- **`about` on trigger order items (0.3.3, H-11):** `"about":[{"id":12,"name":"Grizzly Bears","under":"Alice"},...]` on an
+  option of an `"order"` question for triggers: the cards that trigger puts onto the battlefield (the creature Luminous
+  Broodmoth returns, the card a Fiend Hunter exiled, the creature itself for persist / undying) and `under`, the player each
+  comes back under, exactly as in `players[].name` (absent when it can't be told yet). Triggers with the same text are NOT
+  identical when the names or `under` in their `about` differ: a client must show them and never order or group such
+  triggers by itself; the ids alone make no difference. The field is absent when nothing known comes back: cards that are
+  sacrificed, destroyed, exiled or go to a hand, a token that died, a target or search still to be chosen, a card you may
+  not know (exiled face down). An option without it is not compared.
 - **Reveals carry the cards:** Forge's "Looking at cards in Bob's hand" prompt is a `confirm` decision with
   `"reveal":true` and `"cards":[{card}...]` (the revealed cards, visible to you for the reveal). Its second button
   (Forge's "End Turn") is relabelled `"OK, and pass until end of turn"` with `"button":"pass"` (it is not a cancel).
@@ -294,6 +336,15 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   (`currentTargets`) asks new targets for a copy or redirect: its `button:"cancel"` option KEEPS the current targets
   ("Keep the current target: Hill Giant"). `block` options may carry `"mustBlock":true`. State cards may carry `chosen`
   ({name/names, type, type2, colors, player, number, mode}) and `merged` (a mutated pile, top first).
+- **Casting questions (0.3.3, all optional):** a `select` for a cost that needs a total carries `"goalKind"` (`manaValue`, `power`,
+  `manaSymbols` with `goalColor`, or `types`), `"goal"` and, when more is wrong too, `"goalExact":true`; each card option has its
+  `"value"` (for `types` instead `"types":["Creature",...]`; every type counts once). A mode or tier that surely can't be paid has
+  `"affordable":false` with a `reason` (still choosable). An `offer` may carry `"costText"` (the whole cost in words when it is
+  more than mana: "{2}{B}, Pay 8 life"; `cost` is its mana part) and `"noTarget":true` with `noTargetText` (casting it can't work now).
+  A `retarget` question with a new target chosen has options with `"keepRest":true` ("Done: keep Hill Giant"). Priority
+  options may carry `"grantedBy"` (the card that allows this payment). A `payMana` with `"assist":true` helps another player's spell.
+  A `target` question carries `"mustTarget"` (a sentence; the prompt has it too) while an opponent's Flagbearer has to be chosen;
+  its options are then only the Flagbearers.
 - **Stack items as targets (Counterspell):** options that are items on the stack carry `"stackId"` (the item's `id` in
   `state.stack`), `"stackItem":true`, `"card"` (the item's source card) and `"controller"`; a card option that is a
   spell on the stack carries `"stackId"` too. Instead of a `None` row such a question has a `"Cancel"` option with
@@ -303,6 +354,15 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   `"Command zone"`, `"Battlefield"`, `"Graveyard"`, `"Exile"`, `"Hand"`, `"Library"`, `"On the stack"`, or
   `"Out of the game"` once its owner has lost. A commander Forge reports in no zone is looked up again (a never-cast
   commander is `"zone":"Command"`).
+  0.3.3: other players get only what was public. A commander that left a hand or library without being shown (drawn, manifested,
+  cloaked) keeps the last `zone` / `zoneLabel` everybody knew (`"Hidden"`, `zone` null, when there is none), the face-down card has
+  no `commander` / `colorIdentity`, and damage it deals isn't in `commanderDamage` until it is face up again. `id` (here and in
+  `commanderDamage`) is only there while you can see the card: never for a library, or for another player's hand. One turned
+  face down in plain sight stays known. One exiled from a hand or library keeps its old place until the spell or ability that did it
+  has resolved: face up it is `"Exile"` then, face down it stays secret. A manifested one that leaves the battlefield is known.
+  0.3.3: `name` is always the commander's printed name, here and in `commanderDamage`. What it is now is in `zoneLabel`:
+  `"Battlefield, face down"`, `"Battlefield, as Grizzly Bears"` (a copy, a flipped or melded card), `"Battlefield (Anna's)"`
+  (someone else controls it; `"(yours)"` for that player), `"Phased out"`. A commander inside a mutated pile is `"Battlefield"`.
 - **Clean text, round 2:** stack item `text` drops Forge's ids (`Bite Down (208) - ...` -> `Bite Down - ...`);
   `[Player: You]`, `[Zone Changer: X]` tags are dropped; a type line before a line break is dropped from payment
   prompts and `Pay Mana Cost: (4)(W)(W)` becomes `Pay Mana Cost: {4}{W}{W}`.
@@ -365,7 +425,14 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   A `payMana` decision carries `"canPay":true|false` (Forge's own "Auto" button is on only when its planner finds a
   way to pay the rest from your untapped sources and pool). With `"canPay":false` it also has
   `"reason":"Not enough mana: Forge finds no way to pay this with your untapped mana. Cancel takes it back."` and the
-  `Cancel` option (when Forge allows one) has `"recommended":true`.
+  `Cancel` option (when Forge allows one) has `"recommended":true`. 0.3.3: a reason that starts with `Not enough mana` is
+  sure; the others leave paying by hand open: `Auto finds no way to pay this. Tap your sources by hand if you see one.`,
+  `Only the spell's own target could pay this, so Auto leaves it alone. Tap it yourself if you want that.` (also `the
+  ability's own target`, `<card> itself`, `<card> could pay this, and <spell> needs it for its own cost`),
+  and `Auto would tap City of Brass: that takes 1 life, the cost still takes 3 life. At 4 life that could kill you. Tap your
+  lands yourself, or Cancel.` (life still to be paid, and triggers that are waiting, count when Auto's own plan hurts).
+  `Only City of Brass makes the {G} you need, and using it costs you 1 life, which could be lethal at 1 life.` stands only when every
+  source of that colour takes your last life.
 - **Clean text, round 3** (prompts, option labels, `ability`, stack `text`, `log` lines, reveal/notice/message texts):
   `[[Ashling]]` -> `Ashling`, `(Targeting: [[X]])` -> `(targeting X)`, `[Phase: X]` and similar tags dropped, a
   trailing creature type line dropped (`Deep-Sea Kraken - Creature 6/6` -> `Deep-Sea Kraken`), `1 card(s)` -> `1 card`,
@@ -395,6 +462,30 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   Only the optional extra modes (beyond the minimum) end with Forge's `None` row ("stop choosing modes"). The cast
   can still be taken back at the next step that has a Cancel (`target`, `payMana`).
 
+**Since 0.3.3 (fields on decisions):**
+- `payMana`: `autoPaysLife` (`true`: Auto pays life for the cost itself, Phyrexian mana or K'rrik) with `autoLife` (how much, absent when
+  it can't be told), and `autoSacrifices` (`true`: Auto may sacrifice, exile or discard something for a mana source without asking which;
+  since 0.3.3 a plan known to do that isn't offered: another plan is used, or `canPay` is `false` and the
+  `reason` says why and how: `Auto won't sacrifice another permanent for mana. To pay, click Ashnod's Altar yourself and choose what goes.`;
+  also `discard a card`, `exile a card from your hand` and the like, and `To pay, tap your sources by hand, Ashnod's Altar among them,
+  and choose what goes.` when it can't be clicked in this window, only in another source's).
+  `autoPayText` says both in words. A client that presses Auto for the player must not do so when either is there.
+  `autoPaysLife` is also there when tapping for Auto's plan costs you life or poison counters (City of Brass, Manabarbs, Mana
+  Confluence): `autoHurts` is that life, and `autoPayText` says it (`"Auto-pay will tap: Forest ×3, and lose 3 life"`;
+  "up to 3 life" when an effect in play may prevent or lower it: `autoHurts` is the most).
+  And at 10 life or less (7 poison counters or more) when Auto's plan sacrifices a source and a card in play could hurt you for that: then
+  `autoPayText` ends with one sentence, `". Mayhem Devil could deal damage to you when Treasure is sacrificed"`, without `autoHurts`.
+- `order` (simultaneous triggers): `lifeOrder` when their life changes can make the order matter: `"lethal"` (a wrong order could kill
+  you, or a player another trigger would save) or `"mixed"` (one costs you life, another gains you life). Don't order those for the player.
+  `lifeOrderYou`: `true` when you are one of the players it could kill (absent otherwise, never without `lifeOrder`).
+  0.3.3: with `"lifeOrder":"lethal"` EVERY option carries `life`, what that trigger does to life totals in plain words, by the players'
+  names: `"life":"Alice loses 3, Bob gains life"`, or `"no life change"` when that is sure. `lifeNotSure` (`true`, else absent): the
+  amount, the player or whether it happens can't be told, or something in play may change or answer it; `life` then says what is known
+  (`"Alice loses life"`, `"Alice may lose 2"`) or `"life change not known"`. Two options are the same only when their texts and `life` are the
+  same and neither has `lifeNotSure`. Without `"lifeOrder":"lethal"` neither field is there.
+- `priority`: `repeatStop` (2 or more): how often the same opponent trigger has stopped you in a row (a drain loop), so a client can
+  offer "Resolve all".
+
 **Since 2026-12-10 (Round 10, table pack):**
 - **Player status markers (`PlayerStatus.java`):** every player in `state.players` has `status`, an object with only the
   designations that apply right now (`{}` = none; all public information):
@@ -413,12 +504,14 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   checkpoint from just before that action (everything it did is undone: tapped lands untap, mana leaves the pool, a
   played land or a cast spell returns to your hand with its costs refunded), sends
   `{"type":"update","event":"Undo","undone":"Cast Grizzly Bears","state":...,"log":[]}` and asks the same priority again
-  (it is always asked, whatever the smart stops say). An undo reply while `can` is false gets an `error`
+  (it is always asked, whatever the smart stops say). The other seats get `{"type":"update","event":"TakenBack","state":...}`:
+  the same restored game as they see it, without what was undone (it can be a face-down card). An undo reply while `can` is false gets an `error`
   ("Can't undo now: ...") and the same decision. Forge takes a checkpoint right before each priority question it asks
   you; undo goes back one question. The history is cleared (no undo past it) when: a new step or turn begins, a card is
   drawn or milled, anything random happens (shuffle, coin flip, die roll), you see hidden cards (scry, surveil, reveal,
   a card leaving a library), another player gets priority or acts, or something on the stack resolves. So an undo never
-  takes back anything another player has seen you do or anything you learned. A cast you cancelled yourself (Cancel while
+  takes back anything another player has seen you do or anything you learned. Turning a card face up isn't taken back either while
+  another person is in the game or watches it; against AIs alone it is. A cast you cancelled yourself (Cancel while
   targeting or paying) is skipped by Undo (it changed nothing). While a spell is being cast (`target`, `number` X,
   `payMana`, `chooseAbility`, `convoke` with a Cancel option) the client's Undo is that Cancel (Forge's rollback). The
   server switch `-Dmtgar.undo=false` turns undo off (no checkpoints are taken). Old clients ignore `undo`.
@@ -506,7 +599,12 @@ top of your library`, `Cast (Opponent, #135) from Opponent's exile`) and they ca
   `Harmonize`, `Disturb`, `Madness`, ...
 - `untilKind`: `turn` (this turn), `nextTurn` (until (the end of) your next turn) or `lasting` (flashback, "for as long as it
   remains exiled"); `until`: the same in words (`This turn`, `Until end of your next turn`), absent for `lasting`.
-- `cost` (already on every smart-stop option) is the cost to play it from there, e.g. `{2}{U}` for Think Twice's flashback.
+- `cost` (on every option but Pass, since 0.3.3 also with smart stops off) is the cost to play it from there, e.g. `{2}{U}` for Think Twice's flashback. `{0}` only when that is the whole cost.
+- `costNow` (0.3.3, any option; optional): the mana it costs now with every reduction, increase and commander tax, only
+  when that differs from the mana in `cost`: `"cost":"{3}{U}","costNow":"{3}"`, `"{0}"` for nothing. Mana only (other costs stay in
+  `cost`), never add the tax to it. Absent when equal or not certain: a change that depends on targets or modes, a reduction that
+  may come off the X or that depends on how much you sacrifice or exile for it (Torgaar), emerge, offering, harmonize, waterbend,
+  convoke, improvise, delve and assist. Extras chosen while casting (kicker, bargain...) are not included.
 
 Smart stops treat these like any other play (they count as "something to do"), and two extra moments stop instead of
 passing while the stack is empty, unless End turn / Resolve all is running: mana is floating and such a card is
@@ -613,8 +711,8 @@ Archenemy: `archenemyGame:true`, `archenemy`, `ongoingSchemes`, `schemesInMotion
 `{id,name,player,turn,ongoing,card}`; Team battle / Archenemy: `teams` `[{team,players,yours?,life?,poison?,out?}]`
 (`life`/`poison` once per team when `sharedLife:true`, Two-Headed Giant) and `allies` (your teammates). Planes and
 schemes are not in a player's `command` list (that list feeds the commander boxes). The planar die is Forge's own
-"Planar Dice" special action: a priority option `"Activate Planar Dice (You, #375): {X}: Roll the planar dice..."` with
-`card.name` "Planar Dice" (every player's effect is offered; prefer your own). In Oathbreaker each entry of
+"Planar Dice" special action: a priority option `"Roll the planar die (free)"`, or `"Roll the planar die ({1})"` for the next
+roll of the turn, with `card.name` "Planar Dice" (0.3.3; know it by that name, not by its label; only your own is offered). In Oathbreaker each entry of
 `commanders` has `role` ("Oathbreaker" / "Signature spell") and, for the signature spell, `roleNote` (its casting rule).
 The game over message adds `format`, `formatLabel`, `winners` (a team wins together), `startingLife`, and
 `planarRolls` / `schemesSetInMotion` / `teams` / `attackers` for those variants.
@@ -719,7 +817,9 @@ exit). After `gameOver` the first bridge seat (the host) gets
 `{"type":"waiting","text":"Send {\"type\":\"newGame\"} ..."}`. The host sends `{"type":"newGame"}` (same seats and
 decks) or `{"type":"newGame","decks":["Mutant Menace","The Fantastic Four"]}` (one per seat, in seat order) and the
 next game starts at once with fresh `seq` numbers (measured: first decision 33 ms after `newGame`). An unknown or
-ambiguous deck name gets an `error` and the server keeps waiting. Rejoin tokens stay valid across games.
+ambiguous deck name gets an `error` and the server keeps waiting. In the app (AppServer) a deck (yours or an AI rival's) that
+came from one of your files is read again for a plain `newGame`; if it is gone, has a banned card or no commander, or was changed and
+is not legal now, that is an `error` too (your own deck that is gone plays on as it was). Rejoin tokens stay valid across games.
 
 ## Game over
 `{"type":"gameOver","winner":"Alice","draw":false,"turns":44,"eliminated":[{"player":"Bob","reason":"LifeReachedZero","how":"combat damage","turn":37},...],"survivors":["Alice"],"turnCapReached":false,"cast":{"Alice":["Sol Ring",...]},"state":...}`.
@@ -728,7 +828,8 @@ combat damage that same turn; else noncombat damage or life loss; commander dama
 of the card that did it). 0.3.3: a draw has `drawReason` when there is something to say (a sentence: an endless loop, the
 board too big for the memory, everyone left lost at the same moment, the card); players who lost together in such a draw
 have `"drew":true`; a draw called for the whole table knocks nobody out, so `eliminated` leaves those players out. A win by
-a card has `wonBy` (its name). `cast` lists the spells each player cast (used by the deck tester's card stats).
+a card has `wonBy` (its name). `"stuck":true`: the game got stuck after a player left or was out, and was stopped. `draw` is true and
+`winner` null then, but for those who were still playing it is neither a draw nor a loss; `stoppedBy` says it in a sentence. `cast` lists the spells each player cast (used by the deck tester's card stats).
 The deck tester's in-process result also has `stats` (lands/mana per turn, see ManaWatcher.java); it is not sent to clients.
 With `--max-turns N` the game stops when turn N+1 would begin (like Forge's simulator): then `winner` is null,
 `draw` is true, `turnCapReached` is true and `survivors` lists who was still in.

@@ -1186,6 +1186,7 @@ final class OptimizerPlan {
     /**
      * The list as text, in the my-decks .txt layout ("// Commander", "// Mainboard"). 0.3.3 (optimize audit): + the sideboard /
      * companion ("// Sideboard") and the set of a printing that is not the default one ("1 Sol Ring (C21)"): both were lost.
+     * + the collector number when the set alone gives another version of the card ("1 Sol Ring (C21) 263").
      */
     static String text(Deck d) {
         StringBuilder sb = new StringBuilder("// Commander\n");
@@ -1202,11 +1203,29 @@ final class OptimizerPlan {
         return sb.toString();
     }
 
+    /**
+     * 0.3.3 (checklist D-18): the new list with the old one's sections the game doesn't use (DeckImport.Result.unused: Attractions,
+     * stickers ...), unchanged; the plan never looks at them. They come after a "// Sideboard" line, where the page's preview
+     * stops counting the deck.
+     */
+    static String withUnused(String text, String unused) {
+        if (unused.isEmpty()) return text;
+        return text + (text.contains("\n// Sideboard\n") ? "" : "\n// Sideboard\n") + "\n" + unused + "\n";
+    }
+
     private static String line(Map.Entry<PaperCard, Integer> e) {
-        String name = e.getKey().getName(), set = e.getKey().getEdition();
+        String name = e.getKey().getName(), set = e.getKey().getEdition(), number = e.getKey().getCollectorNumber();
         PaperCard usual = FModel.getMagicDb().getCommonCards().getCard(name);
-        boolean chosen = usual != null && set != null && set.matches("[A-Za-z0-9]{2,6}") && !set.equals(usual.getEdition());
-        return e.getValue() + " " + name + (chosen ? " (" + set + ")" : "");
+        String plain = e.getValue() + " " + name;
+        if (usual == null || set == null || !set.matches("[A-Za-z0-9]{2,6}") || samePrinting(usual, set, number)) return plain;
+        // 0.3.3 (checklist B-180): the number only where it is needed, and only when the importer finds that printing by it
+        if (number != null && number.matches("\\S+") && !samePrinting(DeckImport.find(name, set, false), set, number)
+                && samePrinting(DeckImport.find(name, set, number, false), set, number)) return plain + " (" + set + ") " + number;
+        return set.equals(usual.getEdition()) ? plain : plain + " (" + set + ")";
+    }
+
+    private static boolean samePrinting(PaperCard pc, String set, String number) {
+        return pc != null && set.equals(pc.getEdition()) && java.util.Objects.equals(number, pc.getCollectorNumber());
     }
 
     private static JsonObject brief(JsonObject b) {

@@ -283,7 +283,7 @@ final class FormatTests {
                 }
                 for (JsonElement e : d.getAsJsonArray("options")) {
                     JsonObject o = e.getAsJsonObject();
-                    if (rollsThisTurn < 2 && str(o, "label").contains("Planar Dice") && (!o.has("affordable") || o.get("affordable").getAsBoolean())) {
+                    if (rollsThisTurn < 2 && o.get("id").getAsInt() == BoardsQaTests.planarDie(d) && (!o.has("affordable") || o.get("affordable").getAsBoolean())) {
                         if (rollsThisTurn == 1 && v.get("dieCost").getAsInt() == 1) paidSecondRoll = true;
                         rollsThisTurn++;
                         rolls++;

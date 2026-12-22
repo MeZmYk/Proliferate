@@ -77,6 +77,7 @@ public class WebSocketClientChannel implements Channel {
     /** Drop the connection without saying goodbye (like a crash or Wi-Fi loss). Used by the reconnect test. */
     public void abort() {
         socket.abort();
+        incoming.add(CLOSED);   // the listener hears nothing of an abort: whoever waits in receive() would wait for ever
     }
 
     public void close() {

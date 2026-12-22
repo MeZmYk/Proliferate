@@ -1,0 +1,109 @@
+# Cards in Forge's list that this engine can't use, as "path|name|why" (from a card update of Dec 10 2026, Forge 12a73f11).
+# A package names them in res/cardsync.json (Launcher.packedRecord), so the first card notice doesn't count them. An install still tries
+# them. Only valid for the engine below; after a new engine: delete the lines, or take them from "failed" in cardsync.json after an update.
+# engine 50b6a8fa93451e515a292cabe90690a4a1dbe299
+cardsfolder/a/adagia_windswept_bastion.txt|Adagia, Windswept Bastion|uses Station$, which this engine does not know
+cardsfolder/a/akoum.txt|Akoum|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/a/atmospheric_greenhouse.txt|Atmospheric Greenhouse|uses Station$, which this engine does not know
+cardsfolder/b/bant.txt|Bant|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/b/bloodhill_bastion.txt|Bloodhill Bastion|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/b/borg_cube.txt|Borg Cube|uses Station$, which this engine does not know
+cardsfolder/b/borg_scout_sphere.txt|Borg Scout Sphere|uses Station$, which this engine does not know
+cardsfolder/b/bumi_unleashed.txt|Bumi, Unleashed|uses ExtraPhaseDelayedTriggerExecute$, which this engine does not know
+cardsfolder/c/candela_aegis_of_adagia.txt|Candela, Aegis of Adagia|uses Station$, which this engine does not know
+cardsfolder/c/class_4_tactical_cube.txt|Class-4 Tactical Cube|uses Station$, which this engine does not know
+cardsfolder/c/class_f_shuttlecraft.txt|Class-F Shuttlecraft|uses Station$, which this engine does not know
+cardsfolder/d/d_7_battle_cruiser.txt|D-7 Battle Cruiser|uses Station$, which this engine does not know
+cardsfolder/d/dawnsire_sunstar_dreadnought.txt|Dawnsire, Sunstar Dreadnought|uses Station$, which this engine does not know
+cardsfolder/d/debris_field_crusher.txt|Debris Field Crusher|uses Station$, which this engine does not know
+cardsfolder/d/deep_space_9.txt|Deep Space 9|uses Station$, which this engine does not know
+cardsfolder/e/edge_of_malacol.txt|Edge of Malacol|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/e/enterprise_nx_01.txt|Enterprise NX-01|uses Station$, which this engine does not know
+cardsfolder/e/entropic_battlecruiser.txt|Entropic Battlecruiser|uses Station$, which this engine does not know
+cardsfolder/e/esper.txt|Esper|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/e/evendo_waking_haven.txt|Evendo, Waking Haven|uses Station$, which this engine does not know
+cardsfolder/e/exploration_broodship.txt|Exploration Broodship|uses Station$, which this engine does not know
+cardsfolder/e/extinguisher_battleship.txt|Extinguisher Battleship|uses Station$, which this engine does not know
+cardsfolder/f/feeding_grounds.txt|Feeding Grounds|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/f/fell_gravship.txt|Fell Gravship|uses Station$, which this engine does not know
+cardsfolder/g/galvanizing_sawship.txt|Galvanizing Sawship|uses Station$, which this engine does not know
+cardsfolder/g/grand_ossuary.txt|Grand Ossuary|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/g/grixis.txt|Grixis|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/h/h_m_s_bounty_unlikely_timeship.txt|H.M.S. Bounty, Unlikely Timeship|uses Station$, which this engine does not know
+cardsfolder/h/hearthhull_the_worldseed.txt|Hearthhull, the Worldseed|uses Station$, which this engine does not know
+cardsfolder/i/i_k_s_neghvar_imperial_flagship.txt|I.K.S. Negh'Var, Imperial Flagship|uses Station$, which this engine does not know
+cardsfolder/i/immersturm.txt|Immersturm|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/i/infinite_guideline_station.txt|Infinite Guideline Station|uses Station$, which this engine does not know
+cardsfolder/i/inspirit_flagship_vessel.txt|Inspirit, Flagship Vessel|uses Station$, which this engine does not know
+cardsfolder/i/isle_of_vesuva.txt|Isle of Vesuva|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/i/izzet_steam_maze.txt|Izzet Steam Maze|uses HasAvailableInstantSorcery$, which this engine does not know
+cardsfolder/k/kavaron_memorial_world.txt|Kavaron, Memorial World|uses Station$, which this engine does not know
+cardsfolder/k/kessig.txt|Kessig|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/k/ktinga_class_battle_cruiser.txt|K't'inga-Class Battle Cruiser|uses Station$, which this engine does not know
+cardsfolder/k/kvort_class_raider.txt|K'Vort-Class Raider|uses Station$, which this engine does not know
+cardsfolder/l/larval_scoutlander.txt|Larval Scoutlander|uses Station$, which this engine does not know
+cardsfolder/l/last_night_together.txt|Last Night Together|uses ExtraPhaseDelayedTriggerExecute$, which this engine does not know
+cardsfolder/l/llanowar.txt|Llanowar|uses HasValidCardInZone$, StrictMaxRolls$, which this engine does not know
+cardsfolder/l/lumen_class_frigate.txt|Lumen-Class Frigate|uses Station$, which this engine does not know
+cardsfolder/m/minamo.txt|Minamo|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/m/monoist_gravliner.txt|Monoist Gravliner|uses Station$, which this engine does not know
+cardsfolder/m/moraug_fury_of_akoum.txt|Moraug, Fury of Akoum|uses ExtraPhaseDelayedTriggerExecute$, which this engine does not know
+cardsfolder/n/naya.txt|Naya|uses HasAttackableCreature$, HasValidCardInZone$, which this engine does not know
+cardsfolder/n/nephalia.txt|Nephalia|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/n/nyx.txt|Nyx|uses DevotionExceedsRollCost$, which this engine does not know
+cardsfolder/o/oberth_class_starship.txt|Oberth-Class Starship|uses Station$, which this engine does not know
+cardsfolder/o/onakke_catacomb.txt|Onakke Catacomb|uses HasAttackableCreature$, which this engine does not know
+cardsfolder/o/orochi_colony.txt|Orochi Colony|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/o/orzhova.txt|Orzhova|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/p/pinnacle_kill_ship.txt|Pinnacle Kill-Ship|uses Station$, which this engine does not know
+cardsfolder/q/queens_diamond.txt|Queen's Diamond|uses Station$, which this engine does not know
+cardsfolder/r/ravens_run.txt|Raven's Run|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/r/rescue_skiff.txt|Rescue Skiff|uses Station$, which this engine does not know
+cardsfolder/r/romulan_bird_of_prey.txt|Romulan Bird-of-Prey|uses Station$, which this engine does not know
+cardsfolder/s/s_s_botany_bay.txt|S.S. Botany Bay|uses Station$, which this engine does not know
+cardsfolder/s/sarcophagus_ship_of_the_dead.txt|Sarcophagus, Ship of the Dead|uses Station$, which this engine does not know
+cardsfolder/s/shuttlecraft_galileo.txt|Shuttlecraft Galileo|uses Station$, which this engine does not know
+cardsfolder/s/sledge_class_seedship.txt|Sledge-Class Seedship|uses Station$, which this engine does not know
+cardsfolder/s/specimen_freighter.txt|Specimen Freighter|uses Station$, which this engine does not know
+cardsfolder/s/squadron_carrier.txt|Squadron Carrier|uses Station$, which this engine does not know
+cardsfolder/s/starship_enterprise.txt|Starship Enterprise|uses Station$, which this engine does not know
+cardsfolder/s/stronghold_furnace.txt|Stronghold Furnace|uses HasValidOpponentTarget$, which this engine does not know
+cardsfolder/s/susur_secundi_void_altar.txt|Susur Secundi, Void Altar|uses Station$, which this engine does not know
+cardsfolder/s/susurian_dirgecraft.txt|Susurian Dirgecraft|uses Station$, which this engine does not know
+cardsfolder/s/suurok_class_science_vessel.txt|Suurok-Class Science Vessel|uses Station$, which this engine does not know
+cardsfolder/s/synthesizer_labship.txt|Synthesizer Labship|uses Station$, which this engine does not know
+cardsfolder/t/takenuma.txt|Takenuma|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/ten_wizards_mountain.txt|Ten Wizards Mountain|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/the_eternity_elevator.txt|The Eternity Elevator|uses Station$, which this engine does not know
+cardsfolder/t/the_great_forest.txt|The Great Forest|uses HasAttackableCreature$, HasValidCardInZone$, which this engine does not know
+cardsfolder/t/the_lux_foundation_library.txt|The Lux Foundation Library|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/the_maelstrom.txt|The Maelstrom|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/the_seriema.txt|The Seriema|uses Station$, which this engine does not know
+cardsfolder/t/the_wilds.txt|The Wilds|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/the_zephyr_maze.txt|The Zephyr Maze|uses HasAttackableCreature$, HasValidCardInZone$, which this engine does not know
+cardsfolder/t/towashi.txt|Towashi|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/t/transwarp_hub.txt|Transwarp Hub|uses Station$, which this engine does not know
+cardsfolder/t/type_03_borg_vessel.txt|Type-03 Borg Vessel|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_cerritos_following_up.txt|U.S.S. Cerritos, Following Up|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_defiant_mirror_migrant.txt|U.S.S. Defiant, Mirror Migrant|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_defiant_tough_little_ship.txt|U.S.S. Defiant, Tough Little Ship|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_discovery_at_black_alert.txt|U.S.S. Discovery, at Black Alert|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_enterprise_a_free_spirit.txt|U.S.S. Enterprise-A, Free Spirit|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_enterprise_c_time_tossed.txt|U.S.S. Enterprise-C, Time-Tossed|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_enterprise_d_galaxy_class.txt|U.S.S. Enterprise-D, Galaxy-Class|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_enterprise_e_sovereign.txt|U.S.S. Enterprise-E, Sovereign|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_excelsior_cutting_edge.txt|U.S.S. Excelsior, Cutting Edge|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_farragut_bold_explorer.txt|U.S.S. Farragut, Bold Explorer|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_prometheus_prototype.txt|U.S.S. Prometheus, Prototype|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_reliant_from_hells_heart.txt|U.S.S. Reliant, From Hell's Heart|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_stargazer_here_and_there.txt|U.S.S. Stargazer, Here and There|uses Station$, which this engine does not know
+cardsfolder/u/u_s_s_voyager_lone_wanderer.txt|U.S.S. Voyager, Lone Wanderer|uses Station$, which this engine does not know
+cardsfolder/u/undercity_reaches.txt|Undercity Reaches|uses StopIfUnlimitedHandSize$, which this engine does not know
+cardsfolder/u/uthros_research_craft.txt|Uthros Research Craft|uses Station$, which this engine does not know
+cardsfolder/u/uthros_scanship.txt|Uthros Scanship|uses Station$, which this engine does not know
+cardsfolder/u/uthros_titanic_godcore.txt|Uthros, Titanic Godcore|uses Station$, which this engine does not know
+cardsfolder/v/velis_vel.txt|Velis Vel|uses HasValidCardInZone$, which this engine does not know
+cardsfolder/w/warmaker_gunship.txt|Warmaker Gunship|uses Station$, which this engine does not know
+cardsfolder/w/wedgelight_rammer.txt|Wedgelight Rammer|uses Station$, which this engine does not know
+cardsfolder/w/world_at_war.txt|World at War|uses ExtraPhaseDelayedTriggerExecute$, which this engine does not know
+cardsfolder/w/wurmwall_sweeper.txt|Wurmwall Sweeper|uses Station$, which this engine does not know

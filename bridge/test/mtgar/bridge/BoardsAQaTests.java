@@ -250,7 +250,7 @@ final class BoardsAQaTests {
             protected JsonObject decide(JsonObject d) {
                 if ("priority".equals(str(d, "kind"))) {
                     int n = 0;
-                    for (JsonElement e : d.getAsJsonArray("options")) if (str(e.getAsJsonObject(), "label").contains("Planar Dice")) n++;
+                    for (JsonElement e : d.getAsJsonArray("options")) if (e.getAsJsonObject().has("card") && "Planar Dice".equals(str(e.getAsJsonObject().getAsJsonObject("card"), "name"))) n++;
                     most[0] = Math.max(most[0], n);
                     if (n > 0) seen[0]++;
                 }

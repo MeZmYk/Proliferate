@@ -502,7 +502,7 @@ public class UpdateTests {
             ProcessBuilder pb = new ProcessBuilder();
             pb.command(ArgsEnv.wrap(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
                     "mtgar.bridge.ArgsEnv", odd), pb.environment()));
-            Process p = pb.redirectErrorStream(true).start();
+            Process p = LiveTests.atMost(300, pb.redirectErrorStream(true).start());
             String got = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             check(got.replace("\r", "").startsWith(odd + "\n"), "arrives as it was: " + got.substring(0, Math.min(200, got.length())));
         }
@@ -522,7 +522,7 @@ public class UpdateTests {
             check(AppUpdate.updaterStarted(live, root, 30_000), "a running updater is recognised");
             check(Updater.working(root) && read(root.resolve("app/bridge.jar")).equals("jar 0.2.0"), "and waits for this process before it touches anything");
         } finally {
-            live.destroyForcibly().waitFor();
+            LiveTests.atMost(60, live.destroyForcibly()).waitFor();
         }
     }
 

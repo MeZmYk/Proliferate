@@ -100,7 +100,7 @@ async function ensureLabDeck() {
     if (mine.length) {
       const r = await api.deckFile(mine[0]);
       if (!active || !r || r.error || !r.text) return;
-      saveDraft({ name: r.name || deckTitle(mine[0]), file: mine[0], text: r.text, format: 'commander', commanders: [] });
+      saveDraft({ name: r.name || deckTitle(mine[0]), file: mine[0], base: r.text, text: r.text, format: 'commander', commanders: [] });
       labNote = '';
     } else {
       const pre = data.precons || [];

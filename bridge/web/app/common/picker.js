@@ -42,6 +42,7 @@ export function makePicker(root, items, opts = {}) {
     if (!b) return;
     selected = b.dataset.v;
     list.querySelectorAll('.list-item').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    paintField();   // 0.3.3: the narrow layout's row too: it kept the old name when the window was made narrow later
     opts.onPick && opts.onPick(selected, all.find(i => i.value === selected));
   });
   draw();

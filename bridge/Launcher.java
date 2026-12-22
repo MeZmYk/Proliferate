@@ -35,6 +35,7 @@ import javax.tools.ToolProvider;
  *   java bridge/Launcher.java test-deck --deck elves.txt --games 20 [--opponents 3 --opp1 random:UG ...]
  *                                            the deck tester without the page (results in results/)
  *   java bridge/Launcher.java check-my-decks  check the deck lists in my-decks/ (unknown cards, legality)
+ *   java bridge/Launcher.java card-list       only the list of our own card files (setup writes it too), for the card updates
  *   java bridge/Launcher.java update-cards [--check-only | --rollback | --status]
  *                                            card scripts new/changed in Forge's GitHub (Card-Forge/forge master):
  *                                            download, check against this engine, install (backup + undo)
@@ -60,7 +61,9 @@ public class Launcher {
             case "check" -> check();
             case "setup" -> setup();
             case "patches-fingerprint" -> { System.out.println(patchesFingerprint(root)); yield 0; }   // 0.3.3: tools/package-app.ps1
-            case "packed-check" -> packedCheck(root.resolve("engine/patches/forge-gui/res"), forge.resolve("forge-run/res"));   // 0.3.3: both packaging scripts
+            case "packed-check" -> packedCheck(cardPatches(), forge.resolve("forge-run/res"));   // 0.3.3: both packaging scripts
+            case "pack-cards" -> packCards() == null ? 1 : 0;   // 0.3.3: only the packing (setup and the first start do it too)
+            case "card-list" -> writeCardList() ? 0 : 1;   // 0.3.3: only the list of our own card files (setup and packing write it too)
             case "build" -> buildBridge() ? 0 : 1;
             case "test" -> test(rest);
             case "live" -> live(rest);
@@ -164,7 +167,9 @@ public class Launcher {
         // Forge is rebuilt and the cards are packed again.
         int[] patched = applyEnginePatches();
         if (patched == null) return 1;
-        if (patched[1] > 0) Files.deleteIfExists(forge.resolve("forge-run/PACKED_FROM.txt"));   // a card script changed: pack again
+        if (patched[1] > 0 || !wrongRecords(cardPatches(), forge.resolve("forge-run/res")).isEmpty()) {
+            Files.deleteIfExists(forge.resolve("forge-run/PACKED_FROM.txt"));   // a card script changed, or cardsync.json is about other cards: pack again
+        }
         // 3. Build Forge (first time takes several minutes: Maven downloads Forge's libraries)
         // 0.3.3 (hunt: the packages would ship a Forge jar from before the engine patches): the jar's fingerprint of the patch
         // sources (written at each build, checked by tools/package-app.ps1) must match today's; otherwise build again
@@ -188,6 +193,7 @@ public class Launcher {
         if (!buildBridge()) return 1;
         // 4. Pack the card files into two zips so every start opens a handful of files instead of ~35,000
         if (packCards() == null) return 1;
+        if (!writeCardList()) System.out.println("The packed cards don't match engine/patches (java bridge/Launcher.java packed-check lists them).");
         System.out.println("\nSETUP DONE. Next: java bridge/Launcher.java test");
         return 0;
     }
@@ -220,6 +226,64 @@ public class Launcher {
      */
     static int packedCheck(Path patches, Path packed) throws IOException {
         if (!Files.isDirectory(patches)) return 0;
+        int files;
+        try (Stream<Path> s = Files.walk(patches)) { files = (int) s.filter(Files::isRegularFile).count(); }
+        List<String> old = oldCards(patches, packed);
+        for (String o : old) System.out.println("   not today's: " + o);
+        System.out.println(old.isEmpty() ? "The packed card files hold all " + files + " patched files."
+                : old.size() + " of " + files + " patched card files are old in " + packed + ". Run: java bridge/Launcher.java setup (it packs them again).");
+        Path list = packed.resolve(CARD_LIST);
+        boolean listed = Files.isRegularFile(list) && Files.readString(list).equals(cardList(patches));
+        System.out.println(listed ? "The list of our own card files is there (res/" + CARD_LIST + ")."
+                : "res/" + CARD_LIST + (Files.exists(list) ? " is not today's" : " is missing") + ": card updates would replace the cards Proliferate repaired. Run: java bridge/Launcher.java setup.");
+        List<String> unknown = noEarlierVersion(patches);
+        if (!unknown.isEmpty()) System.out.println("No earlier version of these is in " + root.relativize(cardsBefore()) + ": " + String.join(", ", unknown)
+                + ". A player's older copy would pass for one changed by hand and stay. Add \"path sha\" (git's hash of the shipped text), or \"# new: path\" if no other text was ever shipped.");
+        boolean record = Files.isRegularFile(packed.resolve(CARD_RECORD));
+        if (!record) System.out.println("res/" + CARD_RECORD + " is missing: unzipped over an older version, that one's would stay and hold back Forge's updates. Run: java bridge/Launcher.java setup.");
+        List<String> records = wrongRecords(patches, packed);
+        if (!records.isEmpty()) System.out.println("res/cardsync.json names " + records.size() + " files a card update installed that are not in these cards (" + records.get(0)
+                + " ...): players would not get Forge's updates of them. Run: java bridge/Launcher.java setup.");
+        return old.isEmpty() && listed && unknown.isEmpty() && record && records.isEmpty() ? 0 : 1;
+    }
+
+    /**
+     * 0.3.3: files cardsync.json says a card update installed, but packed holds another version or none: CardSync takes such a card for
+     * one changed by hand and keeps it. Ours don't matter (CardSync goes by the list). Same bytes, as CardSync compares them.
+     */
+    static List<String> wrongRecords(Path patches, Path packed) throws IOException {
+        List<String> wrong = new ArrayList<>();
+        Path record = packed.resolve(CARD_RECORD);
+        if (!Files.isRegularFile(record)) return wrong;
+        java.util.Map<String, java.util.zip.ZipFile> zips = new java.util.HashMap<>();
+        try {
+            for (String top : List.of("cardsfolder", "tokenscripts")) {
+                Path z = packed.resolve(top + "/cardsfolder.zip");
+                if (Files.isRegularFile(z)) zips.put(top, new java.util.zip.ZipFile(z.toFile()));
+            }
+            // "path": {"sha": "...", "upstream": ...}: only what an update installed (the "kept" ones have no upstream)
+            var m = java.util.regex.Pattern.compile("\"((?:cardsfolder|tokenscripts|editions)/[^\"]+)\"\\s*:\\s*\\{\\s*\"sha\"\\s*:\\s*\"([0-9a-f]{40})\"\\s*,\\s*\"upstream\"")
+                    .matcher(Files.readString(record));
+            while (m.find()) {
+                String rel = m.group(1), top = rel.substring(0, rel.indexOf('/'));
+                if (Files.isRegularFile(patches.resolve(rel))) continue;
+                byte[] have = null;
+                if (top.equals("editions")) have = Files.isRegularFile(packed.resolve(rel)) ? Files.readAllBytes(packed.resolve(rel)) : null;
+                else {
+                    java.util.zip.ZipFile zip = zips.get(top);
+                    ZipEntry e = zip == null ? null : zip.getEntry(rel.substring(top.length() + 1));
+                    if (e != null) try (InputStream in = zip.getInputStream(e)) { have = in.readAllBytes(); }
+                }
+                if (have == null || !blobSha(have).equals(m.group(2))) wrong.add(rel);
+            }
+        } finally {
+            for (java.util.zip.ZipFile z : zips.values()) z.close();
+        }
+        return wrong;
+    }
+
+    /** The files of engine/patches/forge-gui/res that packed (forge-run/res) does not hold as they are today. */
+    static List<String> oldCards(Path patches, Path packed) throws IOException {
         List<Path> files;
         try (Stream<Path> s = Files.walk(patches)) { files = s.filter(Files::isRegularFile).sorted().toList(); }
         List<String> old = new ArrayList<>();
@@ -240,10 +304,142 @@ public class Launcher {
         } finally {
             for (java.util.zip.ZipFile z : zips.values()) if (z != null) z.close();
         }
-        for (String o : old) System.out.println("   not today's: " + o);
-        System.out.println(old.isEmpty() ? "The packed card files hold all " + files.size() + " patched files."
-                : old.size() + " of " + files.size() + " patched card files are old in " + packed + ". Run: java bridge/Launcher.java setup (it packs them again).");
-        return old.isEmpty() ? 0 : 1;
+        return old;
+    }
+
+    // 0.3.3: the list of our own card, token and edition files, for the card updates (CardSync / OurCards in the bridge)
+    static final String CARD_LIST = "proliferate-cards.json";
+    /** What card updates installed here. A package has one that says "nothing" (packedRecord): unzipped over an older version it replaces that one's. */
+    static final String CARD_RECORD = "cardsync.json";
+    static final String FRESH = "{\"packed\": true";
+
+    /**
+     * The record of freshly packed cards: no card update installed anything. It names the cards Forge's list has that this engine can't
+     * use (tools/release/cards-newer-engine.txt, "path|name|why" lines), as the last update's failures are named: the first notice
+     * leaves them out, and Settings knows why. Only for the engine that list was made with ("# engine <commit>").
+     */
+    static String packedRecord() throws IOException {
+        Path f = root.resolve("tools/release/cards-newer-engine.txt");
+        List<String> lines = Files.isRegularFile(f) ? Files.readAllLines(f) : List.of(), failed = new ArrayList<>();
+        if (lines.contains("# engine " + FORGE_COMMIT)) for (String line : lines) {
+            String[] p = line.split("\\|", 3);
+            if (line.startsWith("#") || p.length < 3) continue;
+            failed.add("{\"name\": " + json(p[1]) + ", \"file\": " + json(p[0]) + ", \"error\": " + json(p[2]) + ", \"newerEngine\": true, \"isNew\": false}");
+        }
+        return FRESH + ", \"files\": {}, \"lastUpdate\": {\"failed\": [" + String.join(",\n", failed) + "]}}\n";
+    }
+
+    static Path cardPatches() { return root.resolve("engine/patches/forge-gui/res"); }
+    /** "path sha" lines: earlier versions of those files that were shipped (Forge's original, or an older repair). */
+    static Path cardsBefore() { return root.resolve("tools/release/card-files-before.txt"); }
+
+    /** The files card updates handle: cards and tokens in any folder, editions only directly in editions/ (as CardSync). */
+    static boolean cardFile(String rel) {
+        return rel.endsWith(".txt") && (rel.startsWith("cardsfolder/") || rel.startsWith("tokenscripts/") || rel.startsWith("editions/") && rel.indexOf('/', 9) < 0);
+    }
+
+    /** cardsBefore() read: path -> hashes. */
+    static java.util.TreeMap<String, java.util.TreeSet<String>> earlierHashes() throws IOException {
+        java.util.TreeMap<String, java.util.TreeSet<String>> before = new java.util.TreeMap<>();
+        if (Files.isRegularFile(cardsBefore())) for (String line : Files.readAllLines(cardsBefore())) {
+            int at = line.lastIndexOf(' ');
+            if (!line.startsWith("#") && at > 0) before.computeIfAbsent(line.substring(0, at), k -> new java.util.TreeSet<>()).add(line.substring(at + 1).trim());
+        }
+        return before;
+    }
+
+    /** The files of ours without an earlier hash in cardsBefore() and without a "# new: path" line there. */
+    static List<String> noEarlierVersion(Path patches) throws IOException {
+        java.util.TreeMap<String, java.util.TreeSet<String>> before = earlierHashes();
+        List<String> notes = Files.isRegularFile(cardsBefore()) ? Files.readAllLines(cardsBefore()).stream().map(String::strip).toList() : List.of();
+        List<String> none = new ArrayList<>();
+        for (var e : ownCardFiles(patches).entrySet()) {
+            String sha = blobSha(Files.readString(e.getValue()).replace("\r\n", "\n"));
+            if (before.getOrDefault(e.getKey(), new java.util.TreeSet<>()).stream().allMatch(sha::equals) && !notes.contains("# new: " + e.getKey())) none.add(e.getKey());
+        }
+        return none;
+    }
+
+    static java.util.TreeMap<String, Path> ownCardFiles(Path patches) throws IOException {
+        java.util.TreeMap<String, Path> files = new java.util.TreeMap<>();
+        if (Files.isDirectory(patches)) try (Stream<Path> s = Files.walk(patches)) {
+            for (Path f : (Iterable<Path>) s.filter(Files::isRegularFile)::iterator) {
+                String rel = patches.relativize(f).toString().replace('\\', '/');
+                if (cardFile(rel)) files.put(rel, f);
+            }
+        }
+        return files;
+    }
+
+    /** The list's text, always the same for the same files: path, git's blob hash, earlier hashes and the text (LF line ends). */
+    static String cardList(Path patches) throws IOException {
+        java.util.TreeMap<String, java.util.TreeSet<String>> before = earlierHashes();
+        StringBuilder sb = new StringBuilder("{\"version\": 1, \"files\": {");
+        String comma = "\n";
+        for (var e : ownCardFiles(patches).entrySet()) {
+            String text = Files.readString(e.getValue()).replace("\r\n", "\n"), sha = blobSha(text);   // readString: fails on a file that isn't UTF-8
+            java.util.TreeSet<String> old = before.getOrDefault(e.getKey(), new java.util.TreeSet<>());
+            old.remove(sha);
+            sb.append(comma).append(json(e.getKey())).append(": {\"sha\": \"").append(sha).append("\", \"before\": [")
+                    .append(String.join(", ", old.stream().map(Launcher::json).toList())).append("], \"text\": ").append(json(text)).append('}');
+            comma = ",\n";
+        }
+        return sb.append("\n}}\n").toString();
+    }
+
+    /** Writes the list beside the packed cards, if those are today's; else no list (packed-check then stops a package). And the record, if there is none. */
+    static boolean writeCardList() throws IOException {
+        Path packed = forge.resolve("forge-run/res"), list = packed.resolve(CARD_LIST);
+        if (!Files.isDirectory(cardPatches()) || !Files.isDirectory(packed)) return false;
+        Path record = packed.resolve(CARD_RECORD);
+        String have = Files.exists(record) ? Files.readString(record) : "{}", fresh = packedRecord();
+        if (!have.equals(fresh) && (have.isBlank() || have.strip().equals("{}") || have.startsWith(FRESH))) Files.writeString(record, fresh);   // never over an update's
+        if (!oldCards(cardPatches(), packed).isEmpty()) {
+            Files.deleteIfExists(list);
+            return false;
+        }
+        String text = cardList(cardPatches());
+        if (!Files.isRegularFile(list) || !Files.readString(list).equals(text)) {
+            Path tmp = Files.writeString(list.resolveSibling(CARD_LIST + "." + ProcessHandle.current().pid() + ".tmp"), text);   // builds share this folder: never half a list
+            try { Files.move(tmp, list, StandardCopyOption.REPLACE_EXISTING); } finally { Files.deleteIfExists(tmp); }   // no stray half in a package
+        }
+        return true;
+    }
+
+    /** Git's hash of a text file. */
+    static String blobSha(String text) throws IOException { return blobSha(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+
+    static String blobSha(byte[] b) throws IOException {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            md.update(("blob " + b.length + "\0").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            return java.util.HexFormat.of().formatHex(md.digest(b));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    static String json(String s) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') sb.append('\\').append(c);
+            else if (c == '\n') sb.append("\\n");
+            else if (c < ' ') sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.append('"').toString();
+    }
+
+    /** setup is about to replace a card file: its version goes into cardsBefore() (a tracked file: commit it), once. */
+    static void rememberBefore(String rel, Path old, Path now) throws IOException {
+        if (!rel.startsWith("forge-gui/res/") || !cardFile(rel.substring(14)) || !Files.isRegularFile(old)
+                || sameText(Files.readAllBytes(old), Files.readAllBytes(now))) return;
+        String line = rel.substring(14) + " " + blobSha(new String(Files.readAllBytes(old), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"));
+        String have = Files.isRegularFile(cardsBefore()) ? Files.readString(cardsBefore()) : "";
+        if (have.lines().anyMatch(line::equals)) return;
+        Files.createDirectories(cardsBefore().getParent());
+        Files.writeString(cardsBefore(), have + (have.isEmpty() || have.endsWith("\n") ? "" : "\n") + line + "\n");
+        System.out.println("   " + root.relativize(cardsBefore()) + ": added " + line + " (commit it)");
     }
 
     private static boolean sameText(byte[] a, byte[] b) {   // a checkout may turn LF into CRLF
@@ -277,6 +473,7 @@ public class Launcher {
                 if (rel.getNameCount() == 1 && rel.toString().equalsIgnoreCase("README.md")) continue;
                 Path to = forge.resolve(rel.toString());
                 if (Files.isRegularFile(to) && java.util.Arrays.equals(Files.readAllBytes(to), Files.readAllBytes(p))) continue;
+                rememberBefore(rel.toString().replace('\\', '/'), to, p);   // 0.3.3
                 Files.createDirectories(to.getParent());
                 Files.copy(p, to, StandardCopyOption.REPLACE_EXISTING);
                 changed[rel.toString().endsWith(".java") ? 0 : 1]++;
@@ -565,11 +762,22 @@ public class Launcher {
         Path run = forge.resolve("forge-run");
         Path marker = run.resolve("PACKED_FROM.txt");
         String commit = capture(List.of("git", "rev-parse", "HEAD"), forge);
-        if (Files.exists(marker) && Files.readString(marker).startsWith(commit + "\n")) return run;   // already done
+        if (Files.exists(marker) && Files.readString(marker).startsWith(commit + "\n")) {   // already done
+            try {
+                writeCardList();   // 0.3.3: every time: it also follows card-files-before.txt, which GitHub's cache of this folder knows nothing of
+            } catch (IOException e) {   // another build has it open: packed-check says so if it matters
+                System.out.println("Could not write res/" + CARD_LIST + " (" + e.getMessage() + ").");
+            }
+            return run;
+        }
         System.out.println("\n== One time: packing Forge's card files into zips for a fast start (a minute or two) ...");
         long start = System.currentTimeMillis();
         Path gui = forge.resolve("forge-gui"), res = gui.resolve("res");
         Files.deleteIfExists(marker);
+        // 0.3.3: packed afresh, no card update is in these zips (0.3.2 shipped such a record: updates were held back). It says so
+        // instead of missing: unzipped over 0.3.2 it replaces that one's.
+        Files.createDirectories(run.resolve("res"));
+        Files.writeString(run.resolve("res").resolve(CARD_RECORD), packedRecord());
         // a) everything in res/ except the card and token scripts (and Forge's separate Adventure game, unused here)
         int copied = 0;
         try (Stream<Path> files = Files.walk(res)) {
@@ -589,6 +797,7 @@ public class Launcher {
         int cards = zipTxtFiles(res.resolve("cardsfolder"), run.resolve("res/cardsfolder/cardsfolder.zip"));
         int tokens = zipTxtFiles(res.resolve("tokenscripts"), run.resolve("res/tokenscripts/cardsfolder.zip"));
         Files.writeString(marker, commit + "\n" + cards + " card scripts, " + tokens + " token scripts\n");
+        writeCardList();   // 0.3.3
         System.out.printf("   packed %d card + %d token scripts, copied %d other files in %d s%n",
                 cards, tokens, copied, (System.currentTimeMillis() - start) / 1000);
         return run;

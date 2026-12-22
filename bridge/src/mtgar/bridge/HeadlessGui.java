@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Function;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import forge.card.mana.ManaAtom;
@@ -192,6 +193,9 @@ public final class HeadlessGui implements InvocationHandler {
                 if (cv.getOwner() != null) { owner = cv.getOwner().getName(); mine = cv.getOwner() == me(); }
             }
             text = LogWords.revealNotice(text, names, owner, mine);
+            boolean down = true;
+            for (CardView cv : views) if (!cv.isFaceDown()) down = false;
+            text = LogWords.faceDownNotice(text, down);   // 0.3.3 (CO-10)
         } catch (RuntimeException e) {
             // only words
         }
@@ -213,15 +217,6 @@ public final class HeadlessGui implements InvocationHandler {
     private PlayerView me() { return controller.getPlayer().getView(); }
     private Game game() { return controller.getGame(); }
 
-    /** 0.3.3 (E-1): questions opened after the game's end. A few are normal; more is an effect that would ask for ever. */
-    private static final int ASKED_AFTER_END = 500;
-    private int askedAfterEnd = 0;
-
-    /** Ends the game's thread: the game is over and its last effect keeps asking. LiveGame takes it as the game's normal end. */
-    static final class GameOverStop extends RuntimeException {
-        GameOverStop() { super("the game is over", null, false, false); }
-    }
-
     // ------------------------------------------------------------------ the one entry point
 
     @Override
@@ -242,9 +237,11 @@ public final class HeadlessGui implements InvocationHandler {
                 return GuiDefaults.call(proxy, m, a);
             case "message":
             case "showErrorDialog":
-                if (a.length == 2) { decider.note("message", Decider.cleanText(String.valueOf(a[0]), null)); return null; }
+                if (a.length == 2 && controller.quietNote) return null;   // 0.3.3 (row CA-26)
+                if (a.length == 2) { decider.note("message", Decider.cleanText(LogWords.message(String.valueOf(a[0])), null)); return null; }   // 0.3.3 (D52, D66-D68, NC-3)
                 return GuiDefaults.call(proxy, m, a);
             case "awaitInput":
+                decider.checkGone();   // 0.3.3 (E-1)
                 awaitInput((CountDownLatch) a[0]);
                 return null;
             case "showRevealedCards": {   // QA R2-4: remember what is being revealed, for the prompt that follows
@@ -287,7 +284,9 @@ public final class HeadlessGui implements InvocationHandler {
             case "getChoices": {   // (message, min, max, choices, selected, display)
                 List choices = withoutHeaders((List) a[3]);   // R14 sweep (G-6): Forge's group headers are not choices
                 if (choices.isEmpty()) return new ArrayList<>();
-                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, (Function) a[5]), (Integer) a[1], (Integer) a[2], false);
+                // 0.3.3 (row A44): Forge's -1 / -1 means "any number, none is fine" (a list that is only shown): no answer fitted it
+                int[] range = CastQuestions.range((Integer) a[1], (Integer) a[2], choices.size());
+                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, (Function) a[5]), range[0], range[1], false);
                 return pick(choices, ids);
             }
             case "one": {          // (message, choices, display)
@@ -307,7 +306,7 @@ public final class HeadlessGui implements InvocationHandler {
                 if (controller.castBack.here() || controller.castBack.modes()) {   // R18 undo: a spell's modes: the way back, or why not
                     Decider.Options mo = options(choices, (Function) a[2]);
                     int back = controller.castBack.here() ? mo.add("Cancel", controller.castBack.option(null)) : -1;
-                    int id = decider.askOne("choose", str(a[0]), mo, back >= 0 ? null : backWhy(null, false));
+                    int id = decider.askOne("choose", modeQuestion(str(a[0]), choices, mo), mo, back >= 0 ? null : backWhy(null, false));   // 0.3.3 (rows CA-6b, A43)
                     if (id == back) { controller.castBack.request(); return choices.get(0); }
                     return choices.get(id);
                 }
@@ -316,11 +315,13 @@ public final class HeadlessGui implements InvocationHandler {
             case "oneOrNone": {    // (message, choices)
                 if (controller.castBack.pending()) return null;   // R18 undo
                 List choices = withoutHeaders((List) a[1]);   // R14 sweep (G-6)
+                if (!controller.retargetOld.isEmpty() && !choices.isEmpty() && choices.stream().allMatch(c -> c instanceof Integer)) return newShare(str(a[0]), choices);   // 0.3.3 (row CA-14)
                 Decider.Options o = options(choices, null);
+                String question = controller.modesOf() != null ? modeQuestion(str(a[0]), choices, o) : str(a[0]);   // 0.3.3 (rows CA-6b, A43): the second mode on
                 // QA R2-8: targets on the stack (Counterspell): "Cancel" as a cancel button, not a "None" row
                 boolean stackItems = choices.stream().anyMatch(c -> c instanceof StackItemView);
                 int none = stackItems ? o.add("Cancel", button("cancel")) : o.add("None");
-                int id = decider.askOne("choose", str(a[0]), o);
+                int id = decider.askOne("choose", question, o);
                 return id == none ? null : choices.get(id);
             }
             case "many": {         // (title, topCaption, min, max, source, dest, card): "choose some of these"
@@ -395,6 +396,26 @@ public final class HeadlessGui implements InvocationHandler {
                 // QA3 N4: X of a spell being cast may be cancelled (Forge then takes the cast back): a "Cancel" button
                 // option, always the last one; null is Forge's "cancelled" answer (see BridgeController.announceRequirements)
                 boolean cancellable = controller.announceCancellable;
+                List<Integer> only = controller.targetableX.stream().filter(i -> i >= min && i <= max).toList();
+                if (!only.isEmpty()) {   // 0.3.3 (fb-0079, The Mycosynth Gardens): X decides the target: only the values that have one
+                    Decider.Options o = new Decider.Options();
+                    for (int i : only) o.add(String.valueOf(i), unaffordable(i, affordable));
+                    int cancel = cancellable ? o.add("Cancel", controller.castBack.option(button("cancel"))) : -1;
+                    JsonObject q = Decider.question("number", str(a[0]) + " (only values with something to target)", o, 1, 1);
+                    JsonObject hint = backWhy(manaHint(affordable), cancellable);
+                    if (hint != null) for (var e : hint.entrySet()) q.add(e.getKey(), e.getValue());
+                    int size = o.size();
+                    JsonObject r = decider.askRaw(q, reply -> {   // {"number": n} still fits, as for every other X
+                        if (!reply.has("number")) return Decider.validate(reply, size, 1, 1);
+                        int n;
+                        try { n = Decider.strictInt(reply.get("number")); } catch (IllegalArgumentException e) { n = -1; }
+                        return only.contains(n) ? null : "Nothing to target with that X. Choose one of " + only;
+                    });
+                    if (r == null) return only.get(0);
+                    if (r.has("number")) return Integer.valueOf(Decider.strictInt(r.get("number")));
+                    int id = Decider.chosen(r).get(0);
+                    return id == cancel ? null : only.get(id);
+                }
                 if (max - min <= 40) {     // short range: one option per number
                     Decider.Options o = new Decider.Options();
                     for (int i = min; i <= max; i++) o.add(String.valueOf(i), unaffordable(i, affordable));
@@ -602,7 +623,8 @@ public final class HeadlessGui implements InvocationHandler {
         int n = Math.min(items.size(), o.json.size());
         int[] cardId = new int[n];
         String[] eff = new String[n], oracle = new String[n];
-        boolean all = n >= 2;
+        int[] aboutId = new int[n];
+        boolean all = n >= 2, triggersOnly = true;
         for (int i = 0; i < n; i++) {
             cardId[i] = Integer.MAX_VALUE; eff[i] = ""; oracle[i] = "";
             try {
@@ -626,6 +648,16 @@ public final class HeadlessGui implements InvocationHandler {
                 if (c != null && t.startsWith(c.getName() + ": ")) t = t.substring(c.getName().length() + 2).trim();
                 if (!t.isEmpty()) opt.addProperty("effect", t);
                 opt.addProperty("itemKind", kindOf);
+                triggersOnly &= "trigger".equals(kindOf);
+                // 0.3.3 (H-11: Luminous Broodmoth with two creatures: nothing said which trigger brings back which)
+                if ("trigger".equals(kindOf)) for (SpellAbility sa : controller.ordering()) {
+                    if (sa.getView() != x) continue;
+                    com.google.gson.JsonArray about = OrderAbout.of(game(), sa, me());
+                    if (about.isEmpty()) break;
+                    opt.add("about", about);
+                    aboutId[i] = about.get(0).getAsJsonObject().get("id").getAsInt();
+                    break;
+                }
                 eff[i] = t;
                 if (c != null) { cardId[i] = c.getId(); oracle[i] = String.valueOf(c.getOracleText()); }
             } catch (RuntimeException e) {
@@ -634,12 +666,30 @@ public final class HeadlessGui implements InvocationHandler {
         }
         if (!all) return null;
         JsonObject j = new JsonObject();
-        j.add("autoOrder", autoOrder(n, cardId, eff, oracle));
+        j.add("autoOrder", autoOrder(n, cardId, eff, oracle, decider.orderLessIsBetter, decider.orderHarmfulCounters, aboutId, triggersOnly));   // 0.3.3 (A33, J-23)
         // 0.3.3 (hunt batch 2 #23: at 1 life the table put Phyrexian Arena ahead of Fountain of Renewal without asking):
         // "lifeOrder":"lethal" when the triggers' life changes could kill a player in the wrong order
         List<SpellAbility> triggers = controller.ordering();
-        String life = triggers.size() == n ? OrderLife.of(triggers, controller.getPlayer()) : null;
-        if (life != null) j.addProperty("lifeOrder", life);
+        java.util.Set<Player> danger = Set.of();
+        boolean broke = false;
+        try {
+            if (triggers.size() == n) danger = OrderLife.inDanger(triggers, controller.getPlayer());
+        } catch (RuntimeException e) {   // the question itself must come; and what can't be checked isn't harmless: the player chooses
+            OrderLife.failed = e;
+            danger = Set.of(controller.getPlayer());
+            broke = true;
+        }
+        if (!danger.isEmpty()) j.addProperty("lifeOrder", "lethal");
+        if (danger.contains(controller.getPlayer())) j.addProperty("lifeOrderYou", true);   // 0.3.3 (J-23): the table says so
+        // 0.3.3 (J-33: two deadly triggers with the same text that hit different players were ordered without asking): every option
+        // of a deadly order says who loses what; what isn't sure says so, and is never "no life change"
+        if (!danger.isEmpty()) for (int i = 0; i < n; i++) {
+            OrderLife.Life life = OrderLife.NOT_KNOWN;
+            if (!broke) for (SpellAbility sa : triggers) if (sa.getView() == items.get(i)) { life = OrderLife.mark(sa, controller.getPlayer()); break; }
+            JsonObject opt = o.json.get(i).getAsJsonObject();
+            opt.addProperty("life", life.words());
+            if (!life.sure()) opt.addProperty("lifeNotSure", true);
+        }
         return j;
     }
 
@@ -649,10 +699,27 @@ public final class HeadlessGui implements InvocationHandler {
      *  - a damage increase (Fiendish Duo, Furnace of Rath) before a full prevention that deals the prevented damage back
      *    (Deflecting Palm): more is dealt back;
      *  - otherwise a full prevention first: the smaller hit;
+     *  - 0.3.3: "that many plus one" before "twice that many" for counters, tokens and life you gain (more), after it for
+     *    damage and life you lose (less), and the other way round when less / more is better (lessIsBetter);
+     *  - 0.3.3: of triggers, the one that makes creature tokens before the one that helps each creature;
+     *  - 0.3.3 (J-23): of triggers, the one that gains you life before those that draw or cost life;
      *  - otherwise, and within each group, by source card id (creation order), then by text.
      * Option ids, first = applies / resolves first.
      */
     static com.google.gson.JsonArray autoOrder(int n, int[] cardId, String[] eff, String[] oracle) {
+        return autoOrder(n, cardId, eff, oracle, false, false);
+    }
+
+    static com.google.gson.JsonArray autoOrder(int n, int[] cardId, String[] eff, String[] oracle, boolean lessIsBetter, boolean harmfulCounters) {
+        return autoOrder(n, cardId, eff, oracle, lessIsBetter, harmfulCounters, new int[n]);
+    }
+
+    /** aboutId (H-11): the first card each trigger moves (0 = none), so that Auto is the same every time for look-alikes too. */
+    static com.google.gson.JsonArray autoOrder(int n, int[] cardId, String[] eff, String[] oracle, boolean lessIsBetter, boolean harmfulCounters, int[] aboutId) {
+        return autoOrder(n, cardId, eff, oracle, lessIsBetter, harmfulCounters, aboutId, false);
+    }
+
+    static com.google.gson.JsonArray autoOrder(int n, int[] cardId, String[] eff, String[] oracle, boolean lessIsBetter, boolean harmfulCounters, int[] aboutId, boolean triggers) {
         boolean[] prev = new boolean[n], up = new boolean[n], back = new boolean[n];
         boolean anyPrevBack = false, anyPrev = false, anyUp = false;
         for (int i = 0; i < n; i++) {
@@ -664,28 +731,44 @@ public final class HeadlessGui implements InvocationHandler {
             back[i] = oracle[i] != null && oracle[i].toLowerCase().contains("deals that much damage");
             anyPrev |= prev[i]; anyUp |= up[i]; anyPrevBack |= prev[i] && back[i];
         }
-        // 0.3.3 (triggers audit: Doubling Season before Hardened Scales put 3 counters instead of 4): counters added first
-        // ("that many plus one"), then multiplied ("twice that many")
-        boolean[] cAdd = new boolean[n];
-        boolean anyCAdd = false, anyCMul = false;
-        for (int i = 0; i < n; i++) {
-            String t = eff[i] == null ? "" : eff[i].toLowerCase();
-            boolean counters = t.contains("counter");
-            cAdd[i] = counters && (t.contains("plus one") || t.contains("plus 1") || t.contains("one more") || t.contains("an additional"));
-            anyCAdd |= cAdd[i];
-            anyCMul |= counters && (t.contains("twice") || t.contains("double") || t.contains("three times"));
-        }
         final boolean upFirst = anyPrevBack && anyUp;
         final boolean prevFirst = !upFirst && anyPrev;
-        final boolean addFirst = !upFirst && !prevFirst && anyCAdd && anyCMul;
+        // 0.3.3 (triggers audit: Doubling Season before Hardened Scales put 3 counters instead of 4; checklist A33, D82: the
+        // same for tokens and life, and the reverse for damage to you: 3 damage is 7 doubled first, 8 with the plus first)
+        final int[] late = new int[n];   // 1 = after the others of its kind
+        for (String kind : new String[] { "counter", "token", "gain", "loss", "damage" }) {
+            boolean less = kind.equals("counter") && harmfulCounters != lessIsBetter || !kind.equals("counter") && lessIsBetter;
+            int[] g = new int[n];
+            boolean plus = false, times = false;
+            for (int i = 0; i < n; i++) { g[i] = ChoiceWords.growth(eff[i], kind); plus |= g[i] == 1; times |= g[i] == 2; }
+            if (!plus || !times) continue;
+            boolean bad = kind.equals("damage") || kind.equals("loss");
+            boolean plusFirst = bad ? less || upFirst && kind.equals("damage") : !less;
+            for (int i = 0; i < n; i++) late[i] = g[i] == (plusFirst ? 1 : 2) ? 0 : 1;
+            break;
+        }
+        // 0.3.3 (checklist A35, D83: Hero of Bladehold's battle cry before her two Soldier tokens): the tokens first
+        // (what shrinks every creature, Massacre Girl, goes before them)
+        boolean anyTokens = false, anyTeam = false, anyShrink = false;
+        for (int i = 0; i < n; i++) { anyTokens |= ChoiceWords.makesTokens(eff[i]); anyTeam |= ChoiceWords.wholeTeam(eff[i]); anyShrink |= ChoiceWords.shrinksTeam(eff[i]); }
+        if (anyTokens && (anyTeam || anyShrink)) for (int i = 0; i < n; i++) late[i] = ChoiceWords.shrinksTeam(eff[i]) ? 0 : ChoiceWords.wholeTeam(eff[i]) ? 2 : 1;
+        // 0.3.3 (J-23: Phyrexian Arena before Fountain of Renewal at 1 life; a draw can cost life too, Sheoldred): your life gain
+        // first (one that also helps each creature keeps its place after new tokens)
+        final int[] life = new int[n];
+        boolean costs = false;
+        for (int i = 0; i < n; i++) { life[i] = ChoiceWords.wholeTeam(eff[i]) ? 2 : ChoiceWords.lifeRank(eff[i]); costs |= ChoiceWords.drawsOrCostsLife(eff[i]); }
+        final boolean gainFirst = triggers && costs && !lessIsBetter;
         List<Integer> ids = new ArrayList<>();
         for (int i = 0; i < n; i++) ids.add(i);
         ids.sort((a, b) -> {
-            int ga = upFirst ? (up[a] ? 0 : 1) : prevFirst ? (prev[a] ? 0 : 1) : addFirst ? (cAdd[a] ? 0 : 1) : 0;
-            int gb = upFirst ? (up[b] ? 0 : 1) : prevFirst ? (prev[b] ? 0 : 1) : addFirst ? (cAdd[b] ? 0 : 1) : 0;
+            int ga = upFirst ? (up[a] ? 0 : 1) : prevFirst ? (prev[a] ? 0 : 1) : 0;
+            int gb = upFirst ? (up[b] ? 0 : 1) : prevFirst ? (prev[b] ? 0 : 1) : 0;
             if (ga != gb) return Integer.compare(ga, gb);
+            if (gainFirst && life[a] != life[b]) return Integer.compare(life[a], life[b]);
+            if (late[a] != late[b]) return Integer.compare(late[a], late[b]);
             if (cardId[a] != cardId[b]) return Integer.compare(cardId[a], cardId[b]);
             int c = String.valueOf(eff[a]).compareTo(String.valueOf(eff[b]));
+            if (c == 0) c = Integer.compare(aboutId[a], aboutId[b]);
             return c != 0 ? c : Integer.compare(a, b);
         });
         com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
@@ -766,6 +849,7 @@ public final class HeadlessGui implements InvocationHandler {
         String rule = divide && overrideOrder ? "any way you like"
                 : !overrideOrder ? "in order: each one needs lethal damage before the next gets any"
                 : defenderGetsDamage ? "the defender only gets damage after every blocker has lethal"
+                : controller.isBlocking(attacker) ? "any way you like among the attackers"   // 0.3.3 (D24: a creature blocking three attackers read "among the blockers")
                 : "any way you like among the blockers";
         String prompt = labelOf(attacker, null) + " deals " + damage + " combat damage: split it (" + rule + ")";
         Decider.Amounts answer = decider.askAmounts("assignDamage", prompt, o, damage, buttons, amounts -> {
@@ -785,7 +869,9 @@ public final class HeadlessGui implements InvocationHandler {
             return null;
         });
         if (answer != null && answer.button() == skip && skip >= 0) return null;   // Forge asks again later
-        int[] amounts = answer == null || answer.button() == auto ? autoDamage(lethal, damage) : answer.amounts();
+        int[] amounts = answer == null || answer.button() == auto ? null : answer.amounts();
+        if (amounts == null && overrideOrder && !divide) amounts = ChoiceWords.splitToKill(lethal, cantDie(attacker, blockers), worth(blockers), blockers.size(), damage);   // 0.3.3 (D17)
+        if (amounts == null) amounts = autoDamage(lethal, damage);
         Map<CardView, Integer> result = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) result.put(targets.get(i), amounts[i]);
         return result;
@@ -793,6 +879,35 @@ public final class HeadlessGui implements InvocationHandler {
 
     private String name(CardView c, GameEntityView defender) {
         return c == null ? String.valueOf(defender) : labelOf(c, null);
+    }
+
+    /**
+     * 0.3.3 (D17): which of these damage can't destroy (indestructible, or not a creature any more). Infect and wither deal -1/-1
+     * counters, which kill an indestructible creature too (with deathtouch one damage counts as lethal, and that isn't enough).
+     */
+    private boolean[] cantDie(CardView attacker, List<CardView> cards) {
+        boolean[] b = new boolean[cards.size()];
+        Card by = game().findById(attacker.getId());
+        if (by != null && (by.hasKeyword(forge.game.keyword.Keyword.INFECT) || by.isWitherDamage()) && !by.hasKeyword(forge.game.keyword.Keyword.DEATHTOUCH)) return b;
+        for (int i = 0; i < b.length; i++) {
+            Card c = game().findById(cards.get(i).getId());
+            b[i] = c != null && c.isCreature() && c.hasKeyword(forge.game.keyword.Keyword.INDESTRUCTIBLE);
+        }
+        return b;
+    }
+
+    /** 0.3.3 (D17): what each blocker is worth, by the AI's own measure of a creature. */
+    private int[] worth(List<CardView> cards) {
+        int[] w = new int[cards.size()];
+        for (int i = 0; i < w.length; i++) {
+            Card c = game().findById(cards.get(i).getId());
+            try {
+                w[i] = c == null ? 1 : Math.max(1, forge.ai.ComputerUtilCard.evaluateCreature(c) - 80);   // 80 = what any creature gets
+            } catch (RuntimeException e) {
+                w[i] = Math.max(1, 15 * c.getNetPower() + 10 * c.getNetToughness());
+            }
+        }
+        return w;
     }
 
     /** Forge's "Auto" button: lethal damage to each in order, anything left over to the last one. */
@@ -813,7 +928,12 @@ public final class HeadlessGui implements InvocationHandler {
             if (defender instanceof PlayerView p) {
                 return infect ? game().getView().getPoisonCountersToLose() - p.getCounters(CounterEnumType.POISON) : p.getLife();
             }
-            if (defender instanceof CardView pw) return Integer.parseInt(pw.getCurrentState().getLoyalty());
+            if (defender instanceof CardView pw) {
+                // 0.3.3 (A126: trample over a blocker into a battle showed "lethal 0"): a battle has defense counters, no loyalty
+                Card battle = game().findById(pw.getId());
+                if (battle != null && battle.isBattle()) return Math.max(0, battle.getCurrentDefense());
+                return Integer.parseInt(pw.getCurrentState().getLoyalty());
+            }
             return 0;
         }
         if (card.getCurrentState().isPlaneswalker()) return Integer.parseInt(card.getCurrentState().getLoyalty());
@@ -909,12 +1029,16 @@ public final class HeadlessGui implements InvocationHandler {
             if (label == null || label.contains("(+{")) return label;
             Card host = null;
             SpellAbility sa = currentSa();
-            if (sa != null && sa.getHostCard() != null && sa.getHostCard().hasKeyword(forge.game.keyword.Keyword.SPREE)) host = sa.getHostCard();
+            if (sa != null && CastQuestions.hasPricedModes(sa.getHostCard())) host = sa.getHostCard();   // 0.3.3 (row CA-6): Tiered cards too
             if (host == null) {   // the label starts with the spell's name ("Caught in the Crossfire: ...")
                 for (Card c : game().getCardsIn(List.of(ZoneType.Stack, ZoneType.Hand)))
-                    if (c.hasKeyword(forge.game.keyword.Keyword.SPREE) && label.startsWith(c.getName() + ":")) { host = c; break; }
+                    if (CastQuestions.hasPricedModes(c) && label.startsWith(c.getName() + ":")) { host = c; break; }
             }
             if (host == null) return label;
+            // 0.3.3 (row CA-6): the mode whose whole text is the longest in the label (Restoration Magic's three tiers start with the same words)
+            forge.game.spellability.AbilitySub best = null;
+            String bestText = "";
+            int fit = 0;
             for (SpellAbility root : host.getSpells()) {
                 java.util.List<forge.game.spellability.AbilitySub> modes = root.getAdditionalAbilityList("Choices");
                 if (modes == null) continue;
@@ -922,11 +1046,13 @@ public final class HeadlessGui implements InvocationHandler {
                     if (!m.hasParam("ModeCost")) continue;
                     String desc = m.getParamOrDefault("SpellDescription", String.valueOf(m.getDescription())).replace("CARDNAME", host.getName()).trim();
                     String key = desc.length() > 40 ? desc.substring(0, 40) : desc;
-                    if (!key.isEmpty() && label.contains(key)) {
-                        forge.card.mana.ManaCost mc = new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(m.getParam("ModeCost")));
-                        return label + " (+" + mc.getSimpleString() + ")";
-                    }
+                    int f = key.isEmpty() || !label.contains(key) ? 0 : label.contains(desc) ? 1000 + desc.length() : key.length();
+                    if (f > fit) { fit = f; best = m; bestText = desc; }
                 }
+            }
+            if (best != null) {
+                forge.card.mana.ManaCost mc = new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(best.getParam("ModeCost")));
+                return CastQuestions.modeLabel(label, bestText, best.getParam("PrecostDesc"), mc.getSimpleString());   // + the tier's name
             }
         } catch (RuntimeException e) {
             // only a label
@@ -941,6 +1067,11 @@ public final class HeadlessGui implements InvocationHandler {
             return name + " (#" + cv.getId() + ")";
         }
         if (o instanceof PlayerView pv) return pv.getName();
+        // 0.3.3 (row CA-11b): "Promise Gift - Gift something" says what the opponent gets
+        if (o instanceof forge.game.spellability.OptionalCostValue v && v.getType() == forge.game.spellability.OptionalCost.PromiseGift) {
+            String gift = CastQuestions.giftLabel(controller.optionalFor);
+            if (gift != null) return gift;
+        }
         if (o instanceof SpellAbilityView sv && sv.getHostCard() != null) {   // e.g. a trigger: "Soul Warden: Whenever ..."
             return knownHost(o, labelOf(sv.getHostCard(), null) + ": " + sv);
         }
@@ -1006,6 +1137,20 @@ public final class HeadlessGui implements InvocationHandler {
                     if (pc.isZero() || pc.isNoCost()) { free = true; offer.addProperty("free", true); } else offer.addProperty("cost", pc.getSimpleString());
                 }
             } else if (!free && !c.isLand() && cost != null && !cost.isNoCost()) offer.addProperty("cost", cost.getSimpleString());
+            // 0.3.3 (row B93: Shadowgrange Archfiend's madness costs {2}{B} and 8 life; the printed cost showed): the whole cost in words
+            if (play != null && !offer.has("cost") && !free && !"SuspendCost".equals(play) && !play.contains("ConvertedManaCost")) {
+                String text = CastQuestions.costText(play);
+                if (text != null) {
+                    offer.addProperty("costText", text);
+                    java.util.regex.Matcher pips = java.util.regex.Pattern.compile("^(?:\\{[^}]+\\})+").matcher(text);
+                    if (pips.find()) offer.addProperty("cost", pips.group());
+                }
+            }
+            // 0.3.3 (row CA-2b: "Cast" for a Counterspell with nothing to counter): say so; choosing it is still allowed
+            if ("cast".equals(verb) && CastQuestions.noTargetFor(c, controller.getPlayer())) {
+                offer.addProperty("noTarget", true);
+                offer.addProperty("noTargetText", "No legal target right now");
+            }
             SpellAbility root = sa == null ? null : sa.getRootAbility();
             String desc = root == null ? "" : str(root.getDescription());
             java.util.regex.Matcher not = IF_NOT.matcher(desc);
@@ -1040,6 +1185,9 @@ public final class HeadlessGui implements InvocationHandler {
             Card src = sv.getSourceCard() == null ? null : game().findById(sv.getSourceCard().getId());
             if (src != null) j.add("card", ViewJson.card(src, me()));
             if (sv.getActivatingPlayer() != null) j.addProperty("controller", sv.getActivatingPlayer().getName());
+        } else if (o instanceof forge.game.card.CardFaceView fv && controller.dungeonFace(fv.getName()) != null) {
+            // 0.3.3 (D55: three dungeon names and not a word about their rooms): each dungeon's card and text
+            j = ChoiceWords.dungeon(controller.dungeonFace(fv.getName()), controller.dungeonIndex(fv.getName()));
         } else if (o instanceof PlayerView pv) {
             j.addProperty("player", pv.getName());
         } else if (o instanceof GameEntityView gv) {
@@ -1101,6 +1249,7 @@ public final class HeadlessGui implements InvocationHandler {
 
             // Mothman report: a filter's own cost opened by ChainPay's Auto is paid from its plan, not asked
             if (input instanceof InputPayMana cpi && ChainPay.runFrame(cpi, () -> controller.getInputQueue().getInput() == cpi, HeadlessGui::flushUiThread)) continue;
+            if (input instanceof InputSelectEntitiesFromList<?> tl && ChainPay.tapChoice(tl, controller.getPlayer(), HeadlessGui::flushUiThread)) continue;   // 0.3.3 (A-98): Auto taps for Urza
             if (input instanceof InputSelectEntitiesFromList<?> list) {   // discard, sacrifice, choose cards...
                 selectMany(list);
                 if (decider.hasConceded()) break;
@@ -1154,6 +1303,10 @@ public final class HeadlessGui implements InvocationHandler {
                     if (!extra.has("card")) extra.add("card", ViewJson.card(seen, me()));
                 }
             }
+            if (input instanceof InputSelectTargets) {   // 0.3.3 (K-3): what is chosen so far, for a table that was reloaded in between
+                if (extra == null) extra = new JsonObject();
+                extra.add("targeted", targetsSoFar(input));   // also when empty: "nothing chosen" is not "an older server"
+            }
             // R14 engine (Reconstruct History report): with no target chosen yet, Forge's OK button means "choose NO target
             // for this part" ("up to one target ..."). Mark it, so a client never offers it as "confirm my selection".
             if (input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility tsa
@@ -1164,6 +1317,16 @@ public final class HeadlessGui implements InvocationHandler {
                         opt.addProperty("skip", true);
                         opt.addProperty("hint", "Choose no target for this part");
                     }
+                }
+            }
+            // 0.3.3 (row E-6): an opponent's Flagbearer: only it (or another one) may be chosen, and the question says so
+            String mustTarget = null;
+            if (input instanceof InputSelectTargets && controller.retargetFrom == null && field(input, "sa") instanceof SpellAbility fsa) {
+                List<Card> flag = MustTarget.forced(fsa, fsa.getActivatingPlayer());
+                if (flag != null && MustTarget.onlyThese(flag, options.json, clicks)) {
+                    mustTarget = MustTarget.text(flag);
+                    if (extra == null) extra = new JsonObject();
+                    extra.addProperty("mustTarget", mustTarget);
                 }
             }
             if (input instanceof InputPayMana) {
@@ -1177,25 +1340,53 @@ public final class HeadlessGui implements InvocationHandler {
                 // mana back to the pool) and the same payment came back. Once something was paid here, re-check the rest
                 // exactly (ChainPay): when it surely can't be paid, or Forge's Auto already did nothing here, no Auto.
                 if (auto && input instanceof InputPayMana hp && (autoDidNothing.contains(hp)
-                        || (untap.paidSince(hp) && ChainPay.forPromptUnchecked(hp).verdict() == ChainPay.Verdict.NO))) {
+                        || (untap.paidSince(hp) && !AutoPlans.converts(hp) && ChainPay.forPromptUnchecked(hp).verdict() == ChainPay.Verdict.NO))) {
                     auto = false;
                     dropButton(options, clicks, "ok");
                 }
+                // 0.3.3 (R-1): ChainPay can't tell with a sacrifice outlet or a land that could kill you on the table, so Forge's own
+                // planner is asked again for the rest: when it finds no way, its Auto would pay a part of it (a creature sacrificed) and stop
+                if (auto && input instanceof InputPayMana hp && untap.paidSince(hp)) {
+                    boolean pays = AutoPay.stillPays(hp);
+                    if (field(hp, "saPaidFor") instanceof SpellAbility hsa) controller.restoreCostSacrifice(hsa);   // the planning cleared it (G-13)
+                    if (!pays) {
+                        auto = false;
+                        dropButton(options, clicks, "ok");
+                    }
+                }
                 if (extra == null) extra = new JsonObject();
                 extra.addProperty("canPay", auto);
+                boolean allBack = input instanceof InputPayMana ip && field(ip, "saPaidFor") instanceof SpellAbility psa && controller.cancelTakesAllBack(psa);   // 0.3.3 (E-8): Cancel goes back to before the cast
+                if (allBack) paidWith = ManaUntap.cancelInstead(paidWith);
                 ManaUntap.describe(paidWith, extra);   // R17 mana: what was tapped for this payment, and what can untap
-                cancelWarning(paidWith, options);      // soak B5: what Cancel can't give back
+                if (allBack) extra.addProperty("cancelTakesAllBack", true);
+                else {
+                    cancelWarning(paidWith, options);   // soak B5: what Cancel can't give back
+                    if (controller.castGoesBack()) wholeCastWarning(options);
+                }
+                List<AutoPlans.Use> autoUses = null;    // 0.3.3 (PC-5): the mana abilities Auto will use, when our own plan is used
+                SmartPay.Payment smartPayment = null;
                 if (auto) {   // Round 10: auto-pay preview ("plannedTaps"); SmartPay's plan when it is better (see SmartPay)
                     InputPayMana pay = (InputPayMana) input;
                     List<Card> forgePlan = AutoPay.forgePlan(pay);
                     // R26 mana: the seat's "Auto-pay plan" (smart / Forge's) and the hand cards pinned "keep mana open"
                     SmartPay.Payment payment = SmartPay.prepare(pay, decider.stops.holdUp(), decider.stops.smartPay());
                     List<SmartPay.Pick> smart = payment == null ? null : payment.plan;
+                    smartPayment = payment;
                     boolean firstIsAuto = options.size() > 0 && options.json.get(0).getAsJsonObject().has("button")
                             && "ok".equals(options.json.get(0).getAsJsonObject().get("button").getAsString());
                     List<Card> used = forgePlan;
-                    if (firstIsAuto && (SmartPay.better(smart, forgePlan) || SmartPay.savesHold(payment, forgePlan))) {
+                    // 0.3.3 (PC-10d: Auto tapped a second Forest beside one with Wild Growth): a smaller plan, unless a card is kept castable
+                    ChainPay.Result fewer = firstIsAuto && decider.stops.smartPay() && !SmartPay.savesHold(payment, forgePlan) ? AutoPlans.fewer(pay, forgePlan) : null;
+                    if (fewer != null) {
+                        used = ChainPay.cards(AutoPlans.used(fewer));
+                        autoUses = AutoPlans.abilities(fewer);
+                        AutoPay.describe(used, me(), extra, pay);
+                        clicks.set(0, () -> ChainPay.execute(pay, fewer, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
+                    } else if (firstIsAuto && (SmartPay.better(smart, forgePlan) || SmartPay.savesHold(payment, forgePlan))) {
                         used = SmartPay.cards(smart);
+                        autoUses = new ArrayList<>();
+                        for (SmartPay.Pick p : smart) autoUses.add(new AutoPlans.Use(p.ability(), p.card(), 0));
                         AutoPay.describe(used, me(), extra, pay);
                         extra.addProperty("smartPay", true);
                         clicks.set(0, () -> SmartPay.execute(pay, smart, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
@@ -1212,11 +1403,37 @@ public final class HeadlessGui implements InvocationHandler {
                     if (cr.verdict() == ChainPay.Verdict.YES) {
                         extra.addProperty("canPay", true);
                         extra.addProperty("chainPay", true);
-                        AutoPay.describe(ChainPay.cards(cr.order()), me(), extra, cp);
-                        extra.addProperty("autoPayText", ChainPay.autoPayText(cr.order()));
+                        List<ChainPay.Opt> order = AutoPlans.used(cr);   // 0.3.3: only what the plan uses, not every free land
+                        autoUses = AutoPlans.abilities(cr);
+                        AutoPay.describe(ChainPay.cards(order), me(), extra, cp);
+                        extra.addProperty("autoPayText", ChainPay.autoPayText(order));
                         options.add("Auto", button("ok"));
                         clicks.add(() -> ChainPay.execute(cp, () -> controller.getInputQueue().getInput() == cp, HeadlessGui::flushUiThread));
                         auto = true;
+                    }
+                }
+                // 0.3.3 (PC-15: Colossal Dreadmaw, two Forests, Ashnod's Altar: Auto sacrificed both Grizzly Bears without asking
+                // which): Auto never sacrifices, exiles or discards another card for mana (AutoPay.takes). A plan without that, or no Auto: you click
+                // the Altar yourself, and choose what goes: the reason says so
+                String wont = null, lethal = null;
+                if (auto && input instanceof InputPayMana op && AutoPlans.hasOutlet(op)) {
+                    List<SpellAbility> which = new ArrayList<>();
+                    boolean gives = AutoPlans.sacrifices(op, autoUses, extra.has("autoSacrifices"), which);
+                    if (field(op, "saPaidFor") instanceof SpellAbility osa) controller.restoreCostSacrifice(osa);   // the planning cleared it (G-13)
+                    if (gives) {
+                        ChainPay.Result other = AutoPlans.withoutOutlets(op);
+                        List<AutoPlans.Use> instead = other == null ? null : autoWith(op, other, options, clicks, extra, smartPayment);
+                        if (instead != null) autoUses = instead;
+                        else {
+                            // 0.3.3 (R-1: at 1 life, with City of Brass needed too, it said "To pay, click Ashnod's Altar"): that it kills you comes
+                            // first. (R-2) which is empty: the plan couldn't be read, and nothing is said about how to pay
+                            lethal = lethalAuto(extra, op, autoLife(op, extra), autoUses);
+                            auto = false;
+                            dropButton(options, clicks, "ok");
+                            forgetAuto(extra);
+                            extra.addProperty("canPay", false);
+                            if (lethal == null && !which.isEmpty()) wont = AutoPlans.wont(op, which, options.json);
+                        }
                     }
                 }
                 // 0.3.3 (payment audit #5: City of Brass at 1 life, Ancient Tomb at 2 life): Auto never pays with sources whose
@@ -1225,21 +1442,42 @@ public final class HeadlessGui implements InvocationHandler {
                 // the life Auto pays for the cost itself is said ("autoLife", in the chip's text), counted in the lethal check
                 // with pain-land damage, and such a payment is never pressed for the player ("autoPaysLife")
                 int autoLife = auto && input instanceof InputPayMana ip ? autoLife(ip, extra) : 0;
-                String lethal = auto && input instanceof InputPayMana lp ? lethalAuto(extra, lp, autoLife) : null;
-                if (lethal != null) {
+                if (auto && input instanceof InputPayMana lp) lethal = lethalAuto(extra, lp, autoLife, autoUses);
+                if (auto && lethal != null) {
+                    List<AutoPlans.Use> instead = autoInstead((InputPayMana) input, options, clicks, extra, smartPayment);   // 0.3.3 (PC-5)
+                    if (instead != null) { lethal = null; autoUses = instead; }
+                }
+                if (auto && lethal != null) {
                     auto = false;
                     dropButton(options, clicks, "ok");
                     extra.addProperty("canPay", false);
                     extra.remove("plannedTaps");
                 }
+                if (auto) autoUses = lessRisk((InputPayMana) input, options, clicks, extra, smartPayment, autoUses);
+                if (auto) sayHurt((InputPayMana) input, extra, autoUses);
                 if (auto) watchAuto((InputPayMana) input, options, clicks);   // soak B4: an Auto that pays nothing isn't offered again
                 if (!auto) {
-                    boolean cancel = false;
+                    boolean cancel = false, source = false, life = false;
                     for (var e : options.json) {
                         JsonObject opt = e.getAsJsonObject();
+                        source |= opt.has("card") && !opt.has("useless") && !opt.has("untap");
+                        life |= opt.has("payLife");
                         if (opt.has("button") && "cancel".equals(opt.get("button").getAsString())) { opt.addProperty("recommended", true); cancel = true; }
                     }
+                    String lifeFirst = lethal != null || wont != null ? null : payLifeFirst((InputPayMana) input);   // 0.3.3 (PC-12, A90)
+                    String kept = lethal != null || wont != null || lifeFirst != null ? null : ChainPay.onlyWithKept((InputPayMana) input);   // 0.3.3 (merge audit, PC-16)
                     if (lethal != null) extra.addProperty("reason", lethal);
+                    else if (wont != null) extra.addProperty("reason", wont);
+                    else if (lifeFirst != null) extra.addProperty("reason", lifeFirst);
+                    else if (kept != null) extra.addProperty("reason", kept);
+                    // 0.3.3 (A3): "not enough" only when that is sure; the page keeps "Choose lands myself" for every other reason
+                    // 0.3.3 (reading: no card can pay, but "Pay 2 life" or floating mana could: "Not enough mana")
+                    else if (!source && restWithoutCards((InputPayMana) input, life) && ChainPay.cantTell((InputPayMana) input))
+                        extra.addProperty("reason", "Auto finds no way to pay this. Pay it by hand: " + (life ? "\"Pay 2 life\", or mana you have floating if there is any." : "use the mana you have floating."));
+                    else if (source && ChainPay.cantTell((InputPayMana) input)) {
+                        String dies = AutoPlans.onlyLethal((InputPayMana) input, options.json);   // 0.3.3 (R-1)
+                        extra.addProperty("reason", dies != null ? dies + (cancel ? " Cancel takes it back." : "") : "Auto finds no way to pay this. Tap your sources by hand if you see one.");
+                    }
                     else extra.addProperty("reason", "Not enough mana" + (cancel ? ": Forge finds no way to pay this with your untapped mana. Cancel takes it back." : "."));
                 }
             }
@@ -1249,19 +1487,22 @@ public final class HeadlessGui implements InvocationHandler {
             if (input instanceof InputPayMana) {
                 ask = unlessPrompt(input, options, extra, ask);   // R15 boards-c
                 // 0.3.3: Forge's hint says to click your life total; here it is an option
-                if (ask != null) ask = ask.replace("Click on your life total to pay life", "Choose \"Pay 2 life\" to pay life");
+                if (ask != null) ask = PayHelp.lifePaid(ask.replace("Click on your life total to pay life", "Choose \"Pay 2 life\" to pay life"));   // PC-13
+                // 0.3.3 (A90): lands tapped first pay the black symbols, and life can't pay the generic rest
+                if (ask != null && extra.has("autoLife") && extra.has("plannedTaps")) ask += "\nPay the life before you tap your lands.";
             }
             else if (input instanceof InputSelectTargets && controller.retargetFrom != null) {   // R15 boards-c: new targets
                 String now = controller.retargetFrom;
                 for (var e : options.json) {
                     JsonObject opt = e.getAsJsonObject();
                     if (opt.has("button") && "cancel".equals(opt.get("button").getAsString()))
-                        opt.addProperty("label", now.isEmpty() ? "Keep the current targets" : "Keep the current target: " + now);
+                        opt.addProperty("label", now.isEmpty() ? "Keep the current targets" : "Keep the current target" + (controller.retargetOld.size() > 1 ? "s" : "") + ": " + now);
                 }
+                keepRest((InputSelectTargets) input, options, clicks);   // 0.3.3 (row CA-15)
                 if (extra == null) extra = new JsonObject();
                 extra.addProperty("retarget", true);
                 if (!now.isEmpty()) extra.addProperty("currentTargets", now);
-                ask = "Choose new targets for " + controller.retargetSpell + (now.isEmpty() ? "" : " (now: " + now + ")")
+                ask = "Choose new targets for " + controller.retargetSpell + (now.isEmpty() ? "" : " (now: " + CastQuestions.withShares(controller.retargetOld) + ")")   // 0.3.3 (row CA-14): + shares
                         + ", or keep the current ones.\n" + ask;
             } else if (offer == null && input instanceof InputConfirm cz && !(input instanceof InputConfirmMulligan)) {   // R15 boards-c
                 JsonObject cm = new JsonObject();
@@ -1269,6 +1510,20 @@ public final class HeadlessGui implements InvocationHandler {
                 if (moved != ask) { ask = moved; extra = merge(extra, cm); }
             }
             ask = plainerPrompt(input, ask);   // 0.3.3 (staples audit #8)
+            if (input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility aim) {   // 0.3.3 (F-18, F-22)
+                Player by = aim.getActivatingPlayer();
+                if (by != null) ask = ChoiceWords.caster(ask, by.getName(), by == controller.getPlayer());
+                String which = ChoiceWords.sameMode(aim);
+                if (!which.isEmpty()) {
+                    String line = aim.getTargetRestrictions().getVTSelection();
+                    ask = line != null && !line.isEmpty() && ask.contains(line) ? ask.replace(line, line + which) : ask + which;
+                }
+            }
+            ask = CastQuestions.withoutReminder(input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility part ? part
+                    : input instanceof InputPayMana && field(input, "saPaidFor") instanceof SpellAbility paid ? paid : null, ask);   // 0.3.3 (row CA-25)
+            if (mustTarget != null) ask = ask + "\n" + mustTarget;   // 0.3.3 (row E-6)
+            if (kindOf(input).equals("convoke")) ask = helpersNeeded(input, ask);   // 0.3.3 (A106)
+            if (input instanceof InputConfirmMulligan) ask = teamFirst(input, ask);   // 0.3.3 (D216)
             if (refusedIn == input && refusal != null) {   // R15 sweep (G-9): why Forge refused the last click
                 if (extra == null) extra = new JsonObject();
                 extra.addProperty("lastError", refusal);
@@ -1312,7 +1567,6 @@ public final class HeadlessGui implements InvocationHandler {
         // that (setInput): it comes back here neither answered nor cancelled. So a released latch says nothing; an input that was
         // answered has left the queue.
         boolean over = game().isGameOver();
-        if (over && ++askedAfterEnd > ASKED_AFTER_END) throw new GameOverStop();   // an effect that asks until it is answered
         if (over || (done.getCount() > 0 && decider.hasConceded())) {
             try {
                 Input open = controller.getInputQueue().getInput();
@@ -1341,6 +1595,19 @@ public final class HeadlessGui implements InvocationHandler {
             if (!Boolean.TRUE.equals(field(input, "effect"))) return prompt;   // paying to cast / activate: not optional
             Player payer = controller.getPlayer();
             boolean other = !psa.getActivatingPlayer().equals(payer);
+            // 0.3.3 (rows CA-21, D61): helping to pay for another player's assist spell is no "unless": the help is your own choice,
+            // and like in every payment you may tap the lands yourself
+            BridgeController helper = field(input, "player") instanceof Player hp && hp.getController() instanceof BridgeController hb ? hb : controller;
+            if (helper.assisting == psa && psa.getHostCard() != null) {
+                for (var e : options.json) {
+                    JsonObject opt = e.getAsJsonObject();
+                    if (opt.has("button") && "cancel".equals(opt.get("button").getAsString())) opt.addProperty("label", "Don't pay");
+                }
+                extra.addProperty("optional", true);
+                extra.addProperty("assist", true);
+                java.util.regex.Matcher am = java.util.regex.Pattern.compile("Pay Mana Cost: ?(.+)").matcher(str(prompt));
+                return "Pay " + (am.find() ? am.group(1).trim() : "your part") + " to help " + psa.getActivatingPlayer().getName() + " cast " + psa.getHostCard().getName() + "?";
+            }
             for (var e : options.json) {
                 JsonObject opt = e.getAsJsonObject();
                 if (opt.has("button") && "cancel".equals(opt.get("button").getAsString())) opt.addProperty("label", "Don't pay");
@@ -1389,8 +1656,13 @@ public final class HeadlessGui implements InvocationHandler {
             String msg = str(field(ic, "message"));
             if (!msg.contains("may put it into the command zone")) return prompt;
             Card c = field(ic, "sa") instanceof SpellAbility sa ? sa.getHostCard() : null;
+            // 0.3.3 (CO-3b: a mutated commander died: raw rules text): the source is not the commander then; find it by its name
+            if (c == null || c.getZone() == null || !c.isCommander() && !c.isImmutable()) {
+                Card asked = CardMarks.commanderAsked(controller.getPlayer(), msg);
+                if (asked != null) c = asked;
+            }
             if (c != null && !c.isCommander()) {   // R33 rules: hand / library is a replacement asked by the "Commander Effect" card
-                String into = tuckPrompt(c, msg, extra);
+                String into = tuckPrompt(c, msg, extra, (SpellAbility) field(ic, "sa"));
                 return into != null ? into : prompt;
             }
             if (c == null || c.getZone() == null) return prompt;
@@ -1406,16 +1678,52 @@ public final class HeadlessGui implements InvocationHandler {
             // home as before, and whoever is asked is told who would get it
             String taker = z == ZoneType.Graveyard ? takenBy(c) : null;
             String back = z == ZoneType.Exile ? comesBack(c) : z == ZoneType.Graveyard && taker == null ? returnsFromGraveyard(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...; 0.3.3: persist, undying, escape
+            if (z == ZoneType.Exile && back == null && ownReturn(c) != null) back = ownReturn(c) + " by a triggered ability";   // Kaya's Ghostform
+            // both (Feign Death or undying against Grave Betrayal): which one comes first can't be told for sure, so it is always asked
+            boolean both = taker != null && ownReturn(c) != null;
             String ifNot = castable ? "It stays in exile" + how + ", and you may still cast it from there (no commander tax)."
+                    : both ? "It stays in your graveyard. An effect can bring it back to you, but " + taker + " can also return it under their control."
                     : taker != null ? "It stays in your graveyard, and " + taker + " can return it to the battlefield under their control."
                     : back != null ? "It stays in " + (z == ZoneType.Graveyard ? "your graveyard" : "exile") + " and " + back + " (no commander tax)."
                     : "It stays in " + where + ".";
             extra.addProperty("ifNot", ifNot);
-            if (castable || back != null) extra.addProperty("important", true);
+            if (castable || back != null || both) extra.addProperty("important", true);
             return "Put your commander " + c.getName() + " into the command zone? It is in " + where + how + " now. No: " + ifNot;
         } catch (RuntimeException e) {
             return prompt;   // only a clearer question
         }
+    }
+
+    /** The spell or ability that is moving the card right now (Forge's replacement knows it), or null. */
+    private static SpellAbility movedBy(SpellAbility replacing, Game g) {
+        try {
+            Object params = replacing == null ? null : replacing.getReplacingObject(forge.game.ability.AbilityKey.OriginalParams);
+            if (params instanceof Map<?, ?> m && m.get(forge.game.ability.AbilityKey.Cause) instanceof SpellAbility sa) return sa;
+            return g.getStack().isResolving() ? g.getStack().getResolvingAbility() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Does the rest of this ability bring back what it exiles? A few words ("comes right back to the battlefield"), or null. */
+    static String returnsBy(SpellAbility cause) {
+        try {
+            for (SpellAbility x = cause; x != null; x = x.getSubAbility()) {
+                if (exileToBattlefield(x)) return "comes right back to the battlefield";
+                if ("UntilHostLeavesPlay".equals(x.getParam("Duration"))) return "may come back if " + x.getHostCard().getName() + " leaves the battlefield";
+                if (x.getApi() != forge.game.ability.ApiType.DelayedTrigger) continue;
+                for (SpellAbility y = x.getAdditionalAbility("Execute"); y != null; y = y.getSubAbility())
+                    if (exileToBattlefield(y)) return "comes back to the battlefield " + ("End of Turn".equalsIgnoreCase(x.getParam("Phase")) ? "at the next end step" : "later");
+            }
+        } catch (RuntimeException e) {
+            // only a clearer question
+        }
+        return null;
+    }
+
+    private static boolean exileToBattlefield(SpellAbility x) {
+        return (x.getApi() == forge.game.ability.ApiType.ChangeZone || x.getApi() == forge.game.ability.ApiType.ChangeZoneAll)
+                && "Battlefield".equals(x.getParam("Destination")) && String.valueOf(x.getParam("Origin")).contains("Exile");
     }
 
     /**
@@ -1425,19 +1733,51 @@ public final class HeadlessGui implements InvocationHandler {
      * about (its name is in Forge's text) and where it is going (the resolving spell's destination: Unsummon -> hand,
      * Chaos Warp -> library). Returns the new prompt, or null when no commander matches.
      */
-    private String tuckPrompt(Card helper, String msg, JsonObject extra) {
+    private String tuckPrompt(Card helper, String msg, JsonObject extra, SpellAbility replacing) {
         PlayerView mv = me();
         if (mv == null || helper.getGame() == null) return null;
         Player me = null;
         for (Player p : helper.getGame().getPlayers()) if (p.getId() == mv.getId()) me = p;
         if (me == null) return null;
         Card c = null;
-        for (Card k : me.getCommanders()) if (msg.contains(k.getName()) && (c == null || k.getName().length() > c.getName().length())) c = k;
+        // 0.3.3 (row PC-23: two partners bounced together were asked about in the same words): Forge asks once per card and says
+        // which one in the call, not in the text
+        if (controller.replacing instanceof Card rc) for (Card k : me.getCommanders()) if (k.getId() == rc.getId()) c = k;
+        if (c == null) for (Card k : me.getCommanders()) if (msg.contains(k.getName()) && (c == null || k.getName().length() > c.getName().length())) c = k;
         String dest = null;
+        // 0.3.3 (D213-D215, Oathbreaker: "put into your hand or library" for an Oathbreaker that died, raw text for one attacked
+        // to 0, and the signature spell named too): Forge's replacement says which card moves, and where to
+        try {
+            Object moved = replacing == null ? null : replacing.getReplacingObject(forge.game.ability.AbilityKey.Card);
+            if (moved instanceof Card mc) for (Card k : me.getCommanders()) if (k.getId() == mc.getId()) c = k;
+            Object params = c == null ? null : replacing.getReplacingObject(forge.game.ability.AbilityKey.OriginalParams);
+            Object to0 = params instanceof Map<?, ?> pm ? pm.get(forge.game.ability.AbilityKey.Destination) : null;
+            if (to0 instanceof ZoneType z) dest = z.name();
+        } catch (RuntimeException e) {
+            // the spell on the stack may tell
+        }
+        if (c != null && ("Graveyard".equals(dest) || "Exile".equals(dest))) {
+            // asked before it moves, like the normal question after it: the "send my commander home" setting may answer it
+            boolean yard = "Graveyard".equals(dest);
+            // blinking your own Oathbreaker (Felidar Guardian, Flickerwisp): No brings it back, so it is always your call; so is
+            // anything else you do to it yourself
+            SpellAbility cause = yard ? null : movedBy(replacing, helper.getGame());
+            String back = yard ? returnsFromGraveyard(c) : returnsBy(cause);
+            boolean own = cause != null && cause.getActivatingPlayer() == me;
+            String place = yard ? "your graveyard" : "exile";
+            String no = "It goes to " + place + (back == null ? "." : " and " + back + ".");
+            extra.addProperty("commanderMove", true);
+            extra.addProperty("from", dest);
+            extra.add("card", ViewJson.card(c, mv));
+            extra.addProperty("ifNot", no);
+            // (an opponent's Banishing Light only "may" give it back one day: the setting may answer that)
+            if (own || back != null && !back.startsWith("may ")) extra.addProperty("important", true);
+            return "Put your commander " + c.getName() + " into the command zone? It is being put into " + place + ". No: " + no;
+        }
         SpellAbility top = null;
         try {
             top = helper.getGame().getStack().peekAbility();
-            if (top != null && top.hasParam("Destination")) dest = top.getParam("Destination");
+            if (dest == null && top != null && top.hasParam("Destination")) dest = top.getParam("Destination");
         } catch (RuntimeException e) {
             // unknown destination: say "hand or library"
         }
@@ -1454,6 +1794,7 @@ public final class HeadlessGui implements InvocationHandler {
         if (c == null) {
             for (Card k : me.getCommanders()) {
                 if (k.getZone() != null && k.getZone().getZoneType() == ZoneType.Command) continue;
+                if (k.isInstant() || k.isSorcery()) continue;   // 0.3.3 (D213): a signature spell never asks this
                 several.add(k);
             }
             if (several.size() == 1) c = several.get(0);
@@ -1500,10 +1841,13 @@ public final class HeadlessGui implements InvocationHandler {
      */
     static String returnsFromGraveyard(Card c) {
         try {
-            if (c.hasKeyword(forge.game.keyword.Keyword.PERSIST) || c.hasKeyword(forge.game.keyword.Keyword.UNDYING))
+            // already dead: only if the trigger really saw it die without the counter (Hancock's second death); asked before the move: it may
+            if ((c.hasKeyword(forge.game.keyword.Keyword.PERSIST) || c.hasKeyword(forge.game.keyword.Keyword.UNDYING))
+                    && (!c.isInZone(ZoneType.Graveyard) || ownReturn(c) != null))
                 return "may come back to the battlefield (" + (c.hasKeyword(forge.game.keyword.Keyword.PERSIST) ? "persist" : "undying") + ")";
             if (c.hasKeyword(forge.game.keyword.Keyword.ESCAPE)) return "you may still cast it from there with escape";
-            String text = c.getOracleText() == null ? "" : c.getOracleText().toLowerCase(java.util.Locale.ROOT);
+            // without reminder text and quotes: Mikaeus and Rhys give undying and persist to other creatures only
+            String text = c.getOracleText() == null ? "" : c.getOracleText().toLowerCase(java.util.Locale.ROOT).replaceAll("\\([^)]*\\)|\"[^\"]*\"", "");
             if (text.matches("(?s).*when [^.]* dies,[^.]*return it.*")) return "comes back by its own ability";
             if (!c.mayPlay(c.getOwner()).isEmpty()) return "you may still cast it from there";
             if (c.hasKeyword(forge.game.keyword.Keyword.DISTURB)) return "you may still cast it from there with disturb";
@@ -1514,10 +1858,14 @@ public final class HeadlessGui implements InvocationHandler {
             }
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 if (t.getActiveZone() == null || !t.getActiveZone().contains(ZoneType.Graveyard)) continue;
-                String to = returnedTo(t.ensureAbility(), c, false, c.getOwner());
+                SpellAbility does = t.ensureAbility();
+                if (does != null && does.getApi() == forge.game.ability.ApiType.Play && !does.hasParam("Defined") && !does.hasParam("Valid"))
+                    return "has a trigger that lets you cast it from there";   // Syrix, Carrier of the Flame
+                String to = returnedTo(does, c, false, c.getOwner());
                 if (to != null) return "has a trigger that returns it from there to " + to;
             }
-            for (String to : deathReturns(c)) if (!to.startsWith(TAKEN)) return "comes back to " + to + " by a triggered ability";
+            String own = ownReturn(c);
+            if (own != null) return own + " by a triggered ability";
         } catch (RuntimeException e) {
             // only a reason to ask
         }
@@ -1526,6 +1874,17 @@ public final class HeadlessGui implements InvocationHandler {
 
     /** 0.3.3: marks a return that puts the card under another player's control; the player's name follows. */
     private static final String TAKEN = "\0";
+
+    /** 0.3.3: what a trigger that saw this card die does for its owner ("comes back to the battlefield"; "can come back" if none is certain), or null. */
+    private static String ownReturn(Card c) {
+        try {
+            String can = null;
+            for (String to : deathReturns(c)) if (to.startsWith("comes")) return to; else if (can == null && !to.startsWith(TAKEN)) can = to;
+            return can;
+        } catch (RuntimeException e) {
+            return null;   // only a reason to ask
+        }
+    }
 
     /** 0.3.3 (channel review): the player who gets this card if it stays in the graveyard (Grave Betrayal, Necroskitter), or null. */
     static String takenBy(Card c) {
@@ -1538,7 +1897,7 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     /**
-     * 0.3.3 (hunt batch 2 #24): where the triggers that saw this card die return it ("the battlefield" / "your hand" / TAKEN + name). A
+     * 0.3.3 (hunt batch 2 #24): where the triggers that saw this card die return it ("comes back to the battlefield" / "can come back to your hand" / TAKEN + name). A
      * trigger is still waiting in Forge's trigger handler when a spell killed the card, and already in line for the stack when
      * state-based actions did (damage), because Forge asks the commander question one round later then.
      */
@@ -1546,24 +1905,68 @@ public final class HeadlessGui implements InvocationHandler {
         List<String> out = new ArrayList<>();
         Game g = c.getGame();
         if (g == null) return out;
+        if (field(g.getTriggerHandler(), "delayedTriggers") instanceof Collection<?> later) {   // "when that creature dies this turn": Graceful Reprieve, Adarkar Valkyrie
+            for (Object o : new ArrayList<>(later)) {
+                try {
+                    if (!(o instanceof forge.game.trigger.Trigger t) || t.getMode() != forge.game.trigger.TriggerType.ChangesZone || !holds(t.getTriggerRemembered(), c)
+                            || !String.valueOf(t.getParam("Destination")).contains(c.isInZone(ZoneType.Exile) ? "Exile" : "Graveyard")) continue;
+                    String to = returnedTo(t.ensureAbility(), c, true, t.getSpawningAbility() != null ? t.getSpawningAbility().getActivatingPlayer() : t.getHostCard().getController());
+                    if (to != null) out.add(words(to, t, t.ensureAbility()));
+                } catch (RuntimeException e) {
+                    // one odd trigger must not hide what the others return
+                }
+            }
+        }
         if (field(g.getTriggerHandler(), "waitingTriggers") instanceof Collection<?> waiting) {
             for (Object o : new ArrayList<>(waiting)) {
                 if (!(o instanceof forge.game.trigger.TriggerWaiting w) || w.getTriggers() == null) continue;
-                if (!(w.getParams().get(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
+                if (!died(w.getParams().get(forge.game.ability.AbilityKey.Card), w.getParams().get(forge.game.ability.AbilityKey.MergedCards), c)) continue;
                 for (forge.game.trigger.Trigger t : w.getTriggers()) {
+                    if (leavesPile(t.ensureAbility(), w.getParams().get(forge.game.ability.AbilityKey.Card), c)) continue;
                     String to = returnedTo(t.ensureAbility(), c, true, t.getHostCard() == null ? null : t.getHostCard().getController());
-                    if (to != null) out.add(to);
+                    if (to != null) out.add(words(to, t, t.ensureAbility()));
                 }
             }
         }
         if (field(g.getStack(), "simultaneousStackEntryList") instanceof Collection<?> next) {
             for (Object o : new ArrayList<>(next)) {
-                if (!(o instanceof SpellAbility sa) || !(sa.getTriggeringObject(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
+                if (!(o instanceof SpellAbility sa) || !died(sa.getTriggeringObject(forge.game.ability.AbilityKey.Card), sa.getTriggeringObject(forge.game.ability.AbilityKey.NewCard), c)) continue;
+                if (leavesPile(sa, sa.getTriggeringObject(forge.game.ability.AbilityKey.Card), c)) continue;
                 String to = returnedTo(sa, c, true, sa.getActivatingPlayer() != null ? sa.getActivatingPlayer() : sa.getHostCard() == null ? null : sa.getHostCard().getController());
-                if (to != null) out.add(to);
+                if (to != null) out.add(words(to, sa.getTrigger(), sa));
             }
         }
         return out;
+    }
+
+    /** "can come back" when somebody may still pay or decide (Nim Deathmantle's {4}, Athreos' 3 life, a God-Eternal's "you may"). */
+    private static String words(String to, forge.game.trigger.Trigger t, SpellAbility does) {
+        if (to.startsWith(TAKEN)) return to;
+        boolean open = t != null && t.hasParam("OptionalDecider") || does.hasParam("Cost");
+        for (SpellAbility x = does; x != null && !open; x = x.getSubAbility()) open = x.hasParam("UnlessCost");
+        return (open ? "can come back to " : "comes back to ") + to;
+    }
+
+    /** Is c the card that died, or in the pile that died? The commander may have mutated onto another creature: Forge reports that creature. */
+    private static boolean died(Object card, Object pile, Card c) {
+        return card instanceof Card dead && dead.getId() == c.getId() || pile instanceof Iterable<?> cards && holds(cards, c);
+    }
+
+    /** Does it return only the creature c had mutated onto ("that card": Valkyrie's Call, Scythe of the Wretched, Missy), not the whole pile? */
+    private static boolean leavesPile(SpellAbility does, Object card, Card c) {
+        return card instanceof Card dead && dead.getId() != c.getId() && does != null && "TriggeredCard".equals(does.getParam("Defined"));
+    }
+
+    private static boolean holds(Iterable<?> remembered, Card c) {
+        if (remembered != null) for (Object o : remembered) if (o instanceof Card r && r.getId() == c.getId()) return true;
+        return false;
+    }
+
+    /** "Return it if it's a Samurai card" (Oathkeeper): is it one? */
+    private static boolean allowed(SpellAbility x, Card c, Player by) {
+        String only = x.getParam("ConditionPresent");
+        return only == null || !x.getParamOrDefault("ConditionDefined", "").startsWith("Triggered") || !x.getParamOrDefault("ConditionCompare", "GE1").equals("GE1")
+                || c.isValid(only.split(","), by, x.getHostCard(), x);
     }
 
     /**
@@ -1574,21 +1977,29 @@ public final class HeadlessGui implements InvocationHandler {
         for (SpellAbility x = ability; x != null; x = x.getSubAbility()) {
             if (x.getApi() == forge.game.ability.ApiType.DelayedTrigger && died && x.getParamOrDefault("RememberObjects", "").startsWith("Triggered")) {
                 for (SpellAbility y = x.getAdditionalAbility("Execute"); y != null; y = y.getSubAbility())
-                    if (y.getParamOrDefault("Defined", "").startsWith("DelayTriggerRemembered") && fromGraveyard(y, c, by) != null) return fromGraveyard(y, c, by);
+                    if (y.getParamOrDefault("Defined", "").startsWith("DelayTriggerRemembered") && fromGraveyard(y, c, by, true) != null) return fromGraveyard(y, c, by, true);
                 continue;
             }
-            String to = fromGraveyard(x, c, by);
-            if (to == null) continue;
+            String to = fromGraveyard(x, c, by, died);
+            if (to == null || died && !allowed(x, c, by)) continue;
             String who = x.getParamOrDefault("Defined", x.getParamOrDefault("ThisDefinedAndTgts", x.usesTargeting() || x.hasParam("ChangeType") ? "" : "Self"));
             boolean self = who.equals("Self") && x.getHostCard() != null && x.getHostCard().getId() == c.getId();
             if (self || (died && who.startsWith("Triggered") && who.contains("Card"))) return to;
+            // the effect or the delayed trigger that was told to watch this card: Saffi Eriksdotter, Graceful Reprieve
+            if (died && who.equals("Remembered") && x.getHostCard() != null && holds(x.getHostCard().getRemembered(), c)) return to;
+            if (died && who.startsWith("DelayTriggerRemembered") && ability.getTrigger() != null && holds(ability.getTrigger().getTriggerRemembered(), c)) return to;
         }
         return null;
     }
 
-    /** by: whose ability it is (they get the card when it says GainControl). */
-    private static String fromGraveyard(SpellAbility x, Card c, Player by) {
-        if (x.getApi() != forge.game.ability.ApiType.ChangeZone || !x.getParamOrDefault("Origin", "").contains("Graveyard")) return null;
+    /**
+     * by: whose ability it is (they get the card when it says GainControl). died: a trigger that saw it leave needn't say from where
+     * (Kaya's Ghostform: "dies or is put into exile, return that card").
+     */
+    private static String fromGraveyard(SpellAbility x, Card c, Player by, boolean died) {
+        if (x.getApi() != forge.game.ability.ApiType.ChangeZone) return null;
+        String from = x.getParamOrDefault("Origin", "");
+        if (from.isEmpty() ? !died : !from.contains(c.isInZone(ZoneType.Exile) ? "Exile" : "Graveyard")) return null;
         String d = x.getParamOrDefault("Destination", "");
         if (d.equals("Battlefield") && x.hasParam("GainControl")) {
             String g = x.getParam("GainControl");
@@ -1601,6 +2012,7 @@ public final class HeadlessGui implements InvocationHandler {
             }
             if (to == null || !to.equals(c.getOwner())) return TAKEN + (to == null ? "another player" : to.getName());
         }
+        if (died && d.equals("Library") && "2".equals(x.getParam("LibraryPosition"))) return "your library, third from the top,";   // the God-Eternals, Ilharg
         return d.equals("Battlefield") ? "the battlefield" : d.equals("Hand") ? "your hand" : null;
     }
 
@@ -1732,6 +2144,88 @@ public final class HeadlessGui implements InvocationHandler {
         }
     }
 
+    // ------------------------------------------------------------------ 0.3.3 checklist rows: modes and new targets
+
+    /**
+     * 0.3.3 (rows CA-6b, A43): the mode question of a spell: what each further mode costs (escalate) is said in the prompt, and a
+     * mode that surely can't be paid on top of the ones chosen gets "affordable":false with the reason. Returns the prompt.
+     */
+    private String modeQuestion(String ask, List<?> choices, Decider.Options o) {
+        try {
+            SpellAbility sa = controller.modesOf();
+            if (sa == null || !sa.isSpell() || sa.getHostCard() == null) return ask;
+            List<SpellAbility> chosen = new ArrayList<>(), open = new ArrayList<>();
+            for (Object c : choices) open.add(modeOf(c));
+            for (forge.game.spellability.AbilitySub m : controller.modesOnOffer()) if (!open.contains(m)) chosen.add(m);
+            ChainPay.Board[] board = { null };
+            for (int i = 0; i < open.size() && i < o.json.size(); i++)
+                if (open.get(i) != null && CastQuestions.modeSurelyTooDear(sa, open.get(i), chosen, controller.getPlayer(), board)) {
+                    o.json.get(i).getAsJsonObject().addProperty("affordable", false);
+                    o.json.get(i).getAsJsonObject().addProperty("reason", "Not enough mana");
+                }
+            return ask + CastQuestions.escalateNote(sa.getHostCard());
+        } catch (RuntimeException e) {
+            return ask;
+        }
+    }
+
+    private SpellAbility modeOf(Object choice) {
+        if (choice instanceof SpellAbilityView v) for (forge.game.spellability.AbilitySub m : controller.modesOnOffer()) if (m.getView() == v || v.equals(m.getView())) return m;
+        return null;
+    }
+
+    /** 0.3.3 (row CA-15): while "Done: keep Hill Giant" puts the old targets back, the share each one keeps. */
+    private Integer keptShare;
+
+    /**
+     * 0.3.3 (row CA-14: a copy of Forked Bolt asked "how much damage to Opponent": "1", "1", "None"): the division stays, a new
+     * target only takes over an old target's share. Equal shares are not a question; different ones say whose they are.
+     */
+    private Object newShare(String ask, List<?> left) {
+        List<Integer> shares = new ArrayList<>();
+        for (Object x : left) shares.add((Integer) x);
+        if (keptShare != null && shares.contains(keptShare)) return keptShare;
+        Map<Integer, String> labels = CastQuestions.shareLabels(shares, controller.retargetOld);
+        if (labels.size() == 1) return shares.get(0);
+        Decider.Options o = new Decider.Options();
+        for (String l : labels.values()) o.add(l);
+        int none = o.add("Choose another target", button("cancel"));
+        int id = decider.askOne("choose", ask + ". It takes over the share of one of the old targets.", o);
+        return id == none ? null : new ArrayList<>(labels.keySet()).get(id);
+    }
+
+    /** 0.3.3 (row CA-15): with at least one new target chosen: "Done: keep ..." for the targets that stay as they are. */
+    private void keepRest(InputSelectTargets input, Decider.Options options, List<Runnable> clicks) {
+        try {
+            List<CastQuestions.Old> old = controller.retargetOld;
+            if (old.size() < 2 || !(field(input, "sa") instanceof SpellAbility sa) || sa.getTargets() == null) return;
+            List<forge.game.GameObject> picked = new ArrayList<>();
+            for (forge.game.GameObject g : sa.getTargets()) picked.add(g);
+            List<Integer> left = null;
+            if (field(input, "divisionValues") instanceof Collection<?> dv && !dv.isEmpty()) { left = new ArrayList<>(); for (Object x : dv) left.add((Integer) x); }
+            var filter = field(input, "filter") instanceof java.util.function.Predicate<?> f ? f : null;
+            for (List<CastQuestions.Old> way : CastQuestions.keepRest(old, picked, left, g -> g instanceof Card c ? input.getActivateAction(c) != null
+                    : g instanceof Player p && sa.canTarget(p) && filter == null)) {
+                JsonObject extra = new JsonObject();
+                extra.addProperty("keepRest", true);
+                options.add(CastQuestions.keepLabel(way), extra);
+                clicks.add(() -> {
+                    for (CastQuestions.Old k : way) {
+                        keptShare = k.share();
+                        try {
+                            if (k.target() instanceof Card c) { if (!input.selectCard(c, null, null)) clickRefused = true; }
+                            else if (k.target() instanceof Player p) input.selectPlayer(p, null);
+                        } finally {
+                            keptShare = null;
+                        }
+                    }
+                });
+            }
+        } catch (RuntimeException e) {
+            // the old targets can still be clicked
+        }
+    }
+
     // R15 sweep (G-9): the reason Forge refused the last target click, for the next question about the same input
     private volatile boolean clickRefused;
     private Input refusedIn;
@@ -1804,7 +2298,8 @@ public final class HeadlessGui implements InvocationHandler {
         // 0.3.3 (undo audit #6: Z at a sacrifice or discard cost while casting said "Answer this question first"): Cancel there
         // takes the cast back, so it is marked as the way back (castBack) Undo uses
         boolean castCost = controller.castBack.active() && !controller.castBack.pending();
-        int cancel = canCancel ? options.add(button2, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
+        String cancelName = controller.cancelLabel != null ? controller.cancelLabel : button2;   // 0.3.3 (row PC-21): "Back"
+        int cancel = canCancel ? options.add(cancelName, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
         String range = min == max ? String.valueOf(min) : min + " to " + max;
         // QA #9: "max" is the real limit (Land Tax: up to 3). The Cancel button is chosen on its own, so it never
         // counts towards the limit (it used to be max + 1, which let "All" pick 4).
@@ -1820,6 +2315,12 @@ public final class HeadlessGui implements InvocationHandler {
             if (need > min && need <= max) { min = need; range = min == max ? String.valueOf(min) : min + " to " + max; }
         }
         if (canCancel && min > 1) pickExtra.addProperty("pickMin", min);
+        try {   // 0.3.3 (row A29): the goal of a total cost and each card's part of it
+            CastQuestions.goal(field(list, "sa") instanceof SpellAbility gsa ? gsa : null, field(list, "tallyType") instanceof String ts ? ts : null,
+                    field(list, "tally") instanceof Integer tn ? tn : 0, choices, options.json, pickExtra);
+        } catch (RuntimeException e) {
+            // only a running total
+        }
         List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + " (choose " + range + ")", options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
         if (decider.hasConceded()) return;
@@ -1836,13 +2337,31 @@ public final class HeadlessGui implements InvocationHandler {
         if (controller.getInputQueue().getInput() == list) list.selectButtonOK();   // Forge checks the count
         flushUiThread();
         if (controller.getInputQueue().getInput() == list && list.getSelected().size() > 0) {
-            decider.note("error", "Forge did not accept that selection (choose " + range + ")");
+            // 0.3.3 (row A25): too few cards for an exact cost (escape) says how many it needs, and for what
+            int got = list.getSelected().size();
+            String[] lines = String.valueOf(prompt).trim().split("\\n");
+            if (min == max && got < min) decider.note("error", "That is " + got + " card" + (got == 1 ? "" : "s") + "; this needs exactly " + min + " (" + lines[lines.length - 1].trim().replaceFirst("\\.$", "") + ").");
+            else decider.note("error", "Forge did not accept that selection (choose " + range + ")");
         }
     }
 
     private static void click(InputSelectEntitiesFromList<?> list, Object o) {
         if (o instanceof Card c) list.selectCard(c, null, null);
         if (o instanceof Player p) list.selectPlayer(p, null);
+    }
+
+    /**
+     * 0.3.3 (D75: Blatant Thievery kept listing Alice's other permanents after one of hers was picked, and a click on one was
+     * refused): once something is targeted, a card Forge would refuse because of those targets (same or different controllers,
+     * different names, a total mana value...) isn't offered. Already chosen ones stay, to take them back.
+     */
+    private static boolean refusedNow(Object sa, Card c) {
+        try {
+            return sa instanceof SpellAbility s && s.getTargets() != null && !s.getTargets().isEmpty()
+                    && !s.isTargeting(c) && !s.canTarget(c);
+        } catch (RuntimeException e) {
+            return false;   // Forge says why when it is clicked
+        }
     }
 
     /** Fill in every click Forge would accept for this input. */
@@ -1875,8 +2394,21 @@ public final class HeadlessGui implements InvocationHandler {
             Set<Card> visible = new LinkedHashSet<>(me.getCardsIn(ZoneType.Hand));
             visible.addAll(game().getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Graveyard,
                     ZoneType.Exile, ZoneType.Command)));
+            Object payer = input instanceof InputPayMana ? field(input, "player") : null;
             for (Card c : visible) {
-                if (input.getActivateAction(c) != null) cards.add(c);
+                // 0.3.3 (CA-21: you conceded at your own payment for Huddle Up, and the friend who had paid {2} kept two tapped lands and
+                // loose mana): for a payment Forge's test makes you the activator of every mana ability it looks at. A friend's land
+                // that already paid was then given back to the wrong mana pool, so not at all. What you can't click stays theirs
+                Map<SpellAbility, Player> theirs = new LinkedHashMap<>();
+                if (payer != null && c.getController() != payer)
+                    for (SpellAbility ma : c.getManaAbilities()) if (ma.getActivatingPlayer() != null) theirs.put(ma, ma.getActivatingPlayer());
+                boolean can = false;
+                try {
+                    can = input.getActivateAction(c) != null && !(input instanceof InputSelectTargets && refusedNow(field(input, "sa"), c));
+                } finally {
+                    if (!can) theirs.forEach(SpellAbility::setActivatingPlayer);
+                }
+                if (can) cards.add(c);
             }
             if (input instanceof InputSelectTargets) {
                 SpellAbility sa = (SpellAbility) field(input, "sa");      // the spell being targeted
@@ -1889,17 +2421,30 @@ public final class HeadlessGui implements InvocationHandler {
         // R15 live-practice: convoke / improvise keep the creatures already chosen to tap in Forge's "chosenCards" (they are
         // tapped only at the end); the next question listed them like the others, and choosing one again untaps it
         java.util.Set<?> convoked = field(input, "chosenCards") instanceof Map<?, ?> m ? m.keySet() : java.util.Set.of();
+        Collection<?> targeted = input instanceof InputSelectTargets && field(input, "targets") instanceof Collection<?> t ? t : List.of();
         for (Card c : cards) {
             JsonObject extra = new JsonObject();
             extra.add("card", ViewJson.card(c, me()));
             if (convoked.contains(c)) extra.addProperty("selected", true);
+            if (targeted.contains(c)) extra.addProperty("selected", true);   // 0.3.3 (K-3): choosing it again takes it back
             if (input instanceof InputPayMana up && useless(up, c)) {   // soak B6: none of its mana pays anything still owed
                 extra.addProperty("useless", true);
                 extra.addProperty("hint", "Its mana can't pay anything still owed");
             }
+            String needed = input instanceof InputPayMana np && field(np, "saPaidFor") instanceof SpellAbility nsa ? PayHelp.neededForCost(nsa, c, me) : null;
+            if (needed != null) {   // 0.3.3 (PC-18: your only Treasure tapped for Deadly Dispute, then nothing to sacrifice)
+                extra.addProperty("useless", true);
+                extra.addProperty("hint", needed);
+            }
             options.add((selected.contains(c) ? "(selected) " : "") + ViewJson.label(c, me()), extra);
             clicks.add(() -> {
-                if (!input.selectCard(c, null, null)) {
+                List<Integer> auras = input instanceof InputPayMana ? ChainPay.auraExtras(c) : List.of();
+                boolean before = c.isTapped();
+                boolean taken = input instanceof InputPayMana tp ? tapSource(tp, c) : input.selectCard(c, null, null);
+                // 0.3.3 (A88: Utopia Sprawl's {U} only floated): the Aura's mana goes into the cost like the land's own.
+                // Only when this click tapped it: backing out of the colour spent {G} that was floating already
+                if (taken && !before && c.isTapped() && !auras.isEmpty()) PayHelp.payAuraMana((InputPayMana) input, auras, () -> controller.getInputQueue().getInput() == input, HeadlessGui::flushUiThread);
+                if (!taken) {
                     if (input instanceof InputSelectTargets) clickRefused = true;   // R15 sweep (G-9): reported with the reason
                     else decider.note("error", "Forge did not accept that card");
                 }
@@ -1908,6 +2453,7 @@ public final class HeadlessGui implements InvocationHandler {
         for (Player p : players) {
             JsonObject extra = new JsonObject();
             extra.addProperty("player", p.getName());
+            if (targeted.contains(p)) extra.addProperty("selected", true);
             options.add((selected.contains(p) ? "(selected) " : "") + p.getName(), extra);
             clicks.add(() -> input.selectPlayer(p, null));
         }
@@ -1952,7 +2498,7 @@ public final class HeadlessGui implements InvocationHandler {
                         }
                     }
                     options.add("Use {" + MagicColor.toShortString(color) + "} from mana pool", extra);
-                    clicks.add(() -> pay.useManaFromPool(color));
+                    clicks.add(() -> PayHelp.usePool(pay, color));   // 0.3.3 (A47): mana that only pays certain spells goes first
                 }
             }
             // R17 mana (owner: "a click taps the mana and a click untaps it"): a source tapped for THIS payment, clicked
@@ -1976,6 +2522,25 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     /**
+     * 0.3.3 (K-3: a table reloaded between two targets no longer knew what was chosen): the targets of this step in the order they were
+     * chosen, [{"card":12,"label":"Sol Ring (You, #12)"},{"player":"Alice","label":"Alice"}]. A chosen card is usually no option any
+     * more, so a mark on the options alone can't tell. The label is the one the option had: a face-down card stays one.
+     */
+    private JsonArray targetsSoFar(Input input) {
+        JsonArray out = new JsonArray();
+        if (!(field(input, "targets") instanceof Collection<?> now) || !(field(input, "sa") instanceof SpellAbility sa) || sa.getTargets() == null) return out;
+        for (Object o : sa.getTargets()) {
+            if (!now.contains(o)) continue;
+            JsonObject t = new JsonObject();
+            if (o instanceof Card c) { t.addProperty("card", c.getId()); t.addProperty("label", ViewJson.label(c, me())); }
+            else if (o instanceof Player p) { t.addProperty("player", p.getName()); t.addProperty("label", p.getName()); }
+            else continue;
+            out.add(t);
+        }
+        return out;
+    }
+
+    /**
      * Soak B6 (0.2.4 audit): a source Forge lists for a payment (it has a playable mana ability) none of whose mana
      * abilities can pay a pip still owed (Temple of the False God's {C}{C} for a {W}{W} rest): clicking it does nothing.
      * Forge's own test (InputPayMana.getUsefulManaAbilities: the colours the rest can use, and each ability's
@@ -1986,7 +2551,8 @@ public final class HeadlessGui implements InvocationHandler {
         try {
             if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid cost) || cost.isPaid()) return false;
             if (InputPayMana.getAllManaAbilities(c, (Player) field(pay, "player")).isEmpty()) return false;   // not a mana source click
-            return pay.getUsefulManaAbilities(c).isEmpty();
+            // 0.3.3 (A88: a Forest with a blue Utopia Sprawl was greyed out for {U})
+            return pay.getUsefulManaAbilities(c).isEmpty() && !PayHelp.auraPays(c, cost, ((Player) field(pay, "player")).getManaPool());
         } catch (RuntimeException e) {
             return false;
         }
@@ -2001,12 +2567,131 @@ public final class HeadlessGui implements InvocationHandler {
         List<String> stuck = new ArrayList<>();
         for (ManaUntap.Source s : paid)   // ("already spent on something else": Forge's rollback may still untap it)
             if (s.why() != null && !s.why().contains("already spent") && !stuck.contains(s.card().getName())) stuck.add(s.card().getName());
+        // 0.3.3 (D2: a creature tapped for mana stayed tapped after Cancel and couldn't attack, unsaid)
+        List<String> tapped = new ArrayList<>();
+        for (ManaUntap.Source s : paid)
+            if (stuck.contains(s.card().getName()) && s.card().isCreature() && s.card().isTapped() && s.card().isInZone(ZoneType.Battlefield) && !tapped.contains(s.card().getName())) tapped.add(s.card().getName());
         if (stuck.isEmpty()) return;
         String w = "Cancel can't undo " + BridgeController.andList(stuck) + ": that mana stays in your mana pool"
-                + " (lost at the end of the step if unused).";
+                + " (lost at the end of the step if unused)." + staysTapped(tapped);
         for (var e : options.json) {
             JsonObject o = e.getAsJsonObject();
             if (o.has("button") && "cancel".equals(o.get("button").getAsString())) o.addProperty("warning", w);
+        }
+    }
+
+    /**
+     * 0.3.3 (E-8): Cancel at a mana source's own cost (School of the Unseen's {2}) only drops that source: a Treasure already spent on
+     * it stays spent, but the cast around it can still be cancelled, and that gives it back.
+     */
+    static void wholeCastWarning(Decider.Options options) {
+        for (var e : options.json) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.has("warning") && o.has("button") && "cancel".equals(o.get("button").getAsString()))
+                o.addProperty("warning", o.get("warning").getAsString() + " Cancelling the whole cast gives it back.");
+        }
+    }
+
+    /** 0.3.3 (E-8): a click on a source while paying, as InputPayMana.onCardSelected does it, with the colour asked first. */
+    private boolean tapSource(InputPayMana pay, Card c) {
+        Player payer = field(pay, "player") instanceof Player p ? p : null;
+        List<SpellAbility> all = payer == null ? List.of() : InputPayMana.getAllManaAbilities(c, payer);
+        if (all.isEmpty()) return pay.selectCard(c, null, null);
+        SpellAbility ab = all.size() == 1 ? all.get(0) : controller.getAbilityToPlay(c, all, null);
+        if (ab == null) return true;   // backed out of the list
+        BridgeController asked = payer.getController() instanceof BridgeController bc ? bc : controller;
+        BridgeController.Picked outer = asked.picked();   // this tap may be for the {1} of a source whose colour is picked already
+        try {
+            return !asked.askColourFirst(ab, pay) || pay.selectAbility(ab);
+        } finally {
+            flushUiThread();
+            asked.picked(outer);
+        }
+    }
+
+    static String staysTapped(List<String> creatures) {
+        if (creatures.isEmpty()) return "";
+        return " " + BridgeController.andList(creatures) + (creatures.size() == 1 ? " stays tapped, so it can't attack or block." : " stay tapped, so they can't attack or block.");
+    }
+
+    /**
+     * 0.3.3 (PC-5: "Auto would tap Shivan Reef ... lethal" though other lands could pay): when the plan would kill the player,
+     * Auto uses one that doesn't hurt, if there is one. Returns what it uses when it was put in place of the old plan, else null.
+     * 0.3.3 (PC-5: at 9 poison counters Auto was refused though City of Brass could pay for 1 of 20 life): life and poison have
+     * their own limits, so a plan that hurts only in the way that doesn't kill is good enough when nothing is free.
+     */
+    private List<AutoPlans.Use> autoInstead(InputPayMana pay, Decider.Options options, List<Runnable> clicks, JsonObject extra, SmartPay.Payment payment) {
+        ChainPay.Result found = null;
+        for (boolean[] no : new boolean[][] { { true, true }, { true, false }, { false, true } }) {   // no life lost, no poison
+            if (found != null) break;
+            ChainPay.Result r = AutoPlans.painless(pay, no[0], no[1]);
+            if (r != null && lethalAuto(extra, pay, 0, AutoPlans.abilities(r)) == null) found = r;
+        }
+        return found == null ? null : autoWith(pay, found, options, clicks, extra, payment);
+    }
+
+    /** What the question says about Auto's plan, taken out again. */
+    private static void forgetAuto(JsonObject extra) {
+        for (String k : new String[] { "plannedTaps", "autoPayText", "autoLife", "autoPaysLife", "autoHurts", "autoSacrifices", "smartPay", "keepOpen", "keepOpenText", "holdWarning", "holdBroken" }) extra.remove(k);
+    }
+
+    /** The Auto button pays with this plan of ours instead, and the question says so. What it uses, or null: there is no Auto button. */
+    private List<AutoPlans.Use> autoWith(InputPayMana pay, ChainPay.Result safe, Decider.Options options, List<Runnable> clicks, JsonObject extra, SmartPay.Payment payment) {
+        int at = -1;
+        for (int i = 0; i < options.json.size(); i++) {
+            JsonObject o = options.json.get(i).getAsJsonObject();
+            if (o.has("button") && "ok".equals(o.get("button").getAsString())) { at = i; break; }
+        }
+        if (at < 0) return null;
+        forgetAuto(extra);
+        List<ChainPay.Opt> order = AutoPlans.used(safe);
+        AutoPay.describe(ChainPay.cards(order), me(), extra);   // (our plans never sacrifice another card: nothing to say about that)
+        if (!ChainPay.filters(order).isEmpty()) extra.addProperty("autoPayText", ChainPay.autoPayText(order));
+        SmartPay.report(payment, ChainPay.cards(order), null, extra);
+        clicks.set(at, () -> ChainPay.execute(pay, safe, () -> controller.getInputQueue().getInput() == pay, HeadlessGui::flushUiThread));
+        return AutoPlans.abilities(safe);
+    }
+
+    /** 0.3.3: see PayHelp.restWithoutCards. life: "Pay 2 life" is offered. */
+    private static boolean restWithoutCards(InputPayMana pay, boolean life) {
+        try {
+            if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid owed) || !(field(pay, "player") instanceof Player p) || !(field(pay, "saPaidFor") instanceof SpellAbility sa)) return false;
+            int floating = 0;
+            for (forge.game.mana.Mana m : p.getManaPool())
+                if (owed.isAnyPartPayableWith(m.isColorless() ? (byte) ManaAtom.COLORLESS : m.getColor(), p.getManaPool()) && m.meetsManaRestrictions(sa)) floating++;
+            int paidLife = field(pay, "phyLifeToLose") instanceof Integer i ? i : 0;
+            boolean survives = !p.canLoseLife() || p.cantLoseForZeroOrLessLife();
+            return PayHelp.restWithoutCards(owed.getConvertedManaCost(), life ? PayHelp.lifePips(owed, p.hasKeyword("PayLifeInsteadOf:B")) : 0, floating, survives ? Integer.MAX_VALUE : p.getLife() - paidLife);
+        } catch (RuntimeException e) {
+            return false;   // only the words
+        }
+    }
+
+    /** 0.3.3 (PC-12, A90): see PayHelp.payLifeFirst. */
+    private String payLifeFirst(InputPayMana pay) {
+        try {
+            if (!(field(pay, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid now) || !(field(pay, "player") instanceof Player p)) return null;
+            forge.game.mana.ManaCostBeingPaid start = untap.costAtStart(pay);
+            if (start == null) return null;
+            boolean can = false;
+            for (ManaUntap.Source s : paidWith) can |= s.why() == null;
+            int paidLife = field(pay, "phyLifeToLose") instanceof Integer i ? i : 0;
+            return PayHelp.payLifeFirst(start, now, p.hasKeyword("PayLifeInsteadOf:B"), paidLife, PayHelp.canMake(p, Set.of()), can, p.getLife());
+        } catch (RuntimeException e) {
+            return null;   // only a hint
+        }
+    }
+
+    /** 0.3.3 (A106: tapping nothing for convoke led straight to "Can't pay this"): how many must help at least. */
+    private String helpersNeeded(Input input, String ask) {
+        try {
+            if (ask == null || !(field(input, "remainingCost") instanceof forge.game.mana.ManaCostBeingPaid owed) || !(field(input, "player") instanceof Player p)) return ask;
+            Collection<?> chosen = field(input, "chosenCards") instanceof Map<?, ?> m ? m.keySet() : List.of();
+            int most = field(input, "availableCards") instanceof Collection<?> all ? all.size() - chosen.size() : 0;
+            int need = PayHelp.atLeast(owed.getConvertedManaCost(), PayHelp.lifePips(owed, p.hasKeyword("PayLifeInsteadOf:B")), PayHelp.canMake(p, chosen));
+            return ask + (need > 0 && need <= most ? " You need at least " + need + (chosen.isEmpty() ? "" : " more") + " with the mana you have." : "");
+        } catch (RuntimeException e) {
+            return ask;
         }
     }
 
@@ -2093,7 +2778,9 @@ public final class HeadlessGui implements InvocationHandler {
             boolean effect = Boolean.TRUE.equals(field(input, "effect"));
             SpellAbility sa = field(input, "saPaidFor") instanceof SpellAbility x ? x : null;
             if (!me.canPayLife(already + 2, effect, sa)) return null;
-            if (owed.containsPhyrexianMana()) return "Pay 2 life (for phyrexian mana)";
+            // 0.3.3 (PC-14): with K'rrik's {B} owed too, the button says which symbol it pays (Forge takes the Phyrexian one first)
+            if (owed.containsPhyrexianMana()) return me.hasKeyword("PayLifeInsteadOf:B") && PayHelp.lifePips(owed, true) > PayHelp.lifePips(owed, false)
+                    ? "Pay 2 life for " + PayHelp.nextPhyrexian(owed) : "Pay 2 life (for phyrexian mana)";
             if (me.hasKeyword("PayLifeInsteadOf:B") && owed.hasAnyKind(forge.card.mana.ManaAtom.BLACK)) return "Pay 2 life instead of {B}";
             return null;
         } catch (RuntimeException e) {
@@ -2122,66 +2809,129 @@ public final class HeadlessGui implements InvocationHandler {
             if (life > 0) extra.addProperty("autoLife", life);
             String text = extra.has("autoPayText") ? extra.get("autoPayText").getAsString() : null;
             if (text != null && text.trim().endsWith(":")) text = null;   // "Auto-pay will tap: " with nothing to tap
-            String lifeText = life > 0 ? "pay " + life + " life" : life < 0 ? "may pay life" : null;
-            if (lifeText != null) extra.addProperty("autoPayText", text == null ? "Auto-pay will " + lifeText : text + ", and " + lifeText);
+            extra.addProperty("autoPayText", PayHelp.withLife(text, life));
             return Math.max(life, 0);
         } catch (RuntimeException e) {
             return 0;
         }
     }
 
-    private String lethalAuto(JsonObject extra, InputPayMana pay, int autoLife) {
+    /** The mana abilities Auto uses. uses null: Forge's own plan, only looked at closely (planned again) when one of its cards can hurt at all; else null. */
+    private List<AutoPlans.Use> planned(InputPayMana pay, JsonObject extra, List<AutoPlans.Use> uses, Player me, java.util.function.Predicate<Card> hurts) {
+        if (uses != null) return uses;
+        boolean can = false;
+        if (extra.has("plannedTaps")) for (var e : extra.getAsJsonArray("plannedTaps")) {
+            Card c = e.getAsJsonObject().has("id") ? game().findById(e.getAsJsonObject().get("id").getAsInt()) : null;
+            can |= c != null && hurts.test(c);
+        }
+        List<SpellAbility> forge = can ? AutoPlans.forgeAbilities(pay) : null;
+        if (forge == null) return null;
+        if (field(pay, "saPaidFor") instanceof SpellAbility sa) controller.restoreCostSacrifice(sa);   // the planning cleared it (G-13)
+        return AutoPlans.uses(forge);
+    }
+
+    /**
+     * 0.3.3 (PF-3): at low life, when sacrificing one of Auto's sources could set off something that hurts you (a Treasure against Mayhem
+     * Devil): Auto uses a plan without that and without pain, if there is one. Else the plan stays, and sayHurt says what could happen.
+     */
+    private List<AutoPlans.Use> lessRisk(InputPayMana pay, Decider.Options options, List<Runnable> clicks, JsonObject extra, SmartPay.Payment payment, List<AutoPlans.Use> uses) {
         try {
-            if (!(field(pay, "player") instanceof Player me) || !me.canLoseLife()) return null;
-            int total = 0;
-            List<String> names = new ArrayList<>();
-            int costLife = autoLife > 0 && me.canPayLife(autoLife, false, null) ? autoLife : 0;
-            total += costLife;
-            if (extra.has("plannedTaps")) for (var e : extra.getAsJsonArray("plannedTaps")) {
-                JsonObject t = e.getAsJsonObject();
-                if (!t.has("id")) continue;
-                Card c = game().findById(t.get("id").getAsInt());
-                int p = c == null ? 0 : pain(c);
-                if (p > 0) { total += p; if (!names.contains(c.getName())) names.add(c.getName()); }
+            if (!(field(pay, "player") instanceof Player me)) return uses;
+            List<forge.game.trigger.Trigger> risky = AutoPlans.risky(me);
+            if (risky.isEmpty()) return uses;
+            List<AutoPlans.Use> now = planned(pay, extra, uses, me, c -> AutoPlans.risks(c, me, risky));
+            if (now == null || AutoPlans.risk(now, me, risky) == null) return uses;
+            ChainPay.Result r = AutoPlans.painless(pay, true, true, risky);
+            List<AutoPlans.Use> instead = r == null ? null : autoWith(pay, r, options, clicks, extra, payment);
+            return instead != null ? instead : now;
+        } catch (RuntimeException e) {
+            return uses;
+        }
+    }
+
+    /**
+     * 0.3.3 (PC-10e: Manabarbs, three Forests: "Auto-pay will tap: Forest ×3", and the table pressed it by itself for 3 damage):
+     * the life (damage, or life as a mana ability's cost) and poison counters Auto's plan costs you are said, with "autoHurts", and
+     * it is never pressed for the player ("autoPaysLife"). Nothing changes for a plan that costs neither.
+     */
+    private void sayHurt(InputPayMana pay, JsonObject extra, List<AutoPlans.Use> uses) {
+        try {
+            if (!(field(pay, "player") instanceof Player me)) return;
+            List<forge.game.trigger.Trigger> risky = AutoPlans.risky(me);
+            uses = planned(pay, extra, uses, me, c -> AutoPlans.worst(c, me, false) > 0 || AutoPlans.worst(c, me, true) > 0 || AutoPlans.risks(c, me, risky));
+            if (uses == null) return;
+            String risk = risky.isEmpty() ? null : AutoPlans.risk(uses, me, risky);
+            int life = 0, least = 0, poison = 0;
+            for (AutoPlans.Use u : uses) { life += u.harm(me, false); least += u.least(me); poison += u.harm(me, true); }
+            if (!me.canLoseLife()) life = 0;
+            if (life <= 0 && poison <= 0 && risk == null) return;
+            extra.addProperty("autoPaysLife", true);
+            if (life > 0) extra.addProperty("autoHurts", life);
+            String text = extra.has("autoPayText") ? extra.get("autoPayText").getAsString() : "Auto-pay will pay";
+            extra.addProperty("autoPayText", PayHelp.withHurt(text, life, least < life, poison) + (risk == null ? "" : ". " + risk));
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+    }
+
+    /** uses: the mana abilities of our own plan (null: Forge's, planned again when the worst case would be lethal). */
+    private String lethalAuto(JsonObject extra, InputPayMana pay, int autoLife, List<AutoPlans.Use> uses) {
+        String life = lethalAuto(extra, pay, autoLife, uses, false);
+        return life != null ? life : lethalAuto(extra, pay, 0, uses, true);
+    }
+
+    /** poison: 0.3.3 (PC-5: Relic Putrescence at 9 poison counters): the poison counters Auto would give you, not the life. */
+    private String lethalAuto(JsonObject extra, InputPayMana pay, int autoLife, List<AutoPlans.Use> uses, boolean poison) {
+        try {
+            if (!(field(pay, "player") instanceof Player me) || (!poison && !me.canLoseLife())) return null;
+            int left = poison ? me.getGame().getRules().getPoisonCountersToLose() - me.getPoisonCounters() : me.getLife();
+            // 0.3.3 (K-13, K-14): the life the cost still takes after the mana, and triggers that are waiting. They only count against a
+            // plan that hurts: one that doesn't is offered as before
+            int owed = poison ? 0 : AutoPlans.owed(me, field(controller.getInputQueue(), "inputStack") instanceof Iterable<?> open ? open : List.of(pay));
+            int waiting = AutoPlans.waiting(me, poison);
+            left -= owed + waiting;
+            int costLife = autoLife > 0 && me.canPayLife(autoLife, false, null) ? AutoPlans.lost(autoLife, me, false) : 0;
+            Map<Card, Integer> pain = new java.util.LinkedHashMap<>();
+            // 0.3.3 (PC-5, A4: "Auto would tap Adarkar Wastes ... lethal" though it was tapped for its painless {C}): the damage of
+            // the ability Auto uses, and (PC-10e: Manabarbs) what other cards do when it is tapped
+            if (uses == null) {
+                int worst = costLife;
+                boolean again = false;   // the plan names a card once, but Urza can be used for every artifact
+                if (extra.has("plannedTaps")) for (var e : extra.getAsJsonArray("plannedTaps")) {
+                    JsonObject t = e.getAsJsonObject();
+                    Card c = t.has("id") ? game().findById(t.get("id").getAsInt()) : null;
+                    int p = c == null ? 0 : AutoPlans.worst(c, me, poison);
+                    if (p > 0) { worst += p; pain.merge(c, p, Integer::sum); again |= AutoPlans.repeats(c); }
+                }
+                if (worst == 0 || (worst < left && !again)) return null;
+                List<SpellAbility> forge = AutoPlans.forgeAbilities(pay);
+                if (forge != null) uses = AutoPlans.uses(forge);
+                if (field(pay, "saPaidFor") instanceof SpellAbility sa) controller.restoreCostSacrifice(sa);   // the planning cleared it (G-13)
             }
-            if (total == 0 || total < me.getLife()) return null;
+            if (uses != null) {
+                pain.clear();
+                for (AutoPlans.Use u : uses) { int p = u.harm(me, poison); if (p > 0) pain.merge(u.card(), p, Integer::sum); }
+            }
+            int total = costLife;
+            List<String> names = new ArrayList<>();
+            for (Map.Entry<Card, Integer> e : pain.entrySet()) { total += e.getValue(); if (!names.contains(e.getKey().getName())) names.add(e.getKey().getName()); }
+            if (total == 0 || total < left) return null;
             String what = (names.isEmpty() ? "" : "tap " + String.join(", ", names)) + (names.isEmpty() || costLife == 0 ? "" : " and ")
                     + (costLife > 0 ? "pay " + costLife + " life for the cost" : "");
+            if (owed + waiting > 0) {
+                String unit = poison ? " poison" : " life", more = "";
+                if (owed > 0) more += ", the cost still takes " + (owed >= AutoPlans.UNKNOWN ? "more" : owed + unit);
+                if (waiting > 0) more += ", what already triggered " + (waiting >= AutoPlans.UNKNOWN ? "may take more" : "takes " + waiting + unit);
+                return "Auto would " + what + ": that takes " + (total >= AutoPlans.UNKNOWN ? "more than Auto can tell" : total + unit) + more
+                        + ". At " + (poison ? me.getPoisonCounters() + " poison counters" : me.getLife() + " life") + " that could kill you. Tap your lands yourself, or Cancel."
+                        + (waiting > 0 && !extra.has("cancelTakesAllBack") ? " Cancel doesn't stop what already triggered." : "");   // P-1
+            }
+            if (poison) return "Auto would " + what + ": " + total + " poison counter" + (total == 1 ? "" : "s") + " to you at " + me.getPoisonCounters() + " is lethal. Pay your own way, or Cancel.";
+            if (total >= AutoPlans.UNKNOWN) return "Auto would " + what + ": an effect in play changes that damage, and Auto can't tell how much it will be, so it could be lethal. Pay your own way, or Cancel.";
             return "Auto would " + what + ": " + total + " damage or life to you at " + me.getLife() + " life is lethal. Pay your own way, or Cancel.";
         } catch (RuntimeException e) {
             return null;
         }
-    }
-
-    private static int pain(Card c) {
-        int best = 0;
-        for (SpellAbility ma : c.getManaAbilities()) {
-            int d = 0;
-            try {
-                if (ma.getPayCosts() != null)
-                    for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
-                        if (part instanceof forge.game.cost.CostPayLife pl && pl.convertAmount() != null) d += pl.convertAmount();
-            } catch (RuntimeException e) { /* unknown amount */ }
-            for (SpellAbility s = ma; s != null; s = s.getSubAbility()) d += selfHarm(s, c);
-            best = Math.max(best, d);
-        }
-        for (forge.game.trigger.Trigger t : c.getTriggers()) {
-            if (t.getMode() != forge.game.trigger.TriggerType.Taps && t.getMode() != forge.game.trigger.TriggerType.TapsForMana) continue;
-            try {
-                for (SpellAbility s = t.ensureAbility(); s != null; s = s.getSubAbility()) best += selfHarm(s, c);
-            } catch (RuntimeException e) { /* no ability */ }
-        }
-        return best;
-    }
-
-    private static int selfHarm(SpellAbility s, Card c) {
-        try {
-            if (s.getApi() == forge.game.ability.ApiType.DealDamage && "You".equals(s.getParamOrDefault("Defined", "")))
-                return forge.game.ability.AbilityUtils.calculateAmount(c, s.getParamOrDefault("NumDmg", "0"), s);
-            if (s.getApi() == forge.game.ability.ApiType.LoseLife && "You".equals(s.getParamOrDefault("Defined", "")))
-                return forge.game.ability.AbilityUtils.calculateAmount(c, s.getParamOrDefault("LifeAmount", "0"), s);
-        } catch (RuntimeException e) { /* unknown amount */ }
-        return 0;
     }
 
     /**
@@ -2206,6 +2956,18 @@ public final class HeadlessGui implements InvocationHandler {
                 if (!r.equals(ask)) return r;
             }
             return plainer(ask.split("\n")[0].replaceAll("\\s*\\(\\d+\\)\\s*$", "").trim(), ask);   // "Mox Diamond (121)"
+        } catch (RuntimeException e) {
+            return ask;   // the plain question
+        }
+    }
+
+    /** 0.3.3 (D216: "You are going 4th" when your own team starts): the mulligan question in a Team battle (LogWords.teamFirst). */
+    private String teamFirst(Input input, String ask) {
+        try {
+            if (!game().getRules().hasSharedTeamTurns() || !(field(input, "startingPlayer") instanceof forge.game.player.Player first)) return ask;
+            List<String> names = new ArrayList<>();
+            for (forge.game.player.Player p : game().getRegisteredPlayers()) if (p.sharesTeamWith(first)) names.add(p.getName());
+            return LogWords.teamFirst(ask, first.sharesTeamWith(controller.getPlayer()), String.join(" and ", names));
         } catch (RuntimeException e) {
             return ask;   // the plain question
         }
@@ -2237,7 +2999,7 @@ public final class HeadlessGui implements InvocationHandler {
         return ask;
     }
 
-    private static Object field(Object o, String name) {
+    static Object field(Object o, String name) {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);

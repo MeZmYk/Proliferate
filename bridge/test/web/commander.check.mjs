@@ -17,6 +17,11 @@ export default async ({ eq, page }) => {
     ['It goes to your hand.', 'Hand', 1, CAST], ['It goes to your hand or library.', 'Battlefield', 1, 'Choose carefully.' + NEVER],
     [theirs('Bob'), 'Graveyard', 0, TAKEN], [theirs('Bob'), 'Graveyard', 1, TAKEN + NEVER],
     [theirs('you may still cast it'), 'Graveyard', 0, TAKEN], [theirs('under their control.'), 'Graveyard', 0, TAKEN],
+    ['It stays in your graveyard. An effect can bring it back to you, but Bob can also return it under their control.', 'Graveyard', 1, TAKEN + NEVER],
+    [G + 'comes back to your library, third from the top, by a triggered ability' + T, 'Graveyard', 1, BACK],
+    [G + 'can come back to the battlefield by a triggered ability' + T, 'Graveyard', 1, BACK],
+    [G + 'has a trigger that lets you cast it from there' + T, 'Graveyard', 1, CAST],
+    [E + 'comes back to the battlefield by a triggered ability' + T, 'Exile', 1, BACK],
     [G + 'may come back if under their control leaves the battlefield.', 'Graveyard', 1, BACK],
   ]) eq(ifNot, commanderWarning({ important: !!important, from }, ifNot), want);
 };

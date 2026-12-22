@@ -71,9 +71,24 @@ final class Report {
 
     /** partial = the run was cancelled: the saved summary and report say so (0.3.3: only the answer to the page did). */
     static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms, boolean partial) throws Exception {
+        return write(cfg, games, ms, partial, runDir(cfg, games), false);
+    }
+
+    /** The folder one run's report goes into: "<time>_<deck>", new. */
+    static File runDir(DeckTester.Config cfg, List<DeckTester.GameRecord> games) throws java.io.IOException {
+        String mine = games.isEmpty() ? "deck" : games.get(0).decks().get(0);
+        return newDir(new File(cfg.results), DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
+    }
+
+    /**
+     * Same, into this folder. running (0.3.3, checklist B-121) = the run goes on, this only keeps what is finished in case the
+     * app or the PC goes down: games.csv and summary.json alone, and the summary says "status":"running", "partial":true and
+     * "savedAt" (no "finishedAt"). The finished report is written over it, in the same folder, so a run is never there twice.
+     */
+    static JsonObject write(DeckTester.Config cfg, List<DeckTester.GameRecord> games, long ms, boolean partial, File dir, boolean running) throws Exception {
         int seats = cfg.seats.size();
         String mine = games.isEmpty() ? "deck" : games.get(0).decks().get(0);
-        File dir = newDir(new File(cfg.results), DeckTester.stamp() + "_" + mine.replaceAll("[^A-Za-z0-9-]+", "-"));
+        dir.mkdirs();
 
         // ---- per deck (every seat counts for its deck)
         Map<String, Tally> decks = new LinkedHashMap<>();
@@ -177,11 +192,12 @@ final class Report {
         s.addProperty("seed", cfg.seed);
         if (cfg.source != null) s.addProperty("source", cfg.source);   // 0.3.2: Past runs lists Test vs AI's own runs
         if (cfg.houseRules) s.addProperty("houseRules", true);
-        if (partial) {
+        if (partial || running) {
             s.addProperty("partial", true);
             s.addProperty("gamesPlanned", cfg.games);
         }
-        s.addProperty("finishedAt", java.time.Instant.now().toString());
+        if (running) s.addProperty("status", "running");
+        s.addProperty(running ? "savedAt" : "finishedAt", java.time.Instant.now().toString());
         JsonArray deckArr = new JsonArray();
         decks.forEach((k, v) -> deckArr.add(v.json(k)));
         s.add("decks", deckArr);
@@ -230,7 +246,11 @@ final class Report {
 
         // ---- files
         Path p = dir.toPath();
-        DeckTester.write(p.resolve("games.csv"), csv.toString());
+        DeckTester.writeSafe(p.resolve("games.csv"), csv.toString());
+        if (running) {
+            DeckTester.writeSafe(p.resolve("summary.json"), DeckTester.GSON.toJson(s));
+            return s;
+        }
         StringBuilder dcsv = new StringBuilder("deck,games,wins,likely_wins_early_end,losses,draws,win_rate,avg_win_turn,median_win_turn,avg_loss_turn,median_loss_turn,losses_by\n");
         for (var e : deckArr) {
             JsonObject o = e.getAsJsonObject();
@@ -262,7 +282,7 @@ final class Report {
                 .append(num(o, "pctLandPlayed")).append(',').append(num(o, "pctAllColors")).append('\n');
         }
         DeckTester.write(p.resolve("mana.csv"), mcsv.toString());
-        DeckTester.write(p.resolve("summary.json"), DeckTester.GSON.toJson(s));
+        DeckTester.writeSafe(p.resolve("summary.json"), DeckTester.GSON.toJson(s));
         String md = text(s);
         DeckTester.write(p.resolve("report.md"), md);
         DeckTester.write(p.resolve("report.html"), html(s));
@@ -302,7 +322,7 @@ final class Report {
             if (current != null && dirs[i].getAbsoluteFile().equals(current.getAbsoluteFile())) continue;
             File[] files = dirs[i].listFiles();
             boolean ok = files != null;
-            if (ok) for (File f : files) ok &= REPORT_FILES.contains(f.getName()) && f.isFile() && f.delete();
+            if (ok) for (File f : files) ok &= ours(f) && f.delete();
             if (ok && dirs[i].delete()) removed++;
         }
         return removed;
@@ -311,9 +331,12 @@ final class Report {
     private static boolean untouched(File dir) {
         File[] files = dir.listFiles();
         if (files == null || files.length == 0) return false;
-        for (File f : files) if (!f.isFile() || !REPORT_FILES.contains(f.getName())) return false;
+        for (File f : files) if (!ours(f)) return false;
         return true;
     }
+
+    /** A file this tester wrote (0.3.3: or the temp file a crash left while it was written). */
+    private static boolean ours(File f) { return f.isFile() && REPORT_FILES.contains(f.getName().replaceFirst("\\.tmp$", "")); }
 
     static final int MANA_TURNS = 8;
 
@@ -582,11 +605,14 @@ final class Report {
     /**
      * Seat i drew: nobody won, and it was still in at the end, or (rule 104.4a: everyone left loses at the same time = a
      * draw) nobody was left and it was among the last to go. 0.3.3: those seats counted as losses, so nobody got the draw.
+     * The game itself says who went out in that last moment ("drew", LiveGame.markDrew); by the turn number alone, a player
+     * knocked out earlier in that same turn got the draw too. Only records without it still go by the turn.
      */
     static boolean drew(DeckTester.GameRecord g, int i) {
         if (g.winner() >= 0) return false;
         Integer mine = g.lostTurn().get(i);
         if (mine == null) return true;
+        if (g.drew() != null) return Boolean.TRUE.equals(g.drew().get(i));
         for (Integer t : g.lostTurn()) if (t == null || t > mine) return false;
         return true;
     }

@@ -1,12 +1,12 @@
 // Proliferate: Deck Lab for one deck. Editable list with live check on the left; Overview, Sample hand and
 // Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent, recentEditSaved } from '../common/store.js';
+import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent, recentEditSaved, recentCopySaved, goOn, newLine, keepList, sameList, startsOver } from '../common/store.js';
 import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
 import { makeDeckEditor, deckCards, deckCount, markCommanders, textWithCommanders, pickLost } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
 import { cardImage } from '../common/images.js';
 import { barChart, hBars } from '../common/charts.js';
-import { saveDeckFlow, setDeckMeta, fileHolds } from '../common/decksave.js';
+import { saveDeckFlow, setDeckMeta, fileHolds, keepPlayBox } from '../common/decksave.js';
 import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   // R14 final: + the deck choice for Test vs AI; R18 lab: + unseenResults
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
@@ -68,6 +68,7 @@ const LAB_CSS = `
 
 export async function render(view, params) {
   const draft = loadDraft() || { name: 'New deck', text: '', format: 'commander', commanders: [] };
+  Object.assign(draft, goOn(draft));   // 0.3.3: opened from the saved deck, or a list never saved: a line of changes of its own
   // R18 lab (owner: "It should restart on Overview every single time"): every visit opens on Overview. A tab named in
   // the address (a link such as #/lab?tab=optimize) opens that tab once. Exception, checked at the end of render(): a
   // test that is running, or Test vs AI results not seen yet, open Test vs AI. (QA #26 used to reopen the tab you left.)
@@ -132,22 +133,48 @@ export async function render(view, params) {
   // 2026-12-18 owner: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
   // it, but only a link that names a format, #/lab?format=..., opens another). Switching is for this visit only.
   const state = { format: FORMATS.some(f => f.id === (params && params.format)) ? params.format : 'commander' };
+  $('#editor').addEventListener('beforeinput', e => { if (e.target.matches('textarea.list') && startsOver(e)) Object.assign(draft, goOn()); });   // 0.3.3 (lost data): another list from here on
   let booted = false;   // the editor reports results at once; wait until everything below exists
   const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', touchRows: true, onResult: () => booted && onEditor() });   // R29 screens: card rows on a phone
   ed.setText(draft.text, draft.commanders || []);
+  // 0.3.3: a draft from before the file's text was kept with it: nothing changed yet = that text
+  if (draft.file && draft.base == null) { const file = draft.file; fileHolds(file, draft.text).then(same => { if (same && draft.file === file && draft.base == null) { draft.base = draft.text; persist(); } }); }
 
   // 0.3.3 (hunt): the autosave, and a slow list check, also ran after the Lab was left, and wrote this deck over the draft
   // opened next. Nothing is saved after leaving; an edit still waiting is saved on the way out, only over its own draft.
   let alive = true, saveTimer = 0, seen = JSON.stringify(loadDraft());
+  // 0.3.3 (lost data): two windows in the Deck Lab share the one draft, and one letter in the other window replaced the list
+  // typed here (or the other way round). The list that loses the draft goes to Recent decks. win = whose draft it is
+  let other = false;
+  const win = newLine();
+  const theirs = e => { if (e.key === 'stackwise.labDraft') other = true; };
+  window.addEventListener('storage', theirs);
+  const putAside = (d, mark, say) => {
+    if (typeof d.base === 'string' && sameList(d.text, d.base)) return;   // as saved
+    if (keepList(d, mark) && say) toast('The list from your other window is in Recent decks now, on Home.', '', 7000);
+  };
   const saveNow = () => {
     clearTimeout(saveTimer); saveTimer = 0;
-    const d = { ...draft, name: $('#deckName').value.trim() || 'Untitled deck', text: ed.text(), format: state.format, commanders: ed.commanders };
+    const o = other ? loadDraft() : null;
+    other = false;
+    if (o && o.win !== win && !sameList(o.text, ed.text())) putAside(o, o.win && `${o.win}/${o.line}`, true);   // with the list's own mark: another list from that window is no newer version
+    const d = { ...draft, win, name: $('#deckName').value.trim() || 'Untitled deck', text: ed.text(), format: state.format, commanders: ed.commanders };
     saveDraft(d);
     seen = JSON.stringify(d);
   };
   const persist = () => { if (!alive) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
+  const leave = () => {
+    const now = loadDraft();
+    if (other && !sameList((now || {}).text, ed.text())) {
+      if (!sameList(ed.text(), draft.text)) putAside({ ...draft, text: ed.text(), format: state.format, commanders: ed.commanders || [] }, `${win}/${draft.line}`);
+    } else if (saveTimer && JSON.stringify(now) === seen) saveNow();
+  };
+  // 0.3.3 (lost data): also when the window is closed right after typing (capture: before prefsync.js sends the last changes)
+  window.addEventListener('pagehide', leave, true);
   cleanupsForever.push(() => {
-    if (saveTimer && JSON.stringify(loadDraft()) === seen) saveNow();
+    window.removeEventListener('pagehide', leave, true);
+    window.removeEventListener('storage', theirs);
+    leave();
     clearTimeout(saveTimer);
     alive = false;
   });
@@ -217,14 +244,18 @@ export async function render(view, params) {
   };
   async function saveClick() {
     const name = $('#deckName').value.trim() || 'My deck';
-    const c = await keepPicks();
+    const typed = ed.text(), c = await keepPicks();
     if (!alive) return;
-    const file = await saveDeckFlow(c.text, name, draft.file);
+    const file = await saveDeckFlow(c.text, name, draft.file, { base: draft.base });
     if (file && !c.kept) toast(pickLost(ed.commanders), 'bad', 9000);
     if (file && alive) {
+      const own = file === draft.file;
       draft.file = file;
+      draft.base = c.text;
       draft.name = deckTitle(file);
-      recentEditSaved(file, draft.name);
+      if (own) recentEditSaved(file, draft.name, { text: c.text, line: draft.line, over: draft.over, commanders: ed.result && ed.fresh() ? ed.result.commanders || [] : null });   // saved over another deck: that deck's own unsaved list stays in Recent
+      else recentCopySaved(file, draft.name, c.kept ? [c.text, typed] : [c.text], ed.result && ed.fresh() ? ed.result.commanders || [] : null);
+      Object.assign(draft, goOn());
       $('#deckName').value = draft.name;
       fitName();   // R19 finish (#8)
       drawCrumb();
@@ -242,13 +273,13 @@ export async function render(view, params) {
     // as the list on screen (it used to start the last saved deck without a word)
     let saved = false;
     if (draft.file) {
-      const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();   // as home.js confirmReplaceDraft
-      try { const f = await api.deckFile(draft.file); saved = !!f && !f.error && norm(f.text) === norm(text); } catch { /* no file to compare with: the list on screen */ }
+      try { const f = await api.deckFile(draft.file); saved = !!f && !f.error && sameList(f.text, text); } catch { /* no file to compare with: the list on screen */ }
       if (!view.isConnected) return;
     }
+    if (!(saved && kept)) { await keepPlayBox(text); if (!view.isConnected) return; }   // 0.3.3 (lost data): a list typed there is not thrown away
     const lobby = loadLobby() || {};
     if (saved && kept) Object.assign(lobby, { youMode: 'mine', file: draft.file });
-    else Object.assign(lobby, { youMode: 'paste', text, textCommanders: kept ? [] : [...ed.commanders], textFrom: draft.file ? { file: draft.file, text } : null });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
+    else Object.assign(lobby, { youMode: 'paste', text, textOwn: false, textShown: [], textLine: { line: draft.line, over: draft.over }, textCommanders: kept ? [] : [...ed.commanders], textFrom: draft.file ? { file: draft.file, text, base: draft.base, line: draft.line, over: draft.over } : null });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
     // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
@@ -295,7 +326,7 @@ export async function render(view, params) {
         const c = renderTest(body, { editor: ed, name: labName, format: () => state.format, deck,
           onChangeDeck: () => location.replace('#/lab?tab=test&pick=1'),
           openTab: testOnly ? null : t => { tabPicked = true; showTab(t); },   // R18 lab: "Open Real curve" after its quick games
-          onResultSummary: () => { if (!deck || deck.spec === 'lab') pushRecent({ file: draft.file, text: draft.file ? undefined : ed.text(), name: $('#deckName').value.trim(), format: state.format, commander: overview.commanders[0], commanders: [...(ed.commanders || [])], shown: overview.commanders }); } });
+          onResultSummary: () => { if (!deck || deck.spec === 'lab') pushRecent({ file: draft.file, ...(draft.file ? {} : { line: draft.line, over: draft.over }), text: draft.file ? undefined : ed.text(), name: $('#deckName').value.trim(), format: state.format, commander: overview.commanders[0], commanders: [...(ed.commanders || [])], shown: overview.commanders }); } });
         if (c) cleanups.push(c);
       };
       if (testOnly ? !params.deck : !ed.text().trim()) {

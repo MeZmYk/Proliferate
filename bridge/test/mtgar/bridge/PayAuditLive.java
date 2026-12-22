@@ -21,6 +21,7 @@ public final class PayAuditLive {
     public static void main(String[] a) throws Exception {
         System.setProperty("java.awt.headless", "true");
         PayAudit.init();
+        BoardNames.watchToTheEnd();   // 0.3.3: a card Forge doesn't know makes a board worthless: said at the end
         LiveTests.bridge = java.nio.file.Path.of(System.getProperty("payaudit.live", "E:/Proliferate/bridge/build-payaudit/live/bridge"));
         LiveTests.currentTest = "payaudit";
         String state = a[0], card = a[1], mode = a[2];

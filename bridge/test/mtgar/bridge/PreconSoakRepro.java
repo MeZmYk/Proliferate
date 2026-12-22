@@ -29,6 +29,7 @@ public class PreconSoakRepro {
     public static void main(String[] args) throws Exception {
         Path out = Path.of(args[0]);
         LiveGame.initForge();
+        BoardNames.watchToTheEnd();   // 0.3.3: a card Forge doesn't know makes a board worthless: said at the end
         List<String> lines = new ArrayList<>();
         try (var s = Files.list(Path.of(args[1]))) {
             for (Path p : (Iterable<Path>) s.sorted()::iterator) {

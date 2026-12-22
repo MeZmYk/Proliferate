@@ -155,7 +155,7 @@ final class HouseRulesTests {
             boolean chip = false, logged = false;
             long end = System.currentTimeMillis() + 90_000;
             while (System.currentTimeMillis() < end && !(chip && logged)) {
-                JsonObject m = table.receive();
+                JsonObject m = LiveTests.heard(table);
                 if (m == null) break;
                 if (m.has("state") && m.get("state").isJsonObject() && m.getAsJsonObject("state").has("houseRules")) chip = true;
                 if (m.toString().contains("House rules: banned cards are allowed in this game")) logged = true;
@@ -233,7 +233,7 @@ final class HouseRulesTests {
             boolean gotState = false;
             long end = System.currentTimeMillis() + 90_000;
             while (System.currentTimeMillis() < end && !gotState) {
-                JsonObject m = table.receive();
+                JsonObject m = LiveTests.heard(table);
                 if (m == null) break;
                 gotState = m.has("state") || m.has("decision") || "decision".equals(ScriptPolicy.str(m, "type"));
             }

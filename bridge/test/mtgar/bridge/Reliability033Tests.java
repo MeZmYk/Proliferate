@@ -455,7 +455,7 @@ final class Reliability033Tests {
     }
 
     static void xTargetSpells() throws Exception {
-        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Repeal'}", "{'kind':'number','number':2}",
+        MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Cast Repeal'}", "{'kind':'number','pick':'2'}",
                 "{'kind':'target','pick':'Grizzly Bears'}");
         MechanicsQaTests.play("x-target-spells.state", false, null, null, you, MechanicsQaTests.rec(), 60);
         JsonObject first = null;
@@ -577,10 +577,13 @@ final class Reliability033Tests {
         // two partners bounced together
         MechanicsQaTests.Recorder you3 = seat(null, "{'kind':'priority','pick':'Cast Evacuation'}", "{'concede':true,'if':{'turn':2}}");
         MechanicsQaTests.play("zones-evac.state", true, null, null, you3, MechanicsQaTests.rec("{'concede':true,'if':{'turn':2}}"), 60);
-        JsonObject d3 = decisionWith(you3, "One of your commanders");
-        if (d3 == null) dump("evac", you3, 8);
-        LiveTests.check(d3 != null && d3.has("important") && ScriptPolicy.str(d3, "prompt").contains("Thrasios") && ScriptPolicy.str(d3, "prompt").contains("Tymna"),
-                "two partners bounced: the question names both and is important: " + (d3 == null ? null : ScriptPolicy.str(d3, "prompt")));
+        // 0.3.3 (D213): each question names the commander it is about (it used to say "One of your commanders" twice)
+        for (String name : new String[] {"Thrasios", "Tymna"}) {
+            JsonObject d3 = decisionWith(you3, "Your commander " + name);
+            if (d3 == null) dump("evac " + name, you3, 8);
+            LiveTests.check(d3 != null && d3.has("important"), "two partners bounced: " + name + " has its own question, and it is important: "
+                    + (d3 == null ? null : ScriptPolicy.str(d3, "prompt")));
+        }
     }
 
     static void zonesOffers() throws Exception {
@@ -701,14 +704,16 @@ final class Reliability033Tests {
         JsonObject co = cd == null ? null : option(cd, "Cast Clever Concealment");
         if (co == null) dump("convoke", c, 6);
         LiveTests.check(co != null && !co.has("affordable"), "on their turn, convoke (four creatures, no lands) pays Clever Concealment: " + co);
-        // payment audit #10: an Auto plan that sacrifices for Phyrexian Altar says so and is marked never to be auto-accepted
+        // payment audit #10: Auto never sacrifices for Phyrexian Altar. Don't repair this back: this test once expected an Auto that said
+        // "and sacrifice something without asking which" and waited for your press. That was wrong: which creatures go is your choice, one
+        // press gave them up, and it can't be undone. Now there is no Auto, the reason says how to pay, and the Altar can be clicked (rowsPayKept)
         MechanicsQaTests.Recorder al = seat(null, "{'kind':'priority','pick':'Cast Phyrexian Arena'}", "{'kind':'payMana','pick':'Cancel'}");
         MechanicsQaTests.play("pay-altar-preview.state", false, null, null, al, MechanicsQaTests.rec(), 30);
         JsonObject pm = null;
         synchronized (al.received()) { for (JsonObject m : al.received()) if ("payMana".equals(ScriptPolicy.str(m, "kind"))) { pm = m; break; } }
         if (pm == null) dump("altar", al, 6);
-        LiveTests.check(pm != null && pm.has("autoSacrifices") && ScriptPolicy.str(pm, "autoPayText").contains("sacrifice"),
-                "Phyrexian Altar in the Auto plan: named, and never auto-accepted: " + (pm == null ? null : ScriptPolicy.str(pm, "autoPayText")));
+        LiveTests.check(pm != null && !hasOpt(pm, "Auto") && !pm.has("autoSacrifices") && ScriptPolicy.str(pm, "reason").equals("Auto won't sacrifice another permanent for mana. To pay, click Phyrexian Altar yourself and choose what goes.") && hasOpt(pm, "Phyrexian Altar"),
+                "only Phyrexian Altar could pay: no Auto, paid by hand: " + (pm == null ? null : ScriptPolicy.str(pm, "reason")));
         // new-cards audit #9: restricted mana in the pool that can't pay this spell is marked useless
         MechanicsQaTests.Recorder rp = seat(null, "{'kind':'choose','pick':'Elf'}", "{'kind':'priority','pick':'Spend this m'}", "{'kind':'choose','pick':'Red'}",
                 "{'kind':'priority','pick':'Cast Lightning Bolt'}", "{'kind':'target','pick':'Opponent'}", "{'kind':'payMana','pick':'Cancel'}");
@@ -897,9 +902,10 @@ final class Reliability033Tests {
             }
         }
         if (after == null || !after.has("undo") || !after.getAsJsonObject("undo").get("can").getAsBoolean()) dump("painland", t, 8);
-        JsonObject u = after == null || !after.has("undo") ? null : after.getAsJsonObject("undo");
-        LiveTests.check(u != null && u.get("can").getAsBoolean() && ScriptPolicy.str(u, "label").contains("cancelled"),
-                "after cancelling a cast that cost life (pain land), Z can take it back: " + u);
+        // 0.3.3 (E-8): Cancel itself takes it back now: no life lost, nothing floating, nothing left for Z
+        JsonObject me = after == null ? null : BoardsQaTests.player(after.getAsJsonObject("state"), "You");
+        LiveTests.check(me != null && me.get("life").getAsInt() == 20 && LiveTests.manaPool(after.getAsJsonObject("state"), "You").isEmpty(),
+                "cancelling a cast that cost life (pain land) gives the life back: " + (me == null ? null : me.get("life")));
         // #3: your Bears on the stack (held), Bolt started and cancelled: asked again
         boolean[] first = { true };
         MechanicsQaTests.Recorder h = new MechanicsQaTests.Recorder(List.of(
@@ -1910,10 +1916,19 @@ final class Reliability033Tests {
 
     /** The "undo" field of the first priority question after you chose this option (colour questions are answered with the first colour). */
     private static JsonObject undoAfter(List<String> board, String pick, boolean secondPerson) throws Exception {
+        return undoAfter(board, pick, null, secondPerson);
+    }
+
+    /** The same, but only once a question with these words was asked (null: none needed); null when it never was. */
+    private static JsonObject undoAfter(List<String> board, String pick, String asked, boolean secondPerson) throws Exception {
         JsonObject[] out = { null };
-        boolean[] done = { false };
+        boolean[] done = { false }, seen = { asked == null };
         BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
-            if (!BoardsQaTests.is(d, "priority")) return null;
+            if (!BoardsQaTests.is(d, "priority")) {
+                if (done[0] && !seen[0]) seen[0] = ScriptPolicy.str(d, "prompt").toLowerCase().contains(asked);
+                return null;
+            }
+            if (done[0] && !seen[0]) return null;   // the spell or its trigger still has to resolve
             if (done[0]) { if (out[0] == null) out[0] = d.getAsJsonObject("undo"); return BoardsQaTests.concede(); }
             int id = BoardsQaTests.opt(d, pick);
             if (id < 0) return null;
@@ -1935,6 +1950,16 @@ final class Reliability033Tests {
         LiveTests.check(mana != null && mana.get("can").getAsBoolean(), "tapping Mana Confluence can be undone with another person at the table: " + mana);
         LiveTests.check(isle != null && isle.get("can").getAsBoolean(), "playing Thriving Isle can be undone with another person at the table: " + isle);
         LiveTests.check(turf != null && !turf.get("can").getAsBoolean() && ScriptPolicy.str(turf, "why").contains("after you played Gruul Turf"), "Gruul Turf says why it can't be taken back: " + turf);
+        // J-5: a creature type chosen as the land enters
+        for (String land : List.of("Cavern of Souls", "Unclaimed Territory", "Secluded Courtyard")) {
+            JsonObject typed = undoAfter(undoBoard(land + ";Forest", "Forest"), "Play " + land, "creature type", true);
+            System.out.println("  second person at the table: " + land + " " + typed);
+            LiveTests.check(typed != null && typed.get("can").getAsBoolean(), "playing " + land + " can be undone with another person at the table: " + typed);
+        }
+        // the opposite: a creature's trigger that chooses a type can't be taken back
+        JsonObject trigger = undoAfter(undoBoard("Selfless Safewright;Llanowar Elves", "Forest;Forest;Forest;Forest;Forest;Forest"), "Cast Selfless Safewright", "creature type", true);
+        System.out.println("  Selfless Safewright after its trigger: " + trigger);
+        LiveTests.check(trigger != null && !trigger.get("can").getAsBoolean() && !ScriptPolicy.str(trigger, "why").startsWith("A new step"), "a resolved trigger that chose a type stays: " + trigger);
     }
 
     /** Concede at the first question of one of these kinds after choosing `pick`; {result, gameOver messages, where, ms}. */

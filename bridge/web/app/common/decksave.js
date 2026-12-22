@@ -2,8 +2,10 @@
 // Also a small per-file metadata cache (commander, colors, card count) for nicer library tiles. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks } from './api.js';
 import { promptDialog, confirmDialog, toast, dialog, esc, deckTitle } from './ui.js';
-import { readJson, writeJson, moveDeckRefs, dropDeckRefs, restoreDeckRefs } from './store.js';
+import { readJson, writeJson, moveDeckRefs, dropDeckRefs, restoreDeckRefs, sameList, loadLobby, loadDraft, keepList } from './store.js';
+export { sameList };
 import { lookupCard } from './cards.js';
+import { textWithCommanders } from './deckeditor.js';
 
 // 2026-12-18 QA F5: the same rules as the server (cleanDeckName below = AppServer.cleanDeckName); this used to turn
 // each character Windows can't have into "-" ("Faldorn- -Wolves- - -Exile-")
@@ -15,26 +17,43 @@ const safeName = n => {
 };
 
 /**
- * Ask for a name and save. Returns the saved file name, or null if cancelled / failed.
- * suggested: default name; existingFile: the file this deck came from (saving under it offers overwrite at once).
+ * 0.3.3 (hunt): why a deck file could not be saved, renamed or deleted, in plain words (it showed the server's own error
+ * text) and what helps. what = 'Not saved'; answer = the server's answer, or the error thrown for it.
  */
-export async function saveDeckFlow(text, suggested = 'My deck', existingFile = null, { askName = true } = {}) {
+function trouble(what, answer) {
+  const said = String((answer && (answer.message || answer.error)) || '');
+  if (answer && (answer.kind === 'offline' || answer.kind === 'missing')) return said;   // plain already
+  const save = what === 'Not saved';
+  if (/not enough space|no space left|disk full|quota/i.test(said)) return `${what}: your disk is full. Free some space, then try again.`;
+  if (/denied|used by another|being used|read-only|not permitted/i.test(said))
+    return `${what}: the deck's file can't be changed right now. It may be open in another program: close it there and try again${save ? ', or save under another name' : ''}.`;
+  if (!said || (answer && answer.kind) || /exception|[\\/]/i.test(said)) return `${what}: something went wrong. Try again${save ? ', or save under another name' : ''}.`;
+  return `${what}: ${said.replace(/[.!]+$/, '')}.`;
+}
+
+/**
+ * Ask for a name and save. Returns the saved file name, or null if cancelled / failed.
+ * suggested: default name; existingFile: the file this deck came from. Saving under it replaces it without a question only
+ * while it still holds `base`, the text it held when this list was opened (0.3.3, lost data: an older list went over a newer save).
+ */
+export async function saveDeckFlow(text, suggested = 'My deck', existingFile = null, { askName = true, base } = {}) {
   if (!String(text || '').trim()) { toast('The list is empty — nothing to save.', 'bad'); return null; }
   // R14 final: askName false = the name was just typed elsewhere (Import's own name field): don't ask a second time
   const name = safeName(askName ? await promptDialog('Save deck', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'Saved in your Deck Library.' : 'Saved as a .txt file in your My decks folder.') : suggested);   // R23 shell2: no decks folder in the phone app
   if (!name) return null;
   let overwrite = false;
   const asFile = /\.(txt|dck)$/i.test(name) ? name : name + '.txt';
-  if (existingFile && existingFile.toLowerCase() === asFile.toLowerCase()) overwrite = true;
+  const own = !!existingFile && existingFile.toLowerCase() === asFile.toLowerCase();
+  if (own) overwrite = await stillHolds(existingFile, base) || await fileHolds(existingFile, text);
   for (let attempt = 0; attempt < 2; attempt++) {
     let r;
     try {
       r = await api.saveDeck(name, text, overwrite);
     } catch (e) {
-      toast(e.message, 'bad', 7000);
+      toast(trouble('Not saved', e), 'bad', 9000);
       return null;
     }
-    if (r && r.ok !== false && !r.error) {
+    if (r && (r.ok || r.file) && r.ok !== false && !r.error) {
       // R15 screens-firstrun: saving "krenko" over "Krenko.txt" keeps the file's own case on Windows while the server
       // answers "krenko.txt": use the name as listed, so recent decks, the lobby and the Deck Lab point at the real file
       const file = await listedName(r.file || r.name || asFile, true);
@@ -45,17 +64,19 @@ export async function saveDeckFlow(text, suggested = 'My deck', existingFile = n
       // 0.3.3 (hunt): a changed name makes a second deck; it said only "Saved"
       else if (existingFile && String(file).toLowerCase() !== String(existingFile).toLowerCase())
         toast(`Saved as a new deck, “${deckTitle(file)}”. “${deckTitle(existingFile)}” is kept.`, 'good', 7000);
+      // 0.3.3 (hunt): the server had no such file any more, or it would have asked: renamed or deleted in another window
+      else if (own && !overwrite) toast(`Saved as a new deck, “${deckTitle(file)}”. The deck you opened was renamed or deleted since.`, 'good', 9000);
       else toast(`Saved “${deckTitle(file)}”.`, 'good');   // R14 shell: the name the file really got (the server may tidy it)
       return file;
     }
-    const msg = (r && r.error) || 'Saving failed.';
-    if (!overwrite && (r.exists || /exist/i.test(msg))) {
+    if (!overwrite && r && (r.exists || /exist/i.test(r.error || ''))) {
       const shown = deckTitle(await listedName(r.file || asFile, false));   // R15 screens-firstrun: the existing deck's own name
-      if (!await confirmDialog('Replace the existing deck?', `A deck called “${shown}” already exists in your ${document.documentElement.classList.contains('android') ? 'Deck Library' : 'My decks folder'}. Replace it with this list?`, 'Replace', 'danger')) return null;   // R23 shell2
+      if (own ? !await confirmDialog('Replace the newer list?', `The saved deck “${shown}” ${typeof base === 'string' ? 'has' : 'may have'} changed since this list was opened. Replace it with this list? To keep both, cancel and save under another name.`, 'Replace', 'danger')
+        : !await confirmDialog('Replace the existing deck?', `A deck called “${shown}” already exists in your ${document.documentElement.classList.contains('android') ? 'Deck Library' : 'My decks folder'}. Replace it with this list?`, 'Replace', 'danger')) return null;   // R23 shell2
       overwrite = true;
       continue;
     }
-    toast(msg, 'bad', 7000);
+    toast(trouble('Not saved', r), 'bad', 9000);
     return null;
   }
   return null;
@@ -124,8 +145,8 @@ export async function renameDeckFlow(file) {
     if (!r || !r.value) return null;
     const to = r.dialog.querySelector('input').value;
     let res;
-    try { res = await api.renameDeck(file, to); } catch (e) { toast(e.message, 'bad', 7000); return null; }
-    if (!res || res.ok === false) { toast((res && res.error) || 'Renaming failed.', 'bad', 7000); return null; }
+    try { res = await api.renameDeck(file, to); } catch (e) { toast(trouble('Not renamed', e), 'bad', 9000); return null; }
+    if (!res || !res.file || res.ok === false) { toast(trouble('Not renamed', res), 'bad', 9000); return null; }
     moveDeckRefs(file, res.file, deckTitle(res.file));
     moveMeta(file, res.file);
     toast(`Renamed to “${deckTitle(res.file)}”.`, 'good');
@@ -147,8 +168,8 @@ export async function deleteDeckFlow(file) {
         : 'The deck file moves to the .trash folder inside your decks folder, so nothing is lost: you can undo right after this, or bring it back from that folder later.',
       'Delete', 'danger')) return false;
     let res;
-    try { res = await api.deleteDeck(file); } catch (e) { toast(e.message, 'bad', 7000); return false; }
-    if (!res || res.ok === false) { toast((res && res.error) || 'Deleting failed.', 'bad', 7000); return false; }
+    try { res = await api.deleteDeck(file); } catch (e) { toast(trouble('Not deleted', e), 'bad', 9000); return false; }
+    if (!res || res.ok === false) { toast(trouble('Not deleted', res), 'bad', 9000); return false; }
     const snapshot = dropDeckRefs(file);
     changed({ kind: 'delete', file });
     const undo = { label: 'Undo', run: async () => {
@@ -172,10 +193,38 @@ function moveMeta(from, to) {
   if (all[from]) { all[to] = all[from]; delete all[from]; writeJson(META_KEY, all); }
 }
 
-/** 0.3.3: true when the saved file holds this very list (line ends and spaces at the end of a line aside). */
+/**
+ * 0.3.3 (lost data): before `next` takes the place of the list in Play setup's box: a list typed or changed there (textOwn is
+ * false when the app put it there and nothing was changed) goes to Recent decks, unless a deck file or the Deck Lab holds it.
+ */
+export async function keepPlayBox(next) {
+  const l = loadLobby() || {}, d = loadDraft() || {};
+  if (l.textOwn === false || !String(l.text || '').trim() || sameList(l.text, next) || sameList(l.text, d.text)) return;
+  const file = (l.textFrom && l.textFrom.file) || null;
+  if (file && await fileHolds(file, l.text)) return;
+  if (keepList({ text: l.text, commanders: l.textCommanders || [], shown: l.textShown || [], file, format: l.format }))
+    toast('The list you had in Play setup is in Recent decks now, on Home.', '', 7000);
+}
+
+/** 0.3.3: true when the saved file holds this very list. */
 export async function fileHolds(file, text) {
-  const norm = t => String(t || '').replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
-  try { const f = await api.deckFile(file); return !!f && !f.error && norm(f.text) === norm(text); } catch { return false; }
+  try { const f = await api.deckFile(file); return !!f && !f.error && sameList(f.text, text); } catch { return false; }
+}
+/** 0.3.3: true while the file is as it was when changes to it were started. Not known (an older entry), gone or unreadable = false. */
+export const stillHolds = async (file, base) => typeof base === 'string' && !!file && fileHolds(file, base);
+/**
+ * 0.3.3: does a list with changes still belong to its file? {base, same}: base = what the file held when the changes were
+ * started, or what it holds now when that is this very list (saved meanwhile, same = true). null = the file is another deck
+ * now, gone or unreadable. commanders = the picks beside the list (Save writes them into it).
+ */
+export async function belongsTo(file, base, text, commanders = [], format = 'commander') {
+  if (!file) return null;
+  let f = null;
+  try { f = await api.deckFile(file); } catch { return null; }
+  if (!f || f.error) return null;
+  const picks = (commanders || []).filter(Boolean);
+  if (sameList(f.text, picks.length ? (await textWithCommanders(text, picks, format)).text : text)) return { base: f.text, same: true };
+  return typeof base === 'string' && sameList(f.text, base) ? { base, same: false } : sameList(f.text, text) ? { base: f.text, same: false } : null;
 }
 
 // ------------------------------------------------------------------ deck metadata cache (per file)

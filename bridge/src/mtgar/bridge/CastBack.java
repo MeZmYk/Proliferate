@@ -73,10 +73,42 @@ final class CastBack {
     /** True while a cast started at priority is being set up (its questions may be backed out of). */
     boolean active() { return cast != null; }
 
+    /** 0.3.3 (E-8): is this the cast itself, not a mana source tapped for it (Unknown Shores' own {1})? */
+    boolean paidBy(SpellAbility paid) {
+        SpellAbility c = cast;
+        Card h = paid == null ? null : paid.getHostCard();
+        return c != null && h != null && h.getId() == castHostId && paid.isManaAbility() == c.isManaAbility();
+    }
+
     /** True once the player backed out: every further step of this cast fails. */
     boolean pending() { return pending && cast != null; }
 
-    void request() { if (cast != null) pending = true; }
+    void request() {
+        if (soft) { softNo = true; return; }   // only the tap is dropped, not the cast around it
+        if (cast != null) pending = true;
+    }
+
+    // 0.3.3 (E-8): a mana ability's colour is asked before anything is tapped or paid, so Cancel there costs nothing
+    private volatile boolean soft = false, softNo = false;
+    private volatile String softHint = null;
+
+    /** Runs a question whose Cancel means "don't use this ability". False when the player cancelled. */
+    boolean ask(String backHint, Runnable question) {
+        boolean before = here;
+        soft = true;
+        softNo = false;
+        softHint = backHint;
+        here = true;
+        try {
+            question.run();
+            return !softNo;
+        } finally {
+            here = before;
+            soft = false;
+            softNo = false;
+            softHint = null;
+        }
+    }
 
     /** May a question about this spell / ability offer the back option? (the cast itself, not a trigger or another card) */
     boolean offers(SpellAbility sa) {
@@ -87,7 +119,7 @@ final class CastBack {
         return h != null && h.getId() == castHostId;
     }
 
-    boolean here() { return here && cast != null && !pending; }
+    boolean here() { return here && (soft || (cast != null && !pending)); }
     void here(boolean on) { here = on; }
     boolean modes() { return modes; }
     void modes(boolean on) { modes = on; }
@@ -96,7 +128,10 @@ final class CastBack {
     JsonObject option(JsonObject base) {
         JsonObject o = base == null ? new JsonObject() : base.deepCopy();
         if (!o.has("button")) o.addProperty("button", "cancel");
-        if (cast != null) {
+        if (soft) {
+            o.addProperty("castBack", true);
+            o.addProperty("backHint", softHint);
+        } else if (cast != null) {
             o.addProperty("castBack", true);
             if (hint != null) o.addProperty("backHint", hint);
         }
@@ -109,8 +144,8 @@ final class CastBack {
      * not one with a side effect: a sacrificed Treasure stays gone, damage from a pain land or Talisman stays dealt, a
      * removed counter stays removed; that mana goes to your mana pool (and empties at the end of the step).
      */
-    static final String GIVES_BACK = "Sources you tapped for it untap; mana from one that can't be undone (a sacrificed Treasure, "
-            + "a land that dealt you damage) stays in your mana pool.";
+    // 0.3.3 (E-8): a cancelled cast goes back to the checkpoint before it (UndoSupport.takeBackCancelled)
+    static final String GIVES_BACK = "Everything you paid for it comes back, unless you have seen hidden cards since.";
 
     /** "Cancels the spell: Everflowing Chalice goes back to your hand. Sources you tapped for it untap; ..." */
     static String hintFor(SpellAbility sa, Card host) {
@@ -232,9 +267,7 @@ final class CastBack {
             return ChainPay.payable(sa, p, c, board);   // Mothman report: chained filter lands count too
         };
         if (hi > 0 && can.test(hi)) {   // the estimate can be low (mana doublers): a few more
-            int n = hi;
-            while (n < hi + 5 && can.test(n + 1)) n++;
-            return n;
+            return raise(can, hi, 5, 60);
         }
         int lo = 0;
         while (lo < hi) {   // largest affordable n in [0, hi] (affordability only falls as n grows)
@@ -259,9 +292,7 @@ final class CastBack {
                 ChainPay.Board[] board = { null };
                 java.util.function.IntPredicate can = x -> Boolean.TRUE.equals(payableAt(p, sa, x, board));
                 if (can.test(estimate)) {   // the estimate can be low (chained filters, doublers): a few more
-                    int n = estimate;
-                    while (n < estimate + X_RAISE && n < 99 && can.test(n + 1)) n++;
-                    out[0] = n;
+                    out[0] = raise(can, estimate, X_RAISE, 999);
                     return;
                 }
                 int lo = 0, hi = estimate - 1;
@@ -277,8 +308,28 @@ final class CastBack {
         }
     }
 
-    /** How far refineX looks above the estimate. */
+    /** The first step refineX looks above the estimate (then twice as far, and so on). */
     static final int X_RAISE = 8;
+
+    /**
+     * 0.3.3 (A-85: Torment of Hailfire with Nyxbloom Ancient and eight Swamps said "up to 14", but 22 can be paid): the
+     * largest n up to `most` that can be paid, when n = from can: steps up, each twice as long, until one fails, then halves
+     * back (affordability only falls as n grows).
+     */
+    static int raise(java.util.function.IntPredicate can, int from, int step, int most) {
+        int lo = from, hi = most;
+        while (lo < most) {
+            int t = Math.min(most, lo + step);
+            if (!can.test(t)) { hi = t - 1; break; }
+            lo = t;
+            step *= 2;
+        }
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (can.test(mid)) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
 
     /**
      * Payability audit 0.2.4: can the player pay this ability with X = x (commander tax, cost reducers and increasers
@@ -290,7 +341,24 @@ final class CastBack {
     static Boolean payableAt(Player p, SpellAbility sa, int x, ChainPay.Board[] board) {
         try {
             if (sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return Boolean.TRUE;
-            ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, x, false);
+            if (sa.isEmerge()) {   // 0.3.3 (CA-19): every sacrifice is tried
+                if (board[0] == null) board[0] = ChainPay.board(p);
+                ChainPay.Verdict e = StackCost.emerge(board[0], sa, p).verdict();
+                return e == ChainPay.Verdict.YES ? Boolean.TRUE : e == ChainPay.Verdict.NO ? Boolean.FALSE : null;
+            }
+            // 0.3.3 (PC-6: two Treasures and Deadly Dispute: your turn never ended by itself): the only sacrifice is the mana
+            if (sa.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class)) {
+                if (board[0] == null) board[0] = ChainPay.board(p);
+                Integer was = sa.getXManaCostPaid();
+                try {
+                    if (x > 0 && sa.getPayCosts().getTotalMana().countX() == 0) sa.setXManaCostPaid(x);   // "sacrifice X artifacts"
+                    if (ChainPay.sacrificeEatsMana(board[0], sa, p) == ChainPay.Verdict.NO) return Boolean.FALSE;
+                } finally {
+                    sa.setXManaCostPaid(was);
+                }
+            }
+            ManaCostBeingPaid c = StackCost.cost(sa, p, x);   // 0.3.3: convoke, waterbend and harmonize help included (A-104, PC-7b, B-5)
+            if (c.isPaid()) return Boolean.TRUE;
             if (c.getGenericManaAmount() > genericCapacity(p, sa, board)) return Boolean.FALSE;
             if (ComputerUtilMana.canPayManaCost(new ManaCostBeingPaid(c), sa, p, false)) {
                 // Forge's test overlooks "can't be spent to pay generic mana costs" (Jegantha): with such mana around and
@@ -303,6 +371,8 @@ final class CastBack {
             return v == ChainPay.Verdict.YES ? Boolean.TRUE : v == ChainPay.Verdict.NO ? Boolean.FALSE : null;
         } catch (RuntimeException e) {
             return null;
+        } finally {
+            StackCost.release(sa);
         }
     }
 
@@ -316,7 +386,9 @@ final class CastBack {
     static boolean forgeYesButNot(Player p, SpellAbility sa, ChainPay.Board[] board) {
         try {
             if (!ChainPay.ENABLED || sa.getPayCosts() == null || !sa.getPayCosts().hasManaCost()) return false;
-            ManaCostBeingPaid c = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, p, true, 0, false);
+            if (sa.isEmerge()) return false;
+            ManaCostBeingPaid c = StackCost.cost(sa, p, 0);
+            StackCost.release(sa);
             if (c.getGenericManaAmount() == 0) return false;
             if (c.getGenericManaAmount() > genericCapacity(p, sa, board)) return true;
             return genericRestricted(p, sa, board) && ChainPay.check(board[0], sa, p, c).verdict() == ChainPay.Verdict.NO;
@@ -335,23 +407,27 @@ final class CastBack {
             if (!ChainPay.ENABLED) return Integer.MAX_VALUE;
             if (board[0] == null) board[0] = ChainPay.board(p);
             ChainPay.Board b = board[0];
-            if (!b.complete) return Integer.MAX_VALUE;
-            int g = 0;
+            // 0.3.3 (review: a Spirit Guide in hand made this "no limit"): one mana each from the known cards in hand
+            if (!b.complete && b.fromHand == null) return Integer.MAX_VALUE;
+            int g = b.fromHand == null ? 0 : b.fromHand.size();
             for (ChainPay.Unit u : b.pool) if (paysGeneric(u, sa)) g++;
-            for (java.util.List<ChainPay.Opt> opts : b.byCard.values()) {
-                int best = 0;   // a source need not be used
-                for (ChainPay.Opt o : opts) {
-                    int k = 0;
-                    for (ChainPay.Unit u : o.out) if (paysGeneric(u, sa)) k++;
-                    for (ChainPay.Req r : o.cost) if (r.generic()) k--;
-                    best = Math.max(best, k);
-                }
-                g += best;
-            }
+            for (java.util.List<ChainPay.Opt> opts : b.byCard.values()) g += genericFrom(opts, sa);
             return g;
         } catch (RuntimeException e) {
             return Integer.MAX_VALUE;
         }
+    }
+
+    /** What one source adds to genericCapacity (its ways to make mana; null: none). */
+    static int genericFrom(java.util.List<ChainPay.Opt> opts, SpellAbility sa) {
+        int best = 0;   // a source need not be used
+        if (opts != null) for (ChainPay.Opt o : opts) {
+            int k = 0;
+            for (ChainPay.Unit u : o.out) if (paysGeneric(u, sa)) k++;
+            for (ChainPay.Req r : o.cost) if (r.generic()) k--;
+            best = Math.max(best, k);
+        }
+        return best;
     }
 
     /** Is there mana on the board (or in the pool) that may pay sa but not its generic costs (Jegantha)? */

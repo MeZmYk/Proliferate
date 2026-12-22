@@ -356,7 +356,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         for (final Player opponent : getOpponents()) {
             if (!counted.contains(opponent)) {
                 counted.addAll(opponent.getSharedTeam());
-                total += opponent.getPoisonCounters();
+                total = forge.util.BigNum.add(total, opponent.getPoisonCounters());
             }
         }
         return total;
@@ -481,11 +481,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         int oldLife = life;
-        life += lifeGain;
+        life = forge.util.BigNum.add(life, lifeGain);
         view.updateLife(this);
         shareLifeWithTeam();
         boolean firstGain = lifeGainedTimesThisTurn == 0;
-        lifeGainedThisTurn += lifeGain;
+        lifeGainedThisTurn = forge.util.BigNum.add(lifeGainedThisTurn, lifeGain);
         lifeGainedTimesThisTurn++;
 
         // team mates need to be notified about life gained
@@ -553,7 +553,7 @@ public class Player extends GameEntity implements Comparable<Player> {
             return 0;
         }
 
-        life -= toLose;
+        life = forge.util.BigNum.subtract(life, toLose);
         view.updateLife(this);
         shareLifeWithTeam();
         if (manaBurn) {
@@ -563,7 +563,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         boolean firstLost = lifeLostThisTurn == 0;
-        lifeLostThisTurn += toLose;
+        lifeLostThisTurn = forge.util.BigNum.add(lifeLostThisTurn, toLose);
         // a chain of triggers that costs life ends by itself
         game.getStack().clearTriggerRepeats();
 
@@ -700,11 +700,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
         else {
             // rule 118.2. Damage dealt to a player normally causes that player to lose that much life.
-            simultaneousDamage += amount;
+            simultaneousDamage = forge.util.BigNum.add(simultaneousDamage, amount);
         }
 
         if (isCombat) {
-            poisonCounters += source.getKeywordMagnitude(Keyword.TOXIC);
+            poisonCounters = forge.util.BigNum.add(poisonCounters, source.getKeywordMagnitude(Keyword.TOXIC));
         }
 
         if (poisonCounters > 0) {
@@ -769,27 +769,27 @@ public class Player extends GameEntity implements Comparable<Player> {
                     restDamage += 2;
                 }
             } else if (c.getName().equals("Furnace of Rath") || c.getName().equals("Dictate of the Twin Gods")) {
-                restDamage *= 2;
+                restDamage = forge.util.BigNum.multiply(restDamage, 2);
             } else if (c.getName().equals("Gratuitous Violence")) {
                 if (c.getController().equals(source.getController()) && source.isCreature()) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Fire Servant")) {
                 if (c.getController().equals(source.getController()) && source.isRed()
                         && (source.isInstant() || source.isSorcery())) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Curse of Bloodletting")) {
                 if (c.getEntityAttachedTo().equals(this)) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Gisela, Blade of Goldnight")) {
                 if (!c.getController().equals(this)) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Inquisitor's Flail")) {
                 if (isCombat && c.getEquipping() != null && c.getEquipping().equals(source)) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Ghosts of the Innocent")) {
                 restDamage = restDamage / 2;
@@ -815,7 +815,7 @@ public class Player extends GameEntity implements Comparable<Player> {
                 }
             } else if (c.getName().equals("Obosh, the Preypiercer")) {
                 if (c.getController().equals(source.getController()) && source.getCMC() % 2 != 0) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             }
         }
@@ -825,11 +825,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         for (Card c : game.getCardsIn(ZoneType.Command)) {
             if (c.getName().equals("Insult Effect")) {
                 if (c.getController().equals(source.getController())) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             } else if (c.getName().equals("Mishra")) {
                 if (c.isCreature() && c.getController().equals(source.getController())) {
-                    restDamage *= 2;
+                    restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
             }
         }
@@ -891,7 +891,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         final int oldValue = getCounters(counterType);
-        final int newValue = addAmount + oldValue;
+        final int newValue = forge.util.BigNum.add(oldValue, addAmount);
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {
@@ -909,7 +909,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (params != null) {
             runParams.putAll(params);
         }
-        for (int i = 0; i < addAmount; i++) {
+        for (int i = 0; i < Math.min(addAmount, forge.util.BigNum.EVENTS); i++) {
             runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
             getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
         }
@@ -1492,7 +1492,8 @@ public class Player extends GameEntity implements Comparable<Player> {
         final Card newCard = game.getAction().moveToGraveyard(c, sa, params);
 
         StringBuilder sb = new StringBuilder();
-        sb.append(this).append(" discards ").append(c);
+        // Proliferate (0.3.3): put on top of the library instead (Library of Leng), nobody else sees which card it was
+        sb.append(this).append(" discards ").append(game.getCardState(c).isInZone(ZoneType.Library) ? "a card" : c);
         //sb.append(" to the library");
         //sb.append(" with Madness");
         sb.append(".");
@@ -2215,7 +2216,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     public final int getOpponentLostLifeThisTurn() {
         int lost = 0;
         for (Player opp : getRegisteredOpponents()) {
-            lost += opp.getLifeLostThisTurn();
+            lost = forge.util.BigNum.add(lost, opp.getLifeLostThisTurn());
         }
         return lost;
     }
@@ -2407,7 +2408,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return lifeGainedByTeamThisTurn;
     }
     public final void addLifeGainedByTeamThisTurn(int val) {
-        lifeGainedByTeamThisTurn += val;
+        lifeGainedByTeamThisTurn = forge.util.BigNum.add(lifeGainedByTeamThisTurn, val);
     }
 
     public final int getLifeGainedThisTurn() {
@@ -2932,7 +2933,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         return damage == null ? 0 : damage;
     }
     public void addCommanderDamage(Card commander, int damage) {
-        commanderDamage.merge(commander, damage, Integer::sum);
+        commanderDamage.merge(commander, damage, forge.util.BigNum::add);
     }
 
     public ColorSet getCommanderColorID() {
@@ -2942,6 +2943,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         byte ci = 0;
         for (final Card c : commanders) {
             ci |= c.getRules().getColorIdentity().getColor();
+            // Proliferate (0.3.3): the colour chosen for Clara Oswald, The Prismatic Piper or Faceless One before the game is
+            // part of its identity (CR 903.4), so Command Tower and the like make it. engine/patches/README.md
+            if (c.getRules().getAddsWildCardColor()) {
+                for (String chosen : c.getChosenColors()) {
+                    ci |= MagicColor.fromName(chosen);
+                }
+            }
         }
         ColorSet identity = ColorSet.fromMask(ci);
         return identity;
@@ -3194,7 +3202,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public boolean allCardsUniqueManaSymbols() {
-        for (final Card c : getCardsIn(ZoneType.Library)) {
+        return allCardsUniqueManaSymbols(getCardsIn(ZoneType.Library));
+    }
+    private static boolean allCardsUniqueManaSymbols(Iterable<Card> cards) {
+        for (final Card c : cards) {
             Set<CardStateName> cardStateNames = c.isSplitCard() ?  EnumSet.of(CardStateName.LeftSplit, CardStateName.RightSplit) : EnumSet.of(CardStateName.Original);
             Set<ManaCostShard> coloredManaSymbols = new HashSet<>();
             Set<Integer> genericManaSymbols = new HashSet<>();
@@ -3223,7 +3234,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         boolean uniqueNames = true;
         Set<String> cardNames = new HashSet<>();
         Set<CardType.CoreType> cardTypes = EnumSet.allOf(CardType.CoreType.class);
-        final CardCollection nonLandInDeck = CardLists.getNotType(getCardsIn(ZoneType.Library), "Land");
+        // Proliferate (0.3.3): the starting deck includes the commander (CR 702.139b). engine/patches/README.md
+        final CardCollection startingDeck = new CardCollection(getCardsIn(ZoneType.Library));
+        if (getCardsIn(ZoneType.Sideboard).anyMatch(c -> c.hasKeyword(Keyword.COMPANION))) {
+            startingDeck.addAll(commandersForCompanion());
+        }
+        final CardCollection nonLandInDeck = CardLists.getNotType(startingDeck, "Land");
         for (final Card c : nonLandInDeck) {
             if (uniqueNames) {
                 if (cardNames.contains(c.getName())) {
@@ -3259,7 +3275,7 @@ public class Player extends GameEntity implements Comparable<Player> {
                             legalCompanions.add(c);
                         }
                     } else if (specialRules.equals("UniqueManaSymbols")) {
-                        if (this.allCardsUniqueManaSymbols()) {
+                        if (allCardsUniqueManaSymbols(startingDeck)) {
                             legalCompanions.add(c);
                         }
                     } else if (specialRules.equals("DeckSizePlus20")) {
@@ -3275,7 +3291,7 @@ public class Player extends GameEntity implements Comparable<Player> {
                     }
                 } else {
                     String restriction = kwInstance.getDeckRestriction();
-                    if (deckMatchesDeckRestriction(c, restriction)) {
+                    if (deckMatchesDeckRestriction(c, restriction, startingDeck)) {
                         legalCompanions.add(c);
                     }
                 }
@@ -3298,6 +3314,23 @@ public class Player extends GameEntity implements Comparable<Player> {
         companion = game.getAction().moveTo(ZoneType.Command, companion, null, AbilityKey.newMap());
         commandZone.add(Player.createCompanionEffect(companion));
         updateZoneForView(commandZone);
+        // Proliferate (0.3.3): a companion is revealed to everyone before the game begins (CR 702.139a)
+        game.getGameLog().add(GameLogEntryType.INFORMATION, getName() + " revealed " + companion.getDisplayName() + " as a companion.");
+    }
+
+    /**
+     * Proliferate (0.3.3): this player's commanders, for the companion check. It runs before they are put into the command
+     * zone (Match), so they are made from the registered deck then; a restarted game has them already.
+     */
+    private List<Card> commandersForCompanion() {
+        if (!getCommanders().isEmpty()) {
+            return getCommanders();
+        }
+        List<Card> result = Lists.newArrayList();
+        for (PaperCard pc : getRegisteredPlayer().getCommanders()) {
+            result.add(Card.fromPaperCard(pc, this));
+        }
+        return result;
     }
 
     /**
@@ -3311,7 +3344,10 @@ public class Player extends GameEntity implements Comparable<Player> {
     }
 
     public boolean deckMatchesDeckRestriction(Card source, String restriction) {
-        for (final Card c : getCardsIn(ZoneType.Library)) {
+        return deckMatchesDeckRestriction(source, restriction, getCardsIn(ZoneType.Library));
+    }
+    private boolean deckMatchesDeckRestriction(Card source, String restriction, Iterable<Card> deck) {
+        for (final Card c : deck) {
             if (!c.isValid(restriction.split(","), this, source, null)) {
                 return false;
             }
@@ -3324,7 +3360,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         DetachedCardEffect eff = new DetachedCardEffect(companion, name);
 
         String addToHandAbility = "Mode$ Continuous | EffectZone$ Command | Affected$ Card.YouOwn+EffectSource | AffectedZone$ Command | AddAbility$ MoveToHand";
-        String moveToHand = "ST$ ChangeZone | Cost$ 3 | Defined$ Self | Origin$ Command | Destination$ Hand | SorcerySpeed$ True | ActivationZone$ Command | SpellDescription$ Companion - Put CARDNAME in to your hand";
+        String moveToHand = "ST$ ChangeZone | Cost$ 3 | Defined$ Self | Origin$ Command | Destination$ Hand | SorcerySpeed$ True | ActivationZone$ Command | SpellDescription$ Companion - Put CARDNAME into your hand";
 
         StaticAbility stAb = StaticAbility.create(addToHandAbility, eff, eff.getCurrentState(), true);
         stAb.setSVar("MoveToHand", moveToHand);

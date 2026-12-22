@@ -16,17 +16,22 @@ export function noCommanderText(r, format) {
  * btn = the button; ctx = renderTest's ctx ({editor, name(), format(), deck?}); opts = () => {oppCount, opps[], strongAi}.
  * err = where a problem is written.
  */
-export function bindWatchButton(btn, ctx, opts, err) {
+export function bindWatchButton(btn, ctx, opts, err, going = { on: false }) {
   if (!btn) return;
+  // going.on: from the click to the end (the button itself goes off only once the list is checked); shared with "Run test"
   btn.onclick = async () => {
-    if (btn.disabled) return;
+    if (going.on || btn.disabled) return;
+    going.on = true;
+    try { await watch(); } finally { going.on = false; }
+  };
+  async function watch() {
     err.textContent = '';
     const ed = ctx.editor;
     const picked = ctx.deck && ctx.deck.spec !== 'lab' ? ctx.deck.spec : null;
     if (!picked) {
       if (!ed || !ed.text().trim()) { err.textContent = 'Paste a deck list first.'; return; }
       const r = ed.ok() ? ed.result : await ed.check();
-      if (!r || !r.ok) { err.textContent = noCommanderText(r, ctx.format()) || 'Fix the problems in the list first (left side).'; ed.focus(); return; }
+      if (!r || !r.ok) { err.textContent = ed.whyNot(noCommanderText(r, ctx.format()) || 'Fix the problems in the list first (left side).'); if (r) ed.focus(); return; }
     }
     const o = opts();
     const n = Math.min(3, o.oppCount || (ctx.format() === 'commander' ? 3 : 1));
@@ -50,5 +55,5 @@ export function bindWatchButton(btn, ctx, opts, err) {
       btn.disabled = false;
       btn.innerHTML = label;
     }
-  };
+  }
 }

@@ -78,12 +78,15 @@ export async function downloadUpdate() {
 
 /** 0.3.3: what a restart would end, in words for the dialogs ("" = nothing): a game, a running test, a tournament. */
 export async function endsNow() {
-  const on = (s, states) => !!s && states.includes(s.status);
-  const [game, test, event] = await Promise.all(['/api/game/status', '/api/status', '/api/tournament/status'].map(u => get(u).catch(() => null)));
-  return (game && game.running ? 'A game is in progress: it will end. ' : '')
-    + (on(test, ['running', 'starting', 'cancelling']) ? `A Deck Lab test is running${test.total ? ` (${test.done} of ${plural(test.total, 'game')})` : ''}: it will stop, and the finished games are saved. ` : '')
-    + (on(event, ['running', 'starting', 'paused']) ? `A tournament is running (${event.gamesDone} of ${plural(event.gamesTotal, 'game')}): it will stop, and the finished games are saved in Past runs. ` : '');
+  const [game, test, event] = await Promise.all(['/api/game/status', ...Object.keys(JOBS)].map(u => get(u).catch(() => null)));
+  return (game && game.running ? 'A game is in progress: it will end. ' : '') + jobEnds('/api/status', test) + jobEnds('/api/tournament/status', event);
 }
+const JOBS = {
+  '/api/status': [['running', 'starting', 'cancelling'], s => `A Deck Lab test is running${s.total ? ` (${s.done} of ${plural(s.total, 'game')})` : ''}: it will stop, and the finished games are saved. `],
+  '/api/tournament/status': [['running', 'starting', 'paused'], s => `A tournament is running (${s.gamesDone} of ${plural(s.gamesTotal, 'game')}): it will stop, and the finished games are saved in Past runs. `],
+};
+/** The same for one answer of /api/status or /api/tournament/status: what would end, or "" (also used when the window closes). */
+export const jobEnds = (path, s) => (s && JOBS[path] && JOBS[path][0].includes(s.status) ? JOBS[path][1](s) : '');
 
 export async function applyUpdate(version) {
   const ends = await endsNow();
@@ -189,6 +192,7 @@ function drawNotices() {
 function takeNotices(st) { notices = st && Array.isArray(st.notices) ? st.notices : []; drawNotices(); }
 
 // ------------------------------------------------------------------ quiet notices (shell)
+import { cardFailText, failedCardsKey } from './cardfail.js';
 let box = null, timer = null, busyKey = null;
 const hiddenNow = new Set();   // R8: progress notices closed with × stay away for this session
 
@@ -219,6 +223,8 @@ function ensureBox() {
       .upd-chip .upd-acts button { background: none; border: 0; padding: 2px 6px; margin-left: -6px; margin-right: 6px; border-radius: 6px; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
       .upd-chip .upd-acts button:hover { background: rgba(255,255,255,.06); }
       .upd-chip .upd-acts button.dim { color: var(--ink-dim); }
+      .upd-chip .upd-text { margin: 3px 0 2px 14px; overflow-wrap: anywhere; }
+      .upd-chip.has-text .upd-line span { white-space: normal; }
       .upd-chip .progress { height: 4px; margin: 5px 0 3px 14px; }
       @media (max-width: 820px) {
         .nav a.nav-item[data-upd]::after { content: ""; position: absolute; top: 7px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
@@ -228,13 +234,13 @@ function ensureBox() {
   return box;
 }
 
-/** One chip: {key, kind, line, tip, actions: [{label, run, dim}], pct}. */
+/** One chip: {key, kind, line, text (shown in full below the line), tip, actions: [{label, run, dim}], pct}. */
 function chipEl(n) {
   const el = document.createElement('div');
-  el.className = `upd-chip ${n.kind || 'info'}`;
+  el.className = `upd-chip ${n.kind || 'info'}${n.text ? ' has-text' : ''}`;
   el.dataset.key = n.key;
   if (n.tip) el.title = n.tip;
-  el.innerHTML = `<div class="upd-line"><span>${esc(n.line)}</span></div>
+  el.innerHTML = `<div class="upd-line"><span>${esc(n.line)}</span></div>${n.text ? `<div class="upd-text">${esc(n.text)}</div>` : ''}
     ${n.pct != null ? `<div class="progress"><div class="fill" style="width:${n.pct}%"></div></div>` : ''}
     ${(n.actions || []).length ? `<div class="upd-acts">${n.actions.map((a, i) => `<button type="button" data-i="${i}"${a.dim ? ' class="dim"' : ''}>${esc(a.label)}</button>`).join('')}</div>` : ''}`;
   el.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => n.actions[+b.dataset.i].run(el));
@@ -255,6 +261,17 @@ function markSettings(items) {
   }
 }
 
+/** Starts the card update; true = it runs now. */
+async function installCards() {
+  try {
+    const r = await post('/api/cards/update', {});
+    if (r.ok === false) { toast(cardFailText(r.error), 'bad', 8000); return false; }
+  } catch (e) { toast(e.message, 'bad'); return false; }
+  toast('Installing new cards in the background…'); setTimeout(poll, 1500);
+  return true;
+}
+
+const toldFailed = new Set();   // failures already said in a toast (where the sidebar's footer is hidden)
 function render(st) {
   const b = ensureBox();
   if (gameMounted() || document.documentElement.classList.contains('in-game')) sawGame = true;   // R15 shell-polish: see firstRunQuiet()
@@ -299,6 +316,11 @@ function render(st) {
     const k = 'cards-restart:' + cards.pendingCommit;
     const n = cards.pendingNewCards || cards.pendingCards || 0;
     if (!done.includes(k)) items.push({ key: k, kind: 'good', line: 'Card updates: restart to use', tip: `Installed ${plural(n, cards.pendingNewCards ? 'new card' : 'card')}. Restart Proliferate to use them; the cards go in as it starts.`, actions: [{ label: 'Restart now', run: restartApp }, ok(k)] });
+  } else if (failedCardsKey(cards.job) && !done.includes(failedCardsKey(cards.job))) {
+    // 0.3.3: the offer simply came back, and nothing said why. "Later" hides this failure only; the offer is there again then
+    const k = failedCardsKey(cards.job), why = cardFailText(cards.job.error);
+    items.push({ key: k, kind: 'bad', line: 'Card updates: not installed', text: why, tip: why, result: true,
+      actions: [{ label: 'Try again', run: async el => { if (await installCards()) el.remove(); } }, later(k)] });
   } else if (cards.available && cards.upstreamCommit && !firstRunQuiet()) {
     const k = 'cards:' + cards.upstreamCommit;
     if (!done.includes(k)) {
@@ -310,11 +332,7 @@ function render(st) {
       const sample = (cards.sampleNew || []).slice(0, 4);
       items.push({ key: k, line: `Card updates: ${parts.join(', ')}`,
         tip: `New and corrected cards from the Forge rules project. Installing takes a minute; restart Proliferate afterwards.${sample.length ? ' New: ' + sample.join(', ') + (cards.newCards > sample.length ? '…' : '') : ''}`,
-        actions: [{ label: 'Install', run: async el => {
-          const r = await post('/api/cards/update', {});
-          if (r.ok === false) { toast(r.error, 'bad'); return; }
-          el.remove(); toast('Installing new cards in the background…'); setTimeout(poll, 1500);
-        } }, later(k)] });
+        actions: [{ label: 'Install', run: async el => { if (await installCards()) el.remove(); } }, later(k)] });
     }
   }
   for (let i = items.length - 1; i >= 0; i--) if (hiddenNow.has(items[i].key)) items.splice(i, 1);
@@ -330,6 +348,12 @@ function render(st) {
     : rest)];
   const sig = shown.map(n => n.key + '|' + n.line).join(',');
   if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.replaceChildren(...shown.map(chipEl)); }
+  // a phone or a narrow window has no such footer: a failed card update is said once in a toast (Settings keeps the reason)
+  const bad = items.find(n => n.text);
+  if (bad && !away && !b.offsetParent && !document.hidden && !toldFailed.has(bad.key)) {
+    toldFailed.add(bad.key);
+    toast(`${bad.line}. ${bad.text}`, 'bad', 15000, { label: 'Open Settings', run: () => { location.hash = '#/settings?show=cards'; } });
+  }
 }
 
 // R15 shell-polish: a stranger's first start shows no card reminder until a first game is over (or the second launch).

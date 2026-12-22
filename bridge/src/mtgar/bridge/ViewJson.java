@@ -54,6 +54,11 @@ public final class ViewJson {
     }
 
     public static JsonObject view(Game game, Player viewer) {
+        // 0.3.3 (GitHub issue 6): the search for "can't be blocked" texts is made once, not once per creature
+        try (var once = forge.game.staticability.BlockTextSources.open(game)) { return buildView(game, viewer); }
+    }
+
+    private static JsonObject buildView(Game game, Player viewer) {
         LAST_VIEWED.set(new java.lang.ref.WeakReference<>(game));
         PlayerView pv = viewer.getView();
         JsonObject v = new JsonObject();
@@ -109,6 +114,8 @@ public final class ViewJson {
                 if (all) { pj.add("hand", cards(p.getCardsIn(ZoneType.Hand), pv)); pj.addProperty("handSeen", true); }
             }
             if (p == viewer) pj.add("mayPlay", mayPlay(game, viewer, pv));   // R15 final-table (acceptance F4)
+            if (p != viewer) CardMarks.addTopCard(pj, p, pv);   // 0.3.3 (B90): "topCard"
+            CardMarks.addProtection(pj, p);   // 0.3.3 (D27): "preventNext", "lifeCant", "keywords"
             if (p == viewer) KnownTop.addTo(game, viewer, pj);   // R19 rules (#11): "nextDraw" while your top card is known to you
             pj.add("counters", counters(p));   // player counters, e.g. {"RAD":2} (rad, energy, experience...)
             pj.add("status", PlayerStatus.of(game, p));   // Round 10: monarch, initiative, ring, speed... (PlayerStatus)
@@ -125,20 +132,7 @@ public final class ViewJson {
             pj.add("command", cards(command, pv));
             if (!p.getCommanders().isEmpty()) {
                 JsonArray commanders = new JsonArray();   // Commander games only
-                for (Card c : p.getCommanders()) {
-                    Card now = game.getCardState(c);   // the commander as it is now (Forge keeps an older copy in the list)
-                    JsonObject cj = new JsonObject();
-                    cj.addProperty("id", now.getId());
-                    cj.addProperty("name", now.getName());
-                    ZoneType zt = commanderZone(game, p, c, now);
-                    cj.addProperty("zone", zt == null ? null : zt.toString());   // Forge's raw zone name (kept as it was)
-                    // QA R2-7: a friendly name for the chip ("Command zone", "Battlefield", "Graveyard"...)
-                    cj.addProperty("zoneLabel", p.hasLost() ? "Out of the game" : now.isPhasedOut() ? "Phased out" : zoneLabel(zt));   // 0.3.3 (CO-17)
-                    cj.addProperty("timesCast", p.getCommanderCast(c));   // from the command zone
-                    cj.addProperty("tax", 2 * p.getCommanderCast(c));     // commander tax: {2} more per earlier cast
-                    Formats.commanderRole(game, now, cj);   // R10 formats: Oathbreaker / Signature spell
-                    commanders.add(cj);
-                }
+                for (Card c : p.getCommanders()) commanders.add(CommanderTrack.box(game, c, viewer));   // 0.3.3 (E-10): what this viewer may know
                 pj.add("commanders", commanders);
             }
             if (p == viewer) CastWhy.decorate(game, viewer, pj);   // R16 castable: "cantCast" on your hand / commander cards
@@ -146,18 +140,25 @@ public final class ViewJson {
             // R14 engine: only where 21 commander damage is a loss (Commander; not Brawl or Oathbreaker: Forge applies the
             // loss only with the Commander variant, so the table must not count it there either)
             boolean commanderDamageCounts = game.getRules().hasAppliedVariant(forge.game.GameType.Commander);
-            for (Map.Entry<Card, Integer> e : commanderDamageCounts ? p.getCommanderDamage() : java.util.List.<Map.Entry<Card, Integer>>of()) {
-                JsonObject d = new JsonObject();
-                d.addProperty("commander", e.getKey().getName());
-                d.addProperty("id", e.getKey().getId());
-                d.addProperty("owner", e.getKey().getOwner().getName());
-                d.addProperty("damage", e.getValue());   // 21 from one commander = that player loses
-                commanderDamage.add(d);
-            }
+            if (commanderDamageCounts) commanderDamage = CommanderTrack.damage(game, p, viewer);   // 0.3.3 (E-10)
             pj.add("commanderDamage", commanderDamage);
             // 0.3.3 (hunt batch 2 #15): Platinum Emperion: damage doesn't lower this life total, so it isn't lethal (as SmartStops says it)
-            if (p == viewer && game.getCombat() != null && !p.canLoseLife()) pj.addProperty("cantLoseLife", true);
-            if (commanderDamageCounts) pj.addProperty("commanderDamageKills", true);   // 0.3.3 (combat audit #3): the block screen's lethal check
+            // 0.3.3 (coordinator: Worship was called lethal; ST-6b): cantLoseLife = no damage is sure to kill you (Worship, Platinum
+            // Emperion, Platinum Angel, or it can't be told); lethalDamage = less than your life does it (Bloodletter of Aclazotz)
+            if (p == viewer && game.getCombat() != null) {
+                int kills = Lethal.lifeKills(p), poison = game.getRules().getPoisonCountersToLose();
+                if (kills == 0) pj.addProperty("cantLoseLife", true);
+                else if (kills != p.getLife()) pj.addProperty("lethalDamage", kills);
+                if (Lethal.savedOnce(p)) pj.addProperty("savedOnce", true);   // The Golden Throne: used up by the first hit of a double striker
+                if (poison != 10) pj.addProperty("poisonToLose", poison);   // 15 for a shared team
+                if (!Lethal.poisonCounts(p)) pj.addProperty("poisonNotSure", true);
+                if (Lethal.attacked(game.getCombat(), p)) {   // 0.3.3 (hunt N8, N9, P1 to P8): what may still save you
+                    if (Lethal.lingers(game)) pj.addProperty("lethalDoubt", true);
+                    if (!Lethal.steadyAtBlocks(game, game.getCombat())) pj.addProperty("lethalDoubtFirst", true);
+                }
+            }
+            // 0.3.3 (combat audit #3): the block screen's lethal check; not with Platinum Angel (Platinum Emperion doesn't stop it)
+            if (commanderDamageCounts) pj.addProperty(Lethal.cantLose(p, forge.game.player.GameLossReason.CommanderDamage) ? "commanderDamageNotSure" : "commanderDamageKills", true);
             players.add(pj);
         }
         v.add("players", players);
@@ -200,16 +201,32 @@ public final class ViewJson {
         if (combat != null && !combat.getAttackers().isEmpty()) {
             JsonArray attackers = new JsonArray();
             CombatDamage damage = null;
+            boolean anyAsUnblocked = Lethal.anyAsUnblocked(game);
             for (Card a : combat.getAttackers()) {
                 JsonObject aj = card(a, pv);
+                // 0.3.3 (coordinator: a blocked Thorn Elemental's 7 damage wasn't counted): blocking it doesn't keep its damage from you
+                if (Lethal.asUnblocked(a, false, anyAsUnblocked)) aj.addProperty("asUnblocked", true);
                 forge.game.GameEntity defender = combat.getDefenderByAttacker(a);
                 // a player's name, or a planeswalker/battle as "Name (id)"; attackingId for the card defenders
-                aj.addProperty("attacking", defender instanceof Player dp ? dp.getName() : String.valueOf(defender));
-                if (defender instanceof Card dc) aj.addProperty("attackingId", dc.getId());
+                // 0.3.3 (D36): what it attacked left the battlefield; Forge keeps a card named "<Nothing>" with id -1 in its place
+                boolean gone = defender == null || defender instanceof Card nc && nc.getId() < 0;
+                aj.addProperty("attacking", gone ? "nothing" : defender instanceof Player dp ? dp.getName() : String.valueOf(defender));
+                if (!gone && defender instanceof Card dc) aj.addProperty("attackingId", dc.getId());
                 // 0.3.3 (hunt batch 2 #21): a battle's attack is on its protector, not its controller (the board the table turns to)
                 if (defender instanceof Card dc && dc.isBattle() && SmartStops.attackedPlayer(dc) != null) aj.addProperty("defendingPlayer", SmartStops.attackedPlayer(dc).getName());
                 // 0.3.3 (hunt batch 2 #15: Gratuitous Violence, "6 damage to you", then 12): what its damage to you comes to
-                if (defender == viewer) try { if (damage == null) damage = new CombatDamage(game); damage.addTo(aj, a, viewer); } catch (RuntimeException e) { /* the table counts its power */ }
+                // 0.3.3 (D211): or to a teammate who shares your life total ("hitsTeam": it counts as damage to you)
+                if (defender instanceof Player to && viewer != null && to.sharesTeamWith(viewer)) {
+                    if (to != viewer) aj.addProperty("hitsTeam", true);
+                    try { if (damage == null) damage = new CombatDamage(game); damage.addTo(aj, a, to); } catch (RuntimeException e) { /* the table counts its power */ }
+                }
+                // 0.3.3 (A51, D20: the defender couldn't see that creatures attack as a band): the ids of the others in its band
+                forge.game.combat.AttackingBand band = combat.getBandOfAttacker(a);
+                if (band != null && band.getAttackers().size() > 1) {
+                    JsonArray others = new JsonArray();
+                    for (Card b : band.getAttackers()) if (b.getId() != a.getId()) others.add(b.getId());
+                    aj.add("band", others);
+                }
                 aj.add("blockedBy", cards(combat.getBlockers(a), pv));
                 attackers.add(aj);
             }
@@ -303,9 +320,11 @@ public final class ViewJson {
         JsonObject j = new JsonObject();
         if (c == null) return j;
         j.addProperty("id", c.getId());
-        if (!known && !CardView.get(c).canBeShownTo(viewer)) {
+        // 0.3.3 (FC7: the others read the card under Rabble Rousing while its owner was asked): face up only for that question
+        boolean secret = forge.game.SecretExile.hides(c, viewer);
+        if (!known && (secret || !CardView.get(c).canBeShownTo(viewer))) {
             j.addProperty("name", "(hidden)");
-            if (c.isFaceDown()) j.addProperty("faceDown", true);   // public: everyone sees a face-down card
+            if (secret || c.isFaceDown()) j.addProperty("faceDown", true);   // public: everyone sees a face-down card
             return j;
         }
         j.addProperty("name", c.getName());
@@ -335,8 +354,10 @@ public final class ViewJson {
         // hidden card returned earlier, so face-down cards stay hidden)
         if ((c.isInPlay() || c.isInZone(ZoneType.Exile)) && !c.getCounters().isEmpty()) j.add("counters", counters(c));   // e.g. {"P1P1":2}
         if (c.isInPlay() && !c.isFaceDown()) addChosen(j, c);   // R15 boards-c: what Pithing Needle named, Cavern's type, Painter's colour...
+        CardMarks.addDirection(j, c, viewer);   // 0.3.3 (F-11)
         CardMarks.addTo(j, c);   // 0.3.3 (D9 to D14, D29): class level, solved, saddled, exerted, a Siege's protector...
-        if (c.isCommander()) {
+        // 0.3.3 (E-10: a commander manifested from a library was marked for everyone): not on a face-down card this viewer can't know
+        if (c.isCommander() && CommanderTrack.shows(c, viewer)) {
             j.addProperty("commander", true);
             // R6 audio: the commander entrance effect is tinted by colour identity (e.g. ["B","G"]; [] = colourless)
             if (c.getRules() != null) {
@@ -464,6 +485,11 @@ public final class ViewJson {
             j.addProperty("set", paper.getEdition());
             j.addProperty("collectorNumber", paper.getCollectorNumber());
             j.addProperty("art", paper.getArtIndex());
+        } else if (c.isImmutable() && !c.isToken() && c.getImageKey() != null && !c.getImageKey().isEmpty()) {
+            // 0.3.3 (F-31: the Monarch and emblems had no picture as an option): rules objects have no printing, only Forge's
+            // image key ("t:monarch|CN2|24") and what they are
+            j.addProperty("imageKey", c.getImageKey());
+            j.addProperty("imageKind", c.isEmblem() ? "emblem" : "effect");
         }
     }
 
@@ -483,13 +509,16 @@ public final class ViewJson {
                 text = (text == null ? "" : text + "\n\n") + basicMana(c);
             } else if (text == null || text.isBlank()) text = c.getOracleText() == null ? null : c.getOracleText().replace("\\n", "\n");
             if (text != null) {
-                text = text.replaceAll("<[^>]+>", "").replace("\r\n", "\n").replace('\r', '\n')
+                // 0.3.3 (D38: "STATION 7+ Flying,,,Other tapped..."): ",,," is a line break in Forge's level and station texts
+                text = text.replaceAll("(?:,,,)+", "\n").replaceAll("<[^>]+>", "").replace("\r\n", "\n").replace('\r', '\n')
                         .replaceAll("[ \t]+\n", "\n").replaceAll("\n{3,}", "\n\n").trim();
                 j.addProperty("text", text);
             }
             // 0.3.3 (new-cards audit #9: "Transform Aang" into what? the table had no way to read the other side): a double-faced,
             // modal, adventure or meld card's other face (never for a face-down card, whose other side is hidden)
-            if (!c.isFaceDown()) {
+            // 0.3.3 (G-4: "Other side: ..." on a Room with both doors open): a Room in play has doors, not another side
+            if (c.isInPlay() && c.isRoom() && !c.isFaceDown()) CardMarks.addLockedDoors(j, c);
+            else if (!c.isFaceDown()) {
                 forge.game.card.CardState alt = c.getAlternateState();
                 if (alt != null && alt.getName() != null && !alt.getName().isBlank() && !alt.getName().equals(c.getName())) {
                     JsonObject o = new JsonObject();
@@ -509,7 +538,7 @@ public final class ViewJson {
             java.util.Set<String> kws = new java.util.LinkedHashSet<>();
             for (forge.game.keyword.KeywordInterface k : c.getKeywords()) {
                 String t = k.getTitle();
-                if (t != null && !t.isBlank()) kws.add(t);
+                if (t != null && !t.isBlank()) kws.add(CardMarks.keyword(t, c));   // 0.3.3 (D37)
             }
             if (!kws.isEmpty()) {
                 JsonArray a = new JsonArray();
@@ -734,7 +763,7 @@ public final class ViewJson {
 
     /** Short human label for options: "Grizzly Bears (Bob, #12)". */
     static String label(Card c, PlayerView viewer) {
-        String name = CardView.get(c).canBeShownTo(viewer) ? c.getName() : "(hidden card)";
+        String name = CardView.get(c).canBeShownTo(viewer) && !forge.game.SecretExile.hides(c, viewer) ? c.getName() : "(hidden card)";   // 0.3.3 (FC7)
         // R14 engine: a face-down card the viewer may look at (Gonti, a morph you control) shows its real name to them
         if (c.isFaceDown() && !"(hidden card)".equals(name)) {
             String real = null;
@@ -752,10 +781,47 @@ public final class ViewJson {
     static JsonArray newLog(Game game, int alreadySent) {
         List<GameLogEntry> all = game.getGameLog().getAllEntries();   // oldest first
         JsonArray a = new JsonArray();
-        for (int i = Math.min(alreadySent, all.size()); i < all.size(); i++) {
-            a.add(Decider.cleanLog(all.get(i).toString()));   // QA3 #23: one text pipeline (Decider.cleanLog)
-        }
+        for (String s : logLines(game, all, Math.min(alreadySent, all.size()))) a.add(s);
         return a;
+    }
+
+    private static final java.util.regex.Pattern MADE = java.util.regex.Pattern.compile("^(?:Land|Mana): (.+?) (?:picked|made) ((?:\\{[^}]+\\})+)\\.?$");
+    private static final java.util.regex.Pattern MANA_FROM = java.util.regex.Pattern.compile("^Mana: (.+?) \\(\\d+\\) - .*", java.util.regex.Pattern.DOTALL);
+
+    /**
+     * The log's lines from this entry on, cleaned (QA3 #23: Decider.cleanLog). 0.3.3 (D135: an opponent's Command Tower gave two
+     * lines, "Land: Ashling made {U}" and "Mana: Command Tower - {T}: Add one mana ..."): the colour picked and the mana
+     * ability right after it are one line, "Mana: Command Tower made {U} (Ashling)".
+     */
+    static List<String> logLines(Game game, List<GameLogEntry> all, int from) {
+        List<String> raw = new java.util.ArrayList<>();
+        for (int i = from; i < all.size(); i++) raw.add(LogWords.rawLine(game, all.get(i)));   // 0.3.3 (D76)
+        List<String> out = new java.util.ArrayList<>();
+        for (String s : mergeMana(raw)) {   // one text pipeline
+            String line = Decider.cleanLog(s);
+            if (line != null && !line.isBlank()) out.add(line);   // 0.3.3 (D16): not the entries that say nothing
+        }
+        return out;
+    }
+
+    static List<String> mergeMana(List<String> raw) {
+        List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < raw.size(); i++) {
+            java.util.regex.Matcher m = MADE.matcher(raw.get(i));
+            if (m.matches()) {
+                int j = i + 1;
+                while (j < raw.size() && raw.get(j).equals(raw.get(i))) j++;   // two people at the table: the same line for each
+                java.util.regex.Matcher src = j < raw.size() ? MANA_FROM.matcher(raw.get(j)) : null;
+                if (src != null && src.matches()) {
+                    String who = m.group(1), card = src.group(1);
+                    out.add("Mana: " + card + " made " + m.group(2) + (who.equals(card) ? "" : " (" + who + ")"));
+                    i = j;
+                    continue;
+                }
+            }
+            out.add(raw.get(i));
+        }
+        return out;
     }
 
     static int logSize(Game game) {

@@ -26,6 +26,7 @@ import forge.game.combat.CombatUtil;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
 import forge.game.mana.Mana;
+import forge.game.mana.ManaConversionMatrix;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.mana.ManaPool;
 import forge.game.phase.PhaseType;
@@ -114,6 +115,11 @@ public class ComputerUtilMana {
             return false;
         sa.setActivatingPlayer(ai);
         return payManaCost(sa.getPayCosts(), sa, ai, true, 0, false, false);
+    }
+
+    /** Proliferate: the mana abilities getManaSourcesToPayCost would use, in order (null: no way to pay). */
+    public static List<SpellAbility> getManaAbilitiesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
+        return payManaCost(cost, sa, ai, true, true, effect);
     }
 
     public static CardCollection getManaSourcesToPayCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
@@ -638,13 +644,23 @@ public class ComputerUtilMana {
         // Proliferate (2026-12-21): see ChainedFilters. The usual payment first; only when it failed for one of the reasons
         // ChainedFilters knows is the payment planned again (chained filters, free mana first, life for Phyrexian pips).
         if (test) {
-            final ManaCostBeingPaid snapshot = new ManaCostBeingPaid(cost);
-            final ChainedFilters usual = new ChainedFilters(false, false, false);
-            final List<SpellAbility> res = payManaCost(cost, sa, ai, true, checkPlayable, effect, usual);
-            if (res != null || !usual.retry()) {
-                return res;
+            // Proliferate (0.3.3, PC-3): a test sets the pool's mana conversions for the card it asks about (Vizier of the
+            // Menagerie, Celestial Dawn). They are put back afterwards, or the next payment, of another card, still has them.
+            final ManaConversionMatrix before = new ManaConversionMatrix();
+            before.restoreColorReplacements();
+            before.applyCardMatrix(ai.getManaPool());
+            try {
+                final ManaCostBeingPaid snapshot = new ManaCostBeingPaid(cost);
+                final ChainedFilters usual = new ChainedFilters(false, false, false);
+                final List<SpellAbility> res = payManaCost(cost, sa, ai, true, checkPlayable, effect, usual);
+                if (res != null || !usual.retry()) {
+                    return res;
+                }
+                return payManaCost(snapshot, sa, ai, true, checkPlayable, effect, usual.again());
+            } finally {
+                ai.getManaPool().restoreColorReplacements();
+                ai.getManaPool().applyCardMatrix(before);
             }
-            return payManaCost(snapshot, sa, ai, true, checkPlayable, effect, usual.again());
         }
         if (!sa.isManaAbility() && CHAIN_SPEND.get() == null) {
             final ChainedFilters plan = activateChainedFilters(cost, sa, ai, checkPlayable, effect);
@@ -721,6 +737,8 @@ public class ComputerUtilMana {
         int tapDamageTaken = 0;
         ManaCostShard toPay = null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
+        // Proliferate (0.3.3): what a person's Auto must not give up for mana, see KeptForCost
+        final KeptForCost kept = ai.isAI() ? null : new KeptForCost(ai, sa);
 
         // Loop over mana needed
         while (!cost.isPaid()) {
@@ -797,6 +815,11 @@ public class ComputerUtilMana {
                 continue;
             }
 
+            if (saPayment != null && kept != null && !kept.allows(saPayment)) {
+                saExcludeList.add(saPayment);
+                continue;
+            }
+
             if (saPayment != null && "BlackLotus".equals(saPayment.getParam("AILogic")) && !SpecialCardAi.BlackLotus.consider(ai, sa, cost)) {
                 // since we checked this already, do not loop indefinitely checking again
                 saExcludeList.add(saPayment);
@@ -865,7 +888,7 @@ public class ComputerUtilMana {
                 // A Signet-like source is about to be activated: float the mana for its own cost first,
                 // from a source the remaining cost can spare, so that its cost payment doesn't grab a
                 // land that's needed for a colored shard.
-                if (!test && !prepayFilterManaAbility(cost, sa, ai, saPayment, toPay, sourcesForShards, paymentList, effect)) {
+                if (!test && !prepayFilterManaAbility(cost, sa, ai, saPayment, toPay, sourcesForShards, paymentList, effect, kept)) {
                     activeManaPart(saPayment).getManaPart().clearExpressChoice();
                     saExcludeList.add(saPayment);
                     continue;
@@ -888,6 +911,9 @@ public class ComputerUtilMana {
             }
 
             if (test) {
+                if (kept != null) {
+                    kept.used(saPayment);
+                }
                 // Check energy when testing
                 CostPayEnergy energyCost = saPayment.getPayCosts().getCostEnergy();
                 if (energyCost != null) {
@@ -912,7 +938,7 @@ public class ComputerUtilMana {
                 }
             } else {
                 final CostPayment pay = new CostPayment(saPayment.getPayCosts(), saPayment);
-                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true))) {
+                if (!pay.payComputerCosts(kept != null ? kept.decision(saPayment, effect) : new AiCostDecision(ai, saPayment, effect, true))) {
                     // saList can be a reordered copy, so exclude through the list that is applied on every pass
                     saExcludeList.add(saPayment);
                     continue;
@@ -1124,7 +1150,7 @@ public class ComputerUtilMana {
      */
     private static boolean prepayFilterManaAbility(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final SpellAbility filter, final ManaCostShard toPay, final Multimap<ManaCostShard, SpellAbility> sourcesForShards,
-            final List<SpellAbility> paymentList, final boolean effect) {
+            final List<SpellAbility> paymentList, final boolean effect, final KeptForCost kept) {
         final Card filterHost = filter.getHostCard();
         final ManaPool manapool = ai.getManaPool();
 
@@ -1149,7 +1175,7 @@ public class ComputerUtilMana {
                     continue;
                 }
                 m.setActivatingPlayer(ai);
-                if (!m.canPlay()) {
+                if (!m.canPlay() || kept != null && !kept.allows(m)) {   // (Ashnod's Altar for a Signet's {1}: not the target either)
                     continue;
                 }
                 // don't take the last source of a color the rest of the cost still needs
@@ -1179,7 +1205,7 @@ public class ComputerUtilMana {
                 AiCardMemory.rememberCard(ai, chosen.getHostCard(), MemorySet.PAYS_TAP_COST);
             }
             if (!new CostPayment(chosen.getPayCosts(), chosen).
-                    payComputerCosts(new AiCostDecision(ai, chosen, effect, true))) {
+                    payComputerCosts(kept != null ? kept.decision(chosen, effect) : new AiCostDecision(ai, chosen, effect, true))) {
                 if (chosen.getPayCosts().hasTapCost()) {
                     AiCardMemory.forgetCard(ai, chosen.getHostCard(), MemorySet.PAYS_TAP_COST);
                 }
@@ -1407,14 +1433,23 @@ public class ComputerUtilMana {
             byte colorChoice = 0;
             if (toPay.isOr2Generic()) {
                 colorChoice = toPay.getColorMask();
+            } else if (toPay.isGeneric() && !ai.isAI() && seenColor(ai, sa) != 0) {
+                colorChoice = seenColor(ai, sa);
             } else {
                 // Generic/hybrid: prefer hand+battlefield identity over the W-first WUBRG scan.
+                // Proliferate (0.3.3, PC-19): the log shows a person's colors to everyone, so their hand does not count.
                 final byte prominent = toPay.isGeneric() || toPay.isMultiColor() ? CardFactoryUtil.getMostProminentColors(
-                        ai.getCardsIn(ZoneType.Hand, ZoneType.Battlefield)) : 0;
+                        ai.isAI() ? ai.getCardsIn(ZoneType.Hand, ZoneType.Battlefield) : ai.getCardsIn(ZoneType.Battlefield)) : 0;
                 for (byte c : MagicColor.WUBRG) {
                     if ((prominent == 0 || (prominent & c) != 0) && ai.getManaPool().canPayForShardWithColor(toPay, c)) {
                         colorChoice = c;
                         break;
+                    }
+                }
+                // Proliferate (0.3.3): none of the prominent colors pays this hybrid symbol: the first color that does
+                for (byte c : MagicColor.WUBRG) {
+                    if (colorChoice == 0 && !ai.isAI() && ai.getManaPool().canPayForShardWithColor(toPay, c)) {
+                        colorChoice = c;
                     }
                 }
             }
@@ -2246,6 +2281,145 @@ public class ComputerUtilMana {
         return res;
     }
 
+    /**
+     * Proliferate (0.3.3, PC-19: a Treasure made {W} for a generic cost, and the mana floated when the cast failed): the color of
+     * the most symbols on the person's permanents and on the card being paid for (it goes back to the hand if the cast
+     * fails). Not on their hand: the log shows everyone the color. 0: no colored symbols, the usual choice stands.
+     */
+    private static byte seenColor(final Player p, final SpellAbility sa) {
+        final List<Card> cards = Lists.newArrayList(p.getCardsIn(ZoneType.Battlefield));
+        if (sa.isSpell() && !cards.contains(sa.getHostCard())) {
+            cards.add(sa.getHostCard());
+        }
+        byte best = 0;
+        int most = 0;
+        for (final byte c : MagicColor.WUBRG) {
+            int n = 0;
+            for (final Card card : cards) {
+                if (card.getManaCost() != null) {
+                    for (final ManaCostShard s : card.getManaCost()) {
+                        n += s.isColor(c) ? 1 : 0;
+                    }
+                }
+            }
+            if (n > most) {
+                most = n;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Proliferate (0.3.3, PC-15 and PC-16): what a person's Auto must not give up for mana. Phyrexian Altar's Auto sacrificed
+     * the only creature Village Rites could sacrifice, or the creature Doom Blade was aimed at, and the spell did nothing.
+     * Out of bounds: the targets of what is being paid for, its own source when that is part of its cost, and enough
+     * permanents for each sacrifice in its cost. A test payment sacrifices nothing, so it remembers what it used.
+     */
+    private static final class KeptForCost {
+        private final Player payer;
+        private final SpellAbility sa;
+        private final CardCollection used = new CardCollection();
+
+        KeptForCost(final Player payer, final SpellAbility sa) {
+            this.payer = payer;
+            this.sa = sa;
+        }
+
+        /** The permanents that may not be sacrificed for mana now, when amount of them are needed. */
+        private CardCollection kept(final int amount) {
+            final CardCollection res = new CardCollection(used);
+            keep(sa, amount, res);
+            if (sa.isManaAbility()) {
+                // a Signet's own cost, opened by hand while a spell or ability is being paid for: what that one needs, too
+                for (final SpellAbility outer : payer.getGame().getStack().getPaying()) {
+                    if (outer != sa && outer.getActivatingPlayer() == payer) {
+                        keep(outer, amount, res);
+                    }
+                }
+            }
+            return res;
+        }
+
+        private void keep(final SpellAbility sa, final int amount, final CardCollection res) {
+            if (sa.isActivatedAbility() && sa.getHostCard().isInPlay()) {
+                res.add(sa.getHostCard()); // Walking Ballista's counter, an Equip: without its source the ability does nothing
+            }
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                if (s.usesTargeting()) {
+                    s.getTargets().getTargetCards().forEach(res::add);
+                }
+            }
+            final Cost cost = sa.getPayCosts();
+            if (cost == null) {
+                return;
+            }
+            for (final CostPart part : cost.getCostParts()) {
+                if (!(part instanceof CostSacrifice)) {
+                    continue;
+                }
+                if (part.payCostFromSource()) {
+                    res.add(sa.getHostCard());
+                    continue;
+                }
+                final CardCollectionView paid = sa.getPaidList("Sacrificed", true);
+                if ("All".equals(part.getAmount()) || paid != null && !paid.isEmpty()) {
+                    continue;
+                }
+                final CardCollection can = CardLists.getValidCards(payer.getCardsIn(ZoneType.Battlefield), part.getType().split(";"), payer, sa.getHostCard(), sa);
+                can.removeAll(used);
+                if (can.size() - part.getAbilityAmount(sa) < amount) {
+                    can.forEach(res::add);
+                }
+            }
+        }
+
+        private CardCollection choose(final SpellAbility ma, final CostSacrifice part) {
+            final int amount = part.getAbilityAmount(ma);
+            return ComputerUtil.chooseSacrificeType(payer, part.getType(), ma, ma.getTargetCard(), false, amount, kept(amount));
+        }
+
+        boolean allows(final SpellAbility ma) {
+            if (ma.getPayCosts() == null) {
+                return true;
+            }
+            if (ComputerUtilCost.isSacrificeSelfCost(ma.getPayCosts())) {
+                return !kept(1).contains(ma.getHostCard());
+            }
+            final CostSacrifice part = ManaSacrifice.sacrificePart(ma);
+            return part == null || choose(ma, part) != null;
+        }
+
+        void used(final SpellAbility ma) {
+            if (ma.getPayCosts() == null) {
+                return;
+            }
+            if (ComputerUtilCost.isSacrificeSelfCost(ma.getPayCosts())) {
+                used.add(ma.getHostCard());
+            }
+            final CostSacrifice part = ManaSacrifice.sacrificePart(ma);
+            final CardCollection given = part == null ? null : choose(ma, part);
+            if (given != null) {
+                used.addAll(given);
+            }
+        }
+
+        AiCostDecision decision(final SpellAbility ma, final boolean effect) {
+            return new AiCostDecision(payer, ma, effect, true) {
+                @Override
+                public PaymentDecision visit(final CostSacrifice cost) {
+                    // by its kind, not by ==: the payment works on a copy of the cost (CostAdjustment.adjust), so it never was the
+                    // same object, and Auto gave up the target after all
+                    if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType()) || "All".equals(cost.getAmount())) {
+                        return super.visit(cost);
+                    }
+                    final CardCollection given = choose(ma, cost);
+                    return given == null ? null : PaymentDecision.card(given);
+                }
+            };
+        }
+    }
+
     /** The pool's mana that may be spent on the ability. */
     private static String floatingMana(final ManaPool pool, final SpellAbility sa) {
         final List<String> mana = new ArrayList<>();
@@ -2329,6 +2503,7 @@ public class ComputerUtilMana {
         if (!plan.allow) {
             return forReal;
         }
+        final KeptForCost kept = ai.isAI() ? null : new KeptForCost(ai, sa);
         AiCardMemory.clearMemorySet(ai, MemorySet.PAYS_TAP_COST);
         for (int i = order.size() - 1; i >= 0; i--) {
             final SpellAbility source = order.get(i);
@@ -2343,7 +2518,7 @@ public class ComputerUtilMana {
             }
             final boolean paid;
             try {
-                paid = new CostPayment(source.getPayCosts(), source).payComputerCosts(new AiCostDecision(ai, source, effect, true));
+                paid = new CostPayment(source.getPayCosts(), source).payComputerCosts(kept != null ? kept.decision(source, effect) : new AiCostDecision(ai, source, effect, true));
             } finally {
                 CHAIN_SPEND.remove();
             }

@@ -20,4 +20,25 @@ public interface Channel {
      * so the turn in progress followed the old setting). Channels that cannot deliver it early ignore this.
      */
     default void onSettings(java.util.function.Consumer<JsonObject> sink) {}
+
+    /**
+     * 0.3.3 (J-2): this player conceded, or is gone for good ("gone": true), and nobody has read it yet because the game is
+     * busy with somebody else: that message, taken out of the line, else null. Never waits.
+     */
+    default JsonObject takeConcede() { return null; }
+
+    /**
+     * The same, but only what this player said (or the host, who removed them), never "gone". takeConcede() may note that their time is
+     * up, so ask it only when "gone" really takes them out.
+     */
+    default JsonObject takeSaid() { return null; }
+
+    static boolean concedes(JsonObject m) { return m.has("concede") && m.get("concede").isJsonPrimitive() && m.get("concede").getAsBoolean(); }
+
+    static JsonObject gone() {
+        JsonObject m = new JsonObject();
+        m.addProperty("concede", true);
+        m.addProperty("gone", true);
+        return m;
+    }
 }

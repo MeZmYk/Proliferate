@@ -523,7 +523,8 @@ final class CurveStats {
     /**
      * The stored games of a deck: exact list first, else the newest list with the same name ("olderList"). 0.3.3 (lab
      * audit): never by a default name, and only with the same commanders where they were recorded: a second "New deck"
-     * showed the first one's games as "an older version of this list".
+     * showed the first one's games as "an older version of this list". Games stored before 0.3.3 have no commander on
+     * record: they still show for the very same list, but no longer by name alone for a deck that has a commander.
      */
     static synchronized JsonObject measured(Deck deck) {
         JsonObject all = load().getAsJsonObject("decks");
@@ -535,7 +536,7 @@ final class CurveStats {
             long best = -1;
             for (Map.Entry<String, JsonElement> e : all.entrySet()) {
                 JsonObject x = e.getValue().getAsJsonObject();
-                if (x.has("name") && x.get("name").getAsString().equalsIgnoreCase(deck.getName()) && (!x.has("commanders") || x.get("commanders").equals(mine)) && x.get("updated").getAsLong() > best) {
+                if (x.has("name") && x.get("name").getAsString().equalsIgnoreCase(deck.getName()) && (x.has("commanders") ? x.get("commanders").equals(mine) : mine.isEmpty()) && x.get("updated").getAsLong() > best) {
                     best = x.get("updated").getAsLong();
                     d = x;
                 }
@@ -635,6 +636,7 @@ final class CurveStats {
             DeckImport.Result r = DeckImport.read(f, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
             leftOut = Optimizer.leftOut(r);
+            if (DeckImport.notADeck(r) != null) return AppServer.error(DeckImport.notADeck(r));
             if (deck != null) deck.setName(n.replaceFirst("(?i)\\.(txt|dck|dec)$", ""));
         } else if (req.has("precon")) {
             File pf = LiveGame.precon(req.get("precon").getAsString());
@@ -644,6 +646,7 @@ final class CurveStats {
             DeckImport.Result r = TesterServer.parsePasted(req, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
             leftOut = Optimizer.leftOut(r);
+            if (DeckImport.notADeck(r) != null) return AppServer.error(DeckImport.notADeck(r));
         } else {
             return AppServer.error("send \"text\", \"file\" or \"precon\"");
         }

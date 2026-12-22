@@ -103,7 +103,7 @@ export function renderCurve(body, ctx) {
   async function runQuick() {
     const btn = body.querySelector('#rcRun');
     const r = ed.ok() ? ed.result : await ed.check();
-    if (!r || !r.ok) { toast('Fix the problems in the list first (left side).', 'warn'); return; }
+    if (!r || !r.ok) { toast(ed.whyNot('Fix the problems in the list first (left side).'), 'warn'); return; }
     btn.disabled = true;
     try {
       const res = await api.run({

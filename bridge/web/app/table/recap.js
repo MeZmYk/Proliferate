@@ -47,6 +47,9 @@ export function createRecap(key) {
   function damage(u, s) {
     if (!(u?.amount > 0)) return;
     const owner = u.source != null ? controllerIn(s, u.source) : null;
+    // 0.3.3 (J-14): the server's log had this hit already (it was ahead of the table when it filled the list): not twice
+    const had = data.hits.find(h => h.f && h.t === (u.turn || s?.turn || 0) && (!u.sourceName || h.src === u.sourceName) && h.n === u.amount && String(h.to) === String(u.target ?? u.targetName ?? '?'));
+    if (had) { delete had.f; save(); return; }
     // R15 final-table: t = the turn it happened in (updates carry it), not the turn of the state it came with
     data.hits.push({ t: u.turn || s?.turn || 0, src: u.sourceName || 'Something', owner, to: u.target ?? u.targetName ?? '?', player: u.target != null, n: u.amount, c: !!u.combat });
     if (data.hits.length > 3000) data.hits.splice(0, data.hits.length - 3000);
@@ -70,13 +73,17 @@ export function createRecap(key) {
     const life = lifeFromLog(lines, now);
     if (life && life.length > data.samples.length) { data.samples = life.slice(-1500); if (!data.sig) data.sig = sigOf(s); }
     const dmg = damageFromLog(lines);
-    if (dmg.length > data.hits.length) {
+    if (dmg.length) {
       const left = data.hits.slice(), names = new Set(s.players.map(p => p.name));
-      data.hits = dmg.map(d => {
-        const i = left.findIndex(h => h.t === d.t && h.src === d.src && h.n === d.n && String(h.to) === d.to);
-        if (i >= 0) return left.splice(i, 1)[0];
-        return { t: d.t, src: d.src, owner: d.id != null ? controllerIn(s, d.id) : null, to: d.to, player: names.has(d.to), n: d.n, c: d.c };
-      }).slice(-3000);
+      // the same hit: all alike; else the log calls the one who was hit something else; else its source (a face-down card)
+      const own = dmg.map(() => null);
+      for (const like of [(h, d) => h.src === d.src && String(h.to) === d.to, (h, d) => h.src === d.src, (h, d) => String(h.to) === d.to]) {
+        dmg.forEach((d, i) => { if (own[i]) return; const k = left.findIndex(h => h.t === d.t && h.n === d.n && like(h, d)); if (k >= 0) own[i] = left.splice(k, 1)[0]; });
+      }
+      data.hits = dmg.map((d, i) => {
+        if (own[i]) return own[i];
+        return { t: d.t, src: d.src, owner: d.id != null ? controllerIn(s, d.id) : null, to: d.to, player: names.has(d.to), n: d.n, c: d.c, f: 1 };
+      }).concat(left).slice(-3000);   // left: hits the log words in a way we don't read: they stay
     }
     save();
   }

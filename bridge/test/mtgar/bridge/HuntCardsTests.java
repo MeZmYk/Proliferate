@@ -28,6 +28,10 @@ import forge.game.zone.ZoneType;
  *                         taken back", what happens to the card is said, and the second try (kicked) works
  *   huntCommanderReturns  batch 2 #24: commanders that return by themselves or work from the graveyard are always your call
  *   huntCommanderStays    answering No keeps that way back working
+ *   huntCommanderBoth     your own effect and an opponent's could both return it (Feign Death, undying, Grave Betrayal, Necroskitter): asked
+ *   huntCommanderReminder reminder text about other creatures (Mikaeus, Rhys, Eirdu) is no way back; The Scarab God's own words are
+ *   huntCommanderSaved    other cards that return your commander: Kaya's Ghostform (also from exile), Necrogen Communion, Oathkeeper (a
+ *                         Samurai only), Saffi, Graceful Reprieve, Adarkar Valkyrie; and God-Eternal Oketra, Syrix
  *   huntDisturbAura       a card whose disturb side is an Aura (Dorothea) is offered from the graveyard and can be cast on a creature;
  *                         with no creature to enchant it isn't offered
  */
@@ -41,7 +45,7 @@ final class HuntCardsTests {
         { "huntFreeCastCancel", "always" },
         { "huntFreeCastOthers", "always" },
         { "huntCommanderReturns", "always" },
-        { "huntCommanderStays", "always" }, { "huntCommanderTaken", "always" },
+        { "huntCommanderStays", "always" }, { "huntCommanderTaken", "always" }, { "huntCommanderBoth", "always" }, { "huntCommanderReminder", "always" }, { "huntCommanderSaved", "always" },
         { "huntDisturbAura", "always" },
         { "huntAllyMassMove", "always" },
         { "huntFreeCastKicker", "always" },
@@ -57,6 +61,9 @@ final class HuntCardsTests {
             case "huntCommanderReturns" -> commanderReturns();
             case "huntCommanderStays" -> commanderStays();
             case "huntCommanderTaken" -> commanderTaken();
+            case "huntCommanderBoth" -> commanderBoth();
+            case "huntCommanderReminder" -> commanderReminder();
+            case "huntCommanderSaved" -> commanderSaved();
             case "huntDisturbAura" -> disturbAura();
             case "huntAllyMassMove" -> allyMassMove();
             case "huntFreeCastKicker" -> freeCastKicker();
@@ -356,7 +363,7 @@ final class HuntCardsTests {
         MechanicsQaTests.Recorder sus = free(board(2, "p0hand=Rift Bolt", "p0battlefield=Mountain"), 5, "{'kind':'priority','pick':'Suspend'}", YES, CANCEL, YES, TARGET);
         LiveTests.check(again(sus).size() == 1 && ifNot(again(sus).get(0)).contains("stays in exile") && life(sus) == 27, "suspend: offered again, else it stays in exile: " + life(sus));
         MechanicsQaTests.Recorder reb = free(board(2, "p0hand=Staggershock", "p0battlefield=" + BoardsQaTests.many("Mountain", 3)), 5,
-                "{'kind':'priority','pick':'Cast Staggershock'}", TARGET, "{'kind':'confirm','pick':'Yes','if':{'turn':3}}", "{'kind':'confirm','pick':'Yes','if':{'turn':3}}", CANCEL, YES, TARGET);
+                "{'kind':'priority','pick':'Cast Staggershock'}", TARGET, "{'kind':'confirm','pick':'Yes','if':{'turn':3}}", CANCEL, YES, TARGET);   // 0.3.3 (CA-13): rebound asks once, the offer itself
         LiveTests.check(again(reb).size() == 1 && ifNot(again(reb).get(0)).contains("stays in exile") && life(reb) == 26, "rebound: offered again, else it stays in exile: " + life(reb));
         // a modal spell: the mode is asked afresh
         MechanicsQaTests.Recorder charm = free(cascade("Boros Charm"), 3, "{'kind':'priority','pick':'Cast Bloodbraid Elf'}", YES,
@@ -418,12 +425,13 @@ final class HuntCardsTests {
         l.addAll(List.of(lines));
         String name = commander.replaceAll("[|'].*", "");   // up to an apostrophe: the intents are written with single quotes
         List<String> in = new ArrayList<>();
-        if (!home) in.add(NO);
-        if (!home && commander.startsWith("Squee, Goblin")) in.addAll(List.of(YES, NO));   // the upkeep trigger, then "into your hand": not the command zone
+        if (!home && commander.startsWith("Squee, Goblin")) in.add(YES);   // the upkeep trigger; "into your hand" is asked with the same words, so No
         in.add("{'concede':true,'if':{'turn':" + until + "}}");
         MechanicsQaTests.Recorder you = Reliability033Tests.seat(null, in.toArray(new String[0]));
+        if (!home) you.noTo = "into the command zone";
         List<String> b = board(2, l.toArray(new String[0]));
         game(b, true, false, 60, you, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast " + removal + "'}", "{'kind':'target','pick':'" + name + "'}"));
+        LiveTests.check(home || you.saidNo > 0, commander + ": asked, and answered No");
         return you;
     }
 
@@ -514,6 +522,105 @@ final class HuntCardsTests {
         // answering No really gives it to them: the warning is true
         MechanicsQaTests.Recorder n = dies("Isamaru, Hound of Konda", "Murder", false, 2, swamps + "Grave Betrayal");
         if (count(n, "Opponent", "battlefield", "Isamaru, Hound of Konda") != 1) bad.add("after No, Grave Betrayal returns Isamaru to the opponent");
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
+    }
+
+    /**
+     * Your commander is hit by the opponent's removal; first = what you do in response. home: the answer to "into the command zone?". A
+     * question without "important" is the one that "Always send my commander home" answers.
+     */
+    private static MechanicsQaTests.Recorder saved(String field, String target, String removal, boolean home, List<String> first, String... lines) throws Exception {
+        List<String> in = new ArrayList<>(first);
+        in.add("{'concede':true,'if':{'turn':2}}");
+        MechanicsQaTests.Recorder you = Reliability033Tests.seat(null, in.toArray(new String[0]));
+        if (!home) you.noTo = "into the command zone";   // not the next yes/no: Saffi asks "Sacrifice Saffi Eriksdotter?" first
+        List<String> l = new ArrayList<>(List.of("activeplayer=p1", "p0battlefield=" + field + ";Grizzly Bears;Swamp;Swamp;Forest;Island;Plains;Plains;Mountain", "p1hand=" + removal));
+        l.addAll(List.of(lines));
+        game(board(2, l.toArray(new String[0])), true, false, 60, you, MechanicsQaTests.rec("{'kind':'priority','pick':'Cast " + removal + "'}", "{'kind':'target','pick':'" + target + "'}"));
+        LiveTests.check(home || you.saidNo > 0, target + ": asked, and answered No");
+        return you;
+    }
+
+    /** In response to the removal: cast or activate this, aimed at the commander. */
+    private static List<String> respond(String pick, String target) {
+        return List.of("{'kind':'priority','pick':'" + pick + "','if':{'stack':'nonEmpty'}}", "{'kind':'target','pick':'" + target + "'}");
+    }
+
+    /** One board, asked with Yes and then played to the end step with No: what is wrong, or nothing. words null: the setting may answer it. */
+    private static void board(List<String> bad, String what, String field, String card, String removal, List<String> first, String words, String afterNo, String... lines) {
+        try { played(bad, what, field, card, removal, first, words, afterNo, lines); }
+        catch (Exception | AssertionError e) { System.out.println("  " + what + ": " + e); bad.add(what + ": " + e); }   // the other boards are still played
+    }
+
+    private static void played(List<String> bad, String what, String field, String card, String removal, List<String> first, String words, String afterNo, String... lines) throws Exception {
+        String target = card.replaceAll("'.*", "");
+        MechanicsQaTests.Recorder yes = saved(field, target, removal, true, first, lines);
+        JsonObject d = Reliability033Tests.decisionWith(yes, "into the command zone");
+        String no = d == null ? "not asked" : ScriptPolicy.str(d, "ifNot");
+        boolean important = d != null && d.has("important");
+        System.out.println("  " + what + ": important=" + important + " ifNot=" + no);
+        if (d == null || important != (words != null) || !(words == null ? no.equals("It stays in your graveyard.") : no.contains(words))) bad.add(what + ": important=" + important + " " + no);
+        else if (count(yes, "You", "command", card) != 1) bad.add(what + ": Yes didn't put it into the command zone");
+        if (afterNo == null) return;
+        MechanicsQaTests.Recorder n = saved(field, target, removal, false, first, lines);
+        String[] where = afterNo.split(" ");   // "You battlefield"
+        if (count(n, where[0], where[1], card) != 1) { bad.add(what + ": after No it isn't here: " + afterNo); MechanicsQaTests.dump("You", n); }
+    }
+
+    private static void commanderBoth() throws Exception {
+        String swamps = "p1battlefield=Swamp;Swamp;Swamp;Mountain;Mountain;", dog = "Isamaru, Hound of Konda", both = "An effect can bring it back to you, but Opponent can also return it under their control.";
+        String betrayal = swamps + "Grave Betrayal", feign = "p0hand=Feign Death";
+        List<String> bad = new ArrayList<>(), none = List.of();
+        board(bad, "Grave Betrayal, Feign Death", dog + "|IsCommander", dog, "Murder", respond("Cast Feign Death", dog), both, "You battlefield", betrayal, feign);
+        board(bad, "Grave Betrayal, undying from Mikaeus", dog + "|IsCommander;Mikaeus, the Unhallowed", dog, "Murder", none, both, "You battlefield", betrayal);
+        board(bad, "Necroskitter, Feign Death", "Kalonian Tusker|IsCommander|Counters:M1M1=1", "Kalonian Tusker", "Murder", respond("Cast Feign Death", "Kalonian Tusker"), both, "You battlefield", swamps + "Necroskitter", feign);
+        // alone: nothing of yours returns it, so the setting may send it home, and No gives it away
+        MechanicsQaTests.Recorder alone = saved(dog + "|IsCommander", dog, "Murder", true, none, betrayal);
+        JsonObject d = Reliability033Tests.decisionWith(alone, "into the command zone");
+        String no = d == null ? "not asked" : ScriptPolicy.str(d, "ifNot");
+        System.out.println("  Grave Betrayal alone: " + no);
+        if (d == null || d.has("important") || !no.contains("Opponent can return it to the battlefield under their control")) bad.add("Grave Betrayal alone: " + no);
+        if (count(saved(dog + "|IsCommander", dog, "Murder", false, none, betrayal), "Opponent", "battlefield", dog) != 1) bad.add("Grave Betrayal alone: after No the opponent gets it");
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
+    }
+
+    private static void commanderReminder() throws Exception {
+        List<String> bad = new ArrayList<>(), none = List.of();
+        for (String name : new String[] { "Mikaeus, the Unhallowed", "Rhys, the Evermore", "Eirdu, Carrier of Dawn" })
+            board(bad, name + " alone", name + "|IsCommander", name, "Murder", none, null, name.startsWith("Mikaeus") ? "You graveyard" : null, "p1battlefield=Swamp;Swamp;Swamp");
+        board(bad, "The Scarab God", "The Scarab God|IsCommander", "The Scarab God", "Murder", none, "comes back by its own ability", null, "p1battlefield=Swamp;Swamp;Swamp");
+        board(bad, "Hancock, his own undying", "Hancock, Ghoulish Mayor|IsCommander", "Hancock, Ghoulish Mayor", "Murder", none, "(undying)", "You battlefield", "p1battlefield=Swamp;Swamp;Swamp");
+        // his second death: the +1/+1 counter is there, so nothing brings him back; persist the same with its -1/-1 counter
+        String hancock = "Hancock, Ghoulish Mayor", elendra = "Glen Elendra Archmage", red = "p1battlefield=Mountain;Mountain;Mountain", black = "p1battlefield=Swamp;Swamp;Swamp";
+        board(bad, "Hancock with a +1/+1 counter", hancock + "|IsCommander|Counters:P1P1=1", hancock, "Murder", none, null, "You graveyard", black);
+        board(bad, "Hancock with a +1/+1 counter, dies to damage", hancock + "|IsCommander|Counters:P1P1=1", hancock, "Flame Slash", none, null, "You graveyard", red);
+        board(bad, "Hancock, dies to damage", hancock + "|IsCommander", hancock, "Flame Slash", none, "(undying)", "You battlefield", red);
+        board(bad, "Glen Elendra with a -1/-1 counter", elendra + "|IsCommander|Counters:M1M1=1", elendra, "Murder", none, null, "You graveyard", black);
+        board(bad, "Glen Elendra, dies to damage", elendra + "|IsCommander", elendra, "Flame Slash", none, "(persist)", "You battlefield", red);
+        LiveTests.check(bad.isEmpty(), String.join("; ", bad));
+    }
+
+    private static void commanderSaved() throws Exception {
+        String dog = "Isamaru, Hound of Konda", samurai = "Isshin, Two Heavens as One", back = "comes back to the battlefield by a triggered ability", you = "You battlefield";
+        String field = "p1battlefield=Swamp;Swamp;Swamp;Mountain;Plains", worn = "|IsCommander|Id:801;", on = "|AttachedTo:801";
+        List<String> bad = new ArrayList<>(), none = List.of();
+        board(bad, "Kaya's Ghostform", dog + worn + "Kaya's Ghostform" + on, dog, "Murder", none, back, you, field);
+        board(bad, "Kaya's Ghostform, exiled", dog + worn + "Kaya's Ghostform" + on, dog, "Swords to Plowshares", none, back, you, field);
+        board(bad, "Necrogen Communion", dog + worn + "Necrogen Communion" + on, dog, "Murder", none, back, you, field);
+        board(bad, "Oathkeeper on a Samurai", samurai + worn + "Oathkeeper, Takeno's Daisho" + on, samurai, "Murder", none, back, you, field);
+        board(bad, "Oathkeeper on a Hound", dog + worn + "Oathkeeper, Takeno's Daisho" + on, dog, "Murder", none, null, "You graveyard", field);
+        board(bad, "Saffi Eriksdotter", dog + "|IsCommander;Saffi Eriksdotter", dog, "Murder", respond("Saffi", dog), back, you, field);
+        board(bad, "Graceful Reprieve", dog + "|IsCommander", dog, "Murder", respond("Cast Graceful Reprieve", dog), back, you, field, "p0hand=Graceful Reprieve");
+        board(bad, "Graceful Reprieve, dies to damage", dog + "|IsCommander", dog, "Flame Slash", respond("Cast Graceful Reprieve", dog), back, you, field, "p0hand=Graceful Reprieve");
+        board(bad, "Adarkar Valkyrie", dog + "|IsCommander;Adarkar Valkyrie", dog, "Murder", respond("Adarkar", dog), back, you, field);
+        board(bad, "God-Eternal Oketra", "God-Eternal Oketra|IsCommander", "God-Eternal Oketra", "Murder", none, "can come back to your library, third from the top", null, field);
+        // a price or a "you may": it can come back, it doesn't simply come back; a certain return next to it is still named as certain
+        String can = "can come back to the battlefield by a triggered ability";
+        board(bad, "Nim Deathmantle, no mana for it", dog + "|IsCommander;Nim Deathmantle", dog, "Murder", none, can, "You graveyard", field, "p0battlefield=" + dog + "|IsCommander;Nim Deathmantle");   // no lands
+        board(bad, "Athreos", dog + "|IsCommander;Athreos, God of Passage", dog, "Murder", none, "can come back to your hand", null, field);
+        board(bad, "undying from Mikaeus", dog + "|IsCommander;Mikaeus, the Unhallowed", dog, "Murder", none, back, you, field);
+        board(bad, "Nim Deathmantle and Mikaeus", dog + "|IsCommander;Nim Deathmantle;Mikaeus, the Unhallowed", dog, "Murder", none, back, null, field);
+        board(bad, "Syrix", "Syrix, Carrier of the Flame|IsCommander", "Syrix, Carrier of the Flame", "Murder", none, "lets you cast it from there", null, field);
         LiveTests.check(bad.isEmpty(), String.join("; ", bad));
     }
 

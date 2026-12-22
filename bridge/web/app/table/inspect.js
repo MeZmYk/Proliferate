@@ -1,7 +1,8 @@
 // Card inspection in three tiers: hover preview, pinned detail panel, zone viewers. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Reading a card never pauses or blocks the game.
 
-import { el, esc, icon, manaPips, richText, isCreature, shortLabel } from './util.js';
+import { el, esc, icon, manaPips, richText, isCreature, shortLabel, priceHtml, readableTypes, taxWords, extraWords, taxTag } from './util.js';
+import { grantWords, whyCant } from './casting.js';
 import { cachedUrl, imageUrl, largeUrl } from './images.js';
 import { chosenLines } from './cards.js';   // R15 table-prompts2
 import { keywordHtml } from './keywords.js';   // R15 newcomer: Forge's keyword reminders in the details panel
@@ -41,7 +42,7 @@ export function createInspector(ctx) {
     const parts = [];
     parts.push(`<div class="tw-ins-head"><b>${esc(c.name || 'Face-down card')}</b>${manaPips(costFor(c))}</div>`);
     parts.push(`<div class="tw-ins-type">${esc(ctx.cards.typeLine(c))}</div>`);
-    if (text) parts.push(`<div class="tw-ins-text">${richText(text)}</div>`);
+    if (text) parts.push(`<div class="tw-ins-text">${richText(readableTypes(text))}</div>`);   // 0.3.3 (H-9): "Sacrifice a Card.Self"
     // R15 live-modes: this "else" had come to hang on "if (full)" (the keyword line went in between), so every hover
     // preview read "No rules text." under the card's own rules text
     else if (!c.lostAbilities && !c.lockedDoors) parts.push(`<div class="tw-ins-text tw-dim">${oracle.get(c.name) === null ? 'Rules text loading…' : 'No rules text.'}</div>`);
@@ -72,7 +73,7 @@ export function createInspector(ctx) {
     if (c.token) stats.push(`<span class="tw-chip">Token</span>`);
     if (c.commander) {   // R15 live-modes: Oathbreaker games name the role ("Signature spell · Tax +2")
       const cm = ctx.findCommander(c.id);
-      stats.push(`<span class="tw-chip tw-chip-acc">${icon('crown')} ${esc(cm?.role || 'Commander')}${cm ? ` · Tax +${cm.tax || 0}${cm.timesCast ? ` · Cast ${cm.timesCast}×` : ''}` : ''}</span>`);
+      stats.push(`<span class="tw-chip tw-chip-acc">${icon('crown')} ${esc(cm?.role || 'Commander')}${cm ? ` · ${taxTag(cm)}${cm.timesCast ? ` · Cast ${cm.timesCast}×` : ''}` : ''}</span>`);
     }
     for (const l of chosenLines(c)) stats.push(`<span class="tw-chip tw-chip-acc" title="${esc(l.full)}">${esc(l.full)}</span>`);   // R15 table-prompts2: chosen / merged / face down
     if (stats.length) parts.push(`<div class="tw-ins-stats">${stats.join('')}</div>`);
@@ -300,14 +301,14 @@ export function createInspector(ctx) {
     const meP = ctx.player?.(ctx.me);
     const mine = ctx.controllerOf(c.id) === ctx.me || ['graveyard', 'exile'].some(z => (meP?.[z] || []).some(x => x.id === c.id));
     // R30 (p3): the cost is drawn as pips in front of the label: the label does not say "{1}{U}{B}:" again
-    const optLabel = o => ctx.decision?.kind === 'target' ? 'Choose as the target' : esc(String(o.ability && o.kindOf === 'ability' ? o.ability : shortLabel(o.label)).replace(/^\s*(?:\{[^}]+\}\s*,?\s*)+:\s*/, ''));
+    const optLabel = o => ctx.decision?.kind === 'target' ? 'Choose as the target' : esc(String(o.ability && o.kindOf === 'ability' ? o.ability : shortLabel(o.label).replace(` (${o.cost})`, '')).replace(/^\s*(?:\{[^}]+\}\s*,?\s*)+:\s*/, ''));
     const yielded = ctx.settings.stops.yieldTo.includes(c.name);
     pin.innerHTML = `<button class="tw-x" title="Close (Esc)">${icon('close')}</button>
       <div class="tw-pin-img">${imgHtml(c, true) || `<div class="tw-prev-frame">${esc(c.name)}</div>`}</div>
       <div class="tw-pin-body">${detailsHtml(c, true)}
-        ${opts.length ? `<h4>Available now</h4><div class="tw-pin-opts">${opts.map(o => `<button data-oid="${o.id}" class="${o.affordable === false ? 'tw-unaff' : ''}">${manaPips(o.cost)}<span>${optLabel(o)}</span>${o.affordable === false ? (o.maybe === false ? '<i>Not enough mana now</i>' : '<i>May not be affordable</i>') : ''}</button>`).join('')}</div>` : ''}
+        ${opts.length ? `<h4>Available now</h4><div class="tw-pin-opts">${opts.map(o => `<button data-oid="${o.id}" class="${o.affordable === false ? 'tw-unaff' : ''}">${priceHtml(o)}<span>${optLabel(o)}${[extraWords(o, optLabel(o)), grantWords(o), taxWords(o)].filter(Boolean).map(t => ` <i class="tw-dim">${esc(t)}</i>`).join('')}</span>${o.affordable === false ? `<i>${esc(whyCant(o, opts))}</i>` : ''}</button>`).join('')}</div>` : ''}
         ${related.length ? `<h4>Related</h4><div class="tw-pin-rel"></div>` : ''}
-        ${!mine && c.name ? `<h4>Stops</h4><label class="tw-check"><input type="checkbox" class="tw-yield" ${yielded ? 'checked' : ''}> Always let ${esc(c.name)} resolve <i class="tw-dim">(still stops if it targets you)</i></label>` : ''}
+        ${!mine && c.name ? `<h4>Stops</h4><label class="tw-check"><input type="checkbox" class="tw-yield" ${yielded ? 'checked' : ''}> Always let ${esc(c.name)} resolve <i class="tw-dim">(in this game; still stops if it targets you)</i></label>` : ''}
         ${ctx.holdUp ? ctx.holdUp.detailsHtml(c, esc) : ''}
       </div>`;
     ctx.holdUp?.bindDetails(pin, c);   // R26 mana: "Keep mana open for <card>" (a card in your hand)

@@ -478,8 +478,17 @@ html.phone .start-bar .btn.lg { flex: 1 1 40%; }
 html.phone .ol-where code, html.phone .ol-lan-list code { font-size: 12px; }
 html.phone .rc-sub { font-size: 12px; }
 /* Play > Options: Starting life (Format 40 30 20 Custom) ran 15 px past its panel at 360 px; the choice rows fill the line */
-html.phone .setup2 .opt-line > .seg { display: flex; flex-wrap: nowrap; width: 100%; max-width: 100%; }
-html.phone .setup2 .opt-line > .seg > button { flex: 1 1 auto; min-width: 0; padding-left: 6px; padding-right: 6px; }
+html.phone .setup2 .opp-head > .seg { display: flex; flex: 1 1 100%; min-width: 0; max-width: 100%; }   /* 0.3.3: four choices (My decks) fit on one line at 360 px */
+html.phone .setup2 .opp-head > .seg > button { flex: 1 1 auto; min-width: 0; padding-left: 5px; padding-right: 5px; white-space: nowrap; }
+/* 0.3.3 (J-37): with large text on a narrow phone these rows were wider than the screen, and the page slid sideways */
+html.phone .setup2 .seg[role="tablist"] { flex-wrap: wrap; max-width: 100%; }
+html.phone .setup2 .seg[role="tablist"] > button { flex: 1 1 auto; min-width: max-content; padding-left: 8px; padding-right: 8px; }
+html.phone .setup2 .opp-count { flex-wrap: wrap; max-width: 100%; }
+html.phone .setup2 .opp-count > .seg { flex-wrap: wrap; max-width: 100%; }
+html.phone .setup2 .pip-filter, html.phone .setup2 .deck-filters > .seg { flex-wrap: wrap; max-width: 100%; }
+html.phone .setup2 .deck-filters > .seg > button { min-width: max-content; }
+html.phone .setup2 .opt-line > .seg { display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; }
+html.phone .setup2 .opt-line > .seg > button { flex: 1 1 auto; min-width: max-content; padding-left: 6px; padding-right: 6px; }   /* 0.3.3 (J-37): never narrower than its text: a second row instead */
 
 /* ------------------------------------------------------------------ R23 shell2 (a second phone pass over the shell) */
 /* Settings > Sound: the Music choice cut its option text ("Automatic (calm on menus, battle i"): label on top, full width */
@@ -882,7 +891,12 @@ html.phone.landscape .dgrid.one-row, html.phone .setup2 .cmd-grid.dgrid { -webki
 /* ---------------------------------------------------------------- no text cut with "…" on these screens */
 html.phone .dtile-name { display: block; -webkit-line-clamp: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 html.phone .dtile-sub .t { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-html.phone .start-bar .summary, html.phone.landscape .start-bar .summary { display: block; -webkit-line-clamp: none; overflow: visible; overflow-wrap: anywhere; }
+/* 0.3.3 (J-37): the Start bar's line had no limit and only the width the buttons left: on a narrow phone with large text the bar
+   took most of the screen. At most two lines (a tap shows all of it); when it is too narrow the buttons go under it */
+html.phone .start-bar, html.phone.landscape .start-bar { flex-wrap: wrap; }
+html.phone .start-bar .summary, html.phone.landscape .start-bar .summary { flex: 100 1 120px; display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+html.phone .start-bar.m-sum-open .summary, html.phone .start-bar:has([data-nocmd]) .summary { display: block; -webkit-line-clamp: none; overflow: visible; }
+html.phone .start-bar #start { flex: 1 0 auto; }
 html.phone .ol-main .dim { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 /* the Lab's name: cut = the full name is the title; the field lies on it, invisible, until tapped (views/lab.js) */
 html.phone .lab-head .m-namecut { position: relative; }
@@ -1003,6 +1017,8 @@ html.phone .start-bar [data-nocmd] { display: flex; width: 100%; margin-top: 6px
 html.phone .start-bar:has([data-nocmd]) #start { flex: 1 1 auto; }
 
 /* ================================================================== R31 screens (docs/mobile-audit-r31/prompts-screens/REPORT.md) */
+/* 0.3.3: "Show all" and "Open library" fit on the title's line: without its ornament */
+html.phone .home .section-title:has(#recentAll:not([hidden])) h2::after { display: none; }
 /* M7: upright Home: "Import a list" fills a whole row when the decks fill theirs (views/home.js adds .m-wide) */
 html.phone.portrait .home #recent > .dtile.new.m-wide { grid-column: 1 / -1; }
 html.phone.portrait .home #recent > .dtile.new.m-wide .dtile-art { aspect-ratio: auto; min-height: 64px; flex-direction: row; gap: 10px; padding: 10px 14px; }
@@ -1018,6 +1034,7 @@ html.phone.landscape.m-kbd dialog.m-picker .m-body { padding-top: 0; }
 /* m6: in the folded Lab list only the legality note folds to its label; other notes keep their words */
 html.phone .lab .left.m-folded .problem.soft:not(.legal) > span { display: inline; }
 html.phone .lab .left.m-folded .problem.soft:not(.legal) { padding: 8px 10px; flex-wrap: nowrap; align-items: flex-start; }
+html.phone .lab .left.m-folded .problem.soft:has(> [data-leave-out]) { flex-wrap: wrap; }
 
 /* m15: links in running text get a 44 px tap area without moving the text */
 html.phone :is(p, li, .cred, .small, .tiny, .lbl > span, #insLine) > a:not(.btn):not(.op-buy) { display: inline-block; line-height: 20px; min-width: 44px; text-align: center; padding: 12px 6px; margin: -12px -6px; box-sizing: border-box; }

@@ -9,7 +9,7 @@
 // can be dismissed; "No more tips" (or Settings › "Show beginner tips", or the box in the help panel) turns them off.
 // After the first game ends no tip is shown again. Fixture pages (standalone.html) never show tips.
 import { TURN_HTML, BUTTONS_HTML, TABLE_KEYS_HTML } from '../common/howto.js';
-import { el, esc, icon } from './util.js';
+import { el, esc, icon, appDialogOpen } from './util.js';
 
 const KEY = 'tw.beginnerTips';   // {off: bool, done: bool, seen: {id: 1}}; tw.* keys are mirrored to the server (prefsync.js)
 
@@ -157,9 +157,10 @@ export function createTips(ctx, { signal } = {}) {
   const typing = t => t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|number|search|email|password|url|tel|)$/i.test(t.type || '')));
   // capture phase: runs before the table's own keys, so Esc closes this drawer first and "?" never reaches a dialog
   addEventListener('keydown', e => {
-    if (!root.isConnected || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleHelp(); return; }
-    if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); e.stopImmediatePropagation(); toggleHelp(false); }
+    if (!root.isConnected || appDialogOpen() || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); if (!panel.hidden || !ctx.windowOpen?.()) toggleHelp(); return; }   // 0.3.3 (D-143): not behind another window
+    if (e.key === 'Escape' && !panel.hidden && (!ctx.topWindow || ctx.topWindow()?.el === panel)) {   // (not while the result or a menu lies over it)
+      e.preventDefault(); e.stopImmediatePropagation(); toggleHelp(false); }
   }, { capture: true, signal });
   root.addEventListener('pointerdown', e => {
     if (!panel.hidden && !e.target.closest('.tw-help, .tw-b-help')) toggleHelp(false);

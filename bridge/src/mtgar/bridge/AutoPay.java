@@ -67,6 +67,26 @@ final class AutoPay {
         return out;
     }
 
+    /**
+     * 0.3.3 (R-1: Living Twister {R}{R}{G}, Taiga tapped by hand for {G}): can Forge's Auto pay what is still owed? Its button stays
+     * on from the plan made before that tap. Pressed, it could sacrifice your creature to Phyrexian Altar for one {R}, find nothing
+     * for the other and stop. Planned again here as a test, the way Auto pays (see previewPlan). Not sure: no.
+     */
+    static boolean stillPays(InputPayMana input) {
+        try {
+            if (!(field(input, "manaCost") instanceof forge.game.mana.ManaCostBeingPaid cost) || !(field(input, "saPaidFor") instanceof forge.game.spellability.SpellAbility spell)
+                    || !(field(input, "player") instanceof forge.game.player.Player p)) return false;
+            boolean effect = field(input, "effect") instanceof Boolean e && e;
+            forge.game.mana.ManaCostBeingPaid copy = new forge.game.mana.ManaCostBeingPaid(cost);
+            boolean[] pays = { false };
+            p.runWithController(() -> pays[0] = forge.ai.ComputerUtilMana.getManaSourcesToPayCost(copy, spell, p, effect) != null,
+                    new forge.ai.PlayerControllerAi(p.getGame(), p, p.getOriginalLobbyPlayer()));
+            return pays[0];
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Adds "plannedTaps" and "autoPayText" for these sources (nothing if the list is empty). */
     static void describe(List<Card> plan, PlayerView me, JsonObject extra) { describe(plan, me, extra, null); }
 
@@ -94,6 +114,7 @@ final class AutoPay {
         // something" and Auto stopped being pressed): a card counts only when it has no plain mana ability, or its plain
         // one can't pay anything still owed (Tower needed for {B})
         List<String> outlets = new ArrayList<>();
+        java.util.Set<String> gives = new java.util.LinkedHashSet<>();   // what those abilities take ("discard a card")
         // the plan's cards can't make the amount owed with their plain abilities: its outlets use the sacrificing one
         // (Phyrexian Tower alone paying {2}: its {B}{B})
         boolean shortPlain = false;
@@ -106,24 +127,41 @@ final class AutoPay {
         } catch (RuntimeException e) { /* only a hint */ }
         for (Card c : plan) {
             try {
-                boolean has = false;
-                for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) if (sacrificesOther(ma)) has = true;
-                if (has && (shortPlain || outletUsed(c, owed, pool)) && !outlets.contains(c.getName())) outlets.add(c.getName());
+                java.util.Set<String> takes = new java.util.LinkedHashSet<>();
+                for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) if (sacrificesOther(ma)) takes.add(takes(ma.getPayCosts()));
+                if (!takes.isEmpty() && (shortPlain || outletUsed(c, owed, pool)) && !outlets.contains(c.getName())) { outlets.add(c.getName()); gives.addAll(takes); }
             } catch (RuntimeException e) { /* only a hint */ }
         }
         String text = "Auto-pay will tap: " + String.join(", ", parts);
         if (!outlets.isEmpty()) {
             extra.addProperty("autoSacrifices", true);
-            text += ", and sacrifice (or exile) something for " + String.join(" and ", outlets) + " without asking which: pay by hand to choose";
+            text += ", and " + String.join(" and ", gives) + " for " + String.join(" and ", outlets) + " without asking which: pay by hand to choose";
         }
         extra.addProperty("autoPayText", text);
     }
 
-    private static boolean sacrificesOther(forge.game.spellability.SpellAbility ma) {
-        if (ma.getPayCosts() == null) return false;
-        for (forge.game.cost.CostPart part : ma.getPayCosts().getCostParts())
-            if ((part instanceof forge.game.cost.CostSacrifice || part instanceof forge.game.cost.CostExile) && !part.payCostFromSource()) return true;
-        return false;
+    /** This mana ability takes something else of yours (Phyrexian Altar, Skirge Familiar), not only its own card (a Treasure): see takes. */
+    static boolean sacrificesOther(forge.game.spellability.SpellAbility ma) {
+        return ma.getPayCosts() != null && takes(ma.getPayCosts()) != null;
+    }
+
+    /**
+     * What this cost takes from you beside its own card, in words, or null. Not: tapping another permanent (it untaps), energy, a
+     * milled card (nobody knows it), and life (autoPaysLife says that).
+     */
+    static String takes(forge.game.cost.Cost cost) {
+        for (forge.game.cost.CostPart part : cost.getCostParts()) {
+            if (part.payCostFromSource()) continue;
+            if (part instanceof forge.game.cost.CostSacrifice) return "sacrifice another permanent";
+            if (part instanceof forge.game.cost.CostExile ex) return ex.getFrom().isEmpty() || ex.getFrom().contains(forge.game.zone.ZoneType.Battlefield) ? "exile another permanent"
+                    : "exile a card from your " + ex.getFrom().get(0).name().toLowerCase(java.util.Locale.ROOT);
+            // 0.3.3 (PC-15: Skirge Familiar, "Discard a card: Add {B}": Auto picked the card from your hand)
+            if (part instanceof forge.game.cost.CostDiscard) return "Hand".equals(part.getType()) ? "discard your hand" : "discard a card";
+            if (part instanceof forge.game.cost.CostCollectEvidence) return "exile cards from your graveyard";   // Cryptex
+            if (part instanceof forge.game.cost.CostReturn) return "return another card to your hand";
+            if (part instanceof forge.game.cost.CostRemoveCounter || part instanceof forge.game.cost.CostRemoveAnyCounter) return "remove counters from another permanent";   // Jetfire
+        }
+        return null;
     }
 
     /** The most mana one plain (not sacrificing) mana ability of this card makes (Sol Ring 2, Forest 1; 0: none). */

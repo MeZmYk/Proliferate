@@ -96,7 +96,7 @@ public class Shortcuts {
     /** Total power of a player's creatures on the battlefield (negative power counts as 0). */
     static int power(Player p) {
         int sum = 0;
-        for (Card c : p.getCardsIn(ZoneType.Battlefield)) if (c.isCreature()) sum += Math.max(0, c.getNetPower());
+        for (Card c : p.getCardsIn(ZoneType.Battlefield)) if (c.isCreature()) sum = forge.util.BigNum.add(sum, Math.max(0, c.getNetPower()));
         return sum;
     }
 

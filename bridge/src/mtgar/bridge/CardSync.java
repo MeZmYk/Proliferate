@@ -84,6 +84,8 @@ import forge.util.FileUtil;
  *            forge-run/cardsync-pending/. A running Forge keeps cardsfolder.zip open (Windows cannot replace it), so
  *            the staged files are moved in at the next start (TesterServer calls applyPending first thing).
  *   rollback cancel a staged update, or restore the last backup (also staged, applied at the next start).
+ * The files Proliferate repaired itself (0.3.3, OurCards: res/proliferate-cards.json) are never offered, counted, replaced, moved or
+ * removed; what is staged and what is live get them back at the start where an earlier card update had replaced them (repair).
  * Manifest: forge-run/res/cardsync.json (upstream commit, files installed with their SHAs, failed cards, files kept
  * because someone changed them by hand). Last check: forge-run/res/cardsync-check.json.
  *
@@ -92,8 +94,7 @@ import forge.util.FileUtil;
  */
 public final class CardSync {
     static final String REPO = "Card-Forge/forge", BRANCH = "master";
-    static final String API = "https://api.github.com/repos/" + REPO;
-    static final String RAW = "https://raw.githubusercontent.com/" + REPO + "/";
+    static String api = "https://api.github.com/repos/" + REPO, raw = "https://raw.githubusercontent.com/" + REPO + "/";   // not final: CardSyncTests' stand-in
     static final String USER_AGENT = "proliferate-card-sync";
     static final int PARALLEL = 8, KEEP_BACKUPS = 5, SAMPLE = 25;
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -129,6 +130,19 @@ public final class CardSync {
     Path pendingDir() { return run.resolve("cardsync-pending"); }
     Path stagingDir() { return run.resolve("cardsync-staging"); }
     Path backupsDir() { return run.resolve("backups"); }
+
+    private volatile OurCards ours;
+    /** 0.3.3: the files Proliferate repaired itself. */
+    OurCards ours() {
+        if (ours == null) {
+            ours = OurCards.load(res(), developerFolder());
+            if (ours.broken) log.accept("Card updates: " + res().resolve(OurCards.FILE) + " is missing, empty or can't be read. Until an app update brings a new one, card updates change none of the cards that came with the app.");
+        }
+        return ours;
+    }
+
+    /** The project's own forge-run (this file is never shipped): several builds share it, so nothing is repaired there. */
+    boolean developerFolder() { return Files.exists(run.resolve("PACKED_FROM.txt")); }
 
     // ================================================================== local state
 
@@ -339,14 +353,14 @@ public final class CardSync {
     /** The master commit and every card/token/edition file in its tree (2 API calls). */
     Upstream upstream() throws IOException, InterruptedException {
         String commit, date;
-        try (InputStream in = api(API + "/commits/" + BRANCH).body()) {
+        try (InputStream in = api(api + "/commits/" + BRANCH).body()) {
             JsonObject c = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
             commit = c.get("sha").getAsString();
             date = c.getAsJsonObject("commit").getAsJsonObject("committer").get("date").getAsString();
         }
         Map<String, String> files = new TreeMap<>();
         boolean truncated = false;
-        try (JsonReader r = new JsonReader(new InputStreamReader(api(API + "/git/trees/" + commit + "?recursive=1").body(), StandardCharsets.UTF_8))) {
+        try (JsonReader r = new JsonReader(new InputStreamReader(api(api + "/git/trees/" + commit + "?recursive=1").body(), StandardCharsets.UTF_8))) {
             r.beginObject();
             while (r.hasNext()) {
                 String n = r.nextName();
@@ -405,7 +419,7 @@ public final class CardSync {
 
     /** When upstream last changed a file (one API call), or null if unknown. */
     Instant lastUpstreamChange(String key, String commit) {
-        try (InputStream in = api(API + "/commits?per_page=1&sha=" + commit + "&path=" + encodePath(upstreamPath(key))).body()) {
+        try (InputStream in = api(api + "/commits?per_page=1&sha=" + commit + "&path=" + encodePath(upstreamPath(key))).body()) {
             JsonArray a = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonArray();
             if (a.isEmpty()) return null;
             return Instant.parse(a.get(0).getAsJsonObject().getAsJsonObject("commit").getAsJsonObject("committer").get("date").getAsString());
@@ -428,6 +442,7 @@ public final class CardSync {
         Map<String, Local> cards, tokens, editions;
         Vocab vocab;
         Map<String, byte[]> cardBytes;
+        OurCards ours;
         int same;
 
         Plan() {
@@ -458,14 +473,24 @@ public final class CardSync {
         JsonObject files = obj(manifest(), "files");
         JsonObject cache = obj(readJson(checkFile()), "upstreamDates");   // key@sha -> date (saves API calls)
         Map<String, Local> manualToDate = new LinkedHashMap<>();
+        OurCards ours = plan.ours = ours().forCheck(plan, files);
+        List<String> forgeChanged = new ArrayList<>();   // ours, and Forge has a version we don't know
 
         for (Kind k : Kind.values()) {
             Map<String, Local> local = plan.local(k);
             for (Map.Entry<String, String> e : plan.up.files.entrySet()) {
                 if (!e.getKey().startsWith(k.key)) continue;
                 String key = e.getKey(), sha = e.getValue();
+                if (ours.owns(key)) {   // 0.3.3: Proliferate's own repair: not offered, not counted
+                    OurCards.Entry o = ours.files.get(key);
+                    if (o != null && !o.sha().equals(sha) && !o.before().contains(sha)) {
+                        forgeChanged.add(k == Kind.CARD && nameOf(o.text()) != null ? nameOf(o.text()) : nameFromFile(key));
+                    }
+                    continue;
+                }
                 Local l = local.get(key);
                 if (l == null) {
+                    if (k == Kind.CARD && ours.wasOurs(sha)) continue;   // 0.3.3: one of ours under another file name: it could never be installed (ownsName in update)
                     plan.added.get(k).add(key);
                 } else if (sha.equals(l.sha) || sha.equals(l.shaLf)) {
                     plan.same++;
@@ -486,7 +511,7 @@ public final class CardSync {
                     }
                 }
             }
-            for (String key : local.keySet()) if (!plan.up.files.containsKey(key)) plan.onlyLocal.get(k).add(key);
+            for (String key : local.keySet()) if (!plan.up.files.containsKey(key) && !ours.owns(key)) plan.onlyLocal.get(k).add(key);
             // moves (e.g. "Migrate upcoming": upcoming/x.txt -> x/x.txt): a new upstream file with the same file name
             // as a local file upstream no longer has replaces it
             Map<String, String> orphanByBase = new HashMap<>();
@@ -498,6 +523,8 @@ public final class CardSync {
                 if (local.get(old).manual) manualToDate.put(key, local.get(old));
             }
         }
+        if (!forgeChanged.isEmpty()) log.accept("Forge has another version of " + forgeChanged.size() + " cards Proliferate repaired itself; ours stay: "
+                + String.join(", ", forgeChanged));
         // hand-installed files: replaced only if upstream changed them after they were installed
         int i = 0;
         for (Map.Entry<String, Local> e : manualToDate.entrySet()) {
@@ -613,7 +640,7 @@ public final class CardSync {
             for (String key : keys) {
                 fs.add(pool.submit(() -> {
                     String want = plan.up.files.get(key);
-                    String url = RAW + plan.up.commit + "/" + encodePath(upstreamPath(key));
+                    String url = raw + plan.up.commit + "/" + encodePath(upstreamPath(key));
                     String err = null;
                     for (int attempt = 0; attempt < 4; attempt++) {
                         try {
@@ -833,6 +860,8 @@ public final class CardSync {
                 pr = validate(text, base(key) + ".txt", plan.vocab, k == Kind.CARD ? tokenNames : null, k == Kind.TOKEN,
                         old == null ? null : new String(old, StandardCharsets.UTF_8));
             }
+            // 0.3.3: Forge gave one of our cards another file name: a second copy could win over ours
+            if (k == Kind.CARD && plan.ours.ownsName(nameOf(text))) pr = new Problem("Proliferate has its own repaired version of this card; it stays", false);
             if (pr != null) problems.put(key, pr);
             else if (k == Kind.TOKEN) tokenNames.add(base(key));
         }
@@ -893,7 +922,19 @@ public final class CardSync {
         boolean any = !put.isEmpty() || !remove.isEmpty();
         String backup = null;
         if (any) {
-            backup = stage(plan, put, remove, result, failed);
+            try {
+                backup = stage(plan, put, remove, result, failed);
+            } catch (IOException e) {
+                pruneBackups();   // its copy of the card file is no backup (no backup.json yet) and only takes room
+                throw e;
+            }
+        } else {   // 0.3.3: remember what this engine can't use, or the notice offers it again every day
+            JsonObject m = manifest(), last = obj(m, "lastUpdate");
+            last.add("failed", failed);
+            m.add("lastUpdate", last);
+            writeWhole(manifestFile(), GSON.toJson(m));
+            if (!errors.isEmpty()) throw new IOException(errors.size() + (errors.size() == 1 ? " file could" : " files could") + " not be downloaded (first: "
+                    + errors.values().iterator().next() + "). Nothing was installed; try again later.");
         }
         log.accept("Installed " + cards + " card, " + tokens + " token and " + editions + " edition files; "
                 + problems.size() + " not installed (" + newer + " need a newer engine); removed " + remove.size() + " moved/duplicate files.");
@@ -939,6 +980,7 @@ public final class CardSync {
             if (kindOf(key) == Kind.CARD) cardsChange = true;
             else if (kindOf(key) == Kind.TOKEN) tokensChange = true;
         }
+        pruneBackups();   // first: what failed updates left takes no room from this one
         // 1) backup of what is live now
         String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
         Path bdir = backupsDir().resolve("cards-" + stamp);
@@ -963,10 +1005,12 @@ public final class CardSync {
         binfo.add("addedEditions", addedEd);
         JsonObject oldManifest = readJson(manifestFile());
         if (oldManifest != null) binfo.add("manifest", oldManifest);
-        Files.writeString(bdir.resolve("backup.json"), GSON.toJson(binfo));
+        binfo.addProperty("app", Release.current());   // 0.3.3: latestBackup
         log.accept("Backed up the current files to " + run.relativize(bdir));
 
-        // 2) the new files, staged
+        // 2) the new files, staged (0.3.3: whatever the check said, none of ours is among them)
+        put.keySet().removeIf(plan.ours::owns);
+        remove.removeIf(plan.ours::owns);
         Path pend = pendingDir();
         deleteTree(pend);
         Files.createDirectories(pend);
@@ -974,6 +1018,7 @@ public final class CardSync {
         apply.addProperty("kind", "update");
         apply.addProperty("backup", bdir.getFileName().toString());
         apply.addProperty("upstreamCommit", plan.up.commit);
+        if (ours().broken || !ours().files.isEmpty()) apply.addProperty("keepsOurs", true);   // made without touching any file that may be ours
         if (cardsChange) {
             writeZip(cardZip(), Kind.CARD, put, remove, pend.resolve("cardsfolder.zip"));
             apply.addProperty("cardsZip", true);
@@ -1051,9 +1096,17 @@ public final class CardSync {
         last.add("removed", rem);
         last.add("failed", failed);
         m.add("lastUpdate", last);
-        Files.writeString(pend.resolve("cardsync.json"), GSON.toJson(m));
+        writeWhole(pend.resolve("cardsync.json"), GSON.toJson(m));
         apply.addProperty("manifest", true);
-        Files.writeString(pend.resolve("apply.json"), GSON.toJson(apply));   // written last: the "ready" marker
+        repairStaged();   // the staged zip is the whole local one plus Forge's files: one of ours already lost there goes back too
+        apply.addProperty("app", Release.current());   // 0.3.3: which version staged it (AppUpdate.dropOldCardState)
+        try {
+            Files.writeString(bdir.resolve("backup.json"), GSON.toJson(binfo));   // not earlier: an update that fails half way must not leave an Undo that undoes nothing
+            writeWhole(pend.resolve("apply.json"), GSON.toJson(apply));   // written last: the "ready" marker
+        } catch (IOException e) {
+            Files.deleteIfExists(bdir.resolve("backup.json"));   // also half of it, from a full disk
+            throw e;
+        }
         pruneBackups();
         return "backups/" + bdir.getFileName();
     }
@@ -1096,8 +1149,16 @@ public final class CardSync {
     }
 
     void pruneBackups() {
+        if (!Files.isDirectory(backupsDir())) return;
         try (Stream<Path> s = Files.list(backupsDir())) {
-            List<Path> all = s.filter(p -> p.getFileName().toString().startsWith("cards-") && Files.isDirectory(p))
+            // a folder without backup.json was left by an update that failed half way (every version wrote that file into a whole
+            // one). With new cards installed by themselves, each start could leave another on a nearly full disk
+            for (Path p : s.filter(p -> p.getFileName().toString().matches("cards-\\d{8}-\\d{6}") && Files.isDirectory(p) && Files.notExists(p.resolve("backup.json"))).toList()) deleteTree(p);   // notExists: Windows refusing the look isn't "no file"
+        } catch (IOException e) {
+            log.accept("could not remove what a failed card update left: " + e);
+        }
+        try (Stream<Path> s = Files.list(backupsDir())) {
+            List<Path> all = s.filter(p -> p.getFileName().toString().startsWith("cards-") && Files.exists(p.resolve("backup.json")))
                     .sorted(Comparator.comparing((Path p) -> p.getFileName().toString().substring(6, Math.min(21, p.getFileName().toString().length()))).reversed()).toList();
             for (Path old : all.subList(Math.min(KEEP_BACKUPS, all.size()), all.size())) deleteTree(old);
         } catch (IOException e) {
@@ -1114,8 +1175,13 @@ public final class CardSync {
      */
     static boolean applyPending(Path forgeRun, Consumer<String> log) {
         CardSync cs = new CardSync(forgeRun, log);
-        if (!Files.exists(cs.pendingDir().resolve("apply.json"))) return true;
+        boolean staged = Files.exists(cs.pendingDir().resolve("apply.json"));
+        if (!staged && !cs.repair(true)) return true;
         try (Lock lock = cs.lock()) {
+            if (!staged) {
+                if (lock != null) cs.repair(false);   // else the other one is at it
+                return true;
+            }
             if (lock == null) {
                 log.accept("Card updates: another card update is running; staged files are applied at the next start.");
                 return false;
@@ -1123,7 +1189,7 @@ public final class CardSync {
             return cs.applyPendingLocked();
         } catch (IOException e) {
             log.accept("Card updates: could not lock " + forgeRun.resolve("cardsync.lock") + ": " + e.getMessage());
-            return false;
+            return !staged;
         }
     }
 
@@ -1134,15 +1200,20 @@ public final class CardSync {
         if (!Files.exists(marker)) return true;
         try {
             JsonObject a = JsonParser.parseString(Files.readString(marker)).getAsJsonObject();
+            if (cs.ours().broken && !a.has("keepsOurs") && !cs.developerFolder()) {   // which of its cards would undo a repair can't be told
+                log.accept("Card updates: the staged " + str(a, "kind") + " waits: it may hold older versions of the cards Proliferate repaired.");
+                return false;
+            }
+            cs.repairStaged();   // 0.3.3: before anything moves, so the loose files (zipIn) are right too
             boolean cardsIn = zipIn(pend.resolve("cardsfolder.zip"), cs.cardZip(), cs.overlay(Kind.CARD));
+            if (cardsIn) deleteTree(cs.overlay(Kind.CARD));   // at once: it is all in the zip now, and older loose files must not win while the token zip waits
             boolean tokensIn = zipIn(pend.resolve("tokenscripts.zip"), cs.tokenZip(), cs.overlay(Kind.TOKEN));
+            if (tokensIn) deleteTree(cs.overlay(Kind.TOKEN));
             if (!cardsIn || !tokensIn) {
                 log.accept("Card updates: another Forge process has the card zip open, so the changed scripts are in use as loose"
                         + " files (res/cardsfolder/" + OVERLAY + "/) until the zip can be replaced at a later start.");
                 return false;
             }
-            deleteTree(cs.overlay(Kind.CARD));
-            deleteTree(cs.overlay(Kind.TOKEN));
             if (a.has("editions")) for (JsonElement f : a.getAsJsonArray("editions")) {
                 moveIn(pend.resolve("editions").resolve(f.getAsString()), cs.editionDir().resolve(f.getAsString()));
             }
@@ -1154,9 +1225,11 @@ public final class CardSync {
             Files.delete(marker);
             deleteTree(pend);
             log.accept("Card updates: applied the staged " + str(a, "kind") + " (" + str(a, "upstreamCommit") + ").");
+            cs.repair(false);   // the edition files
             return true;
         } catch (Exception e) {
             log.accept("Card updates: the staged files could not be applied yet (" + e.getMessage() + "); they will be applied at the next start.");
+            cs.looseOurs();
             return false;
         }
     }
@@ -1197,9 +1270,149 @@ public final class CardSync {
         }
     }
 
+    /** 0.3.3: loose files win over the zip, so where an older version left another text of one of our cards there, ours goes in its place. Only in _cardsync, which only card updates write; other cards there stay. */
+    private void looseOurs() {
+        if (developerFolder()) return;
+        for (Map.Entry<String, OurCards.Entry> e : ours().files.entrySet()) {
+            Kind k = kindOf(e.getKey());
+            if (k == Kind.EDITION) continue;
+            Path loose = overlay(k).resolve(base(e.getKey()) + ".txt");
+            try {
+                if (!Files.isRegularFile(loose)) continue;
+                byte[] b = Files.readAllBytes(loose);
+                if (e.getValue().is(blobSha(b), blobShaLf(b))) continue;
+                Files.write(loose, e.getValue().bytes());
+                log.accept("Card updates: our " + loose.getFileName() + " is back in " + run.relativize(overlay(k)) + ".");
+            } catch (IOException x) {
+                log.accept("Card updates: could not put our " + loose.getFileName() + " back: " + x);
+            }
+        }
+    }
+
+    /** 0.3.3: puts our files into the staged zips where Forge's versions (or older ones of ours) are; edition files follow in repair(). */
+    private void repairStaged() throws IOException {
+        if (ours().files.isEmpty() || developerFolder()) return;
+        Path mf = pendingDir().resolve("cardsync.json");
+        JsonObject m = readJson(mf), files = obj(m, "files");
+        Path cards = pendingDir().resolve("cardsfolder.zip"), tokens = pendingDir().resolve("tokenscripts.zip");
+        Set<String> done = new HashSet<>(repairZip(cards, Kind.CARD, files, cards));
+        done.addAll(repairZip(tokens, Kind.TOKEN, files, tokens));
+        if (done.isEmpty()) return;
+        log.accept("Card updates: " + done.size() + " of Proliferate's own repaired files stay ours in the staged cards.");
+        if (m == null) return;
+        for (String key : done) files.remove(key);
+        m.add("files", files);
+        writeWhole(mf, GSON.toJson(m));
+    }
+
+    /**
+     * 0.3.3: our own repaired files win over what an earlier card update (or a restored backup) left here: the zips, the loose files
+     * and the edition files. A file changed by hand stays (OurCards says how it is told apart). dry = only look; true = something is
+     * wrong. Never throws: what fails is tried again at the next start.
+     */
+    boolean repair(boolean dry) {
+        if (ours().files.isEmpty() || developerFolder()) return false;
+        try {
+            JsonObject m = readJson(manifestFile()), files = obj(m, "files");
+            Set<String> done = new HashSet<>();
+            boolean wrong = false;
+            for (Kind k : List.of(Kind.CARD, Kind.TOKEN)) {
+                Path live = k == Kind.CARD ? cardZip() : tokenZip(), fixed = stagingDir().resolve("ours-" + k.label() + ".zip");
+                if (!dry) Files.createDirectories(stagingDir());
+                Set<String> z = repairZip(live, k, files, dry ? null : fixed);
+                wrong |= !z.isEmpty();
+                if (!dry && !z.isEmpty()) {
+                    if (!zipIn(fixed, live, overlay(k))) continue;   // in use elsewhere: the right cards are there as loose files now
+                    done.addAll(z);
+                }
+                // the zip is right: a loose copy of one of ours goes, Forge's and ours (it would hide a later change in the zip). Only card updates write there
+                for (Map.Entry<String, OurCards.Entry> e : ours().files.entrySet()) {
+                    if (kindOf(e.getKey()) != k) continue;
+                    Path loose = overlay(k).resolve(base(e.getKey()) + ".txt");
+                    if (!Files.isRegularFile(loose)) continue;
+                    wrong = true;
+                    if (dry) continue;
+                    Files.delete(loose);
+                    log.accept("Card updates: removed the loose " + run.relativize(loose) + "; the card file has the right one.");
+                    try (Stream<Path> left = Files.list(overlay(k))) { if (left.findAny().isPresent()) continue; }
+                    Files.delete(overlay(k));
+                }
+            }
+            for (Map.Entry<String, OurCards.Entry> e : ours().files.entrySet()) {
+                String key = e.getKey();
+                if (kindOf(key) != Kind.EDITION) continue;
+                Path f = res().resolve(key);
+                byte[] b = Files.isRegularFile(f) ? Files.readAllBytes(f) : null;
+                if (b != null && (e.getValue().is(blobSha(b), blobShaLf(b)) || !ours().replaceable(key, key, blobSha(b), blobShaLf(b), files))) continue;
+                wrong = true;
+                if (dry) continue;
+                Path fixed = stagingDir().resolve("ours-edition.txt");
+                Files.write(fixed, e.getValue().bytes());
+                moveIn(fixed, f);
+                done.add(key);
+            }
+            if (dry) return wrong;
+            deleteTree(stagingDir());
+            if (!done.isEmpty()) {
+                if (m != null) {   // no longer "installed by a card update"
+                    for (String key : done) files.remove(key);
+                    m.add("files", files);
+                    writeWhole(manifestFile(), GSON.toJson(m));
+                }
+                log.accept("Card updates: put back " + done.size() + " of Proliferate's own repaired files: " + String.join(", ", done.stream().sorted().limit(SAMPLE).toList()));
+            }
+            return wrong;
+        } catch (IOException | RuntimeException e) {
+            log.accept("Card updates: Proliferate's own repaired cards could not be put back yet (" + e + "); tried again at the next start.");
+            return false;
+        }
+    }
+
+    /** One packed zip with our files in it, written to out (null = only look). Returns the entries that were wrong. */
+    private Set<String> repairZip(Path zip, Kind kind, JsonObject records, Path out) throws IOException {
+        Map<String, byte[]> put = new LinkedHashMap<>();
+        Set<String> remove = new HashSet<>();
+        if (!Files.isRegularFile(zip)) return remove;
+        try (ZipFile z = new ZipFile(zip.toFile())) {
+            Map<String, List<ZipEntry>> here = new HashMap<>();
+            for (ZipEntry e : Collections.list(z.entries())) {
+                if (e.isDirectory() || !e.getName().endsWith(".txt") || !ours().owns(kind.key + e.getName())) continue;
+                here.computeIfAbsent(OurCards.place(kind.key + e.getName()), x -> new ArrayList<>()).add(e);
+            }
+            for (Map.Entry<String, OurCards.Entry> o : ours().files.entrySet()) {
+                String key = o.getKey();
+                if (kindOf(key) != kind) continue;
+                boolean there = false, theirs = false;
+                List<String> others = new ArrayList<>();
+                for (ZipEntry e : here.getOrDefault(OurCards.place(key), List.of())) {
+                    byte[] b;
+                    try (InputStream in = z.getInputStream(e)) { b = IoCompat.readAll(in); }   // Android 8-12
+                    String at = kind.key + e.getName(), sha = blobSha(b), lf = blobShaLf(b);
+                    boolean same = o.getValue().is(sha, lf);
+                    if (at.equals(key) && same) there = true;
+                    else if (!same && !ours().replaceable(key, at, sha, lf, records)) theirs = true;
+                    else if (!at.equals(key)) others.add(at);   // the same card in another folder: a card update moved it (upcoming/ -> x/)
+                }
+                if (theirs) continue;   // changed by hand
+                if (!there) put.put(key, o.getValue().bytes());
+                remove.addAll(others);
+            }
+        }
+        if (out != null && !(put.isEmpty() && remove.isEmpty())) writeZip(zip, kind, put, remove, out);
+        remove.addAll(put.keySet());
+        return remove;
+    }
+
     /** Loose overlay folder (never named "upcoming": Forge skips that folder outside development builds). */
     Path overlay(Kind k) { return res().resolve(k == Kind.TOKEN ? "tokenscripts" : "cardsfolder").resolve(OVERLAY); }
     static final String OVERLAY = "_cardsync";
+
+    /** A second file, then moved into place: a full disk or a closed app never leaves half a file, or none. */
+    private static void writeWhole(Path f, String text) throws IOException {
+        Path tmp = f.resolveSibling(f.getFileName() + ".new");
+        Files.writeString(tmp, text);
+        moveIn(tmp, f);
+    }
 
     private static void moveIn(Path from, Path to) throws IOException {
         if (!Files.exists(from)) return;   // already moved on an earlier try
@@ -1211,13 +1424,30 @@ public final class CardSync {
         }
     }
 
+    /** Whether a start has already moved some of this staged change into place: a file it names is no longer waiting. */
+    private boolean begun(JsonObject a) {
+        if (a == null) return false;
+        Path pend = pendingDir();
+        for (String[] z : new String[][] { { "cardsZip", "cardsfolder.zip" }, { "tokensZip", "tokenscripts.zip" } })
+            if (a.has(z[0]) && a.get(z[0]).getAsBoolean() && !Files.exists(pend.resolve(z[1]))) return true;
+        if (a.has("editions")) for (JsonElement f : a.getAsJsonArray("editions")) if (!Files.exists(pend.resolve("editions").resolve(f.getAsString()))) return true;
+        return false;
+    }
+
     /** Undo: cancel a staged change, else restore the newest backup (staged, applied now if possible). */
     synchronized JsonObject rollback() throws IOException {
         JsonObject out = new JsonObject();
         Path marker = pendingDir().resolve("apply.json");
-        if (Files.exists(marker) || Files.isDirectory(pendingDir())) {
+        if (!Files.exists(marker)) deleteTree(pendingDir());   // left by an update that failed half way: nothing of it is in, and nothing waits
+        if (Files.exists(marker)) {
             JsonObject a = readJson(marker);
             String b = str(a, "backup");
+            if (begun(a)) {   // 0.3.3: a start put some of it in, then a file was in use: cancelling now would leave new cards with the old record
+                out.addProperty("ok", false);
+                out.addProperty("error", "update".equals(str(a, "kind")) ? "Part of this card update is already in. Restart the app to finish it, then undo it."
+                        : "The last card update is already partly undone. Restart the app to finish that.");
+                return out;
+            }
             if (b != null && "update".equals(str(a, "kind")) && Files.isDirectory(backupsDir().resolve(b))) {
                 Files.move(backupsDir().resolve(b), backupsDir().resolve(b + "-cancelled"));
             }
@@ -1236,14 +1466,22 @@ public final class CardSync {
             out.addProperty("error", "There is no card update to undo.");
             return out;
         }
+        if (ours().broken && !developerFolder()) {   // the backup may hold older versions of our cards, and which ones can't be told
+            out.addProperty("ok", false);
+            out.addProperty("error", "The last card update can't be undone right now: the list of the cards Proliferate repaired is missing or can't be read. The next app update brings a new one.");
+            return out;
+        }
         JsonObject info = readJson(b.resolve("backup.json"));
         Path pend = pendingDir();
         Files.createDirectories(pend);
         JsonObject apply = new JsonObject();
         apply.addProperty("kind", "rollback");
         apply.addProperty("backup", b.getFileName().toString());
-        if (Files.exists(b.resolve("cardsfolder.zip"))) Files.copy(b.resolve("cardsfolder.zip"), pend.resolve("cardsfolder.zip"));
-        if (Files.exists(b.resolve("tokenscripts.zip"))) Files.copy(b.resolve("tokenscripts.zip"), pend.resolve("tokenscripts.zip"));
+        for (String[] z : new String[][] { { "cardsZip", "cardsfolder.zip" }, { "tokensZip", "tokenscripts.zip" } }) {
+            if (!Files.exists(b.resolve(z[1]))) continue;
+            Files.copy(b.resolve(z[1]), pend.resolve(z[1]));
+            apply.addProperty(z[0], true);   // see begun()
+        }
         JsonArray eds = new JsonArray();
         for (JsonElement f : info.has("replacedEditions") ? info.getAsJsonArray("replacedEditions") : new JsonArray()) {
             Files.createDirectories(pend.resolve("editions"));
@@ -1254,11 +1492,13 @@ public final class CardSync {
         apply.add("deleteEditions", info.has("addedEditions") ? info.getAsJsonArray("addedEditions") : new JsonArray());
         if (info.has("manifest")) {
             Files.writeString(pend.resolve("cardsync.json"), GSON.toJson(info.get("manifest")));
-            apply.addProperty("upstreamCommit", str(info.getAsJsonObject("manifest"), "upstreamCommit"));
+            String was = str(info.getAsJsonObject("manifest"), "upstreamCommit");
+            apply.addProperty("upstreamCommit", was == null ? "the original engine cards" : was);   // a fresh package's record names no commit
         } else {
             apply.addProperty("deleteManifest", true);
             apply.addProperty("upstreamCommit", "the original engine cards");
         }
+        apply.addProperty("app", Release.current());
         Files.writeString(pend.resolve("apply.json"), GSON.toJson(apply));
         Files.move(b, b.resolveSibling(b.getFileName() + "-undone"));
         boolean applied = !LiveGame.forgeReady() && applyPendingLocked();   // a running Forge keeps the zip open
@@ -1270,15 +1510,39 @@ public final class CardSync {
         return out;
     }
 
+    /**
+     * The newest backup this version made. One without its mark (0.3.2, after going back to it by unzipping) holds that version's whole
+     * card file: Undo would take away every card this version brought. Those are not offered and stay where they are.
+     */
     Path latestBackup() throws IOException {
         if (!Files.isDirectory(backupsDir())) return null;
         try (Stream<Path> s = Files.list(backupsDir())) {
-            return s.filter(p -> p.getFileName().toString().matches("cards-\\d{8}-\\d{6}") && Files.exists(p.resolve("backup.json")))
+            return s.filter(p -> p.getFileName().toString().matches("cards-\\d{8}-\\d{6}") && Files.exists(p.resolve("backup.json"))
+                            && Release.current().equals(str(readJson(p.resolve("backup.json")), "app")))
                     .max(Comparator.comparing(p -> p.getFileName().toString())).orElse(null);
         }
     }
 
     // ================================================================== status
+
+    /**
+     * 0.3.3: what this check found has been installed since: Settings offered it again until the next check, up to a day later.
+     * Only as it is shown, the file stays: after an Undo the record names the older commit, and it counts again. A card whose
+     * download failed is still to come, so then the check stays as it is.
+     */
+    static boolean installedSince(JsonObject check, JsonObject m) {
+        String commit = str(check, "upstreamCommit"), checked = str(check, "checkedAt"), installed = str(m, "installedAt");
+        if (commit == null || checked == null || installed == null || !commit.equals(str(m, "upstreamCommit"))) return false;
+        JsonObject last = obj(m, "lastUpdate");
+        if (last.has("failed")) for (JsonElement e : last.getAsJsonArray("failed")) {
+            if (String.valueOf(str(e.getAsJsonObject(), "error")).startsWith("download failed")) return false;
+        }
+        try {
+            return !Instant.parse(checked).isAfter(Instant.parse(installed));
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
 
     JsonObject status() {
         JsonObject o = new JsonObject();
@@ -1293,6 +1557,7 @@ public final class CardSync {
         JsonObject check = readJson(checkFile());
         if (check != null) {
             check.remove("upstreamDates");
+            if (installedSince(check, m)) check.addProperty("upToDate", true);
             o.add("lastCheck", check);
         }
         JsonObject a = readJson(pendingDir().resolve("apply.json"));
@@ -1456,9 +1721,16 @@ public final class CardSync {
                         j.result = r;
                     } else {
                         j.result = cs.update(j);
+                        j.error = nothingIn(j.result);
+                        if (j.error != null) System.out.println("[cards] " + kind + ": " + j.error);
                     }
                 } catch (Throwable e) {
-                    j.error = e.getMessage() == null ? e.toString() : e.getMessage();
+                    long free = Long.MAX_VALUE, need = 0;
+                    try {
+                        need = 3 * Files.size(cs.cardZip());   // the new card file, the backup and what is downloaded
+                        free = Files.getFileStore(cs.run).getUsableSpace();
+                    } catch (IOException | RuntimeException x) { /* can't tell */ }
+                    j.error = reason(e, free, need);
                     System.out.println("[cards] " + kind + " failed: " + j.error);
                 } finally {
                     j.phase = j.error == null ? "Done" : "Failed";
@@ -1473,6 +1745,28 @@ public final class CardSync {
             o.addProperty("started", kind);
             return o;
         }
+    }
+
+    /** 0.3.3: an update that ended well but could use none of the cards it was offered: why, else null. The page shows it as an error. */
+    static String nothingIn(JsonObject result) {
+        JsonArray failed = result.has("failed") ? result.getAsJsonArray("failed") : new JsonArray();
+        if (failed.isEmpty() || !result.has("pendingRestart") || result.get("pendingRestart").getAsBoolean()) return null;
+        for (JsonElement e : failed) {
+            JsonObject f = e.getAsJsonObject();
+            if (!f.get("newerEngine").getAsBoolean()) return "None of these cards could be installed. The first: " + str(f, "name") + " (" + str(f, "error") + ").";
+        }
+        return "None of these cards could be installed: they need a newer version of Proliferate.";
+    }
+
+    /** 0.3.3: why a job failed. A full disk is said in fixed words: Windows says it in the PC's own language, which the page can't read. */
+    static String reason(Throwable e, long free, long need) {
+        String said = e.getMessage() == null || e.getMessage().isBlank() ? e.toString() : e.getMessage();
+        String type = e.getClass().getName();
+        boolean other = type.startsWith("java.net.") || type.startsWith("javax.net.") || e instanceof java.nio.file.AccessDeniedException || said.contains("GitHub") || said.contains("download")
+                || said.contains("HTTP/") || said.contains("GOAWAY");   // Java's web client: a connection that broke off, as a plain IOException
+        for (StackTraceElement f : e.getStackTrace()) other |= f.getClassName().equals(CardSync.class.getName()) && List.of("upstream", "api").contains(f.getMethodName());   // only reads from GitHub
+        if (e.getClass() == java.nio.file.FileSystemException.class && !other && free < need && free >= 1_000_000) return "The disk may be full (" + said + ")";   // or in use: Windows says which in its own language
+        return e instanceof IOException && (!other && free < need || free < 1_000_000) ? "The disk is full (" + said + ")" : said;
     }
 
     // ================================================================== CLI

@@ -1,0 +1,115 @@
+package forge.game.replacement;
+
+import java.util.Map;
+import java.util.Optional;
+
+import com.google.common.collect.Multiset;
+
+import forge.game.GameEntity;
+import forge.game.ability.AbilityKey;
+import forge.game.card.Card;
+import forge.game.card.CounterType;
+import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+
+/**
+ * TODO: Write javadoc for this type.
+ *
+ */
+public class ReplaceAddCounter extends ReplacementEffect {
+
+    public ReplaceAddCounter(final Map<String, String> mapParams, final Card host, final boolean intrinsic) {
+        super(mapParams, host, intrinsic);
+    }
+
+    /* (non-Javadoc)
+     * @see forge.card.replacement.ReplacementEffect#canReplace(java.util.HashMap)
+     */
+    @Override
+    public boolean canReplace(Map<AbilityKey, Object> runParams) {
+        if (hasParam("EffectOnly")) {
+            final Boolean effectOnly = (Boolean) runParams.get(AbilityKey.EffectOnly);
+            if (!effectOnly) {
+                return false;
+            }
+        }
+
+        if (!matchesValidParam("ValidCard", runParams.get(AbilityKey.Affected))) {
+            return false;
+        }
+        if (!matchesValidParam("ValidPlayer", runParams.get(AbilityKey.Affected))) {
+            return false;
+        }
+        if (!matchesValidParam("ValidObject", runParams.get(AbilityKey.Affected))) {
+            return false;
+        }
+
+        if (!matchesValidParam("ValidCause", runParams.get(AbilityKey.Cause))) {
+            return false;
+        }
+
+        if (!hasAnyInCounterMap(runParams)) {
+            return false;
+        }
+
+        if (runParams.containsKey(AbilityKey.Destination) && !canReplaceETB(runParams)) {
+            return false;
+        }
+
+        // 0.3.3 (A33: Auto ordered an effect's -1/-1 counters like its +1/+1 ones): what is being put right now, for the order question
+        counterMap = runParams.get(AbilityKey.CounterMap);
+        return true;
+    }
+
+    private Object counterMap;
+
+    /** The counters (player who puts them -> kinds) of the event this effect was last found to apply to, or null. */
+    public Object getCounterMap() {
+        return counterMap;
+    }
+
+    /* (non-Javadoc)
+     * @see forge.card.replacement.ReplacementEffect#setReplacingObjects(java.util.HashMap, forge.card.spellability.SpellAbility)
+     */
+    @Override
+    public void setReplacingObjects(Map<AbilityKey, Object> runParams, SpellAbility sa) {
+        sa.setReplacingObject(AbilityKey.CounterMap, runParams.get(AbilityKey.CounterMap));
+        Object o = runParams.get(AbilityKey.Affected);
+        if (o instanceof Card) {
+            sa.setReplacingObject(AbilityKey.Card, o);
+        } else if (o instanceof Player) {
+            sa.setReplacingObject(AbilityKey.Player, o);
+        }
+        sa.setReplacingObject(AbilityKey.Object, o);
+    }
+
+    public boolean hasAnyInCounterMap(Map<AbilityKey, Object> runParams) {
+        @SuppressWarnings("unchecked")
+        Map<Optional<Player>, Multiset<CounterType>> counterMap = (Map<Optional<Player>, Multiset<CounterType>>) runParams.get(AbilityKey.CounterMap);
+        GameEntity affected = (GameEntity) runParams.get(AbilityKey.Affected);
+
+        for (Map.Entry<Optional<Player>, Multiset<CounterType>> e : counterMap.entrySet()) {
+            if (!matchesValidParam("ValidSource", e.getKey().orElse(null))) {
+                continue;
+            }
+            for (CounterType ct : e.getValue().elementSet()) {
+                if (hasParam("ValidCounterType") && !ct.equals(CounterType.getType(getParam("ValidCounterType")))) {
+                    continue;
+                }
+                if (!runParams.containsKey(AbilityKey.Destination) || affected.canReceiveCounters(ct, runParams)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    @Override
+    public boolean modeCheck(ReplacementType event, Map<AbilityKey, Object> runParams) {
+        if (event.equals(ReplacementType.Moved) && runParams.containsKey(AbilityKey.CounterMap)) {
+            return true;
+        }
+        return super.modeCheck(event, runParams);
+    }
+}

@@ -38,7 +38,7 @@ import forge.game.spellability.SpellAbility;
  *    with one of your own triggers on top is passed. It stops (a {"type":"loop","running":false,"reason":...} message,
  *    then the question is asked as usual) on: Stop (requestStop, from {"type":"settings","smartStops":{"loopStop":true}}),
  *    any other question, an opponent casting a spell or activating an ability, nobody of the order left to target, the
- *    count reached, the safety cap (CAP answers), the game ending. While it runs, {"type":"loop","running":true,...}
+ *    count reached, the safety cap (CAP answers), your library running low (LibraryGuard), the game ending. While it runs, {"type":"loop","running":true,...}
  *    reports progress at most every PROGRESS_MS (and when the target changes), and board updates are batched
  *    (Decider.coalesceMs).
  */
@@ -57,6 +57,8 @@ final class LoopRepeat {
         String kind, source;
         int count;
         int lastTick = -1;
+        LibraryGuard library = new LibraryGuard();   // 0.3.3 (E-2)
+        int board = -1, growth = 0;   // 0.3.3 (A135): permanents at the last counted repeat, and how many the last one added
         JsonObject answer;      // {"player":name} | {"card":id,"name":name} | {"label":text}
         boolean mixed;          // answered differently (a player target: never mixed)
     }
@@ -70,7 +72,8 @@ final class LoopRepeat {
     private static final class Plan {
         String mode, primary, source, lastTarget;
         List<String> order = new ArrayList<>();
-        int limit, done;
+        int limit, done, cap = CAP;
+        LibraryGuard library = new LibraryGuard();   // 0.3.3 (E-2)
         long lastProgress;
         final Map<String, JsonObject> answers = new LinkedHashMap<>();
     }
@@ -129,14 +132,29 @@ final class LoopRepeat {
             return null;
         }
         if (sameOrder(kind, q)) return keepOrder(q);   // 0.3.3 (combos audit #3)
+        if (lookAlikes(kind, q)) {   // 0.3.3 (H-11): the same text, other cards: as the player ordered them in this step, else ask
+            JsonObject r = orderQ == null ? null : CycleRepeat.repeated("order", orderQ, orderReply, q);
+            if (r == null) end("A new order needs your answer");
+            return r;
+        }
         String sig = signature(kind, q);
         JsonObject want = sig == null ? null : p.answers.get(sig);
         if (want == null) { end("A new question needs your answer"); return null; }
         boolean main = sig.equals(p.primary);
         if (main && p.done >= p.limit) {
-            boolean cap = !"count".equals(p.mode) || p.limit >= CAP;
+            boolean cap = !"count".equals(p.mode) || p.limit >= p.cap;
             if (!cap) declined = false;   // offer again ("Repeat 10 more")
-            end(cap ? "Safety cap reached (" + CAP + " times)" : "Repeated " + p.done + " times");
+            end(cap ? "Safety cap reached (" + p.cap + " times" + (p.cap < CAP ? ", as each adds permanents" : "") + ")" : "Repeated " + p.done + " times");
+            return null;
+        }
+        // 0.3.3 (E-2): never your last cards (see LibraryGuard)
+        int cards = LibraryGuard.size(me);
+        int waiting = LibraryGuard.waiting(game, me);
+        if (main) p.library.round(cards, waiting); else p.library.seen(cards);
+        if (main ? !LibraryGuard.room(cards, p.library.cost()) : p.library.lastCard(cards)) { end(LibraryGuard.stopped(cards, p.library.cost())); return null; }
+        if (main && !mayDecline() && p.library.owed(cards, waiting)) {   // 0.3.3 (J-20)
+            end("Stopped before your library runs out (" + cards + " cards left, what waits on the stack can still take " + waiting * p.library.cost() + ")"
+                    + (want.has("player") && optionWhere(q, o -> !o.has("button") && (o.has("card") || o.has("player") && me != null && me.getOpponents().stream().noneMatch(x -> x.getName().equals(str(o, "player"))))) >= 0 ? ". Aim the next ones at something other than an opponent." : ""));
             return null;
         }
         int id;
@@ -170,8 +188,10 @@ final class LoopRepeat {
     JsonObject decorate(String kind, JsonObject q, Game game) {
         if (game == null) return q;
         String now = stepOf(game);
-        if (!now.equals(step)) { step = now; reset(); }
+        if (!now.equals(step)) { step = now; reset(); orderQ = orderReply = null; }
         if ("target".equals(kind)) { q = q.deepCopy(); q.addProperty("chain", resolvedTick); }
+        int cards = LibraryGuard.size(decider.player());
+        for (Entry x : streak.values()) x.library.seen(cards);   // 0.3.3 (E-2)
         String sig = signature(kind, q);
         if (sig == null) return q;
         Entry e = streak.get(sig);
@@ -182,7 +202,16 @@ final class LoopRepeat {
             e.source = sourceName(q);
             streak.put(sig, e);
         }
-        if (e.lastTick != resolvedTick) { e.count++; e.lastTick = resolvedTick; }
+        if (e.lastTick != resolvedTick) {
+            e.count++;
+            e.lastTick = resolvedTick;
+            int now2 = CycleRepeat.permanents(game);
+            e.growth = e.board < 0 ? 0 : Math.max(0, now2 - e.board);
+            e.board = now2;
+            e.library.round(cards, LibraryGuard.waiting(game, decider.player()));
+        }
+        if (!LibraryGuard.room(cards, e.library.cost())) return q;   // 0.3.3 (E-2): too few cards for a repeat
+        if (!mayDecline() && e.library.owed(cards, LibraryGuard.waiting(game, decider.player()))) return q;   // 0.3.3 (J-20): what waits on the stack needs them
         if (declined || e.count < OFFER_AT || e.mixed || e.answer == null) return q;
         int answerId = e.answer.has("player") ? -1 : matching(q, e.answer);
         if (!e.answer.has("player") && answerId < 0) return q;
@@ -190,7 +219,7 @@ final class LoopRepeat {
         offer.addProperty("source", e.source);
         offer.addProperty("kind", kind);
         offer.addProperty("count", e.count);
-        offer.addProperty("cap", CAP);
+        offer.addProperty("cap", CycleRepeat.capFor(e.growth) < CAP ? CycleRepeat.capFor(e.growth) : CAP);   // 0.3.3 (A135)
         if (e.answer.has("player")) {
             JsonArray players = new JsonArray();
             String first = str(e.answer, "player");
@@ -207,6 +236,7 @@ final class LoopRepeat {
             offer.addProperty("answer", answerId);
             offer.addProperty("answerLabel", str(q.getAsJsonArray("options").get(answerId).getAsJsonObject(), "label"));
         }
+        LibraryGuard.describe(offer, e.library.cost());   // 0.3.3 (E-2)
         q = q == null ? null : q.deepCopy();
         q.add("loopOffer", offer);
         return q;
@@ -214,7 +244,8 @@ final class LoopRepeat {
 
     /** After the player's valid reply to q: remember the answer, start / decline a plan. */
     void answered(String kind, JsonObject q, JsonObject reply, Game game, Player me) {
-        if (game == null || sameOrder(kind, q)) return;   // 0.3.3 (combos audit #3): ordering look-alike triggers is no new question
+        if (game != null && lookAlikes(kind, q) && !sameOrder(kind, q)) { orderQ = q; orderReply = reply; }   // 0.3.3 (H-11)
+        if (game == null || lookAlikes(kind, q)) return;   // 0.3.3 (combos audit #3): ordering look-alike triggers is no new question
         JsonObject loop = reply.has("loop") && reply.get("loop").isJsonObject() ? reply.getAsJsonObject("loop") : null;
         String sig = signature(kind, q);
         JsonObject ans = sig == null ? null : answerOf(q, reply);
@@ -235,8 +266,10 @@ final class LoopRepeat {
         p.mode = mode;
         p.primary = sig;
         p.source = e.source;
-        p.limit = "count".equals(mode) ? Math.max(1, Math.min(CAP, intOf(loop.get("n"), 10))) : CAP;
+        p.cap = Math.min(CAP, e.growth > 0 ? CycleRepeat.capFor(e.growth) : CAP);   // 0.3.3 (A135)
+        p.limit = "count".equals(mode) ? Math.max(1, Math.min(p.cap, intOf(loop.get("n"), 10))) : p.cap;
         p.done = 1;   // this answer is the first
+        p.library = e.library.copy();
         for (Map.Entry<String, Entry> x : streak.entrySet()) {
             Entry o = x.getValue();
             if (!o.mixed && o.answer != null && !x.getKey().equals(sig)) p.answers.put(x.getKey(), o.answer);
@@ -259,10 +292,14 @@ final class LoopRepeat {
     // ---------------------------------------------------------------- helpers
     private void reset() { streak.clear(); declined = false; }
 
+    /** 0.3.3 (J-20): the loop asks "you may" each round (Curiosity): what waits on the stack can still be turned down. */
+    private boolean mayDecline() { return streak.keySet().stream().anyMatch(k -> k.startsWith("confirm|")); }
+
     private void end(String reason) {
         Plan p = plan;
         if (p == null) return;
         plan = null;
+        for (Entry e : streak.values()) e.library = p.library.copy();   // 0.3.3 (J-20): else the next offer took all rounds of this repeat for one
         stopRequested = false;
         // the streak stays: the next loop question offers again at once (not after Stop: it declines, see autoReply);
         // any other answer ends the streak as usual
@@ -307,7 +344,7 @@ final class LoopRepeat {
         String src = sourceName(q);
         if (src.isEmpty()) return null;
         // 0.3.3 (combos audit #3: Bloodchief + Mindcrank's "Triggered by: <the milled card>" made every question look new)
-        String prompt = str(q, "prompt").replaceAll("(?m)^Triggered by: .*$", "").replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
+        String prompt = CycleRepeat.steady(str(q, "prompt")).replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
         return kind + "|" + src + "|" + prompt;
     }
 
@@ -317,6 +354,18 @@ final class LoopRepeat {
      * never ends a streak or a running plan (the plan answers it in the order given).
      */
     private static boolean sameOrder(String kind, JsonObject q) {
+        if (!lookAlikes(kind, q)) return false;
+        JsonArray o = q.getAsJsonArray("options");
+        java.util.Set<String> back = new java.util.HashSet<>();   // 0.3.3 (H-11): what they bring back must be the same too
+        for (JsonElement e : o) back.add(OrderAbout.key(e.getAsJsonObject().get("about")));
+        back.remove("");
+        return back.size() < 2;
+    }
+
+    private JsonObject orderQ, orderReply;   // the player's last order of look-alikes that bring back different cards, in this step
+
+    /** Triggers to order that all read the same (they may still bring back different cards). */
+    private static boolean lookAlikes(String kind, JsonObject q) {
         if (!"order".equals(kind) || q == null || !q.has("options")) return false;
         JsonArray o = q.getAsJsonArray("options");
         if (o.size() < 2 || !q.has("min") || q.get("min").getAsInt() != o.size()) return false;

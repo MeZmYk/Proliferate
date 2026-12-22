@@ -45,8 +45,11 @@ final class OptimizerApi {
             return o;
         }
         Deck deck;
+        String unused;
         try {
-            deck = readDeck(req, myDecks);
+            Input in = readDeck(req, myDecks);
+            deck = in.deck();
+            unused = in.unused();
         } catch (IllegalArgumentException bad) {
             return AppServer.error(bad.getMessage());
         }
@@ -64,7 +67,9 @@ final class OptimizerApi {
                 } catch (RuntimeException bad) { return AppServer.error("budget must be a number of dollars (or null for no limit)"); }
                 if (budget != null && (budget.isNaN() || budget.isInfinite())) return AppServer.error("budget out of range");
                 if (budget != null && (budget < 0 || budget > 100000)) return AppServer.error("budget out of range");
-                return OptimizerPlan.plan(deck, data, style, bracket, budget);
+                JsonObject plan = OptimizerPlan.plan(deck, data, style, bracket, budget);
+                if (plan.has("text")) plan.addProperty("text", OptimizerPlan.withUnused(plan.get("text").getAsString(), unused));
+                return plan;
             }
             case "/api/curve/optimize/prices": {
                 if (!OptimizerOnline.allowed(req)) {   // R13: the "Online deck insights" switch is off: no request at all
@@ -86,9 +91,13 @@ final class OptimizerApi {
         }
     }
 
-    static Deck readDeck(JsonObject req, File myDecks) throws Exception {
+    /** The deck to study, and its sections the game doesn't use as text (DeckImport.Result.unused). */
+    record Input(Deck deck, String unused) {}
+
+    static Input readDeck(JsonObject req, File myDecks) throws Exception {
         boolean commander = !req.has("format") || !"constructed".equalsIgnoreCase(req.get("format").getAsString());
         Deck deck;
+        String unused = "";
         if (req.has("file")) {
             String n = req.get("file").getAsString();
             if (n.contains("/") || n.contains("\\") || n.contains("..")) throw new IllegalArgumentException("bad file name");
@@ -96,20 +105,27 @@ final class OptimizerApi {
             if (!f.isFile()) throw new IllegalArgumentException("no deck file my-decks/" + n);
             DeckImport.Result r = DeckImport.read(f, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            if (DeckImport.notADeck(r) != null) throw new IllegalArgumentException(DeckImport.notADeck(r));
+            unused = r.unused();
+            if (deck != null && n.toLowerCase().endsWith(".dck")) DeckImport.onePicture(deck, DeckImport.readText(f.toPath()));
             if (deck != null) deck.setName(n.replaceFirst("(?i)\\.(txt|dck|dec)$", ""));
         } else if (req.has("precon")) {
             File pf = LiveGame.precon(req.get("precon").getAsString());
             deck = forge.deck.io.DeckSerializer.fromFile(pf);
             if (deck != null) deck.setName(pf.getName().replaceFirst("\\.dck$", ""));
+            if (deck != null) unused = DeckImport.unusedText(deck);
+            if (deck != null) DeckImport.onePicture(deck, DeckImport.readText(pf.toPath()));
         } else if (req.has("text")) {
             if (!req.has("name")) req.addProperty("name", "Deck");
             DeckImport.Result r = TesterServer.parsePasted(req, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            if (DeckImport.notADeck(r) != null) throw new IllegalArgumentException(DeckImport.notADeck(r));
+            unused = r.unused();
         } else {
             throw new IllegalArgumentException("send \"text\", \"file\" or \"precon\"");
         }
         if (deck == null) throw new IllegalArgumentException("could not read that deck");
-        return deck;
+        return new Input(deck, unused);
     }
 
     private static String str(JsonObject o, String k) {

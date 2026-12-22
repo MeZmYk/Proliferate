@@ -158,7 +158,7 @@ final class GamePause {
 
     /** At every game event of every seat, on the game thread, before anything is sent: hold here while paused. */
     void gate(Decider d, Game g) {
-        if (!paused || stopped || g == null || g.isGameOver()) return;
+        if (!paused || stopped || g == null || g.isGameOver() || g.getAction().isEnteringTogether()) return;   // tokens entering together: when all are there
         if (aiDeciding(g)) return;   // the next event outside the AI's timed decision holds instead
         List<Decider> all;
         synchronized (this) { all = new ArrayList<>(seats); }

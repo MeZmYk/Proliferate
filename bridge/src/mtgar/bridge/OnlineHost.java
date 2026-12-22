@@ -273,7 +273,8 @@ final class OnlineHost {
     static String cleanName(String raw, String fallback) {
         String n = raw == null ? "" : raw.replaceAll("[\\p{Cntrl}<>\"`\\\\]", "").replaceAll("\\s+", " ").trim();
         if (n.length() > 24) n = n.substring(0, 24).trim();
-        return n.isEmpty() ? fallback : n;
+        // 0.3.3 (CO-12: a seat named "You" was mixed up with yourself in the log and notices, "You's Sol Ring"): not a name
+        return n.isEmpty() || n.equalsIgnoreCase("You") ? fallback : n;
     }
 
     private static String str(JsonObject o, String k) {

@@ -502,7 +502,7 @@ public class ComputerUtilAbility {
                 }
             }
 
-            if (ApiType.DestroyAll == sa.getApi()) {
+            if (ApiType.DestroyAll == sa.getApi() || forge.ai.ability.DestroyAllAi.canWipeWithX(ai, sa, true)) {
                 // check boardwipe earlier
                 p += 4;
             } else if (sa.isManaAbility()) {
