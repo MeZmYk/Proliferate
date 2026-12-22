@@ -265,6 +265,8 @@ draw). Controls, captions and the `watch` state field: PROTOCOL.md "Watch the AI
 Every visible card in `state` (hand, battlefield, graveyard, exile, command, stack sources, options' `card`) now also has:
 - `text`: the rules text as Forge shows it now (gained/lost abilities included, reminder text kept; one paragraph per
   ability, `\n\n` between them; Forge's gray-text HTML removed).
+- `lostAbilities`: `true` for a permanent that lost its printed abilities (Humility, Blood Moon on a nonbasic land). `text`
+  is then only what it has now (`"{T}: Add {R}."`, or `""` for nothing): don't look the printed text up.
 - `manaCost` (`"{2}{R}{W}"`, left out for cards without a cost such as lands), `cmc`.
 - `keywords`: e.g. `["Flying","Haste"]` (only when the card has keywords).
 - `imageKey`: tokens only, Forge's image key for `/pic?token=`.
