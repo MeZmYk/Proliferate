@@ -85,6 +85,8 @@ public class LiveTests {
         run("otherFaceShown", only, Reliability033Tests::otherFaceShown);
         run("undoLeftovers", only, Reliability033Tests::undoLeftovers);
         run("teamCombat2", only, Reliability033Tests::teamCombat2);
+        run("triggerIdsTwoGames", only, TriggerIdTests::twoGames);
+        if (!only.isEmpty()) run("triggerIdsSeedProbe", only, TriggerIdTests::seedProbe);   // named only
         run("autoPaysLife", only, Reliability033Tests::autoPaysLife);
         run("sacrificeMakesMana", only, Reliability033Tests::sacrificeMakesMana);
         run("drannithHand", only, Reliability033Tests::drannithHand);
