@@ -392,6 +392,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const press = down = { x: ev.clientX, y: ev.clientY, dragging: false, mode: null, id: ev.pointerId, clicked: false, t: Date.now() };
       const move = mv => {
         if (down !== press || mv.pointerId !== press.id) return;
+        if (arrows.panning) { stop(); return; }   // 0.3.3 (hunt): the finger scrolls the row (below)
         if (press.dragging) { if (press.mode === 'play' || press.mode === 'attack') dragPlayMove(e, press, mv); return; }
         if (press.pan) { const h = e.parentElement; if (h) h.scrollLeft = press.pan.left - (mv.clientX - press.x); return; }
         if (Math.hypot(mv.clientX - press.x, mv.clientY - press.y) <= 8) return;
@@ -473,6 +474,31 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       activate(e, ev);
     });
   };
+  // 0.3.3 (hunt): on the phone a row whose cards don't fit could not be scrolled: its cards take no browser pan
+  // (touch-action none: a finger drags them, or the aim arrow). As in the hand, a sideways swipe scrolls the row and a move
+  // that goes up at all stays a drag; so does one from the arrow's own card, or at the row's end (the next opponent).
+  root.addEventListener('pointerdown', ev => {
+    arrows.panning = false;
+    const row = ctx.phone?.active && ev.pointerType !== 'mouse' && ev.isPrimary ? ev.target.closest?.('.tw-row.tw-p2-rscroll') : null;
+    if (!row || arrows.aimState?.source?.contains?.(ev.target)) return;
+    const x = ev.clientX, y = ev.clientY, left = row.scrollLeft;
+    const move = mv => {
+      if (mv.pointerId !== ev.pointerId) return;
+      const dx = mv.clientX - x, dy = mv.clientY - y;
+      if (!arrows.panning) {
+        if (Math.hypot(dx, dy) <= 8) return;
+        const over = row.scrollWidth - row.clientWidth, room = over > 12 && (dx < 0 ? left < over - 1 : left > 1);   // (a hair too wide is no row to scroll: a flat drag of a blocker)
+        if (!room || dy < -Math.abs(dx) / 3 || Math.abs(dy) > Math.abs(dx)) { off(); return; }
+        arrows.panning = true;
+      }
+      row.scrollLeft = left - dx;
+    };
+    const end = up => { if (up.pointerId !== ev.pointerId) return; off(); if (arrows.panning) setTimeout(() => { arrows.panning = false; }, 0); };
+    const off = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); };
+    addEventListener('pointermove', move, { capture: true, signal });
+    addEventListener('pointerup', end, { capture: true, signal });
+    addEventListener('pointercancel', end, { capture: true, signal });
+  }, { capture: true, signal });
   function activate(e, ev) {
     if (touch.intercept(e, ev)) return;   // R27 touch: a finger's first tap lifts the card (touch.js); a mouse goes on as before
     inspect.hide();
@@ -1765,7 +1791,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (!sw || e.pointerId !== sw.id) return;
       const dx = e.clientX - sw.x, dy = e.clientY - sw.y, quick = Date.now() - sw.t < 900;
       sw = null;
-      if (quick && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.6 && !ctx.dragging) swipeOpp(dx < 0 ? 1 : -1);
+      if (quick && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.6 && !ctx.dragging && !arrows.panning) swipeOpp(dx < 0 ? 1 : -1);
     }, { capture: true, signal });
     addEventListener('pointercancel', e => { if (sw && e.pointerId === sw.id) sw = null; }, { capture: true, signal });
   }
@@ -4265,6 +4291,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const t = e.target;
     if (t && t.matches && t.matches(FIXED) && (t.scrollTop || t.scrollLeft)) {
       // R21 mtable: a hand that scrolls sideways (huge hand; a phone's hand) and a phone's decision panel scroll for real
+      if (t.matches('.tw-row.tw-p2-rscroll')) { if (t.scrollTop) t.scrollTop = 0; return; }   // 0.3.3 (hunt): a phone's row scrolls sideways
       if (t.matches('.tw-hand.tw-hand-scroll') || (t.matches('.tw-actions') && root.classList.contains('tw-m'))) return;
       t.scrollTop = 0; t.scrollLeft = 0;
     }
