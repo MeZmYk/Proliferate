@@ -202,18 +202,22 @@ final class AiVsAiTests {
         for (int i = 0; i < 100 && gameThreads().equals(before); i++) Thread.sleep(100);
         java.util.Set<Thread> mineNot = gameThreads();   // the other game's thread (and older ones)
         TesterServer server = serverWith(Files.createTempDirectory("cancel-decks"), Files.createTempDirectory("cancel-results"));
+        // a machine with 3 processors or fewer plays one game of a run at a time (a Mac at GitHub): then that one is cancelled
+        int games = Math.min(2, TesterServer.maxGameThreads());
+        if (games < 2) System.out.println("  this machine plays one game at a time: tested with one instead of two");
+        try {
         JsonObject r = server.run(JsonParser.parseString("{\"deck\":\"precon:" + p.get(3) + "\",\"opponents\":[\"random\",\"random\",\"random\"],"
                 + "\"games\":20,\"threads\":2,\"maxRounds\":0,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
         LiveTests.check(!r.has("error"), "the run starts: " + r);
         java.util.Set<Thread> tester = java.util.Set.of();
-        for (int i = 0; i < 300 && tester.size() < 2; i++) { Thread.sleep(100); tester = gameThreads(); tester.removeAll(mineNot); }
-        LiveTests.check(tester.size() >= 2, "two of the run's games are being played: " + tester.size());
+        for (int i = 0; i < 300 && tester.size() < games; i++) { Thread.sleep(100); tester = gameThreads(); tester.removeAll(mineNot); }
+        LiveTests.check(tester.size() >= games, games + " of the run's games being played: " + tester.size());
         Thread.sleep(1500);
         tester = gameThreads();
         tester.removeAll(mineNot);
         boolean otherGoing = !otherGame.isDone();
         server.cancel();
-        LiveTests.check(tester.size() >= 2 && otherGoing, "at the cancel " + tester.size() + " of the run's games and the other game were being played");
+        LiveTests.check(tester.size() >= games && otherGoing, "at the cancel " + tester.size() + " of the run's games and the other game were being played");
         waitDone(server, 30);
         long t0 = System.currentTimeMillis();
         while (tester.stream().anyMatch(Thread::isAlive) && System.currentTimeMillis() - t0 < 60_000) Thread.sleep(200);
@@ -221,8 +225,11 @@ final class AiVsAiTests {
         System.out.println("  the cancelled games were gone " + (System.currentTimeMillis() - t0) + " ms after 'cancelled'; still playing: " + left);
         LiveTests.check(left == 0, "a cancelled run's games stop playing: " + left + " still going after 60 s");
         JsonObject o = otherGame.get(600, java.util.concurrent.TimeUnit.SECONDS);
-        pool.shutdown();
         LiveTests.check(!o.has("timedOut") && (o.get("turnCapReached").getAsBoolean() || !o.get("winner").isJsonNull()), "the other game went on to its own end: turns " + o.get("turns") + ", winner " + o.get("winner"));
+        } finally {
+            server.stopTestForExit();   // after a failed check: 20 games without a turn limit went on behind all later tests, with the console off
+            pool.shutdownNow();
+        }
     }
 
     static void aiVsAiLiveRun() throws Exception {

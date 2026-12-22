@@ -20,6 +20,9 @@ import com.google.gson.JsonParser;
 public class LiveTests {
     static Path bridge;
     static int failures = 0;
+    /** The console as it was at the start: a deck test with "quiet" switches System.out off, and results must be seen all the same. */
+    static final java.io.PrintStream OUT = System.out;
+    static final List<String> failed = java.util.Collections.synchronizedList(new ArrayList<>());
 
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
@@ -28,12 +31,13 @@ public class LiveTests {
         // what every thread was doing, instead of ending silently with exit code 0
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (suiteDone) return;
-            System.out.println("THE TEST PROCESS ENDED DURING " + currentTest + " (something called System.exit); threads:");
+            if (!failed.isEmpty()) OUT.println("FAILED TESTS: " + String.join(" ", failed));
+            OUT.println("THE TEST PROCESS ENDED DURING " + currentTest + " (something called System.exit); threads:");
             Thread.getAllStackTraces().forEach((t, st) -> {
-                System.out.println("  thread " + t.getName());
-                for (int i = 0; i < Math.min(st.length, 30); i++) System.out.println("      at " + st[i]);
+                OUT.println("  thread " + t.getName());
+                for (int i = 0; i < Math.min(st.length, 30); i++) OUT.println("      at " + st[i]);
             });
-            System.out.flush();
+            OUT.flush();
         }, "suite-exit-guard"));
         // 2026-12-17: the project's release.properties says online=off (the public build). The online / network tests run
         // with online play forced on (Release.onlineEnabled); HouseRulesTests.onlineOff sets "off" for its own duration.
@@ -464,7 +468,8 @@ public class LiveTests {
         run("soakFixB12NoLegalMode", only, SoakFixTests::b12NoLegalMode);   // soak B12: a modal spell with no legal mode is not offered
         run("soakFixOneColourMana", only, SoakFixTests::oneColourMana);   // 0.3.1 soak: "three mana of any one color" is one colour (ChainPay)
         run("soakFixPreviewRefresh", only, SoakFixTests::previewRefresh);   // 0.3.1: "Auto-pay will tap" re-planned after a free hand tap
-        System.out.println(System.getenv("LIVETESTS_LIST") != null ? "LIST ONLY, NOTHING WAS TESTED" : failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
+        if (!failed.isEmpty()) OUT.println("FAILED TESTS: " + String.join(" ", failed));   // read by .github/workflows/mac.yml
+        OUT.println(System.getenv("LIVETESTS_LIST") != null ? "LIST ONLY, NOTHING WAS TESTED" : failures == 0 ? "ALL LIVE TESTS PASSED" : failures + " LIVE TEST(S) FAILED");
         suiteDone = true;
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -478,12 +483,19 @@ public class LiveTests {
         currentTest = name;
         try {
             t.run();
-            System.out.println("PASS " + name + " (" + (System.currentTimeMillis() - start) / 1000.0 + " s)");
+            OUT.println("PASS " + name + " (" + (System.currentTimeMillis() - start) / 1000.0 + " s)");
         } catch (Throwable e) {
             failures++;
-            System.out.println("FAIL " + name + ": " + e);
-            e.printStackTrace(System.out);
+            failed.add(name);
+            OUT.println("FAIL " + name + ": " + e);
+            e.printStackTrace(OUT);
         }
+        try {
+            for (int i = 0; i < 20 && System.out != OUT; i++) Thread.sleep(50);   // a run that has just ended
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (System.out != OUT) OUT.println("  NOTE: the console is still off after " + name + ": a deck test goes on, and what the next tests print is lost (not PASS and FAIL)");
     }
 
     // ------------------------------------------------------------------ tests
