@@ -189,7 +189,10 @@ final class InstallTests {
             return "";
         }
 
-        Path log() { return root.resolve("home/logs/server.log"); }
+        /** The server's log of this user's start: in the install folder, on a Mac in the user's data folder (ProliferateMain.logsFolder). */
+        Path log(String user) {
+            return ProliferateMain.isMac() ? dir.resolve(user).resolve("data/logs/server.log") : root.resolve("home/logs/server.log");
+        }
 
         @Override public void close() throws Exception {
             for (Process p : started) {   // only what this test started
@@ -249,7 +252,9 @@ final class InstallTests {
             check(f.click("anna").ends(20) == 0 && a.p.isAlive(), "a second click finds the running app (a folder with ' and &)");
             f.get(f.port, "/api/app/quit");
             check(a.ends(20) == 0, "Quit ends the launcher with 0");
-            check(!Files.readString(f.log()).contains("loopback"), "nothing about sockets in the log");
+            String log = Files.readString(f.log("anna"));
+            check(log.contains("SERVER UP") && !log.contains("loopback"), "nothing about sockets in the log: " + log);
+            if (ProliferateMain.isMac()) check(!Files.exists(f.root.resolve("home/logs")), "nothing is written inside Proliferate.app");
         }
     }
 
@@ -337,7 +342,7 @@ final class InstallTests {
             check(!both.contains("stopped unexpectedly"), both);
             if (!clickLeft) System.out.println("  the click was first this time" + (slowExit ? " (slow end)" : ""));
             if (slowExit) return;   // the old server still wrote to the log when the new one started
-            String log = Files.readString(f.log());
+            String log = Files.readString(f.log("anna"));
             check(log.indexOf("SERVER UP") == log.lastIndexOf("SERVER UP"), "one server in the log: " + log);
         }
     }
