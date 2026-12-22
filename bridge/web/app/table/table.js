@@ -4116,6 +4116,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   $('.tw-b-exit').onclick = () => {
     const b = $('.tw-b-exit');
     const armMs = root.classList.contains('tw-touch') ? 12000 : 3000;   // R31 (polish): 12 s on a phone (a slow second tap only re-armed it)   // R29 (m13): a finger gets time to read the toast
+    if (exitArmed && Date.now() - exitArmed < 500 && !gameOver && ctx.state && !ctx.isOut()) return;   // 0.3.3 (split B #43): a double-click is not "click again"
     if (gameOver || !ctx.state || ctx.isOut() || Date.now() - exitArmed < armMs) { clearTimeout(exitTimer); b.classList.remove('tw-armed'); return exit(); }
     exitArmed = Date.now();
     b.classList.add('tw-armed');
@@ -4182,6 +4183,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat) return;   // 0.3.3 (split B #45): holding H flipped Hold on and off, and E, R, L, S, V the same
     if (dialogs.current && !dialogs.minimized && dialogs.pressKey(k.toLowerCase())) { e.preventDefault(); return; }
     switch (k.toLowerCase()) {
       case 'e': decide.endTurn(); break;

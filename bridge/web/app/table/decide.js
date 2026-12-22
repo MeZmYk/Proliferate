@@ -87,7 +87,11 @@ export function createDecider(ctx) {
   let optOf = new Map();                  // element -> option id (targets, mana sources)
   let pending = {};                       // one-shot smart stop flags for the next reply
   let bottomPlan = null;                  // mulligan: {ids: card ids to put on the bottom, sent: Set}
-  let confirmLethal = false;
+  let confirmLethal = 0;                  // when the first "take lethal damage" press came (0 = none)
+  // 0.3.3 (split B #43): "Press again to ..." is a warning to read: the second half of a double-click is not that second press
+  const REPRESS_MS = 500;
+  const tooSoon = at => performance.now() - at < REPRESS_MS;
+  let lastTap = null;                     // split B #48: {id, at} of the mana source just tapped for a payment
   let manualPay = null;                   // R15 table-prompts2: the pay-or-else question the player chose to pay by hand (key)
   // R2-14: an input that lands in the short gap between your reply and the next question (the table has no
   // open decision for ~100-500 ms) is kept for a moment and replayed when the next question arrives.
@@ -879,6 +883,7 @@ export function createDecider(ctx) {
         if (!real.length) { const why = whyNot(id); if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); } return; }
         // #17 / N11: a card Forge thinks you cannot pay for does not open a dead payment screen on a misclick:
         // the first click says why, a second click within 4 s tries anyway (Forge's check can be wrong)
+        if (real.every(o => o.affordable === false) && unaffArmed && unaffArmed.id === id && tooSoon(unaffArmed.at)) return;
         if (real.every(o => o.affordable === false) && !(unaffArmed && unaffArmed.id === id && performance.now() - unaffArmed.at < 4000)) {
           unaffArmed = { id, at: performance.now() };
           ctx.anim.shake(cardEl(id), 0.4);
@@ -893,12 +898,14 @@ export function createDecider(ctx) {
         // R17 mana (owner: "a click taps the mana and a click untaps it"): a source you tapped for THIS payment, clicked
         // again, untaps and its mana comes off the cost (server option "untap":true). A pile: the card itself first.
         const self = opts.find(x => x.untap && x.card?.id === id);
+        // 0.3.3 (split B #48): a double-click tapped the land and untapped it again: the second click is not a change of mind
+        if (self && lastTap && lastTap.id === id && performance.now() - lastTap.at < 400) return;
         if (self) { choose(self.id); return; }
         // a pile: tap the hidden members first, so the card you see stays where it is (QA #21)
         // soak B6: sources that can't pay anything still owed ("useless") are not tapped: their mana would only float
         const taps = opts.filter(x => !x.untap && !x.useless);
         const o = taps.find(x => x.card?.id !== id) || taps[0] || opts.find(x => x.untap);
-        if (o) { choose(o.id); return; }
+        if (o) { if (!o.untap) lastTap = { id: o.card?.id, at: performance.now() }; choose(o.id); return; }
         const idle = opts.find(x => x.useless);
         if (idle) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(`${ctx.findCard(id)?.name || 'That'}: ${idle.hint || "its mana can't pay anything still owed"}`); return; }
         // tapped for this payment but not reversible (a sacrificed Treasure, life paid...): say why
@@ -1237,7 +1244,7 @@ export function createDecider(ctx) {
     if (dropped) {
       ctx.dropTarget = null;
       const t = targets.find(x => { const o = d.options.find(o => o.id === optOf.get(x)); return dropped.player ? o?.player === dropped.player && !o.card : o?.card?.id === dropped.id; });   // R31 (B1): or a player
-      if (t) { pickTarget(t); return; }
+      if (t) { pickTarget(t, true); return; }
     }
     autoPickSingle(d, targets, ok);
   }
@@ -1253,10 +1260,13 @@ export function createDecider(ctx) {
   }
   let targetSrcEl = null;
   /** R8: pick a target element: the arrow settles on it at once, then the answer goes out. */
-  function pickTarget(t) {
+  function pickTarget(t, dropped = false) {
     const d = ctx.decision;
     if (!d || d.kind !== 'target' || !optOf.has(t)) return;
     const o = d.options.find(x => x.id === optOf.get(t));
+    // 0.3.3 (split B #47): a double-click on a pinger: its second click landed on the target question it had just opened and
+    // the pinger shot itself. The source itself can be picked once the question has been there for a moment
+    if (o?.card && !dropped && (o.card.id === d.source?.id || o.card.id === ctx.lastSource) && ctx.decisionAt && performance.now() - ctx.decisionAt < 400) return;
     // 2026-12-18 (QA: dividing damage, the same player clicked again and again read "Done: 128 chosen" beside "1 more
     // allowed"): Forge takes a click on a target its prompt already lists under "Targeted:" as taking that target back,
     // so the count and the Chosen chip drop it instead of adding it again
@@ -1752,6 +1762,7 @@ export function createDecider(ctx) {
     if (refused) els.prompt.title = 'Forge refused the last attack declaration: ' + refused.trim();
     primary(atk.size ? `Attack (${atk.size})` : 'No attacks', () => {
       // R15 table-prompts: leaving a must-attack creature home is refused by Forge: say so first (a second press sends anyway)
+      if (mustLeft.length && mustArm && mustArm.seq === d.seq && tooSoon(mustArm.at)) return;
       if (mustLeft.length && !(mustArm && mustArm.seq === d.seq && performance.now() - mustArm.at < 4000)) {
         mustArm = { seq: d.seq, at: performance.now() };
         const n = [...new Set(mustLeft.map(id => d.options.find(o => o.card.id === id).card.name))].join(', ');
@@ -2057,6 +2068,7 @@ export function createDecider(ctx) {
     }
     primary(blockCount() ? `Block (${blockCount()})` : 'No blocks', () => {
       // R15 table-prompts2: leaving a must-block creature out is refused by Forge: say so first (a second press sends anyway)
+      if (mustBLeft.length && mustBArm && mustBArm.seq === d.seq && tooSoon(mustBArm.at)) return;
       if (mustBLeft.length && !(mustBArm && mustBArm.seq === d.seq && performance.now() - mustBArm.at < 4000)) {
         mustBArm = { seq: d.seq, at: performance.now() };
         const n = [...new Set(mustBLeft.map(id => d.options.find(o => o.card.id === id).card.name))].join(', ');
@@ -2065,8 +2077,9 @@ export function createDecider(ctx) {
         return;
       }
       mustBArm = null;
-      if (lethal && !confirmLethal) { confirmLethal = true; ctx.toast('That damage is lethal. Press again to take it.'); return; }
-      confirmLethal = false;
+      if (lethal && confirmLethal && tooSoon(confirmLethal)) return;
+      if (lethal && !confirmLethal) { confirmLethal = performance.now(); ctx.toast('That damage is lethal. Press again to take it.'); return; }
+      confirmLethal = 0;
       choose([...blocks.values(), ...extraIds()]);
     });
   }
@@ -2381,7 +2394,7 @@ export function createDecider(ctx) {
   function reset() {
     atk = new Map(); blocks = new Map(); extraBlocks = new Map(); blockFocus = null; defender = null; targetSession = null; parkedSeq = null;
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
-    pending = {}; bottomPlan = null; confirmLethal = false; queued = null; cancelAutoPick();
+    pending = {}; bottomPlan = null; confirmLethal = 0; lastTap = null; queued = null; cancelAutoPick();
     loopPick = null; loopHide = null; loopRun = null; loopAfter = null;   // R26 loops
     cycleHide = null; cycleDraft = null;   // 0.3.3: combo repeat
     ctx.bottomed = null; ctx.mullAfterBottom = null; ctx.freeMull = false;
