@@ -256,8 +256,8 @@ const quickLabel = d => `Play my last deck vs ${quickRivals(d)} AI`;
  * finished game, or you are out and only the AIs play on). size: '' | 'sm' | 'lg'.
  */
 export function resumeButton(g, size = '') {
-  if (!g || g.kind !== 'running' || g.out) return null;
-  const b = h(`<button type="button" class="btn ${size} resume" title="Go back to the table"><span class="dot" aria-hidden="true"></span> Resume game${g.turn ? ` <span class="dim">· turn ${g.turn}</span>` : ''}</button>`);
+  if (!g || g.kind !== 'running' || (g.out && !g.watch)) return null;
+  const b = h(`<button type="button" class="btn ${size} resume" title="Go back to the table"><span class="dot" aria-hidden="true"></span> ${g.watch ? 'Resume watching' : 'Resume game'}${g.turn ? ` <span>· turn ${g.turn}</span>` : ''}</button>`);
   b.onclick = () => mountGame(lastWs());
   return b;
 }
