@@ -107,6 +107,12 @@ final class TournamentTests {
 
     /** Quiet runs side by side (a tournament's pods) give the console back when the last one ends, in either order. */
     static void quietRunsSideBySide() throws Exception {
+        // a run that an earlier test left going keeps the console off too (Mac run of 2026-12-22): wait for it. If it goes on,
+        // the console is given back here, or neither this failure nor any later line would be seen.
+        for (int i = 0; i < 300 && quietRuns() > 0; i++) Thread.sleep(200);
+        int left = quietRuns();
+        for (int i = 0; i < left; i++) DeckTester.quietOff();
+        LiveTests.check(left == 0, left + " deck test(s) started by an earlier test still run and kept the console off: the PASS and FAIL lines before this one are missing");
         java.io.PrintStream out = System.out, err = System.err;
         DeckTester.quietOn(null);   // pod A
         DeckTester.quietOn(null);   // pod B
@@ -122,6 +128,13 @@ final class TournamentTests {
         boolean backAgain = System.out == out && System.err == err;
         DeckTester.quietOff();      // one too many: harmless
         LiveTests.check(stillQuiet && back && backAgain && System.out == out, "the console stays off while a pod runs and comes back after the last one");
+    }
+
+    private static int quietRuns() throws Exception {
+        java.lang.reflect.Field f = DeckTester.class.getDeclaredField("quietRuns"), lock = DeckTester.class.getDeclaredField("QUIET_LOCK");
+        f.setAccessible(true);
+        lock.setAccessible(true);
+        synchronized (lock.get(null)) { return f.getInt(null); }
     }
 
     static void write(Path dir, String json) throws Exception {
