@@ -357,8 +357,9 @@ final class Reliability033Tests {
     }
 
     static void shortCostSays() throws Exception {
+        // 0.3.3 (new-cards audit #5): a short choice is asked again (no second Crew activation needed)
         MechanicsQaTests.Recorder you = seat(null, "{'kind':'priority','pick':'Crew'}", "{'kind':'select','pick':['Llanowar Elves']}",
-                "{'kind':'priority','pick':'Crew'}", "{'kind':'select','pick':['Llanowar Elves','Grizzly Bears']}");
+                "{'kind':'select','pick':['Llanowar Elves','Grizzly Bears']}");
         MechanicsQaTests.play("crew-total-power.state", false, null, null, you, MechanicsQaTests.rec(), 60);
         if (!saw(you, "this needs 3")) dump("crew", you, 10);
         LiveTests.check(saw(you, "Tap creatures with total power 3 or more. Power: Grizzly Bears 2"), "the Crew prompt names the goal and each power");
@@ -372,6 +373,8 @@ final class Reliability033Tests {
             dump("escape", you2, 10);
         }
         LiveTests.check(saw(you2, "; this needs exactly 5 (Exile five other cards from your graveyard)."), "escape with fewer than 5 cards says it needs exactly 5");
+        // Teamwork (CostTeamwork extends CostTapType with "withTotalPowerGE") takes the same path as Crew above; no test board
+        // got the tap question asked (a single able creature is picked by itself), so it isn't run here
     }
 
     static void deckImportFixes() throws Exception {

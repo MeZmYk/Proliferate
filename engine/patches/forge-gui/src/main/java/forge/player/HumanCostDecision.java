@@ -62,16 +62,23 @@ public class HumanCostDecision extends CostDecisionMakerBase {
     public PaymentDecision visit(final CostCollectEvidence cost) {
         CardCollection list = CardLists.filter(player.getCardsIn(ZoneType.Graveyard), CardPredicates.canExiledBy(ability, isEffect()));
         final int total = AbilityUtils.calculateAmount(source, cost.getAmount(), ability);
-        final InputSelectCardsFromList inp =
-                new InputSelectCardsFromList(controller, 0, list.size(), list, ability, "CMC", total);
-        inp.setMessage(Localizer.getInstance().getMessage("lblCollectEvidence", total));
-        inp.setCancelAllowed(true);
-        inp.showAndWait();
-
-        if (inp.hasCancelled() || CardLists.getTotalCMC(inp.getSelected()) < total) {
-            return null;
+        // Proliferate (0.3.3, new-cards audit #5): too small a choice said nothing and took the spell back: say why and ask again
+        while (true) {
+            final InputSelectCardsFromList inp =
+                    new InputSelectCardsFromList(controller, 0, list.size(), list, ability, "CMC", total);
+            inp.setMessage(Localizer.getInstance().getMessage("lblCollectEvidence", total));
+            inp.setCancelAllowed(true);
+            inp.showAndWait();
+            if (inp.hasCancelled()) {
+                return null;
+            }
+            int got = CardLists.getTotalCMC(inp.getSelected());
+            if (got >= total) {
+                return PaymentDecision.card(inp.getSelected());
+            }
+            if (CardLists.getTotalCMC(list) < total) return null;   // can't be done at all
+            controller.getGui().message("Those cards have total mana value " + got + "; this needs " + total + ". Choose again, or Cancel.", source.getName());
         }
-        return PaymentDecision.card(inp.getSelected());
     }
 
     @Override
@@ -1452,21 +1459,22 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         if (totalPower) {
             final int i = Integer.parseInt(totalP);
-            final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 0, typeList.size(), typeList, ability);
             // Proliferate (0.3.3, audit: Crew / Saddle with too little power did nothing, without a word): the goal and each
-            // creature's power in the prompt, and a short choice says why
-            inp.setMessage(totalPowerPrompt(typeList, i, ability));
-            inp.setCancelAllowed(true);
-            inp.showAndWait();
-            if (inp.hasCancelled()) {
-                return null;
+            // creature's power in the prompt, and a short choice says why. new-cards audit #5: Teamwork (Beast Mode with an
+            // Ornithopter) took the whole spell back: ask again until the choice is enough or the player cancels
+            while (true) {
+                final InputSelectCardsFromList inp = new InputSelectCardsFromList(controller, 0, typeList.size(), typeList, ability);
+                inp.setMessage(totalPowerPrompt(typeList, i, ability));
+                inp.setCancelAllowed(true);
+                inp.showAndWait();
+                if (inp.hasCancelled()) {
+                    return null;
+                }
+                int got = CardLists.getTotalPower(inp.getSelected(), ability);
+                if (got >= i) return PaymentDecision.card(inp.getSelected());
+                if (CardLists.getTotalPower(typeList, ability) < i) return null;   // can't be done at all
+                controller.getGui().message("Those creatures have total power " + got + "; this needs " + i + ". Choose again, or Cancel.", source.getName());
             }
-            int got = CardLists.getTotalPower(inp.getSelected(), ability);
-            if (got < i) {
-                controller.getGui().message("Those creatures have total power " + got + "; this needs " + i + ".", source.getName());
-                return null;
-            }
-            return PaymentDecision.card(inp.getSelected());
         }
 
         if (c > typeList.size()) {
