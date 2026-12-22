@@ -48,7 +48,8 @@ final class CycleRepeat {
     CycleRepeat(Decider decider) { this.decider = decider; }
 
     /** One answer: the question's and the answer's signatures, the reply to replay, the chosen cards' ids. */
-    private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, boolean act, int tick, int life) {}
+    /** labels: the answer's options as compared (optSig); raw: as shown (summaries, "Pay 2 life"). */
+    private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, List<String> raw, boolean act, int tick, int life) {}
 
     private final List<Step> steps = new ArrayList<>();
     private String step = "";
@@ -107,10 +108,10 @@ final class CycleRepeat {
             int life = me == null ? Integer.MAX_VALUE : me.getLife();
             if (p.lifeCost > 0 && life <= p.lifeCost) { end("Another round could cost your last life (" + p.lifeCost + " a round, you have " + life + ")"); return null; }
         }
-        String lifePay = lifePayment(want.labels);
+        String lifePay = lifePayment(want.raw);   // 0.3.3 (review): the shown label ("Pay 2 life"), not the blanked one
         if (lifePay != null && me != null && me.getLife() <= Integer.parseInt(lifePay)) { end("Paying " + lifePay + " life now could cost your last life"); return null; }
         JsonObject r = replay(want, q);
-        if (r == null) { end("The same answer isn't possible (or isn't clear) any more: " + String.join(", ", want.labels)); return null; }
+        if (r == null) { end("The same answer isn't possible (or isn't clear) any more: " + String.join(", ", want.raw)); return null; }
         p.pos++;
         if (p.pos == p.cycle.size()) { p.pos = 0; p.rounds++; }
         long now = System.currentTimeMillis();
@@ -209,15 +210,34 @@ final class CycleRepeat {
         return r;
     }
 
-    /** Life lost per round in the recorded rounds (0 when none was lost). */
+    /**
+     * The most life a round of the recorded cycle took at its lowest point, from the round's start (0 when none was lost).
+     * 0.3.3 (review): the lowest point, not the net change (lose 3 then gain 2 is a 3-life round at 3 life); rounds rebuilt
+     * after "Repeated N times" carry the plan's own figure (their copied life values are from rounds long ago).
+     */
     private int lifeCost() {
-        int n = steps.size();
-        if (cycleLen == 0 || n < 2 * cycleLen) return 0;
-        int lost = steps.get(n - 1 - cycleLen).life - steps.get(n - 1).life;
-        return Math.max(0, lost);
+        if (carriedLifeCost >= 0) return carriedLifeCost;
+        int[] lives = new int[steps.size()];
+        for (int i = 0; i < lives.length; i++) lives[i] = steps.get(i).life;
+        return lifeCostOf(lives, cycleLen);
     }
 
-    private void reset() { steps.clear(); cycleLen = 0; declined = false; }
+    /** Life at each answer, the round's length: the deepest dip of the last rounds from their start (tests use it too). */
+    static int lifeCostOf(int[] lives, int len) {
+        int n = lives.length, worst = 0;
+        if (len <= 0) return 0;
+        for (int start = n - ROUNDS * len; start + len <= n; start += len) {
+            if (start < 0) continue;
+            int from = lives[start], low = from;
+            for (int i = start; i <= start + len && i < n; i++) low = Math.min(low, lives[i]);
+            worst = Math.max(worst, from - low);
+        }
+        return worst;
+    }
+
+    private int carriedLifeCost = -1;   // >= 0: the rebuilt rounds' life cost (see lifeCost)
+
+    private void reset() { steps.clear(); cycleLen = 0; declined = false; carriedLifeCost = -1; }
 
     private void end(String reason) {
         Plan p = plan;
@@ -228,9 +248,11 @@ final class CycleRepeat {
         cycleLen = 0;
         // N rounds done at a round's start: the same combo is offered again at once ("Repeat 10 more"); after any other stop
         // the player answers by hand and three new rounds are needed
+        carriedLifeCost = -1;
         if (p.pos == 0 && p.rounds >= p.limit && p.limit < CAP) {
             for (int r = 0; r < ROUNDS; r++) steps.addAll(p.cycle);
             cycleLen = p.cycle.size();
+            carriedLifeCost = p.lifeCost;   // 0.3.3 (review): the next "Repeat" keeps the real figure
         }
         decider.send(progress(p, false, reason));
     }
@@ -258,7 +280,7 @@ final class CycleRepeat {
         r.remove("loop");
         r.remove("smartStops");
         List<Integer> ids = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
+        List<String> labels = new ArrayList<>(), raw = new ArrayList<>();
         boolean act = false;
         if (r.has("choose") && r.get("choose").isJsonArray()) {
             JsonArray opts = q.has("options") ? q.getAsJsonArray("options") : new JsonArray();
@@ -268,15 +290,17 @@ final class CycleRepeat {
                 JsonObject o = null;
                 for (JsonElement e : opts) if (e.getAsJsonObject().has("id") && e.getAsJsonObject().get("id").getAsInt() == id) o = e.getAsJsonObject();
                 if (o == null) return null;
-                labels.add(norm(str(o, "label")));
+                labels.add(optSig(o));
+                raw.add(str(o, "label"));
                 ids.add(o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1);
                 // an activated ability (not only casting the same spell again: three Lightning Bolts are no combo)
                 String l = str(o, "label");
                 if ("priority".equals(kind) && !o.has("button") && (l.startsWith("Activate") || l.startsWith("Tap for mana"))) act = true;
             }
         } else if (r.has("undo") || r.has("concede")) return null;
-        String a = labels.isEmpty() ? norm(r.toString()) : String.join(" + ", labels);
-        return new Step(qs, a, r, ids, labels, act, resolvedTick, me == null ? 0 : me.getLife());
+        // 0.3.3 (review): a typed number (5, then 6, then 7) is compared exactly, never blanked to "#"
+        String a = answerSig(labels, r);
+        return new Step(qs, a, r, ids, labels, raw, act, resolvedTick, me == null ? 0 : me.getLife());
     }
 
     /** The recorded reply for this question, its option ids mapped to the same cards (null: not possible or not clear). */
@@ -294,7 +318,7 @@ final class CycleRepeat {
             for (JsonElement e : opts) {
                 JsonObject o = e.getAsJsonObject();
                 int id = o.get("id").getAsInt();
-                if (used.contains(id) || !want.equals(norm(str(o, "label")))) continue;
+                if (used.contains(id) || !want.equals(optSig(o))) continue;
                 same.add(o);
                 int card = o.has("card") && o.get("card").isJsonObject() && o.getAsJsonObject("card").has("id") ? o.getAsJsonObject("card").get("id").getAsInt() : -1;
                 if (card >= 0 && card == wantCard) exact = id;
@@ -322,11 +346,25 @@ final class CycleRepeat {
     }
 
     /** "Zealous Conscripts (You, #145)" -> "Zealous Conscripts (You, #)"; numbers -> # ; spaces folded. */
+    /** The answer as compared: the chosen options' signatures, or the reply itself exactly (a typed number). */
+    static String answerSig(List<String> labels, JsonObject reply) {
+        return labels.isEmpty() ? String.valueOf(reply) : String.join(" + ", labels);
+    }
+
+    /**
+     * 0.3.3 (review): how an option is compared: a player by their exact name ("Opponent 1" and "Opponent 2", AppServer's
+     * default names, are different answers; norm() would make both "Opponent #"), anything else by its normalised label.
+     */
+    static String optSig(JsonObject o) {
+        if (o.has("player") && !o.has("button") && o.get("player").isJsonPrimitive()) return "player:" + o.get("player").getAsString();
+        return norm(str(o, "label"));
+    }
+
     static String norm(String s) {
         return String.valueOf(s).replaceAll("#\\d+", "#").replaceAll("\\d+", "#").replaceAll("\\s+", " ").trim();
     }
 
-    private static String lifePayment(List<String> labels) {
+    static String lifePayment(List<String> labels) {
         for (String l : labels) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)pay (\\d+) life").matcher(l);
             if (m.find()) return m.group(1);
@@ -337,8 +375,8 @@ final class CycleRepeat {
     /** The card the combo is named after: the first activated ability's card (Kiki-Jiki, Isochron Scepter), else a mana source's. */
     private String sourceOf(List<Step> cycle) {
         String mana = null;
-        for (Step s : cycle) if (s.act && !s.labels.isEmpty()) {
-            String l = s.labels.get(0);
+        for (Step s : cycle) if (s.act && !s.raw.isEmpty()) {
+            String l = s.raw.get(0);
             boolean tap = l.startsWith("Tap for mana: ");
             l = l.replaceFirst("^(Activate|Cast|Play|Tap for mana:) ", "");
             int cut = l.indexOf(" (");
@@ -352,11 +390,11 @@ final class CycleRepeat {
     private static String summary(List<Step> cycle) {
         List<String> parts = new ArrayList<>();
         for (Step s : cycle) {
-            if (s.labels.isEmpty()) continue;
-            String l = s.labels.get(0).replaceFirst("^Tap for mana: ", "Tap ");
+            if (s.raw.isEmpty()) continue;
+            String l = s.raw.get(0).replaceFirst("^Tap for mana: ", "Tap ");
             int cut = l.indexOf(':');
             if (cut > 0) l = l.substring(0, cut);
-            l = l.replaceAll(" \\((You|[^)]*), #\\)", "").trim();
+            l = l.replaceAll(" \\([^)]*, #\\d+\\)", "").trim();
             if (l.equalsIgnoreCase("Pass") || l.isEmpty()) continue;
             parts.add(l.length() > 40 ? l.substring(0, 37) + "..." : l);
             if (parts.size() == 4) { parts.add("..."); break; }

@@ -130,7 +130,9 @@ final class Tournament {
         return spec.replaceFirst("(?i)\\.(txt|dck|dec)$", "");
     }
 
-    void pause(boolean p) { paused = p; if ("running".equals(status) || "paused".equals(status)) status = p ? "paused" : "running"; }
+    // 0.3.3 (channel review: tournamentLiveSmall saw "running" after a pause): a pause while the event is still "starting"
+    // counts too; run() then starts in the state the player chose
+    void pause(boolean p) { paused = p; if ("running".equals(status) || "paused".equals(status) || "starting".equals(status)) status = p ? "paused" : "running"; }
 
     /**
      * 0.3.3: no pool.shutdownNow() here: it interrupted the pod threads while they wrote their report, so a pod of 3 games
@@ -184,7 +186,7 @@ final class Tournament {
 
     void run() {
         startedMs = System.currentTimeMillis();
-        status = "running";
+        status = paused ? "paused" : "running";
         pool = Executors.newFixedThreadPool(Math.max(1, cfg.threads));
         String end = "error";
         File saved = null;

@@ -350,7 +350,9 @@ export function createDecider(ctx) {
     if (d.loopOffer && !msg.loop && loopHide && loopHide === offerKey(d)) { msg.loop = { mode: 'decline' }; loopHide = null; }
     if (msg.loop) loopPick = null;
     // 0.3.3: "No thanks" to a combo repeat tells the server with this answer (no more offers for it this step)
-    if (d.cycleOffer && !msg.cycle && cycleHide && cycleHide === cycleKey(d)) msg.cycle = { decline: true };
+    // (sent once: the server then offers nothing more for it this step; cleared so a later step can offer again)
+    if (d.cycleOffer && !msg.cycle && cycleHide && cycleHide === cycleKey(d)) { msg.cycle = { decline: true }; cycleHide = null; }
+    if (msg.cycle) cycleDraft = null;
     // QA3 N3: remember what each source card targeted last, to offer "Always target <it>" next time
     if (d.kind === 'target' && Array.isArray(body.choose) && body.choose.length === 1) {
       const o = d.options.find(x => x.id === body.choose[0]);
@@ -1397,6 +1399,7 @@ export function createDecider(ctx) {
    */
   let cycleHide = null;                   // cycleKey of the offer answered "No thanks"
   let lastCycleN = 10;
+  let cycleDraft = null;                  // what the player is typing in "Times" (a redraw keeps it, and the focus)
   const cycleKey = d => d?.cycleOffer ? `${d.cycleOffer.source}|${d.cycleOffer.steps}` : null;
   function renderCycleOffer(d) {
     const co = d.cycleOffer;
@@ -1406,8 +1409,10 @@ export function createDecider(ctx) {
     const life = co.lifeCost ? ` Each round costs ${Number(co.lifeCost)} life: it stops before your last.` : '';
     box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you?${life}`));
     box.title = `Answered for you on the server: it stops by itself on any difference, a new question, an opponent acting, or after ${cap} rounds. Stop is in the dock while it runs.`;
+    const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
     const n = el('input', 'tw-cycle-n');
-    n.type = 'number'; n.min = '1'; n.max = String(cap); n.step = '1'; n.value = String(lastCycleN);
+    n.type = 'number'; n.min = '1'; n.max = String(cap); n.step = '1'; n.value = cycleDraft ?? String(lastCycleN);
+    n.addEventListener('input', () => { cycleDraft = n.value; });
     n.setAttribute('aria-label', 'How many more rounds');
     for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) n.addEventListener(ev, e => e.stopPropagation());
     const go = () => {
@@ -1421,6 +1426,7 @@ export function createDecider(ctx) {
     n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
     box.append(el('span', 'tw-dim', 'Times'), n);
+    if (typing) setTimeout(() => { try { n.focus(); const v = n.value.length; n.setSelectionRange?.(v, v); } catch { /* number inputs: no caret API */ } }, 0);
     add('Repeat', go, 'tw-loop-go', 'Repeat the combo this many more times');
     add('No thanks', () => { cycleHide = cycleKey(d); render(); }, 'tw-loop-no', 'Keep doing it yourself (not offered again this step)');
     (els.optrow || els.dyn).append(box);
@@ -2236,6 +2242,7 @@ export function createDecider(ctx) {
     atkSeq = null; fullCue = null;   // R18 attack: a rematch's first attack question pre-assigns again
     pending = {}; bottomPlan = null; confirmLethal = false; queued = null; cancelAutoPick();
     loopPick = null; loopHide = null; loopRun = null; loopAfter = null;   // R26 loops
+    cycleHide = null; cycleDraft = null;   // 0.3.3: combo repeat
     ctx.bottomed = null; ctx.mullAfterBottom = null; ctx.freeMull = false;
     clearMarks(); closeMenu(); showHold();
     ctx.dialogs.resetModes && ctx.dialogs.resetModes();

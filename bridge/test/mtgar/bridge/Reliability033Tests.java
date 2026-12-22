@@ -56,6 +56,8 @@ import java.util.List;
  *   sagaLastChance     staples audit #5: Urza's Saga's chapter III on the stack asks once, with the Construct ability offered
  *   comboRepeat        combos audit #2: Kiki-Jiki + Zealous Conscripts run three times by hand is offered "Repeat"; 5 more
  *                      rounds run on the server and stop by themselves
+ *   comboOpponents     review of CycleRepeat: with opponents named Opponent 1, 2 and 3, pinging them in no set order is no combo; pinging
+ *                      Opponent 2 every time is, and the repeat keeps hitting only Opponent 2
  *   heroicEndTurn      the same Wrath stops the player while End turn is running (End turn is cancelled), and while Resolve all is
  *   massByType         Terminus and Cataclysm (not matched by the old wording check) stop the player as "affects everyone"
  *   phyrexianLife      GitHub issue #3: Gitaxian Probe ({U/P}, no blue source) is paid with "Pay 2 life (for phyrexian mana)";
@@ -945,5 +947,78 @@ final class Reliability033Tests {
         }
         LiveTests.check(oppLife <= 11, "the three Bolts were cast: opponent at " + oppLife);
         LiveTests.check(!offered, "three Lightning Bolts in a row: no combo repeat offered");
+    }
+
+    static void comboOpponents() throws Exception {
+        List<String> sc = new ArrayList<>(List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true",
+                "p0life=20", "p0hand=", "p0battlefield=Walking Ballista|Counters:P1P1=20;Plains",
+                "p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains"));
+        for (int i = 1; i <= 3; i++) {
+            sc.add("p" + i + "life=20"); sc.add("p" + i + "hand="); sc.add("p" + i + "battlefield=Plains");
+            sc.add("p" + i + "library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains");
+        }
+        // review #2, #3: the life guards (pure helpers): "Pay 2 life" read from the shown label; a round that loses 3 then gains 2
+        // costs 3, not its net 1
+        LiveTests.check("2".equals(CycleRepeat.lifePayment(List.of("Pay 2 life"))), "the pay-life guard reads the shown label");
+        LiveTests.check(CycleRepeat.lifePayment(List.of(CycleRepeat.norm("Pay 2 life"))) == null, "(a blanked label has no number: why the raw label is kept)");
+        LiveTests.check(CycleRepeat.lifeCostOf(new int[] { 20, 17, 19, 19, 16, 18, 18, 15, 17 }, 3) == 3, "a -3 +2 round costs 3 at its lowest: "
+                + CycleRepeat.lifeCostOf(new int[] { 20, 17, 19, 19, 16, 18, 18, 15, 17 }, 3));
+        LiveTests.check(CycleRepeat.lifeCostOf(new int[] { 20, 20, 20, 20, 20, 20 }, 2) == 0, "no life lost: 0");
+        // review #5: typed numbers compared exactly
+        JsonObject n5 = new JsonObject(), n6 = new JsonObject();
+        n5.addProperty("number", 5); n6.addProperty("number", 6);
+        LiveTests.check(!CycleRepeat.answerSig(List.of(), n5).equals(CycleRepeat.answerSig(List.of(), n6)), "typed 5 and 6 are different answers");
+        // review #1: players by exact name
+        JsonObject o1 = new JsonObject(), o2 = new JsonObject();
+        o1.addProperty("player", "Opponent 1"); o1.addProperty("label", "Opponent 1");
+        o2.addProperty("player", "Opponent 2"); o2.addProperty("label", "Opponent 2");
+        LiveTests.check(!CycleRepeat.optSig(o1).equals(CycleRepeat.optSig(o2)), "Opponent 1 and Opponent 2 are different answers");
+        for (boolean rotate : new boolean[] { true, false }) {
+            int[] shots = { 0 };
+            boolean[] offered = { false };
+            BoardsQaTests.Bot[] me = new BoardsQaTests.Bot[1];
+            me[0] = new BoardsQaTests.Bot(d -> {
+                if (BoardsQaTests.is(d, "priority") && d.getAsJsonObject("state").get("turn").getAsInt() > 1) return BoardsQaTests.concede();
+                if (d.has("cycleOffer")) {
+                    boolean first = !offered[0];
+                    offered[0] = true;
+                    if (rotate || !first) return BoardsQaTests.is(d, "priority") ? BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass") >= 0 ? BoardsQaTests.opt(d, "Pass") : 0) : null;   // the offer again after "Repeated 3 times": pass
+                    JsonObject r = new JsonObject();
+                    r.add("choose", d.getAsJsonObject("cycleOffer").get("answer"));
+                    JsonObject c = new JsonObject();
+                    c.addProperty("n", 3);
+                    r.add("cycle", c);
+                    shots[0]++;
+                    return r;
+                }
+                int limit = rotate ? 9 : 4;
+                if (BoardsQaTests.is(d, "priority") && BoardsQaTests.stackEmpty(d) && shots[0] < limit) {
+                    int o = BoardsQaTests.opt(d, "1 damage");
+                    if (o >= 0) { shots[0]++; return BoardsQaTests.pick(d, o); }
+                }
+                if (BoardsQaTests.is(d, "target")) {
+                    // no repeating pattern (1, 2, 3 three times over WOULD be one: a 3-ping cycle); with "Opponent #" for all
+                    // three names (the bug) it looked like the same answer every time
+                    int[] order = { 1, 2, 3, 3, 1, 2, 2, 3, 1 };
+                    String who = rotate ? "Opponent " + order[Math.min(8, shots[0] - 1)] : "Opponent 2";
+                    int o = LoopTests.playerOpt(d, who);
+                    if (o >= 0) return BoardsQaTests.pick(d, o);
+                }
+                return null;
+            });
+            BoardsQaTests.play(sc, 60, new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Opponent 1", null),
+                    new BoardsQaTests.S("Opponent 2", null), new BoardsQaTests.S("Opponent 3", null));
+            JsonObject st = me[0].lastState;
+            int[] life = new int[4];
+            for (int i = 1; i <= 3; i++) { JsonObject pl = BoardsQaTests.player(st, "Opponent " + i); life[i] = pl == null ? -1 : pl.get("life").getAsInt(); }
+            System.out.println("  rotate=" + rotate + " offered=" + offered[0] + " lives=" + life[1] + "/" + life[2] + "/" + life[3]);
+            if (rotate) {
+                LiveTests.check(!offered[0], "pinging Opponents 1 2 3 3 1 2 2 3 1 is no repeating combo (names compared exactly)");
+                LiveTests.check(life[1] == 17 && life[2] == 17 && life[3] == 17, "each opponent took 3: " + life[1] + "/" + life[2] + "/" + life[3]);
+            } else {
+                LiveTests.check(offered[0], "pinging Opponent 2 three times is offered");
+                LiveTests.check(life[2] == 14 && life[1] == 20 && life[3] == 20, "3 by hand + 3 repeated, all at Opponent 2: " + life[1] + "/" + life[2] + "/" + life[3]);
+            }
+        }
     }
 }
