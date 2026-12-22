@@ -13,12 +13,14 @@ final class HuntStopsTests {
     private HuntStopsTests() {}
 
     static final String[][] TESTS = {
-        {"huntManaChangers", "always"},
+        {"huntManaChangers", "always"}, {"huntResolveAllNew", "always"}, {"huntDrainOther", "always"},
     };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "huntManaChangers" -> manaChangers();
+            case "huntResolveAllNew" -> resolveAllNew();
+            case "huntDrainOther" -> drainOther();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -181,6 +183,115 @@ final class HuntStopsTests {
         LiveTests.check(convoke.asked("T1 MAIN1"), "creatures that can convoke still count: your main phase is asked");
         LiveTests.check(cast[0] && tide.asks.size() >= 2 && tide.asks.get(1).startsWith("T1 MAIN1") && tide.asks.get(1).endsWith("| "),
                 "High Tide's effect in the command zone still counts: asked again after it resolved: " + tide.asks);
+    }
+
+    // ------------------------------------------------------------------ batch 2 #22
+
+    /** Presses Resolve all at the first question whose stop contains `at`. */
+    private static Seat presses(String at, boolean[] pressed) {
+        return new Seat("{}", d -> {
+            if (!pressed[0] && BoardsQaTests.is(d, "priority") && ScriptPolicy.str(d, "stop").contains(at)) {
+                pressed[0] = true;
+                JsonObject r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
+                r.add("smartStops", BoardsQaTests.j("{'enabled':true,'oppPace':'off','resolveAll':true}"));
+                return r;
+            }
+            return null;
+        });
+    }
+
+    static void resolveAllNew() throws Exception {
+        String lands = BoardsQaTests.many("Island", 11) + ";Mountain;Mountain";
+        // 1. the next spell, cast after the stack emptied
+        boolean[] p1 = { false };
+        Seat a = presses("Memnite", p1);
+        duel(board(2, "turn=2", "activeplayer=p1", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1hand=Memnite;Omniscience", "p1battlefield=" + lands), 2, a, bot("Memnite", "Omniscience"));
+        a.show("Resolve all at Memnite, then Omniscience");
+        // 2. a spell cast on top of what is left of the stack: Memnite resolved, its Soul Warden trigger waits, they cast Opt
+        boolean[] p2 = { false }, opt = { false };
+        Seat b = presses("Memnite", p2);
+        Function<JsonObject, JsonObject> memnite = casts("Memnite");
+        BoardsQaTests.Bot respond = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "priority") && !opt[0] && d.getAsJsonObject("state").get("stack").toString().contains("Soul Warden") && BoardsQaTests.opt(d, "Cast Opt") >= 0) {
+                opt[0] = true;
+                return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Opt"));
+            }
+            return memnite.apply(d);
+        });
+        duel(board(2, "turn=2", "activeplayer=p1", "p0hand=Counterspell", "p0battlefield=Island;Island", "p1hand=Memnite;Opt", "p1battlefield=Soul Warden;" + lands), 2, b, respond);
+        b.show("Resolve all at Memnite, then Opt in response to Soul Warden's trigger");
+        // 3. the triggers of the items that were there: no question (with a control: without Resolve all Stifle gets one)
+        Seat control = new Seat("{}", d -> null);
+        boolean[] p3 = { false };
+        Seat c = presses("Memnite", p3);
+        for (Seat s : new Seat[] { control, c })
+            duel(board(2, "turn=2", "activeplayer=p1", "p0hand=Counterspell;Stifle", "p0battlefield=Island;Island;Island", "p1hand=Memnite", "p1battlefield=Soul Warden;Soul Warden;" + lands), 2, s, bot("Memnite"));
+        control.show("control: Memnite with two Soul Wardens, no Resolve all");
+        c.show("Resolve all at Memnite with two Soul Wardens");
+        // 4. the copies made by a storm trigger that was there
+        boolean[] p4 = { false };
+        Seat e = presses("Empty the Warrens", p4);
+        duel(board(2, "turn=2", "activeplayer=p1", "p0hand=Counterspell;Stifle", "p0battlefield=Island;Island;Island", "p1hand=Ornithopter;Memnite;Empty the Warrens", "p1battlefield=" + lands), 2, e,
+                bot("Ornithopter", "Memnite", "Empty the Warrens"));
+        e.show("Resolve all at Empty the Warrens' storm trigger");
+
+        LiveTests.check(p1[0] && a.asked("Omniscience", "Counterspell can respond"), "a new spell after Resolve all finished stops you: " + a.asks);
+        LiveTests.check(p2[0] && opt[0] && b.asked("Opt is on the stack", "Counterspell can respond"), "a new spell on top of the rest stops you: " + b.asks);
+        LiveTests.check(control.asked("Soul Warden", "Stifle can respond"), "control: a Soul Warden trigger alone stops you for Stifle");
+        LiveTests.check(p3[0] && c.first("Soul Warden") == null, "the triggers of what was there resolve without a question: " + c.asks);
+        int warrens = 0;
+        for (String s : e.asks) if (s.contains("Empty the Warrens")) warrens++;
+        LiveTests.check(p4[0] && warrens == 1, "the copies resolve without a question: " + e.asks);
+        LiveTests.check(BoardsQaTests.count(e.lastState, "Opponent", "battlefield", "Goblin") >= 1 || String.valueOf(e.lastState).contains("Goblin"), "and Empty the Warrens made its Goblins");
+    }
+
+    /**
+     * Resolve all pressed at an AI-style drain loop (Vito + Exquisite Blood) lets that trigger repeat, but a different spell
+     * (Lightning Bolt at you) and a different trigger (Satyr Firedancer at your creature) still stop you, and the loop goes on.
+     */
+    static void drainOther() throws Exception {
+        boolean[] cast = { false }, bolt = { false };
+        int[] pressed = { 0 }, vitoAfter = { 0 };
+        String[] aimYou = { null }, aimBolt = { null };
+        Seat you = new Seat("{}", d -> {
+            if (BoardsQaTests.is(d, "priority")) {
+                if (!cast[0] && BoardsQaTests.opt(d, "Cast Sign in Blood") >= 0) { cast[0] = true; aimYou[0] = "You"; return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Sign in Blood")); }
+                String stop = ScriptPolicy.str(d, "stop");
+                boolean vito = stop.startsWith("Vito") || stop.contains("Vito, Thorn of the Dusk Rose (");
+                if (vito && pressed[0] > 0) vitoAfter[0]++;
+                if ((vito && d.has("repeatStop") && pressed[0] == 0) || stop.contains("Lightning Bolt") || stop.contains("Satyr Firedancer")) {
+                    pressed[0]++;
+                    JsonObject r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
+                    r.add("smartStops", BoardsQaTests.j("{'enabled':true,'oppPace':'off','resolveAll':true}"));
+                    return r;
+                }
+                return null;
+            }
+            return aim(d, aimYou);
+        });
+        BoardsQaTests.Bot opp = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.is(d, "priority")) {
+                if (pressed[0] == 1 && !bolt[0] && d.getAsJsonObject("state").get("stack").toString().contains("Vito") && BoardsQaTests.opt(d, "Cast Lightning Bolt") >= 0) {
+                    bolt[0] = true;
+                    aimBolt[0] = "You";
+                    return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Cast Lightning Bolt"));
+                }
+                return null;
+            }
+            JsonObject r = aim(d, aimBolt);
+            if (r != null || !BoardsQaTests.is(d, "target")) return r;
+            int o = BoardsQaTests.opt(d, "Prodigal Sorcerer");   // Satyr Firedancer
+            if (o < 0) o = BoardsQaTests.opt(d, "You");           // Vito
+            return o < 0 ? null : BoardsQaTests.pick(d, o);
+        });
+        JsonObject r = duel(board(2, "p0life=40", "p0hand=Sign in Blood", "p0battlefield=Swamp;Swamp;Prodigal Sorcerer", "p1hand=Lightning Bolt",
+                "p1battlefield=Vito, Thorn of the Dusk Rose;Exquisite Blood;Satyr Firedancer;Mountain"), 1, you, opp);
+        you.show("drain loop, then Lightning Bolt and Satyr Firedancer");
+        LiveTests.check(pressed[0] >= 1 && bolt[0], "Resolve all was pressed at the loop and Lightning Bolt was cast during it");
+        LiveTests.check(you.asked("Lightning Bolt targets you", "Resolve all was cancelled"), "a different spell at you still stops you: " + you.asks);
+        LiveTests.check(you.asked("Satyr Firedancer", "targets your Prodigal Sorcerer"), "a different trigger at your creature still stops you: " + you.asks);
+        LiveTests.check(vitoAfter[0] == 0, "Vito's own trigger never stops you again: " + vitoAfter[0]);
+        LiveTests.check("Opponent".equals(ScriptPolicy.str(r, "winner")), "the loop ran to its end: " + r.get("winner"));
     }
 
 }

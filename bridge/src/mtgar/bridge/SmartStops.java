@@ -152,6 +152,8 @@ public final class SmartStops {
         if (s.has("resolveAll")) {
             resolveAll = s.get("resolveAll").getAsBoolean();
             resolveAllKey = resolveAll && repeatCount >= 2 ? repeatKey : null;   // 0.3.3 (combos audit #6): pressed at a repeating trigger
+            resolveAllItems = null;   // 0.3.3 (hunt batch 2 #22): what is on the stack now (without a game: at the next look)
+            if (resolveAll && game != null) resolveAllCovers(game);
         }
         if (s.has("yieldTo")) yieldTo = strings(s.get("yieldTo"));
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
@@ -301,6 +303,36 @@ public final class SmartStops {
         return v;
     }
 
+    // 0.3.3 (hunt batch 2 #22): the stack items (ids) Resolve all was pressed for, with the triggers and copies that came from them;
+    // the items that are new since; and whether a new one was on the stack at the last look
+    private Set<Integer> resolveAllItems = null;
+    private final Set<Integer> resolveAllNew = new HashSet<>();
+    private boolean resolveAllNewSeen = false;
+
+    /**
+     * 0.3.3 (hunt batch 2 #22: Resolve all pressed at Memnite let the opponent's next spell, Omniscience, resolve too: on their
+     * turn they cast again before you ever see an empty stack): is the top item one that Resolve all was pressed for? A trigger
+     * or copy that appears while no new spell or ability is (or just was) on the stack comes from those items; you get
+     * priority before anything resolves, so nothing new is missed.
+     */
+    private boolean resolveAllCovers(Game game) {
+        java.util.ArrayDeque<forge.game.spellability.SpellAbilityStackInstance> bottomUp = new java.util.ArrayDeque<>();
+        for (forge.game.spellability.SpellAbilityStackInstance si : game.getStack()) bottomUp.addFirst(si);
+        boolean first = resolveAllItems == null, foreign = !first && resolveAllNewSeen;
+        if (first) { resolveAllItems = new HashSet<>(); resolveAllNew.clear(); }
+        resolveAllNewSeen = false;
+        for (forge.game.spellability.SpellAbilityStackInstance si : bottomUp) {
+            int id = si.getId();
+            SpellAbility sa = si.getSpellAbility();
+            if (!resolveAllItems.contains(id) && !resolveAllNew.contains(id)) {
+                if (first || (!foreign && (sa.isTrigger() || sa.isCopied()))) resolveAllItems.add(id);
+                else resolveAllNew.add(id);
+            }
+            if (resolveAllNew.contains(id)) { foreign = true; resolveAllNewSeen = true; }
+        }
+        return !bottomUp.isEmpty() && resolveAllItems.contains(bottomUp.peekLast().getId());
+    }
+
     private String repeatStep = null, repeatKey = null, resolveAllKey = null;
     private int repeatCount = 0;
 
@@ -363,7 +395,17 @@ public final class SmartStops {
         // "Resolve all": pass until the stack is empty (still stops if something targets you, when it can matter)
         if (resolveAll) {
             if (top == null) resolveAll = false;
-            else {
+            else if (!resolveAllCovers(game) && (resolveAllKey == null || !resolveAllKey.equals(repeatKeyOf(top, player)))) {
+                // 0.3.3 (hunt batch 2 #22): a new spell or ability: the usual rules decide; what is left of the stack below it
+                // keeps resolving when they pass
+                boolean left = false;
+                for (forge.game.spellability.SpellAbilityStackInstance si : game.getStack()) if (resolveAllItems.contains(si.getId())) left = true;
+                resolveAll = false;
+                Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
+                if (v.ask()) return Verdict.stop(v.reason() + " (Resolve all was cancelled)");
+                resolveAll = left;
+                return v;
+            } else {
                 String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
                 // 0.3.3 (combos audit #6): Resolve all pressed at an opponent's repeating trigger lets that same trigger through
                 // each time it comes back (a drain loop); anything else that targets you still stops you
