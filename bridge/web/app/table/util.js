@@ -223,12 +223,26 @@ function costCode(m, pays, kind, args) {
   const what = noun === 'it' ? 'it' : kind === 'Mill' ? (one ? 'a card' : `${n} cards`) : one ? `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : `${n} ${plural(noun)}`;
   return `${pays ? third(verb) : verb} ${what}`;
 }
-/** 0.3.3: a noun's plural, and the singular of Forge's "1 Creatures" / "2 Foxs" (it only ever adds an s). */
-const plural = w => /(?:elf|wolf|dwarf|half|calf)$/i.test(w) ? w.replace(/f$/i, 'ves') : /(?:[xzs]|ch|sh)$/i.test(w) ? w + 'es' : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's';
-const NOT_PLURAL = /(?:us|ss|is|as|ops|plains|locus)$/i;   // "1 Cyclops", "1 Plains", "1 Fungus" are one thing already
-const single = w => !/s$/i.test(w) || NOT_PLURAL.test(w) ? w : /ves$/.test(w) ? w.replace(/ves$/, 'f') : /(?:x|z|ch|sh)es$/i.test(w) ? w.slice(0, -2) : /ies$/i.test(w) ? w.slice(0, -3) + 'y' : w.slice(0, -1);
+/**
+ * 0.3.3: a noun's plural, and the singular of Forge's "1 Creatures" / "2 Foxs" (it only ever adds an s, so only that s comes
+ * off). The words that do not follow that are listed: Forge's own type list (res/lists/TypeLists.txt) plus a few common nouns.
+ */
+const IRREGULAR = 'Ally:Allies Army:Armies Cyberman:Cybermen Cyclops:Cyclopes Dwarf:Dwarves Elf:Elves Fungus:Fungi Harpy:Harpies Hero:Heroes Homunculus:Homunculi Mercenary:Mercenaries Mouse:Mice Nautilus:Nautili Octopus:Octopi Ox:Oxen Pegasus:Pegasi Spy:Spies Werewolf:Werewolves Wolf:Wolves Fox:Foxes Drix:Drixes Phoenix:Phoenixes Sphinx:Sphinxes Leech:Leeches Jellyfish:Jellyfishes Platypus:Platypuses Walrus:Walruses Thalakos:Thalakoses sorcery:sorceries ability:abilities library:libraries copy:copies class:classes Primarch:Primarchs Locus:Loci'.split(' ').map(x => x.split(':'));
+const SAME = new Set("aetherborn astartes aurochs azra borg c'tan custodes eldrazi ferengi fish gith graveborn jem'hadar kavu kithkin kree merfolk moonfolk na'kuhl ocampa q qu sheep shi'ar starfish treefolk vau-n'akat vorta xindi spacecraft plains".split(' '));
+const ONE_S = new Set([...[...SAME, ...IRREGULAR.map(x => x[0].toLowerCase())].filter(x => x.endsWith('s'))]);   // singular as it stands
+const like = (w, x) => /^[A-Z]/.test(w) ? x.charAt(0).toUpperCase() + x.slice(1) : x.charAt(0).toLowerCase() + x.slice(1);
+const plural = w => {
+  const l = w.toLowerCase(), r = IRREGULAR.find(x => x[0].toLowerCase() === l);
+  return r ? like(w, r[1]) : SAME.has(l) ? w : /(?:[xz]|ss|ch|sh)$/i.test(w) ? w + 'es' : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's';
+};
+const single = w => {
+  const l = w.toLowerCase();
+  if (!l.endsWith('s') || /['\u2019]s$/.test(l) || ONE_S.has(l)) return w;
+  const r = IRREGULAR.find(x => x[1].toLowerCase() === l);
+  return r ? like(w, r[0]) : l.endsWith('ss') && !ONE_S.has(l.slice(0, -1)) ? w : w.slice(0, -1);
+};
 const COUNT_LEAD = '(?:Select|Choose|Return|Sacrifice|Discard|Exile|Tap|Untap|Reveal|Remove|Put|up to|exactly)';
-const ADJ = '(?:(?:other|another|target|tapped|untapped|nontoken|token|attacking|blocking|legendary|basic|nonland|creature|artifact|enchantment|land|permanent|planeswalker|instant|sorcery) )*';
+const ADJ = '(?:(?:other|another|target|tapped|untapped|nontoken|token|attacking|blocking|legendary|basic|nonland|creature|artifact|enchantment|land|permanent|planeswalker|instant|sorcery|time) )*';
 function countWords(s) {
   return s
     // The Dining Car: "Select 1 a creature with the least toughness"
@@ -236,7 +250,7 @@ function countWords(s) {
     // web-slinging: "Return 1 tapped creature cards to Hand" is a creature on the battlefield
     .replace(/\bReturn (\d+) ([^.,;]+?) cards? to Hand\b/g, (m, n, what) => n === '1' ? `Return ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} to your hand` : `Return ${n} ${plural(what)} to your hand`)
     // "up to 1 Creatures", "Select 1 cards", "up to 1 Foxs", "Select 2 Foxs"
-    .replace(new RegExp(`\\b(${COUNT_LEAD}) (\\d+) (${ADJ})([A-Za-z]+s)\\b`, 'gi'), (m, lead, n, adj, w) => {
+    .replace(new RegExp(`\\b(${COUNT_LEAD}) (\\d+) (${ADJ})([A-Za-z][A-Za-z'\u2019-]*s)\\b`, 'gi'), (m, lead, n, adj, w) => {
       const s1 = single(w), s2 = TYPE_LOW.test(s1) ? s1.toLowerCase() : s1;
       return `${lead} ${n} ${adj}${n === '1' ? s2 : s1 === w ? w : plural(s2)}`;
     })
