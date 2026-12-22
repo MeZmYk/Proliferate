@@ -1439,9 +1439,10 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-over-box:has(.tw-recap) .tw-over-stats span { font-size: 10.5px; }
 
 /* R10 online: whose decision the game is waiting for (another human at the table) */
-.tw-waiting { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: none;
+.tw-waiting, .tw-conceding { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: none;
   padding: 5px 14px; border-radius: 999px; font-size: 13px; color: #e9dcc0; background: rgba(12, 18, 34, .88);
   border: 1px solid rgba(244, 184, 96, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.tw-conceding { top: 92px; }   /* 0.3.3 (hunt): a concession waiting for the connection, under "Waiting for Bob" */
 /* R11 "Playable now": cards you may play from exile, a graveyard or the top of a library. The tray shares the hand's
    grid cell (left side); the hand gets that much more left padding, so the tray never covers a hand card, the action
    panel or the battlefield's attachment strips. Table cards inside: the usual glow (tw-playable / tw-unaff), click,
