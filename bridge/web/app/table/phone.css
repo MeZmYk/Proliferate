@@ -806,7 +806,7 @@
 .tw-table.tw-p2.tw-m-port .tw-modal .tw-dlg > footer { padding-bottom: 12px !important; }
 /* m2: touch areas of at least 44 px around small things that are tapped: a land stack (narrow on a busy board), the stack
    pill in the strip (38 px tall); the "x3" badges already reach 49x51 (their ::after) */
-.tw-table.tw-p2.tw-m-land .tw-me:has(> * > .tw-pool:not(:empty)), .tw-table.tw-p2.tw-m-land .tw-me:has(.tw-pool .tw-pip) { z-index: 30; }
+.tw-table.tw-p2.tw-m-land .tw-me:not(.tw-p2-sheeted):has(.tw-pool .tw-pip) { z-index: 30; }   /* 0.3.3 (hunt): only with mana in it, and never while it is the opened panel: it lay under the dark layer, no button could be tapped */
 .tw-table.tw-p2 .tw-r-land.tw-p2-lstack::after { font-size: 11px !important; letter-spacing: -.2px; line-height: 1.15 !important; }
 /* m5: game over: the buttons are a band stuck to the bottom of the window (Rematch was 8 px below the screen upright; the
    list ran under the buttons on its side), the rest scrolls above them; the chart's axis labels are 11 px */
