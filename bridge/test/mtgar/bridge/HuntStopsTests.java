@@ -14,6 +14,7 @@ final class HuntStopsTests {
 
     static final String[][] TESTS = {
         {"huntManaChangers", "always"}, {"huntResolveAllNew", "always"}, {"huntDrainOther", "always"},
+        {"huntLastChance", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -21,6 +22,7 @@ final class HuntStopsTests {
             case "huntManaChangers" -> manaChangers();
             case "huntResolveAllNew" -> resolveAllNew();
             case "huntDrainOther" -> drainOther();
+            case "huntLastChance" -> lastChance();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -292,6 +294,28 @@ final class HuntStopsTests {
         LiveTests.check(you.asked("Satyr Firedancer", "targets your Prodigal Sorcerer"), "a different trigger at your creature still stops you: " + you.asks);
         LiveTests.check(vitoAfter[0] == 0, "Vito's own trigger never stops you again: " + vitoAfter[0]);
         LiveTests.check("Opponent".equals(ScriptPolicy.str(r, "winner")), "the loop ran to its end: " + r.get("winner"));
+    }
+
+    // ------------------------------------------------------------------ batch 1 #11
+
+    static void lastChance() throws Exception {
+        String last = "Last chance before your turn";
+        String[] b = { "p0hand=Lightning Bolt", "p0battlefield=Mountain;Mountain" };
+        Seat team = new Seat("{}", d -> null);
+        go(board(4, b), TEAM, forge.game.GameType.Constructed, 2, team, bot(), bot(), bot());
+        team.show("Team battle");
+        Seat ffa = new Seat("{}", d -> null);
+        go(board(4, b), null, forge.game.GameType.Constructed, 4, ffa, bot(), bot(), bot());
+        ffa.show("free-for-all");
+        Seat warp = new Seat("{}", d -> null);
+        duel(board(2, "turn=2", "activeplayer=p1", b[0], b[1], "p1hand=Time Warp", "p1battlefield=" + BoardsQaTests.many("Island", 5)), 3, warp, bot("Time Warp>Opponent"));
+        warp.show("the opponent takes an extra turn");
+        LiveTests.check(team.asked("T2 END_OF_TURN", last), "Team battle: the rivals' end step stops you: " + team.asks);
+        LiveTests.check(ffa.asked("T4 END_OF_TURN", last), "free-for-all: the end step of the player before you stops you");
+        LiveTests.check(!ffa.asked("T2 END_OF_TURN", last) && !ffa.asked("T3 END_OF_TURN", last), "but not the end steps before that: " + ffa.asks);
+        LiveTests.check(warp.asked("Time Warp"), "Time Warp was cast");
+        LiveTests.check(!warp.asked("T2 END_OF_TURN", last), "the end step before their extra turn isn't your last chance: " + warp.asks);
+        LiveTests.check(warp.asked("T3 END_OF_TURN", last), "the end step of the extra turn is: " + warp.asks);
     }
 
 }

@@ -530,11 +530,18 @@ public final class SmartStops {
         return null;
     }
 
-    /** The end step before your turn: the next player after the active one, skipping your teammates (0.3.3, Team battle). */
+    /**
+     * The end step before your turn. 0.3.3 (hunt batch 1 #11: never in Team battle, where the player after the active one is
+     * the active player's own teammate): Forge's own answer, which knows shared team turns and extra turns.
+     */
     private static boolean nextOpponentTurnIsMine(Game game, Player player) {
-        Player next = game.getNextPlayerAfter(game.getPhaseHandler().getPlayerTurn());
-        for (int i = 0; i < 8 && next != null && next != player && next.sharesTeamWith(player); i++) next = game.getNextPlayerAfter(next);
-        return next == player;
+        PhaseHandler ph = game.getPhaseHandler();
+        Player next = ph.getNextTurn();
+        if (next != null && next.isInGame()) return ph.isPlayerNextTurn(player);
+        // the player waiting for the turn after an extra turn has just lost: it goes to the next one still in the game
+        next = game.getNextPlayerAfter(ph.getPlayerTurn());
+        for (int i = 0; i < 8 && next != null && ph.isPlayerTurn(next); i++) next = game.getNextPlayerAfter(next);
+        return next != null && next.sharesTeamWith(player);
     }
 
     /** 0.3.3 (formats audit, Team battle): you, or a teammate who shares your life total and fate. */
