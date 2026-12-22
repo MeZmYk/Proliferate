@@ -113,6 +113,7 @@ public final class ViewJson {
             pj.add("counters", counters(p));   // player counters, e.g. {"RAD":2} (rad, energy, experience...)
             pj.add("status", PlayerStatus.of(game, p));   // Round 10: monarch, initiative, ring, speed... (PlayerStatus)
             pj.add("battlefield", cards(p.getCardsIn(ZoneType.Battlefield), pv));
+            CardMarks.addPhasedOut(pj, p, pv);   // 0.3.3 (D13): "phasedOut"
             pj.add("lands", landsByColor(p));                       // for the table-edge mana effects
             pj.add("firstLands", TableLook.firstLands(game, p));    // "the first land of a color sets its look"
             pj.add("graveyard", cards(p.getCardsIn(ZoneType.Graveyard), pv));
@@ -132,7 +133,7 @@ public final class ViewJson {
                     ZoneType zt = commanderZone(game, p, c, now);
                     cj.addProperty("zone", zt == null ? null : zt.toString());   // Forge's raw zone name (kept as it was)
                     // QA R2-7: a friendly name for the chip ("Command zone", "Battlefield", "Graveyard"...)
-                    cj.addProperty("zoneLabel", p.hasLost() ? "Out of the game" : zoneLabel(zt));
+                    cj.addProperty("zoneLabel", p.hasLost() ? "Out of the game" : now.isPhasedOut() ? "Phased out" : zoneLabel(zt));   // 0.3.3 (CO-17)
                     cj.addProperty("timesCast", p.getCommanderCast(c));   // from the command zone
                     cj.addProperty("tax", 2 * p.getCommanderCast(c));     // commander tax: {2} more per earlier cast
                     Formats.commanderRole(game, now, cj);   // R10 formats: Oathbreaker / Signature spell
@@ -334,6 +335,7 @@ public final class ViewJson {
         // hidden card returned earlier, so face-down cards stay hidden)
         if ((c.isInPlay() || c.isInZone(ZoneType.Exile)) && !c.getCounters().isEmpty()) j.add("counters", counters(c));   // e.g. {"P1P1":2}
         if (c.isInPlay() && !c.isFaceDown()) addChosen(j, c);   // R15 boards-c: what Pithing Needle named, Cavern's type, Painter's colour...
+        CardMarks.addTo(j, c);   // 0.3.3 (D9 to D14, D29): class level, solved, saddled, exerted, a Siege's protector...
         if (c.isCommander()) {
             j.addProperty("commander", true);
             // R6 audio: the commander entrance effect is tinted by colour identity (e.g. ["B","G"]; [] = colourless)
@@ -559,9 +561,11 @@ public final class ViewJson {
         forge.game.GameEntity on = c.getEntityAttachedTo();
         if (on instanceof Card host) j.addProperty("attachedTo", host.getId());
         else if (on instanceof Player pl) j.addProperty("attachedToPlayer", pl.getName());
-        if (c.hasCardAttachments()) {
+        // 0.3.3 (D13): what is attached to a phased-out permanent phased out with it, and Forge's usual list leaves those out
+        var attached = c.isPhasedOut() ? c.getAllAttachedCards() : c.getAttachedCards();
+        if (!attached.isEmpty()) {
             JsonArray a = new JsonArray();
-            for (Card att : c.getAttachedCards()) {
+            for (Card att : attached) {
                 JsonObject aj = new JsonObject();
                 aj.addProperty("id", att.getId());
                 aj.addProperty("name", att.getName());

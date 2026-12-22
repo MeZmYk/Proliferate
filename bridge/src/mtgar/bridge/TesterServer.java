@@ -84,6 +84,11 @@ public final class TesterServer {
         t.startIdleExit(Integer.parseInt(opt.getOrDefault("idle-exit-seconds", "0")));
         t.quiet = Boolean.parseBoolean(opt.getOrDefault("quiet", "false"));   // --quiet true: automated tests, no sound in the page
         if (appMode) AppUpdate.startBackground(port);   // automatic card + app update checks (background, after a pause)
+        if (appMode && t.app.prefs != null) {   // 0.3.3: can we still write there? (Notices)
+            Thread check = new Thread(() -> Notices.checkFolders(t.myDecks, t.app.prefs.file, t.app.value.records), "folder-check");
+            check.setDaemon(true);
+            check.start();
+        }
         String url = "http://localhost:" + port + "/tester";
         System.out.println("Deck tester: " + url + "   (your decks: " + t.myDecks + ")");
         if (t.app != null) System.out.println("Proliferate app: http://127.0.0.1:" + port + "/app/");
@@ -452,7 +457,10 @@ public final class TesterServer {
             }
             json(ex, st);
         } else if (path.equals("/api/check") && ex.getRequestMethod().equals("POST")) {
-            json(ex, check(body(ex)));
+            JsonObject req = body(ex);
+            String missing = Notices.missing(req, "text");   // 0.3.3: it answered 500 NullPointerException
+            if (missing != null) send(ex, 400, "application/json", DeckTester.GSON.toJson(AppServer.error("the field \"" + missing + "\" is missing")).getBytes(StandardCharsets.UTF_8));
+            else json(ex, check(req));
         } else if (path.equals("/api/deckfile")) {
             // 2026-12-18 final QA (B): the raw query, decoded once (getQuery() is decoded already, so a second decode
             // turned the '+' of "Tymna + Thrasios.txt" into a space: "No such deck file")
@@ -650,6 +658,11 @@ public final class TesterServer {
         } else {
             // 0.3.3 (deck audit): a list saved by Notepad as ANSI or UTF-16 imported fine but Open / Share / Play failed with
             // "Server error 500: MalformedInputException": read it as DeckImport does (BOM-aware, UTF-8 else Windows-1252)
+            String no = Notices.notADeck(f);
+            if (no != null) {
+                out.addProperty("error", name + ": " + no);
+                return out;
+            }
             out.addProperty("text", DeckImport.readText(f.toPath()));
         }
         out.addProperty("name", name.replaceFirst("\\.[^.]+$", ""));

@@ -14,7 +14,7 @@ import forge.game.zone.ZoneType;
  * state ("status" per player, plus "dayNight" / "monarch" / "initiative" for the whole game). All of it is public
  * information: everyone at a real table can see who is the monarch, the Ring's level, a player's speed and counters.
  *
- *   players[i].status = {"monarch":true, "initiative":true, "blessing":true, "speed":3, "maxSpeed":true,
+ *   players[i].status = {"monarch":true, "initiative":true, "blessing":true, "enduringStory":true, "speed":3, "maxSpeed":true,
  *                        "ring":{"level":2,"tempted":2,"bearer":{"id":12,"name":"Frodo"}},
  *                        "dungeon":{"name":"Undercity","room":"Forge"}, "dungeonsCompleted":1,
  *                        "energy":4, "experience":2, "rad":3, "tickets":5}
@@ -35,6 +35,7 @@ final class PlayerStatus {
             if (game.getMonarch() == p) s.addProperty("monarch", true);
             if (game.getHasInitiative() == p) s.addProperty("initiative", true);
             if (p.hasBlessing()) s.addProperty("blessing", true);
+            if (p.hasEnduringStory()) s.addProperty("enduringStory", true);   // 0.3.3 (B15: nobody could see who has it)
             int speed = p.getSpeed();
             if (speed > 0) {
                 s.addProperty("speed", speed);

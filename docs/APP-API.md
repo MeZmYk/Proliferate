@@ -272,6 +272,13 @@ Every visible card in `state` (hand, battlefield, graveyard, exile, command, sta
 - `imageKey`: tokens only, Forge's image key for `/pic?token=`.
 - `faceDown: true` for face-down cards (then no `text`/`manaCost`/`keywords`; a face-down card you may not see is
   `{"id":..,"name":"(hidden)","faceDown":true}`).
+- `otherFace`: `{"name","type","text","power","toughness"}`, the other side of a double-faced, modal, adventure or meld card
+  (never for a face-down card; `text` only when it has rules, power and toughness only for a creature).
+- On permanents in play (0.3.3), each only when it is so: `classLevel` (a Class: 1 to 3), `solved: true` (a Case), `saddled: true`
+  (until end of turn), `exerted: true` (it won't untap in its controller's next untap step), `suspected`, `renowned`,
+  `monstrous` (`true`). Whoever protects a Siege is `chosen.player`.
+- A player's `phasedOut` (0.3.3): the player's phased-out permanents, a list of cards like `battlefield`; absent when there are
+  none. They are never in `battlefield`. Something attached to a phased-out permanent is in the list too, with `attachedTo`.
 All earlier fields are unchanged. Real examples from a mulligan decision:
 ```json
 {"id": 100, "name": "Firesong and Sunspeaker", "types": ["Creature"], "subtypes": ["Minotaur", "Cleric"],

@@ -47,9 +47,33 @@ final class RecordsStore {
         JsonObject r = record.deepCopy();
         if (!r.has("id")) r.addProperty("id", System.currentTimeMillis() + "-" + Integer.toHexString((int) (Math.random() * 0xffff)));
         if (!r.has("at")) r.addProperty("at", System.currentTimeMillis());
-        all.add(r);
-        while (all.size() > MAX) all.remove(0);
-        save(all);
+        unsaved.add(r);   // 0.3.3: a game that could not be written (Documents blocked) goes in with the next one that can
+        JsonArray next = all.deepCopy();
+        next.addAll(unsaved);
+        while (next.size() > MAX) next.remove(0);
+        save(next);
+        unsaved = new JsonArray();
+        Notices.clear(Notices.GAME);
+    }
+
+    private JsonArray unsaved = new JsonArray();
+
+    /** At the start: reads the file once, so a damaged one is noticed (and told: Notices) before the next game hides it. */
+    synchronized void check() { records(); }
+
+    /** 0.3.3: the backup is one game behind, and nobody was told. The damaged file is kept for a look (records.damaged.json). */
+    private void damaged(boolean backup) {
+        Path keep = file.resolveSibling("records.damaged.json");
+        long when = 0;
+        try {
+            when = Files.getLastModifiedTime(file).toMillis();
+            Files.copy(file, keep, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            System.err.println("Records: could not keep the damaged file: " + e);
+        }
+        Notices.put("records-damaged-" + when, "warn", "A game may be missing", backup
+                ? "The file with your finished games was damaged (a power cut can do that), so Proliferate uses its backup. Your newest game may be missing from Records."
+                : "The file with your finished games was damaged and there was no backup, so Records starts again from here. The damaged file is kept: " + keep);
     }
 
     /** {"ok":true,"total":n,"records":[newest first]}; deckKey null/empty = every deck; limit <= 0 = all. */
@@ -170,6 +194,7 @@ final class RecordsStore {
             // read it again below
         }
         cache = null;
+        boolean broken = false;
         for (Path p : List.of(file, file.resolveSibling(file.getFileName() + ".bak"))) {
             try {
                 if (!Files.isRegularFile(p)) continue;
@@ -177,12 +202,16 @@ final class RecordsStore {
                 if (e.isJsonObject() && e.getAsJsonObject().has("records") && e.getAsJsonObject().get("records").isJsonArray()) {
                     JsonArray a = e.getAsJsonObject().getAsJsonArray("records");
                     if (p.equals(file)) remember(a);
+                    else if (broken) damaged(true);
                     return a;
                 }
+                broken |= p.equals(file);
             } catch (Exception bad) {
+                broken |= p.equals(file) && !(bad instanceof java.nio.file.FileSystemException);   // not when it is only in use or blocked
                 System.err.println("Records: could not read " + p + ": " + bad);
             }
         }
+        if (broken) damaged(false);
         return new JsonArray();
     }
 

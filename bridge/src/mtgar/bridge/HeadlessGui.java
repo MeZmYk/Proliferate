@@ -1295,10 +1295,17 @@ public final class HeadlessGui implements InvocationHandler {
         // again") then opened the next target prompt at once, forever, until the Java stack overflowed and the game ended
         // for everyone with "internal error". Any concede at a target prompt in a game of 3+ players did it (Chain of
         // Smog's copy retarget in the R15 sweep; test concedeAtTargetPod).
-        if (done.getCount() > 0 && decider.hasConceded() && !game().isGameOver()) {
+        // 0.3.3 (E-1: in Team battle, conceding while Lightning Bolt asked for its target froze the game, no end screen): there the
+        // concession ends the game itself, so the prompt stayed open and the same loop ran with the game already over. So also
+        // when the game is over, however it ended (the cost questions that ask again loop the same way). Not at priority or
+        // the mulligan: Cancel means "undo" and "another hand" there, and an open one ends with the game.
+        boolean over = game().isGameOver();
+        if (done.getCount() > 0 && (decider.hasConceded() || over)) {
             try {
                 Input open = controller.getInputQueue().getInput();
-                if (open != null) open.selectButtonCancel();
+                boolean otherCancel = over && (open instanceof forge.gamemodes.match.input.InputPassPriority || open instanceof InputConfirmMulligan
+                        || open instanceof InputLondonMulligan);
+                if (open != null && !otherCancel) open.selectButtonCancel();
             } catch (RuntimeException e) {
                 System.err.println("[bridge] could not cancel the open input of a player who left: " + e);
             }
@@ -1380,8 +1387,13 @@ public final class HeadlessGui implements InvocationHandler {
             extra.addProperty("commanderMove", true);
             extra.addProperty("from", z.name());
             extra.add("card", ViewJson.card(c, me()));
-            String back = z == ZoneType.Exile ? comesBack(c) : z == ZoneType.Graveyard ? returnsFromGraveyard(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...; 0.3.3: persist, undying, escape
+            // 0.3.3 (channel review: an opponent's Grave Betrayal or Necroskitter returns it under THEIR control, and the question
+            // said it "comes back": No gave them your commander): then nothing here is a reason to keep it; the setting sends it
+            // home as before, and whoever is asked is told who would get it
+            String taker = z == ZoneType.Graveyard ? takenBy(c) : null;
+            String back = z == ZoneType.Exile ? comesBack(c) : z == ZoneType.Graveyard && taker == null ? returnsFromGraveyard(c) : null;   // R33 rules: Norin the Wary, flicker-until-end-step...; 0.3.3: persist, undying, escape
             String ifNot = castable ? "It stays in exile" + how + ", and you may still cast it from there (no commander tax)."
+                    : taker != null ? "It stays in your graveyard, and " + taker + " can return it to the battlefield under their control."
                     : back != null ? "It stays in " + (z == ZoneType.Graveyard ? "your graveyard" : "exile") + " and " + back + " (no commander tax)."
                     : "It stays in " + where + ".";
             extra.addProperty("ifNot", ifNot);
@@ -1483,62 +1495,75 @@ public final class HeadlessGui implements InvocationHandler {
             if (c.hasKeyword(forge.game.keyword.Keyword.DISTURB)) return "you may still cast it from there with disturb";
             for (SpellAbility sa : c.getNonManaAbilities()) {
                 if (sa.getRestrictions() == null || sa.getRestrictions().getZone() != ZoneType.Graveyard) continue;
-                String to = returnedTo(sa, c, false);
+                String to = returnedTo(sa, c, false, c.getOwner());
                 if (to != null) return "has an ability that returns it from there to " + to;
             }
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 if (t.getActiveZone() == null || !t.getActiveZone().contains(ZoneType.Graveyard)) continue;
-                String to = returnedTo(t.ensureAbility(), c, false);
+                String to = returnedTo(t.ensureAbility(), c, false, c.getOwner());
                 if (to != null) return "has a trigger that returns it from there to " + to;
             }
-            String to = deathReturnsTo(c);
-            if (to != null) return "comes back to " + to + " by a triggered ability";
+            for (String to : deathReturns(c)) if (!to.startsWith(TAKEN)) return "comes back to " + to + " by a triggered ability";
         } catch (RuntimeException e) {
             // only a reason to ask
         }
         return null;
     }
 
+    /** 0.3.3: marks a return that puts the card under another player's control; the player's name follows. */
+    private static final String TAKEN = "\0";
+
+    /** 0.3.3 (channel review): the player who gets this card if it stays in the graveyard (Grave Betrayal, Necroskitter), or null. */
+    static String takenBy(Card c) {
+        try {
+            for (String to : deathReturns(c)) if (to.startsWith(TAKEN)) return to.substring(TAKEN.length());
+        } catch (RuntimeException e) {
+            // only a warning
+        }
+        return null;
+    }
+
     /**
-     * 0.3.3 (hunt batch 2 #24): where a trigger that saw this card die returns it ("the battlefield" / "your hand"), or null. The
+     * 0.3.3 (hunt batch 2 #24): where the triggers that saw this card die return it ("the battlefield" / "your hand" / TAKEN + name). A
      * trigger is still waiting in Forge's trigger handler when a spell killed the card, and already in line for the stack when
      * state-based actions did (damage), because Forge asks the commander question one round later then.
      */
-    private static String deathReturnsTo(Card c) {
+    private static List<String> deathReturns(Card c) {
+        List<String> out = new ArrayList<>();
         Game g = c.getGame();
-        if (g == null) return null;
+        if (g == null) return out;
         if (field(g.getTriggerHandler(), "waitingTriggers") instanceof Collection<?> waiting) {
             for (Object o : new ArrayList<>(waiting)) {
                 if (!(o instanceof forge.game.trigger.TriggerWaiting w) || w.getTriggers() == null) continue;
                 if (!(w.getParams().get(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
                 for (forge.game.trigger.Trigger t : w.getTriggers()) {
-                    String to = returnedTo(t.ensureAbility(), c, true);
-                    if (to != null) return to;
+                    String to = returnedTo(t.ensureAbility(), c, true, t.getHostCard() == null ? null : t.getHostCard().getController());
+                    if (to != null) out.add(to);
                 }
             }
         }
         if (field(g.getStack(), "simultaneousStackEntryList") instanceof Collection<?> next) {
             for (Object o : new ArrayList<>(next)) {
                 if (!(o instanceof SpellAbility sa) || !(sa.getTriggeringObject(forge.game.ability.AbilityKey.Card) instanceof Card dead) || dead.getId() != c.getId()) continue;
-                String to = returnedTo(sa, c, true);
-                if (to != null) return to;
+                String to = returnedTo(sa, c, true, sa.getActivatingPlayer() != null ? sa.getActivatingPlayer() : sa.getHostCard() == null ? null : sa.getHostCard().getController());
+                if (to != null) out.add(to);
             }
         }
-        return null;
+        return out;
     }
 
     /**
      * Does this ability put card c from the graveyard onto the battlefield or into a hand, itself or by the delayed trigger it sets
      * up? died: it triggered on c dying ("return that card"), else it is c's own and works from the graveyard ("return ~").
      */
-    private static String returnedTo(SpellAbility ability, Card c, boolean died) {
+    private static String returnedTo(SpellAbility ability, Card c, boolean died, Player by) {
         for (SpellAbility x = ability; x != null; x = x.getSubAbility()) {
             if (x.getApi() == forge.game.ability.ApiType.DelayedTrigger && died && x.getParamOrDefault("RememberObjects", "").startsWith("Triggered")) {
                 for (SpellAbility y = x.getAdditionalAbility("Execute"); y != null; y = y.getSubAbility())
-                    if (y.getParamOrDefault("Defined", "").startsWith("DelayTriggerRemembered") && fromGraveyard(y) != null) return fromGraveyard(y);
+                    if (y.getParamOrDefault("Defined", "").startsWith("DelayTriggerRemembered") && fromGraveyard(y, c, by) != null) return fromGraveyard(y, c, by);
                 continue;
             }
-            String to = fromGraveyard(x);
+            String to = fromGraveyard(x, c, by);
             if (to == null) continue;
             String who = x.getParamOrDefault("Defined", x.getParamOrDefault("ThisDefinedAndTgts", x.usesTargeting() || x.hasParam("ChangeType") ? "" : "Self"));
             boolean self = who.equals("Self") && x.getHostCard() != null && x.getHostCard().getId() == c.getId();
@@ -1547,9 +1572,21 @@ public final class HeadlessGui implements InvocationHandler {
         return null;
     }
 
-    private static String fromGraveyard(SpellAbility x) {
+    /** by: whose ability it is (they get the card when it says GainControl). */
+    private static String fromGraveyard(SpellAbility x, Card c, Player by) {
         if (x.getApi() != forge.game.ability.ApiType.ChangeZone || !x.getParamOrDefault("Origin", "").contains("Graveyard")) return null;
         String d = x.getParamOrDefault("Destination", "");
+        if (d.equals("Battlefield") && x.hasParam("GainControl")) {
+            String g = x.getParam("GainControl");
+            Player to = by;
+            if (!g.equals("True") && !g.equals("You")) {
+                try {
+                    List<Player> p = forge.game.ability.AbilityUtils.getDefinedPlayers(x.getHostCard(), g, x);
+                    if (!p.isEmpty()) to = p.get(0);
+                } catch (RuntimeException e) { /* whose ability it is */ }
+            }
+            if (to == null || !to.equals(c.getOwner())) return TAKEN + (to == null ? "another player" : to.getName());
+        }
         return d.equals("Battlefield") ? "the battlefield" : d.equals("Hand") ? "your hand" : null;
     }
 

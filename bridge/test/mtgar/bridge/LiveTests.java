@@ -95,6 +95,7 @@ public class LiveTests {
         run("journalsReleased", only, Reliability033Tests::journalsReleased);
         run("offeringAffordable", only, Reliability033Tests::offeringAffordable);
         run("undoLandColours", only, Reliability033Tests::undoLandColours);
+        run("concedeEndsGame", only, Reliability033Tests::concedeEndsGame);
         run("unfinishedDeck", only, Reliability033Tests::unfinishedDeck);
         run("altarOutlet", only, Reliability033Tests::altarOutlet);
         run("newCardCosts", only, Reliability033Tests::newCardCosts);
@@ -274,6 +275,7 @@ public class LiveTests {
         run("otherInstallBusy", only, ReleaseTests::otherInstallBusy);   // 0.3.3
         run("userFolderMessages", only, ReleaseTests::userFolderMessages);   // 0.3.3
         run("deckSaveKeepsOldOnFailure", only, ReleaseTests::deckSaveKeepsOldOnFailure);   // 0.3.3
+        for (var t : InstallTests.all().entrySet()) run(t.getKey(), only, () -> t.getValue().run());   // 0.3.3: starting, updating, saving (InstallTests)
         run("releaseWsOriginGuard", only, ReleaseTests::wsOriginGuard);
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)

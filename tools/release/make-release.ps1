@@ -2,7 +2,10 @@
 #   dist\Proliferate-<version>-windows.zip   (made by package-app.ps1)
 #   dist\latest.json                         (version, date, notes, download link, size, sha256, Ed25519 signature)
 #   dist\release-notes-<version>.md          (the notes, to paste into the GitHub release description)
-# Then upload the zip AND latest.json to a GitHub release tagged v<version> (docs\GITHUB-SETUP.md).
+#   dist\install.sh                          (the Mac's Terminal install, from tools\mac)
+# Then upload the zip, latest.json, the Mac .dmg AND install.sh to a GitHub release tagged v<version> (docs\GITHUB-SETUP.md,
+# docs\MAC.md). Put dist\Proliferate-<version>-mac.dmg (from the "Mac app" workflow) in place BEFORE running this: latest.json
+# names it, and without it Mac players are told they are up to date and the site's Terminal line fails.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\release\make-release.ps1 [-Notes docs\release-notes\0.3.0.md]
 #         [-KeyFile <private key>] [-Repo account/name] [-Version x.y.z]
@@ -39,6 +42,10 @@ Your decks, results and settings are kept when you update.
 
 $java = "java"
 if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) { $java = "$env:JAVA_HOME\bin\java.exe" }
+# 0.3.3: only a checked zip is signed (it may be an older one still lying in dist)
+Push-Location $root
+try { & $java "$root\tools\release\VerifyPackage.java" $zip | Where-Object { $_ -notmatch '^OK ' } | Out-Host; $code = $LASTEXITCODE } finally { Pop-Location }
+if ($code) { throw "$zip failed the check above; it was not signed. Run tools\package-app.ps1 -Zip again." }
 $toolArgs = @("$root\tools\release\ReleaseTool.java", "sign", "--zip", $zip, "--version", $Version, "--repo", $Repo,
     "--notes", $notesOut, "--out", (Join-Path $dist "latest.json"))
 if ($KeyFile) { $toolArgs += @("--key-file", $KeyFile) }
@@ -53,4 +60,12 @@ Write-Host "Release files ready in $dist :"
 Write-Host "  Proliferate-$Version-windows.zip"
 Write-Host "  latest.json"
 Write-Host "  release-notes-$Version.md   (paste into the release description)"
-Write-Host "Next: GitHub -> Releases -> Draft a new release -> tag v$Version -> attach the zip and latest.json -> Publish."
+[IO.File]::WriteAllText((Join-Path $dist "install.sh"), ([IO.File]::ReadAllText("$root\tools\mac\install.sh") -replace "`r`n", "`n"))   # bash needs LF
+Write-Host "  install.sh                 (the Mac's Terminal install)"
+if (Test-Path $MacDmg) {
+    Write-Host "  $(Split-Path -Leaf $MacDmg)"
+    Write-Host "Next: GitHub -> Releases -> Draft a new release -> tag v$Version -> attach the zip, the .dmg, latest.json and install.sh -> Publish."
+} else {
+    Write-Warning "No Mac disk image: latest.json has no Mac entry. Publishing it like this tells Mac players they are up to date and breaks the site's Terminal line."
+    Write-Host "Next: run the 'Mac app' workflow, put its .dmg at $MacDmg and run this again. Then publish the zip, the .dmg, latest.json and install.sh together."
+}

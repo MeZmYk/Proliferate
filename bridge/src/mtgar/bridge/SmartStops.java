@@ -662,6 +662,7 @@ public final class SmartStops {
         todo.add(sa);
         boolean reanimate = false;   // 0.3.3: a return from the graveyard is not "affects everyone" (Animate Dead, Replenish)
         int repeats = 1;             // 0.3.3: Torment of Hailfire's "repeat X times"
+        boolean eachInTurn = false;  // 0.3.3 (A79): a RepeatEach that comes to you (Pox)
         while (!todo.isEmpty()) {
             SpellAbility s = todo.poll();
             if (s == null || !seen.add(s) || seen.size() > 60) continue;
@@ -708,12 +709,16 @@ public final class SmartStops {
                         } catch (RuntimeException e) { /* unknown */ }
                     }
                 }
+                case RepeatEach -> eachInTurn |= s.hasParam("RepeatPlayers") && (eachPlayer(s.getParam("RepeatPlayers"), ally) || definedIsMe(s, s.getParam("RepeatPlayers"), me, false));
                 case Sacrifice -> {
-                    if (eachPlayer(s.getParamOrDefault("Defined", ""), ally)) return "affects everyone";
+                    String who = s.getParamOrDefault("Defined", "");
+                    if (eachPlayer(who, ally)) return "affects everyone";
+                    if (definedIsMe(s, who, me, eachInTurn)) { String what = sacrifices(s, me); if (what != null) return what; }
                 }
                 case WinsGame -> { if (!ally && s.getActivatingPlayer() != me) return "could win the game"; }   // 0.3.3: "could" (Approach, Thassa's Oracle)
                 case LoseLife -> {
-                    if (eachPlayer(s.getParamOrDefault("Defined", ""), ally) || (repeats > 1 && !ally && s.getActivatingPlayer() != me)) {
+                    if (eachPlayer(s.getParamOrDefault("Defined", ""), ally) || (repeats > 1 && !ally && s.getActivatingPlayer() != me)
+                            || definedIsMe(s, s.getParamOrDefault("Defined", ""), me, eachInTurn)) {
                         try {
                             int n = repeats * forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("LifeAmount", "0"), s);
                             if (n >= me.getLife() && me.canLoseLife()) return "could end the game for you (lose " + n + " life)";
@@ -735,6 +740,39 @@ public final class SmartStops {
     static boolean eachPlayer(String defined) {
         return defined.equals("Player") || defined.equals("Opponent") || defined.equals("Player.Opponent") || defined.equals("Player.nonYou")
                 || defined.equals("Player.OpponentOf You") || defined.equals("OppNonTeammate");
+    }
+
+    /**
+     * 0.3.3 (A79: an Eldrazi's annihilator aimed at you resolved with no stop): the exact "each player" list above dropped every
+     * effect on ONE player, also when that player is you: annihilator (TriggeredDefendingPlayer), Nefarox, Lucille, a drain of
+     * the defending player, Tectonic Hellion, Pox (each player in turn). Forge says who the script means; Braids on the
+     * opponent's own upkeep means them, so it stays quiet. Not yet known (chosen or remembered later): no.
+     */
+    private static boolean definedIsMe(SpellAbility s, String defined, Player me, boolean eachInTurn) {
+        if (defined.isEmpty() || defined.equals("You") || defined.equals("Self")) return false;
+        if (eachInTurn && (defined.equals("Remembered") || defined.equals("Player.IsRemembered"))) return true;
+        try {
+            return forge.game.ability.AbilityUtils.getDefinedPlayers(s.getHostCard(), defined, s).contains(me);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** "makes you sacrifice 2 permanents" for a Sacrifice that is yours to do, or null when you have nothing it could take. */
+    private static String sacrifices(SpellAbility s, Player me) {
+        String valid = s.getParamOrDefault("SacValid", "Self"), what = "";
+        if (valid.equals("Self")) return null;   // its own card
+        String type = valid.split("[.+,]")[0].toLowerCase(java.util.Locale.ROOT);
+        if (type.matches("permanent|creature|artifact|enchantment|land|planeswalker") && !valid.contains(",")) what = type;
+        try {
+            if (forge.game.card.CardLists.getValidCards(me.getCardsIn(forge.game.zone.ZoneType.Battlefield), valid.split(","), s.getActivatingPlayer(), s.getHostCard(), s).isEmpty()
+                    && !valid.contains("Remembered") && !valid.contains("Chosen")) return null;
+            int n = forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), s.getParamOrDefault("Amount", "1"), s);
+            if (n > 0 && !what.isEmpty()) return "makes you sacrifice " + (n == 1 ? (what.matches("[aeiou].*") ? "an " : "a ") + what : n + " " + what + "s");
+        } catch (RuntimeException e) {
+            // the amount or the filter isn't known yet
+        }
+        return "makes you sacrifice";
     }
 
     /** As above; for your ally's effect "each opponent" isn't you (0.3.3, hunt batch 1 #12). */

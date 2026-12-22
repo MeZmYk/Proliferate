@@ -27,8 +27,9 @@ updates itself.
 **Windows without the Store (portable ZIP):**
 
 1. Download `Proliferate-<version>-windows.zip` from the **Releases** page (about 110 MB; 210 MB unpacked).
-2. Right-click the zip > **Extract All...** into a folder you own, e.g. `Documents` or your Desktop (not
-   `C:\Program Files`: the app updates itself in place and cannot do that in a read-only folder).
+2. Right-click the zip > **Extract All...** into a plain folder of its own, such as `C:\Proliferate` (not
+   `C:\Program Files`: the app updates itself in place and cannot do that in a read-only folder). Windows cannot start it from
+   a folder whose name has a semicolon (`;`), or letters your Windows language does not use (inside some user folders).
 3. Double-click `Proliferate.exe`. The first start reads the card database (up to a minute); later starts are faster.
 
 **"Windows protected your PC" / SmartScreen.** The portable ZIP is not code-signed (signing certificates cost money

@@ -75,5 +75,14 @@ if (-not $makeappx) { throw "makeappx.exe not found (install the Windows 10/11 S
 $msix = Join-Path $dist "Proliferate-$Version-x64.msix"
 & $makeappx.FullName pack /d $layout /p $msix /o
 if ($LASTEXITCODE) { throw "makeappx failed" }
+# 0.3.3: the finished package is checked (engine fixes, card scripts, version, notes, store=on)
+$java = "java"
+if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) { $java = "$env:JAVA_HOME\bin\java.exe" }
+Push-Location $root
+try { & $java "$root\tools\release\VerifyPackage.java" $msix | Where-Object { $_ -notmatch '^OK ' } | Out-Host; $code = $LASTEXITCODE } finally { Pop-Location }
+if ($code) {
+    Move-Item $msix "$msix.NOT-OK" -Force
+    throw "The finished package failed the check above, so it was renamed to $msix.NOT-OK. Do not upload it."
+}
 $size = [math]::Round((Get-Item $msix).Length / 1MB)
 Write-Host "Package: $msix ($size MB). Upload it in Partner Center > Proliferate > Submission > Packages."

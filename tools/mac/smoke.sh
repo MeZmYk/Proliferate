@@ -161,6 +161,7 @@ open_app "$APP"
 wait_up 300 && ok "A: opened from /Applications: the server answers" || bad "A: the server did not answer in 5 minutes"
 if page_connected 120; then ok "A: the app window opened and its page reached the app"; window_kind "A"; else bad "A: no app window page"; window_diag; fi
 sleep 6; shot "A3-first-launch-window"
+echo "  Rosetta: $(grep 'launcher: ' "$DATA/logs/launcher.log" 2>/dev/null | tail -1)"   # 0.3.3: "translated 1" on Apple silicon = a Mac without Rosetta is asked to install it
 [ -d "$DATA/window-profile" ] && ok "A: window profile created in Application Support" || bad "A: no window profile"
 [ -f "$DATA/logs/server.log" ] && [ -f "$DATA/logs/launcher.log" ] && ok "A: logs in ~/Library/Application Support/Proliferate/logs" || bad "A: logs not in Application Support"
 [ -z "$(find "$APP" -newer "$WORK/launch-marker" -type f | head -1)" ] && ok "A: nothing written inside the app while it runs" || bad "A: files written inside the app: $(find "$APP" -newer "$WORK/launch-marker" -type f | head -3)"
@@ -196,7 +197,7 @@ if [ -n "${UPD:-}" ]; then
   node -e '
     const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.app || {}, l = a.latest || {};
     const dmg = +process.argv[2];
-    const ok = a.state === "available" && l.version === "9.9.9" && l.size === dmg && s.manual === true && /proliferatemtg\.com\/download/.test(s.downloadPage || "");
+    const ok = a.state === "available" && l.version === "9.9.9" && l.size === dmg && s.manual === true && s.packaged === true && /proliferatemtg\.com\/download/.test(s.downloadPage || "");
     console.log(JSON.stringify({ state: a.state, message: a.message, version: l.version, size: l.size, manual: s.manual, page: s.downloadPage }));
     process.exit(ok ? 0 : 1);' "$OUT/A-update-status.json" "$(stat -f%z "$DMG")" \
     && ok "A: updater: sees the Mac entry (the .dmg's size), offers the download page, not the Windows zip" \
