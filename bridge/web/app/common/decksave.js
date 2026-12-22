@@ -38,7 +38,11 @@ export async function saveDeckFlow(text, suggested = 'My deck', existingFile = n
       // R15 screens-firstrun: saving "krenko" over "Krenko.txt" keeps the file's own case on Windows while the server
       // answers "krenko.txt": use the name as listed, so recent decks, the lobby and the Deck Lab point at the real file
       const file = await listedName(r.file || r.name || asFile, true);
-      toast(`Saved “${deckTitle(file)}”.`, 'good');   // R14 shell: the name the file really got (the server may tidy it)
+      // 0.3.3 (channel): a deck opened from a .dck (or .dec) file is saved as a new .txt copy; the player's file is never
+      // converted or deleted, and the message says so
+      if (existingFile && /\.(dck|dec)$/i.test(existingFile) && String(file).toLowerCase() !== String(existingFile).toLowerCase())
+        toast(`Saved as a new copy, ${file}. Your original ${existingFile} is unchanged.`, 'good', 7000);
+      else toast(`Saved “${deckTitle(file)}”.`, 'good');   // R14 shell: the name the file really got (the server may tidy it)
       return file;
     }
     const msg = (r && r.error) || 'Saving failed.';

@@ -308,7 +308,8 @@ public final class SmartStops {
                         if (stopOnEveryOpponentSpell && top.isSpell()) why = top.getActivatingPlayer().getName() + " put " + topName(top) + " on the stack";
                         else if (answerTop != null) why = whose(top) + " is on the stack: your " + answerTop + " can respond to it";
                     }
-                    if (why == null && top == null && !myTurn && worthResponding && theirStops.contains(phase))
+                    // (0.3.3, channel review: couldPay, not the affordability answer the normal path no longer trusts here)
+                    if (why == null && top == null && !myTurn && couldPay && theirStops.contains(phase))
                         why = stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)";
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }

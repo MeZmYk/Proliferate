@@ -8,7 +8,7 @@ import { h, esc, pips, identityGradient, deckTitle, icon, glyph } from './ui.js'
 import { deckMeta, renameDeckFlow, deleteDeckFlow, saveDeckFlow } from './decksave.js';
 import { removeRecent, recentSaved } from './store.js';
 import { cardImage } from './images.js';
-import { get } from './api.js';
+import { get, decksSnapshot } from './api.js';
 import { longPress } from './mobile.js';   // R21 mscreens: a long-press on a tile opens its menu (phones have no hover or right-click)
 
 // pictures load when a tile comes near the screen (Library and Play can list a hundred decks)
@@ -71,6 +71,12 @@ export function deckInfo(d) {
   const o = typeof d === 'string' ? { file: d } : { ...d };
   if (o.file) {   // a file is always called by its file name, and fresh metadata wins over an old recent entry
     o.name = deckTitle(o.file);
+    // 0.3.3 (channel: a .dck saved from the Deck Lab becomes a .txt copy beside it): two files with one name show their type
+    try {
+      const mine = (decksSnapshot() || {}).mine || [];
+      const low = o.name.toLowerCase();
+      if (mine.some(f => f !== o.file && deckTitle(f).toLowerCase() === low)) o.name += ` (.${String(o.file).split('.').pop().toLowerCase()})`;
+    } catch { /* plain name */ }
     const m = deckMeta(o.file) || {};
     for (const k of ['commander', 'commanders', 'colors', 'cards', 'top']) if (m[k] !== undefined && m[k] !== null) o[k] = m[k];
   }

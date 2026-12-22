@@ -1764,8 +1764,8 @@ export function createDecider(ctx) {
       const mine = c && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId);
       if (mine && isCreature(c)) {
         const why = c.tapped ? 'is tapped' : c.sick || c.summoningSick ? 'came in this turn (summoning sickness)'
-          : (c.keywords || []).some(k => /defender/i.test(String(k))) ? 'has defender' : "can't attack right now";
-        ctx.toast(`${c.name} ${why}: it can't attack.`);
+          : (c.keywords || []).some(k => /defender/i.test(String(k))) ? 'has defender' : null;
+        ctx.toast(why ? `${c.name} ${why}: it can't attack.` : `${c.name} can't attack right now.`);
       }
       return;
     }

@@ -501,6 +501,14 @@ public final class DeckImport {
         try {
             var other = pc.getRules().getOtherPart();
             if (other != null && CardLookup.key(other.getName()).equals(want)) return true;
+            // 0.3.3 (channel review): a meld card's melded side lives on its partner ("Bruna, the Fading Light // Brisela,
+            // Voice of Nightmares": Brisela is Gisela's other face)
+            String meld = pc.getRules().getMeldWith();
+            if (meld != null && !meld.isEmpty()) {
+                PaperCard partner = FModel.getMagicDb().getCommonCards().getCard(meld);
+                var melded = partner == null ? null : partner.getRules().getOtherPart();
+                if (melded != null && CardLookup.key(melded.getName()).equals(want)) return true;
+            }
         } catch (RuntimeException e) { /* single-faced */ }
         return false;
     }

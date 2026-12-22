@@ -210,6 +210,10 @@ function typeWords(code) {
 }
 export function readableTypes(t) {
   return String(t)
+    // 0.3.3 (staples audit #8): "Use triggered ability of Isochron Scepter? Triggered by: Isochron Scepter" says its card twice
+    .replace(/(triggered ability of ([^?\n]+)\?)\s*Triggered by:\s*\2\.?/gi, '$1')
+    // Finale of Devastation: "1 cards match your searching type in Alternate Zones"
+    .replace(/\b(\d+) cards? match(?:es)? your searching type in Alternate Zones/gi, (m, n) => `${n} card${n === '1' ? '' : 's'} you can choose outside your library`)
     .replace(/up to -(\d+) more/g, 'up to $1 more')   // Forge's waterbend prompt counts down from the wrong side
     .replace(/\b((?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+(?:;(?:Creature|Artifact|Card|Permanent|Land|Enchantment|Planeswalker)(?:[.+][A-Za-z]+)+)*)/g,
       m => typeWords(m) ?? m)
