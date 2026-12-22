@@ -132,7 +132,7 @@ final class Tournament {
 
     // 0.3.3 (channel review: tournamentLiveSmall saw "running" after a pause): a pause while the event is still "starting"
     // counts too; run() then starts in the state the player chose
-    void pause(boolean p) { paused = p; if ("running".equals(status) || "paused".equals(status) || "starting".equals(status)) status = p ? "paused" : "running"; }
+    void pause(boolean p) { paused = p; String now = status; if ("running".equals(now) || "paused".equals(now) || "starting".equals(now)) status = p ? "paused" : "running"; }   // read once, see TesterServer.tournamentActive
 
     /**
      * 0.3.3: no pool.shutdownNow() here: it interrupted the pod threads while they wrote their report, so a pod of 3 games

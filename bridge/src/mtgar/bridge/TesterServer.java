@@ -40,7 +40,8 @@ public final class TesterServer {
 
     boolean tournamentActive() {
         Tournament t = tournament;
-        return t != null && ("running".equals(t.status) || "paused".equals(t.status) || "starting".equals(t.status));
+        String now = t == null ? "" : t.status;   // read once: it can go from starting to running between two readings, and then none of them matched
+        return now.equals("running") || now.equals("paused") || now.equals("starting");
     }
     /** The desktop app's routes (/app, /pic, /api/game/..., see AppServer); null = deck tester only. */
     private AppServer app;
@@ -283,7 +284,8 @@ public final class TesterServer {
                 if (seen == 0) continue;
                 long idle = (System.currentTimeMillis() - seen) / 1000;
                 if (idle < seconds && !pageClosed) continue;
-                boolean testing = progress.status.equals("running") || progress.status.equals("starting") || tournamentActive();   // 0.3.2: + tournaments
+                String test = progress.status;   // read once, see tournamentActive
+                boolean testing = test.equals("running") || test.equals("starting") || tournamentActive();   // 0.3.2: + tournaments
                 boolean playing = false;
                 try {
                     playing = app != null && app.status().get("running").getAsBoolean();
@@ -389,7 +391,8 @@ public final class TesterServer {
     static final long EXIT_WAIT_MS = 20_000;   // the longest the app waits for a stopped test's report before it exits
 
     private static boolean active(DeckTester.Progress p) {
-        return "running".equals(p.status) || "starting".equals(p.status) || "cancelling".equals(p.status);
+        String now = p.status;   // read once, see tournamentActive
+        return "running".equals(now) || "starting".equals(now) || "cancelling".equals(now);
     }
 
     /** Cancels a running Test vs AI and tournament. Takes no lock: a start that is still loading cards never holds up the exit. */
@@ -1219,7 +1222,8 @@ public final class TesterServer {
         DeckTester.Progress p = progress;
         JsonObject out = new JsonObject();
         out.addProperty("ok", true);
-        boolean active = "running".equals(p.status) || "starting".equals(p.status);
+        String now = p.status;   // read once, see tournamentActive: a Cancel right at the start counted for nothing
+        boolean active = "running".equals(now) || "starting".equals(now);
         out.addProperty("cancelled", active);
         if (!active) return out;
         p.status = "cancelling";

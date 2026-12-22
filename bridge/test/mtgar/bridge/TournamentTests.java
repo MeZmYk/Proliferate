@@ -447,7 +447,45 @@ final class TournamentTests {
         }
     }
 
+    /** A run that goes from "starting" to "running" is active the whole time, whenever somebody asks (restartSavesTests: "no tournament" a moment after its start). */
+    private static void startIsSeen() throws Exception {
+        TesterServer s = new TesterServer(Files.createTempDirectory("start-decks").toFile(), Files.createTempDirectory("start-results").toFile(), Files.createTempDirectory("start-web").resolve("tester.html").toFile());
+        Tournament.Config c = new Tournament.Config();
+        c.decks.addAll(List.of("a", "b", "c", "d"));
+        Tournament t = new Tournament(c);   // never played: only its status changes
+        s.tournament = t;
+        Thread starts = new Thread(() -> { while (!Thread.currentThread().isInterrupted()) { t.status = "starting"; for (int i = 0; i < 40; i++) Thread.onSpinWait(); t.status = "running"; for (int i = 0; i < 40; i++) Thread.onSpinWait(); } }, "starts");
+        starts.setDaemon(true);
+        starts.start();
+        long asked = 0, missed = 0, until = System.currentTimeMillis() + 1000;
+        while (System.currentTimeMillis() < until) for (int i = 0; i < 1000; i++) { asked++; if (!s.tournamentActive()) missed++; }
+        starts.interrupt();
+        LiveTests.check(missed == 0, "a tournament that is starting or running is always seen: missed " + missed + " of " + asked + " times");
+    }
+
+    /** Cancel pressed while a Test vs AI goes from "starting" to "running" always counts. */
+    private static void cancelIsSeen() throws Exception {
+        TesterServer s = new TesterServer(Files.createTempDirectory("start-decks").toFile(), Files.createTempDirectory("start-results").toFile(), Files.createTempDirectory("start-web").resolve("tester.html").toFile());
+        java.lang.reflect.Field f = TesterServer.class.getDeclaredField("progress");
+        f.setAccessible(true);
+        DeckTester.Progress p = (DeckTester.Progress) f.get(s);   // never played: only its status changes
+        p.status = "starting";
+        Thread starts = new Thread(() -> { while (!Thread.currentThread().isInterrupted()) { p.status = "starting"; for (int i = 0; i < 40; i++) Thread.onSpinWait(); p.status = "running"; for (int i = 0; i < 40; i++) Thread.onSpinWait(); } }, "starts");
+        starts.setDaemon(true);
+        starts.start();
+        long asked = 0, missed = 0, until = System.currentTimeMillis() + 1000;
+        while (System.currentTimeMillis() < until) {
+            while (p.status.equals("cancelling")) Thread.onSpinWait();   // set by the Cancel before; the run is started again
+            asked++;
+            if (!s.cancel().get("cancelled").getAsBoolean()) missed++;
+        }
+        starts.interrupt();
+        LiveTests.check(missed == 0, "a Cancel at the start always counts: missed " + missed + " of " + asked + " times");
+    }
+
     static void restartSavesTests() throws Exception {
+        startIsSeen();
+        cancelIsSeen();
         Path results = Files.createTempDirectory("exit-results"), web = Files.createTempDirectory("exit-web");
         TesterServer s = new TesterServer(Files.createTempDirectory("exit-decks").toFile(), results.toFile(), web.resolve("tester.html").toFile());
         s.enableApp(freePort());
