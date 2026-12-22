@@ -16,16 +16,28 @@ import java.util.concurrent.*;
  * The page here recovers as the real one does (table.js): it asks again after 10 quiet seconds, and takes a new connection after 45.
  *   reconnectStuckTry  N times (-Dreconnect.times, 12), each up to -Dreconnect.waitSec (180) seconds after the answer, with the time
  *                      of each question of both players. "Goes on" = eight more questions for you after the stuck try woke up, or the game is over.
+ *   friendOverLimit    an answer of the friend over the host's message limit, in 6 games: the game waits; asked again, it goes on
  * Alone: java -cp ... mtgar.bridge.ReconnectMidTests <bridge folder>
  */
 public class ReconnectMidTests {
-    static final String[][] TESTS = {{"reconnectStuckTry", "named"}};
+    static final String[][] TESTS = {{"reconnectStuckTry", "named"}, {"friendOverLimit", "named"}};
     static final int TIMES = Integer.getInteger("reconnect.times", 12), WAIT = Integer.getInteger("reconnect.waitSec", 180);
     static long t0; static String at() { return String.format(Locale.ROOT, "%.1f", (System.currentTimeMillis() - t0) / 1000.0); }
     static String s(JsonObject m, String k) { return m.has(k) && m.get(k).isJsonPrimitive() ? m.get(k).getAsString() : ""; }
     static boolean until(java.util.function.BooleanSupplier b, long ms) throws InterruptedException { long e = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < e) { if (b.getAsBoolean()) return true; Thread.sleep(10); } return b.getAsBoolean(); }
 
+    /** The friend's connection at the host: strikes = its messages dropped by the limit. */
+    static OnlineHost.Session friendAt(OnlineHost on) throws Exception {
+        var f = OnlineHost.class.getDeclaredField("room"); f.setAccessible(true); OnlineHost.Session last = null;
+        OnlineHost.Room r = (OnlineHost.Room) f.get(on); if (r == null) return null;
+        synchronized (r.sessions) { for (OnlineHost.Session x : r.sessions) if ("game".equals(x.kind)) last = x; } return last;
+    }
+
     static void run(String name) throws Exception {
+        if (name.equals("friendOverLimit")) {
+            int ok = 0; for (int i = 1; i <= 6; i++) { String r = one("limit", i); System.out.println("  limit " + i + ": " + r); System.out.flush(); if (r.startsWith("ok")) ok++; }
+            System.out.println("  RESULT friendOverLimit: " + ok + " of 6 waited, and went on when asked again"); if (ok < 6) throw new AssertionError(ok + " of 6"); return;
+        }
         int stuck = 0, slow = 0, untested = 0; probe(); beat();
         for (int i = 1; i <= TIMES; i++) for (String when : new String[] {"answered", "open"}) {
             String r; try { r = one(when, i); } catch (Exception e) { r = "UNTESTED " + e; }
@@ -68,19 +80,31 @@ public class ReconnectMidTests {
             line = new Line(URI.create(s(st, "ws")).getPort()); g = new OnlineTests.Table("Gus", 11 + round); g.ws = OnlineTests.Ws.open(url); g.run(); g.ws.send("{\"type\":\"join\",\"token\":\"" + s(s1, "token") + "\"}");
             p = new Page("Hana", "ws://127.0.0.1:" + line.ss.getLocalPort() + "/", null, UUID.randomUUID().toString(), 7 + round, 1500); final Page q = p; final OnlineTests.Table f = g; q.watchdog(); q.ev.execute(q::connect);
             if (!until(() -> q.decisions >= 3, 60000)) return "UNTESTED never asked three times " + q.log;
+            if (when.equals("limit")) {
+                if (!until(() -> f.decisions >= 2, 60000)) return "UNTESTED the friend was never asked twice";
+                OnlineHost.Session x = friendAt(on); int before = x.strikes; synchronized (x.gameMessages) { x.gameMessages.tokens = -30; x.gameMessages.last = System.nanoTime(); }
+                if (!until(() -> x.strikes > before, 60000)) return "UNTESTED no answer came in the half second without budget";
+                Thread.sleep(500); int a = f.decisions; Thread.sleep(12000); if (f.decisions != a || q.over) return "WENT ON by itself: " + (f.decisions - a) + " more questions" + (q.over ? ", game over" : "");
+                long t = System.currentTimeMillis(); f.ws.send("{\"type\":\"resend\"}"); boolean again = until(() -> f.decisions > a, 20000); long ms = System.currentTimeMillis() - t;
+                boolean more = again && until(() -> f.decisions >= a + 5 || q.over || f.gameOver, 60000);
+                return (more ? "ok" : "STUCK") + ": " + (x.strikes - before) + " dropped, nothing for 12 s, asked again: " + (again ? "the question came after " + ms + " ms, then " + (f.decisions - a) + " questions" : "no question") + (q.over ? ", game over" : "");
+            }
             q.stall = true; if (!until(() -> q.open != null, 60000)) return "UNTESTED no open question " + (q.over ? "(game over) " : "") + q.log;
-            int c0 = q.welcomes; line.holdNext = 1; for (var c : line.conns) c.cut();
+            final OnlineHost.Session fs = friendAt(on); int c0 = q.welcomes; line.holdNext = 1; for (var c : line.conns) c.cut();
             if (!until(() -> q.welcomes > c0, 120000)) return "STUCK never seated again " + q.log;
             if (!until(() -> q.open != null, 60000)) return "STUCK seated again, but not asked again " + q.log;
             Thread.sleep(400); int d0 = q.asked.size(); if (line.held.isEmpty()) return "UNTESTED nothing got stuck " + q.log;
             final Line ln = line; Runnable wake = () -> { q.log("-- the stuck try wakes up"); for (var c : ln.held) c.let(-1); };
             List<String> friend = Collections.synchronizedList(new ArrayList<>()); final boolean[] end = new boolean[1];
             Line.go(() -> { int last = f.decisions, w = f.waitingFor; while (!end[0]) { if (f.decisions != last) { last = f.decisions; friend.add(at() + " q" + last); } if (f.waitingFor != w) { w = f.waitingFor; friend.add(at() + " waits"); } if (f.ws.closeCode >= 0 && (friend.isEmpty() || !friend.get(friend.size() - 1).contains("CLOSED"))) friend.add(at() + " CLOSED " + f.ws.closeCode); try { Thread.sleep(20); } catch (InterruptedException e) { return; } } });
+            // the friend's page asks again after 10 quiet seconds too: the host drops answers over its limit (300 at once, 60 a second)
+            final int[] asks = new int[1];
+            Line.go(() -> { int last = -1; long since = System.currentTimeMillis(); while (!end[0]) { int n = f.decisions + f.waitingFor; long t = System.currentTimeMillis(); if (n != last) { last = n; since = t; } else if (t - since >= 10000) { since = t; asks[0]++; friend.add(at() + " quiet for 10 s, asks again"); try { f.ws.send("{\"type\":\"resend\"}"); } catch (RuntimeException e) { friend.add(at() + " " + e); } } try { Thread.sleep(200); } catch (InterruptedException e) { return; } } });
             long a0 = System.currentTimeMillis();
-            if (when.equals("open")) { wake.run(); Thread.sleep(1500); q.log("-- answers"); a0 = System.currentTimeMillis(); q.go(); } else { q.log("-- answers"); q.go(); Thread.sleep(new int[] {0, 20, 60, 150, 350, 700}[round % 6]); wake.run(); }
+            if (when.equals("open")) { wake.run(); Thread.sleep(1500); q.log("-- answers"); a0 = System.currentTimeMillis(); q.go(); } else { q.log("-- answers"); q.go(); Thread.sleep(new int[] {0, 20, 60, 150, 350, 700}[round % 6]); if (q.over) return "UNTESTED over before the stuck try woke up"; wake.run(); }
             final int d1 = when.equals("open") ? d0 : q.asked.size();   // counted from the wake-up: what came before it proves nothing
             boolean on2 = until(() -> q.asked.size() >= d1 + 8 || q.over, WAIT * 1000L); long took = System.currentTimeMillis() - a0; end[0] = true;
-            String all = " after " + took + " ms, " + (q.asked.size() - d1) + " more questions" + (q.over ? ", game over" : "") + (q.resends > 0 ? ", asked again " + q.resends + " times" : "") + (q.renewed > 0 ? ", new connection " + q.renewed + " times" : "") + (q.replaced ? ", \"open in another window\"" : "") + (q.error.isEmpty() ? "" : ", error " + q.error) + ", began " + clock + "\n      you: " + q.log + "\n      friend since your answer: " + friend;
+            String all = " after " + took + " ms, " + (q.asked.size() - d1) + " more questions" + (q.over ? ", game over" : "") + (fs != null && fs.strikes > 0 ? ", messages of the friend dropped by the limit: " + fs.strikes : "") + (asks[0] > 0 ? ", the friend asked again " + asks[0] + " times" : "") + (q.resends > 0 ? ", asked again " + q.resends + " times" : "") + (q.renewed > 0 ? ", new connection " + q.renewed + " times" : "") + (q.replaced ? ", \"open in another window\"" : "") + (q.error.isEmpty() ? "" : ", error " + q.error) + ", began " + clock + "\n      you: " + q.log + "\n      friend since your answer: " + friend;
             if (!on2) { StringBuilder b = new StringBuilder(); Thread.getAllStackTraces().forEach((t, tr) -> { if (tr.length > 0 && (t.getName().toLowerCase(Locale.ROOT).contains("game") || Arrays.stream(tr).anyMatch(x -> x.getClassName().startsWith("mtgar.bridge.Decider")))) { b.append("\n      thread ").append(t.getName()); for (int i = 0; i < Math.min(tr.length, 14); i++) b.append("\n        at ").append(tr[i]); } }); return "STUCK" + all + b; }
             return (took > 30000 ? "SLOW" : "ok") + all;
         } finally { if (g != null) g.ended = true; if (p != null) { p.ended = true; p.ev.shutdownNow(); } on.stopHosting("test over"); app.stop("test over"); if (line != null) { line.ss.close(); for (var c : line.conns) c.cut(); } }
