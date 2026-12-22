@@ -450,16 +450,18 @@ jobs:
           mapfile -t names < <(tr -d '\r' < "parts/part-$PART.txt")
           echo "Part $PART: ${#names[@]} tests on commit $GITHUB_SHA"
           java bridge/Launcher.java test "${names[@]}" 2>&1 | sed -u 's/\r$//' | tee live-tests.txt
-          passed=0; failed=""; missing=""; own=0
+          passed=0; failed=""; missing=""; skipped=""
           for t in "${names[@]}"; do
             if grep -qE "^PASS $t( |$)" live-tests.txt; then passed=$((passed + 1))
             # tests built on the owner's own deck (not in the repository) cannot run here
-            elif grep -qE "^FAIL $t:.*my-decks/firesong-v6b.txt exists" live-tests.txt; then own=$((own + 1))
+            elif grep -qE "^FAIL $t:.*my-decks/firesong-v6b.txt exists" live-tests.txt; then skipped="$skipped $t"
             elif grep -qE "^FAIL $t:" live-tests.txt; then failed="$failed $t"
             else missing="$missing $t"; fi
           done
-          n=$(echo $failed | wc -w); m=$(echo $missing | wc -w)
-          say "Windows part $PART: ${#names[@]} on the list = $passed passed + $n failed + $own need the owner's own deck + $m without a result"
+          n=$(echo $failed | wc -w); m=$(echo $missing | wc -w); k=$(echo $skipped | wc -w)
+          echo "${#names[@]} $passed $n $k $m" > counts.txt
+          say "Windows part $PART: ${#names[@]} on the list = $passed passed + $n failed + $k skipped + $m without a result"
+          if [ -n "$skipped" ]; then say "Skipped, they need the owner's own deck (my-decks/firesong-v6b.txt, not in the repository):$skipped"; fi
           if [ -n "$missing" ]; then say "No result:$missing"; fi
           if ! grep -qE '^(ALL LIVE TESTS PASSED|[0-9]+ LIVE TEST\(S\) FAILED)' live-tests.txt; then say "The run ended half-way"; m=$((m + 1)); fi
           still=0
@@ -498,8 +500,36 @@ jobs:
         with:
           name: rules-tests-windows-${{ matrix.part }}
           path: |
+            counts.txt
             live-tests.txt
             retry-tests.txt
             update-tests.txt
             bridge/out/test-live-forge.log
           retention-days: 14
+
+  win-result:
+    needs: [win-build, win-tests]
+    if: ${{ !cancelled() && (inputs.where == 'both' || inputs.where == 'windows') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: The names
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-test-names
+          path: parts
+
+      - name: What each part said
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rules-tests-windows-*
+          path: said
+
+      - name: All parts together
+        run: |
+          list=$(cat parts/part-*.txt | wc -l); want=$(ls parts/part-*.txt | wc -l); have=$(ls said/*/counts.txt 2>/dev/null | wc -l)
+          read -r l p f k m < <(cat said/*/counts.txt 2>/dev/null | awk '{ l += $1; p += $2; f += $3; k += $4; m += $5 } END { print l + 0, p + 0, f + 0, k + 0, m + 0 }')
+          line="Windows: $list on the list; $p passed + $f failed at the first try + $k skipped = $((p + f + k)); without a result: $((list - p - f - k)); parts that reported: $have of $want"
+          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ $((p + f + k)) != "$list" ] || [ "$have" != "$want" ]; then exit 1; fi
