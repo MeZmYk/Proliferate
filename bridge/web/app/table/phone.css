@@ -920,3 +920,28 @@
 .tw-table.tw-p2 .tw-hr-chip { height: 22px; padding: 0 1px; gap: 0; border-width: 1px; }
 .tw-table.tw-p2 .tw-hr-chip .tw-hr-long, .tw-table.tw-p2 .tw-hr-chip .tw-hr-short { display: none; }
 .tw-table.tw-p2 .tw-hr-chip .tw-hr-i { width: 18px; height: 18px; font-size: 8px; }
+
+/* ------------------------------------------------------------------ 15. 0.3.3 (second hunt)
+   A row that scrolls sideways: room around its cards, so the blue frame of a card you can target is not cut at the row's
+   ends, and an arrow at each end that has more cards (it goes away at the last card) */
+.tw-table.tw-p2 .tw-row.tw-p2-rscroll { padding: 6px 10px !important; margin: -6px -10px !important; scroll-padding: 0 10px; }
+.tw-table.tw-p2 .tw-row.tw-p2-rscroll::before, .tw-table.tw-p2 .tw-row.tw-p2-rscroll::after {
+  content: "\203A"; position: sticky; right: -8px; z-index: 9; flex: none; align-self: center; width: 18px; height: 34px; margin: 0 -8px 0 -18px;
+  display: grid; place-items: center; border-radius: 6px; background: rgba(6, 10, 18, .92); border: 1px solid var(--t-line);
+  color: var(--t-ink); font: 700 17px/1 var(--font, system-ui); pointer-events: none;
+}
+.tw-table.tw-p2 .tw-row.tw-p2-rscroll::before { content: "\2039"; right: auto; left: -8px; margin: 0 -18px 0 -8px; opacity: 0; }
+@supports (animation-timeline: scroll()) {
+  .tw-table.tw-p2 .tw-row.tw-p2-rscroll::after { animation: tw-more-end linear both !important; animation-timeline: scroll(nearest inline) !important; }
+  .tw-table.tw-p2 .tw-row.tw-p2-rscroll::before { animation: tw-more-start linear both !important; animation-timeline: scroll(nearest inline) !important; }
+}
+@keyframes tw-more-end { 0%, 94% { opacity: 1; } 99%, 100% { opacity: 0; } }
+@keyframes tw-more-start { 0%, 1% { opacity: 0; } 6%, 100% { opacity: 1; } }
+/* a "-10" that starts at a chip in the top strip went up past the edge of the screen */
+.tw-table.tw-p2.tw-m-land .tw-float { font-size: 24px; margin-top: 28px; }
+/* the notice line ("nothing more to play, turn passed") sat on the opponent's lands: it lies on the line between the two
+   boards, where the gap is (engines without anchors keep it under the strip); with a window open it stays under the strip */
+@supports (top: anchor(--x top)) {
+  .tw-table.tw-p2 .tw-mid { anchor-name: --p2-mid; }
+  .tw-table.tw-p2:is(.tw-m-land, .tw-m-port):not(:has(.tw-modal:not([hidden]):not(.tw-minimized))) .tw-toasts { top: anchor(--p2-mid top) !important; translate: -50% -50%; }
+}
