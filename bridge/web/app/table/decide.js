@@ -676,7 +676,10 @@ export function createDecider(ctx) {
     }
     els.hold.disabled = !(d && d.kind === 'priority') && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
-    els.resolveAll.hidden = !(d && d.kind === 'priority' && (st?.stack?.length || 0) >= 2);
+    // 0.3.3 (combos audit #6): also when the same opponent trigger stopped you again (a drain loop: one item at a time)
+    els.resolveAll.hidden = !(d && d.kind === 'priority' && ((st?.stack?.length || 0) >= 2 || (d.repeatStop >= 2 && st?.stack?.length)));
+    if (els.resolveAll.dataset.tip == null) els.resolveAll.dataset.tip = els.resolveAll.title || '';
+    els.resolveAll.title = d?.repeatStop >= 2 ? 'The same trigger keeps coming back: let it resolve each time (R). Anything else that targets you still stops you' : els.resolveAll.dataset.tip;
     // R15 table-polish (LO-18): Hold and End turn are gone (not dimmed) once you are out or the game is over; N6: the small
     // End turn also steps aside when the big button already says "End turn" (renderPriority). visibility keeps the layout.
     const gone = !!((ctx.isOut && ctx.isOut()) || ctx.gameIsOver);

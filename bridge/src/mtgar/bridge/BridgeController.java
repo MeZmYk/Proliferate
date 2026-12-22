@@ -876,6 +876,9 @@ public class BridgeController extends PlayerControllerHuman {
         disambiguate(options);   // R14 sweep (G-1)
         JsonObject extra = new JsonObject();
         extra.addProperty("stop", v.reason());
+        // 0.3.3 (combos audit #6): the same opponent trigger stopped you again (a drain loop): Resolve all lets it repeat
+        int again = decider.stops.repeatedStop(game, player);
+        if (again >= 2) extra.addProperty("repeatStop", again);
         extra.add("smartStops", decider.stops.toJson(game));
         extra.addProperty("autoPassed", decider.autoPassCount);
         Integer asked = askPriority(v.reason(), options, extra);

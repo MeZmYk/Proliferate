@@ -149,7 +149,10 @@ public final class SmartStops {
         if (s.has("stopOnEveryOpponentSpell")) stopOnEveryOpponentSpell = s.get("stopOnEveryOpponentSpell").getAsBoolean();
         if (s.has("endTurnInterrupts")) endTurnInterrupts = s.get("endTurnInterrupts").getAsBoolean();
         if (s.has("hold")) hold = s.get("hold").getAsBoolean();
-        if (s.has("resolveAll")) resolveAll = s.get("resolveAll").getAsBoolean();
+        if (s.has("resolveAll")) {
+            resolveAll = s.get("resolveAll").getAsBoolean();
+            resolveAllKey = resolveAll && repeatCount >= 2 ? repeatKey : null;   // 0.3.3 (combos audit #6): pressed at a repeating trigger
+        }
         if (s.has("yieldTo")) yieldTo = strings(s.get("yieldTo"));
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
         // R26 loops: the table's Stop for a loop repeating for the player (one-shot; LiveGame's settings sink delivers it while
@@ -284,6 +287,40 @@ public final class SmartStops {
      */
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
                                        boolean couldPay, String answerTop) {
+        Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
+        // 0.3.3 (combos audit #6: an AI's Vito + Exquisite Blood loop stopped you at every trigger): count the stops for the same
+        // opponent trigger in a row in this step (repeatedStop: the table then offers Resolve all with one item on the stack)
+        SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        String step = game.getPhaseHandler().getTurn() + "|" + game.getPhaseHandler().getPhase();
+        if (!step.equals(repeatStep)) { repeatStep = step; repeatKey = null; repeatCount = 0; }
+        String key = repeatKeyOf(top, player);
+        if (v.ask() && key != null) {
+            if (key.equals(repeatKey)) repeatCount++;
+            else { repeatKey = key; repeatCount = 1; }
+        }
+        return v;
+    }
+
+    private String repeatStep = null, repeatKey = null, resolveAllKey = null;
+    private int repeatCount = 0;
+
+    /** An opponent's trigger, by its card and its words (numbers left out): "the same trigger again" in a drain loop. */
+    private static String repeatKeyOf(SpellAbility top, Player player) {
+        if (top == null || !top.isTrigger() || top.getHostCard() == null || top.getActivatingPlayer() == null || top.getActivatingPlayer() == player) return null;
+        String d;
+        try { d = top.getStackDescription(); } catch (RuntimeException e) { d = null; }
+        return top.getHostCard().getId() + "|" + String.valueOf(d).replaceAll("\\d+", "#");
+    }
+
+    /** How many times in a row (this step) you were stopped for the opponent's trigger now on top; 0 if it is another. */
+    public synchronized int repeatedStop(Game game, Player player) {
+        SpellAbility top = game == null || game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        String key = repeatKeyOf(top, player);
+        return key != null && key.equals(repeatKey) ? repeatCount : 0;
+    }
+
+    private Verdict decideNow(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
+                              boolean couldPay, String answerTop) {
         SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
         PhaseHandler ph = game.getPhaseHandler();
         String phase = String.valueOf(ph.getPhase());
@@ -328,6 +365,12 @@ public final class SmartStops {
             if (top == null) resolveAll = false;
             else {
                 String why = couldPay ? threat(player, top) : null;   // 0.3.3: affordable or not (see the class comment)
+                // 0.3.3 (combos audit #6): Resolve all pressed at an opponent's repeating trigger lets that same trigger through
+                // each time it comes back (a drain loop); anything else that targets you still stops you
+                if (why != null && resolveAllKey != null && resolveAllKey.equals(repeatKeyOf(top, player))) {
+                    noteIfTargeted(top, player);
+                    return Verdict.pass("Resolve all: " + topName(top) + " again");
+                }
                 if (why == null) { noteIfTargeted(top, player); return Verdict.pass("Resolve all"); }
                 resolveAll = false;
                 return Verdict.stop(why + " (Resolve all was cancelled)");
