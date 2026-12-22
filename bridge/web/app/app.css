@@ -1449,3 +1449,11 @@ html.phone.portrait:not(.in-game):has(.start-bar:not([hidden])) .toasts { bottom
   html:not(.phone) .start-bar:has(#startErr:not(:empty)) { flex-wrap: wrap; }
   html:not(.phone) .lab .editor .problems { max-height: 116px; }
 }
+
+/* 0.3.3: what the server must tell the player (common/updates.js): lines above the screen, in the page's flow */
+#appNotices { max-width: 1840px; margin: 0 auto; padding: 14px clamp(18px, 2.2vw, 44px) 0; display: grid; gap: 8px; }
+#appNotices .notice { align-items: flex-start; }
+#appNotices .an-words { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+#appNotices .btn { flex: none; }
+html.in-game #appNotices { display: none; }
+html.phone #appNotices { padding: 10px 14px 0; }

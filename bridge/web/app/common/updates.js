@@ -1,7 +1,7 @@
 // Proliferate: automatic update notices (new cards from Forge, new app versions) and the Settings "App updates"
 // panel. Server side: AppUpdate.java, GET/POST /api/update/... (docs/APP-API.md "Automatic updates"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { get, post } from './api.js';
-import { esc, icon, toast, dialog, confirmDialog } from './ui.js';
+import { esc, icon, toast, dialog, confirmDialog, announce } from './ui.js';
 import { gameMounted } from './game.js';
 import { allowLeave } from './leaveguard.js';
 import { sessionCount, YOUTUBE_CHANNEL_URL } from './store.js';   // 2026-12-20: + the channel (What's new)   // R15 shell-polish: no card reminder in a stranger's first minutes
@@ -119,7 +119,7 @@ export async function restartApp() {
   const tick = async () => {
     try {
       const st = await fetch('/api/status', { cache: 'no-store' });
-      if (st.ok && (wentDown || Date.now() - started > (ends ? 30000 : 8000))) { location.reload(); return; }
+      if (st.ok && (wentDown || Date.now() - started > (ends ? 30000 : 8000))) { noticesRestart(); location.reload(); return; }
     } catch { wentDown = true; }
     if (Date.now() - started > 6 * 60 * 1000) {
       document.querySelector('#restartVeil .panel').innerHTML = '<h2>Still starting…</h2><p class="dim">If nothing happens, close this window and start Proliferate again.</p>';
@@ -129,6 +129,64 @@ export async function restartApp() {
   };
   setTimeout(tick, 1500);
 }
+
+// ------------------------------------------------------------------ things the player must hear (0.3.3)
+// st.notices (Notices.java): [{id, kind: 'bad' | 'warn' | 'info', title, text}]: a game or settings that could not be saved,
+// damaged records, decks left in OneDrive. Lines at the top of the screen, in the page's own flow: they cover nothing, take
+// no focus and are no part of the update badge or its count. All of them on Home; the 'bad' ones on every screen. Closed =
+// away until Proliferate is started again, 'info' for good. Title and text hold folder and file names: plain text only.
+const NOTICE_GONE = 'notices.dismissed';   // info ids (localStorage), the others (sessionStorage)
+const spoken = new Set();
+let notices = [], noticeBox = null;
+const goneIds = store => { try { const a = JSON.parse(store().getItem(NOTICE_GONE) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const forGood = () => localStorage, thisRun = () => sessionStorage;
+const closedNow = new Set();   // also when the browser stores nothing
+/** The server was started again in this window: what was closed may be said once more. */
+export function noticesRestart() { try { sessionStorage.removeItem(NOTICE_GONE); } catch { /* nothing stored */ } }
+function closeNotice(n) {
+  const store = n.kind === 'info' ? forGood : thisRun;
+  closedNow.add(n.id);
+  try { store().setItem(NOTICE_GONE, JSON.stringify([...new Set([...goneIds(store), n.id])])); } catch { /* private mode */ }
+}
+/** What this screen shows of the server's list (an older server sends none). */
+export function noticesToShow(list, home) {
+  const gone = new Set([...closedNow, ...goneIds(forGood), ...goneIds(thisRun)]);
+  return (Array.isArray(list) ? list : []).filter(n => n && n.id && (n.title || n.text) && !gone.has(String(n.id)))
+    .map(n => ({ id: String(n.id), kind: ['bad', 'warn'].includes(n.kind) ? n.kind : 'info', title: String(n.title || ''), text: String(n.text || '') }))
+    .filter(n => home || n.kind === 'bad');
+}
+function drawNotices() {
+  const main = document.getElementById('main');
+  if (!main) return;
+  const show = noticesToShow(notices, /^(#\/?(home.*)?)?$/.test(location.hash));
+  if (!noticeBox) {
+    noticeBox = document.createElement('div');
+    noticeBox.id = 'appNotices';
+    noticeBox.setAttribute('role', 'region');
+    noticeBox.setAttribute('aria-label', 'Notices');
+    // a new screen replaces everything in #main: the lines go back on top of it before it is painted
+    new MutationObserver(drawNotices).observe(main, { childList: true });
+  }
+  const sig = JSON.stringify(show);
+  if (noticeBox.dataset.sig !== sig) {
+    noticeBox.dataset.sig = sig;
+    noticeBox.replaceChildren(...show.map(n => {
+      const el = document.createElement('div');
+      el.className = `notice ${n.kind === 'info' ? '' : n.kind}`;
+      el.dataset.id = n.id;
+      el.innerHTML = `${icon(n.kind === 'info' ? 'info' : 'warn')}<div class="an-words"><b></b><div class="small"></div></div><button type="button" class="btn sm">OK</button>`;
+      el.querySelector('b').textContent = n.title;
+      el.querySelector('.small').textContent = n.text;
+      const ok = el.querySelector('button');
+      ok.setAttribute('aria-label', `OK: ${n.title || 'close this notice'}`);
+      ok.onclick = () => { closeNotice(n); drawNotices(); const next = noticeBox.querySelector('button'); if (next) next.focus({ preventScroll: true }); };
+      return el;
+    }));
+  }
+  if (show.length ? main.firstElementChild !== noticeBox : noticeBox.isConnected) { if (show.length) main.prepend(noticeBox); else noticeBox.remove(); }
+  for (const n of show) if (!spoken.has(n.id)) { spoken.add(n.id); announce(`${n.title}. ${n.text}`); }
+}
+function takeNotices(st) { notices = st && Array.isArray(st.notices) ? st.notices : []; drawNotices(); }
 
 // ------------------------------------------------------------------ quiet notices (shell)
 let box = null, timer = null, busyKey = null;
@@ -220,7 +278,7 @@ function render(st) {
     } else if (!done.includes(k)) {
       if (app.state === 'ready') {
         items.push({ key: k, kind: 'good', line: `Proliferate ${v} is ready`, tip: `Proliferate ${v} is downloaded and ready: restart to update (decks, results and settings are kept).`,
-          actions: [{ label: 'Restart', run: () => applyUpdate(v) }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
+          actions: [{ label: 'Restart', run: async () => { await applyUpdate(v); poll(); } }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
       } else if (app.state === 'verified') {
         items.push({ key: k, line: `Proliferate ${v} downloaded`, tip: `Proliferate ${v} was downloaded and verified. ${app.message || ''}`, actions: [later(k)] });
       } else if (app.state === 'error') {
@@ -292,13 +350,15 @@ async function poll() {
   let st = null;
   await noteRecords();
   try { st = await getUpdateStatus(); } catch { /* server offline or older: no notices */ }
-  if (st && st.ok !== false) render(st);
+  if (st && st.ok !== false) { takeNotices(st); render(st); }
   timer = setTimeout(poll, busyKey ? 2000 : 60000);
 }
 
 /** Started once by the shell. First look a few seconds after start; the server's own checks run ~45 s after start. */
 export function startUpdateNotices() {
   setTimeout(poll, 6000);
+  getUpdateStatus().then(st => { if (st && st.ok !== false) takeNotices(st); }).catch(() => { /* an older server, or none yet: poll looks again */ });
+  window.addEventListener('hashchange', () => { if (noticeBox) drawNotices(); });
   // R15 shell-polish: a game of this session (the table puts "in-game" on <html>; "#/game" is not always a hashchange)
   new MutationObserver(() => { if (document.documentElement.classList.contains('in-game')) sawGame = true; })
     .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -337,7 +397,7 @@ export function mountAppUpdates(el) {
     if ($('#auResultOk')) $('#auResultOk').onclick = () => { dismiss(res.key); refresh(); };
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
     if ($('#auDownload')) $('#auDownload').onclick = async () => { await downloadUpdate(); refresh(); };
-    if ($('#auApply')) $('#auApply').onclick = () => applyUpdate(v);
+    if ($('#auApply')) $('#auApply').onclick = async () => { await applyUpdate(v); refresh(); };   // 0.3.3: a newer version may have come out meanwhile ("ready" goes back to "available")
     if ($('#auNotes')) $('#auNotes').onclick = () => showNotes(app.latest);
     return app.state === 'downloading' || app.state === 'checking';
   };

@@ -5,7 +5,7 @@ import { installCardPreview, toast, esc, icon, dialog } from './common/ui.js';
 import { startLeaveGuard, allowLeave } from './common/leaveguard.js';
 import { gameMounted, unmountGame, gameState, mountGame, lastWs } from './common/game.js';
 import { scene as musicScene } from './common/audio.js';   // R6 audio: menu music (starts after the first click/key)
-import { startUpdateNotices } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
+import { startUpdateNotices, noticesRestart } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
 import { markPlatform } from './common/platform.js';   // R21 android: <html class="android"> in the Android app
 import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in the public build (Coming soon)
 
@@ -254,7 +254,7 @@ async function pollServer() {
     pollFails = 0;
     // 0.3.1 (owner: a dead end saying "server has stopped"): it answers again (Proliferate was started again, or it
     // restarted): reload, so every screen reconnects to it
-    if (wasOffline) { allowLeave(); location.reload(); return; }
+    if (wasOffline) { allowLeave(); noticesRestart(); location.reload(); return; }
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
     markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
