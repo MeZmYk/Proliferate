@@ -2937,13 +2937,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const swing = cw * CH * 1.3 * Math.sin(maxAng) + cw * (1 - Math.cos(maxAng)) / 2;
     const usable = Math.max(cw, W - 2 * swing);
     let ov = n > 1 ? Math.max(cw * 0.14, (n * cw - usable) / (n - 1)) : 0;
-    if (n > 1 && ov > cw * 0.62) {               // too crowded: shrink the cards so at least 38% of each shows
+    // 0.3.3 (fb-0051): a hand past ten cards shrank to 56 px cards with 22 px slivers, unreadable. It keeps its card size and
+    // shows at least 46 px of each card (the name's start, the cost of the next); what does not fit is scrolled to, with a
+    // button and a count at each end
+    const big = n > 10, STRIP = big ? Math.round(46 * k) : 22;
+    if (!big && n > 1 && ov > cw * 0.62) {               // too crowded: shrink the cards so at least 38% of each shows
       cw = Math.max(56, usable / (n * 0.38 + 0.62));
       ov = Math.max(cw * 0.14, (n * cw - usable) / (n - 1));
     }
     // R14 final: a huge hand (60 cards) used to overlap down to 9.5 px strips. Each card now keeps a 22 px strip;
     // the hand lies flat (no fan) and scrolls sideways instead (the wheel scrolls it too)
-    const STRIP = 22, scroll = n > 1 && cw - ov < STRIP;
+    const scroll = n > 1 && cw - ov < STRIP;
     if (scroll) ov = cw - STRIP;
     hand.classList.toggle('tw-hand-scroll', scroll);
     hand.style.setProperty('--cw', cw.toFixed(1) + 'px');
@@ -2954,6 +2958,34 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       k.style.setProperty('--fan-r', (scroll ? 0 : d * step).toFixed(2) + 'deg');
       k.style.setProperty('--fan-y', (scroll ? 0 : Math.abs(d) * Math.abs(d) * step * 0.55).toFixed(1) + 'px');
       k.style.zIndex = i + 1;
+    });
+    hand._row = { step: cw - ov, wide: n * (cw - ov) + ov + pad };
+    handNav();
+  }
+  /** 0.3.3 (fb-0051): how many cards lie past each end of a hand that scrolls; a click goes there. */
+  let handBtns = null, handRaf = 0;
+  function handNav() {
+    const hand = $('.tw-hand'), on = hand.classList.contains('tw-hand-scroll') && !root.classList.contains('tw-m');
+    if (!handBtns) {
+      if (!on) return;
+      handBtns = [-1, 1].map(dir => {
+        const b = el('button', `tw-handnav ${dir < 0 ? 'tw-handnav-l' : 'tw-handnav-r'}`);
+        b.onclick = e => { e.stopPropagation(); hand.scrollBy({ left: dir * hand.clientWidth * 0.7, behavior: 'smooth' }); };
+        hand.after(b);
+        return b;
+      });
+      hand.addEventListener('scroll', () => { if (!handRaf) handRaf = requestAnimationFrame(() => { handRaf = 0; handNav(); }); }, { passive: true, signal });
+    }
+    if (!on) { for (const b of handBtns) b.hidden = true; return; }
+    // (from the sizes just set, not measured: the cards are still gliding to their places)
+    const { step, wide } = hand._row || { step: 46, wide: hand.scrollWidth };
+    const max = wide - hand.clientWidth, x = hand.scrollLeft;
+    const left = x < 4 ? 0 : Math.max(1, Math.round(x / step)), right = max - x < 4 ? 0 : Math.max(1, Math.round((max - x) / step));
+    [left, right].forEach((c, i) => {
+      const b = handBtns[i];
+      b.hidden = !c;
+      const t = i ? `${c} ›` : `‹ ${c}`;
+      if (b.textContent !== t) { b.textContent = t; b.title = `${c} more card${c > 1 ? 's' : ''} in your hand this way (the mouse wheel scrolls too)`; b.setAttribute('aria-label', `${c} more card${c > 1 ? 's' : ''} to the ${i ? 'right' : 'left'}`); }
     });
   }
 

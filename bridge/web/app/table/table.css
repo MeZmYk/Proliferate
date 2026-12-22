@@ -470,7 +470,14 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-hand > .tw-card:first-child { margin-left: 0; }
 /* R14 final: a huge hand scrolls sideways (22 px per card) instead of shrinking to slivers; room above for the hover lift */
 .tw-hand.tw-hand-scroll { justify-content: flex-start; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 4px; }
+.tw-table:not(.tw-m) .tw-hand.tw-hand-scroll { scrollbar-color: color-mix(in srgb, var(--t-ink) 34%, transparent) transparent; }
 .tw-hand.tw-hand-scroll > .tw-card { flex: none; }
+/* 0.3.3 (fb-0051): the ends of a hand that scrolls: how many cards are that way */
+.tw-handnav { grid-column: 2; grid-row: 1; align-self: center; z-index: 130; min-width: 44px; height: 52px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--t-accent); background: color-mix(in srgb, var(--t-bg1) 92%, transparent); color: var(--t-ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 4px 16px rgba(0, 0, 0, .55); cursor: pointer; }
+.tw-handnav[hidden] { display: none; }
+.tw-handnav-l { justify-self: start; }
+.tw-handnav-r { justify-self: end; }
+.tw-handnav:hover { background: var(--t-bg2); }
 .tw-hand > .tw-card.tw-playable .tw-face { transform: translateY(-7px); }
 /* QA3 N11: hovering lifts only the picture (face + badges). The card's own box (its slot and hit area) never moves,
    so the cards next to it stay put and the click lands on the card under the pointer. */
