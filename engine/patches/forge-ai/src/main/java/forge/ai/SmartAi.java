@@ -44,7 +44,7 @@ public final class SmartAi {
     /** "Creatures can't attack you unless their controller pays" comes before other spells when a big attack threatens. */
     public static final String TAX = "tax";
 
-    /** Opening hands judged by the deck. No difference today: AiProps.FLAT_MC_MULLIGAN is on by default and no profile turns it off. */
+    /** Opening hands judged by the deck (already on by default: AiProps.FLAT_MC_MULLIGAN), and none kept whose spells the deck can never pay for. */
     public static final String HANDS = "hands";
     /** The combos of the list are put together in its own main phases, also without Strong AI. */
     public static final String COMBOS = "combos";
@@ -105,6 +105,31 @@ public final class SmartAi {
     /** Whether the AI may play this card although its script says "not for the AI" (for the note about a deck's cards it never casts). */
     public static boolean playsAnyway(final forge.game.card.Card c) {
         return !OFF.contains(BLINK) && SmartBlink.blinks(c) || !OFF.contains(PLAN) && c.getSpellAbilities().stream().anyMatch(SmartPlan::inGroup);
+    }
+
+    /**
+     * A full hand without one spell the deck's mana can pay for (big green creatures in a black reanimator deck): three lands alone
+     * reach the score a hand is kept at. A card with another use from the hand (cycling) or another side doesn't count as dead.
+     */
+    static boolean deadHand(final Player ai, final forge.game.card.CardCollectionView hand) {
+        byte colors = 0;
+        for (final forge.game.card.Card c : ai.getCardsIn(java.util.List.of(forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Library))) {
+            for (final forge.game.spellability.SpellAbility m : c.getManaAbilities()) {
+                m.setActivatingPlayer(ai);
+                for (final byte color : forge.card.MagicColor.WUBRG) {
+                    if (m.canProduce(forge.card.MagicColor.toShortString(color))) {
+                        colors |= color;
+                    }
+                }
+            }
+        }
+        for (final forge.game.card.Card c : hand) {
+            if (!c.isLand() && (c.hasAlternateState() || c.getManaCost().getColorProfile() == 0 || c.getManaCost().canBePaidWithAvailable(colors)
+                    || c.getNonManaAbilities().anyMatch(a -> a.isAbility() && a.getRestrictions().getZone() == forge.game.zone.ZoneType.Hand))) {
+                return false;
+            }
+        }
+        return hand.size() >= 7;
     }
 
     public static boolean on(final Player ai, final String piece) {

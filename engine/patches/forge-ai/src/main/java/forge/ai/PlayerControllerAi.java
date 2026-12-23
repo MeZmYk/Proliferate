@@ -907,7 +907,8 @@ public class PlayerControllerAi extends PlayerController {
         if (brains.useSmartMulligan() || SmartAi.on(player, SmartAi.HANDS)) {
             try {
                 return OpeningHand.keep(player, player.getCardsIn(ZoneType.Hand), cardsToReturn,
-                        firstPlayer == player, brains.deckPlan(player), brains.getIntProperty(AiProps.MULLIGAN_THRESHOLD));
+                        firstPlayer == player, brains.deckPlan(player), brains.getIntProperty(AiProps.MULLIGAN_THRESHOLD))
+                        && !(cardsToReturn == 0 && SmartAi.on(player, SmartAi.HANDS) && SmartAi.deadHand(player, player.getCardsIn(ZoneType.Hand)));
             } catch (final RuntimeException e) {
                 // fall back to the standard rule below
             }
