@@ -1441,7 +1441,7 @@ export function createDecider(ctx) {
   let autoPick = null;                    // {seq, timer, el}
   const AUTOPICK_MS = 900;
   function autoPickSingle(d, targets, ok) {
-    if (!ctx.settings.autoPickSingle || ok || (d.max ?? 1) > 1 || askSingle(d) || someTargeted(d) || !autoTargets.ok(d, ctx.state)) return;   // R15 table-prompts2: keeping is a choice too
+    if (!ctx.settings.autoPickSingle || repeatOffered(d) || ok || (d.max ?? 1) > 1 || askSingle(d) || someTargeted(d) || !autoTargets.ok(d, ctx.state)) return;   // R15 table-prompts2: keeping is a choice too
     const real = d.options.filter(o => (o.card || o.player) && !o.button);
     const others = d.options.filter(o => !o.card && !o.player && !o.button);
     if (real.length !== 1 || others.length || targets.length !== 1) return;
@@ -1534,7 +1534,7 @@ export function createDecider(ctx) {
     // what was done instead
     const again = loopAfter && loopAfter.source === lo.source && loopAfter.done > 0;
     box.append(el('span', 'tw-loop-what', (again ? `<b>${esc(src)}</b> ${lo.kind === 'target' ? 'is still triggering' : 'is still asking'} (repeated ${loopAfter.done}×). Keep repeating?`
-      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating?`)));
+      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating? Stop ends it early.`)));
     box.title = `${lo.source}: answered for you on the server, with no clicks. It stops by itself when a target can't be chosen, an opponent acts, a new question comes, or after ${lo.cap} times. Stop is in the dock while it runs.`;
     const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
     const ps = lo.players || null;
@@ -1620,13 +1620,16 @@ export function createDecider(ctx) {
   let lastCycleN = 10;
   let cycleDraft = null;                  // what the player is typing in "Times" (a redraw keeps it, and the focus)
   const cycleKey = d => d?.cycleOffer ? `${d.cycleOffer.source}|${d.cycleOffer.steps}` : null;
+  /** A "repeat this?" is open beside this question: nothing answers the question by a timer then (the only legal target was taken
+   *  after 0.9 s, and the offer went with it before anyone could read it). */
+  const repeatOffered = d => !!(d.loopOffer && loopHide !== offerKey(d) || d.cycleOffer && cycleHide !== cycleKey(d));
   function renderCycleOffer(d) {
     const co = d.cycleOffer;
     if (!co || cycleHide === cycleKey(d) || loopRun || (ctx.isOut && ctx.isOut())) return;
     const cap = Number(co.cap) || 500;
     const box = el('div', 'tw-loop-offer tw-cycle-offer');
     const life = co.lifeCost ? ` Each round costs ${Number(co.lifeCost)} life: it stops before your last.` : '';
-    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you?${life}`));
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you? Type how many more times and press Repeat; Stop ends it early.${life}`));
     box.title = `Answered for you on the server: it stops by itself on any difference, a new question, an opponent acting, or after ${cap} rounds. Stop is in the dock while it runs.`;
     const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
     const n = el('input', 'tw-cycle-n');
@@ -1659,7 +1662,7 @@ export function createDecider(ctx) {
     } else {
       loopRun = null;
       loopAfter = m.source ? { source: m.source, done: Number(m.done) || 0 } : null;
-      if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 4000);
+      if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 10000);
     }
     if (!ctx.decision) render();
   }

@@ -551,7 +551,7 @@ public class Decider {
             if (line.length() > 90) line = line.substring(0, 87) + "...";
             note("notice", "This looks like a loop: the same question" + (line.isEmpty() ? "" : " (\"" + line + "\")") + " has come " + n
                     + " times this step. To end it, answer No, Cancel or Keep next time; to go on, "
-                    + (offer ? "press Repeat, or keep answering." : "just keep answering."));
+                    + (offer ? "type how many times in the row by your buttons and press Repeat, or keep answering." : "just keep answering."));
         } catch (RuntimeException e) {
             // only a hint
         }

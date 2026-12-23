@@ -1550,7 +1550,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showNotice(m) {
     sfx.notice(m);   // R6 audio
     const text = m.text || 'Something targets you';
-    toast(text, 'bad tw-notice', 5000);
+    toast(text, 'bad tw-notice', /^This looks like a loop/.test(text) ? 15000 : 5000);   // three lines to read, and how to end it
     addLog([{ text, alert: true, hidden: true }], ctx.state);
     pushFeed(text, 'bad', { notice: true });
     // pulse your permanent(s) the notice names
