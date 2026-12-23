@@ -348,6 +348,9 @@ final class AiChoiceTests {
         Findings f = new Findings();
         Seat a = board(2, 2, attackAll(), "p1life=14", "p1battlefield=Grizzly Bears;Grizzly Bears", "p0battlefield=Serra Angel;Hill Giant");
         f.check(a.on("You", "Hill Giant") == 0 && a.on("Opponent", "Grizzly Bears") >= 1, "both Bears block the Hill Giant beside a Serra Angel nobody can block");
+        // two Bears could kill the Fire Elemental, but both would die: no. Three of them kill the Mastodon and lose one.
+        Seat b = board(2, 2, attackAll(), "p1life=20", "p1battlefield=" + many("Grizzly Bears", 3), "p0battlefield=Fire Elemental;Siege Mastodon");
+        f.check(b.on("You", "Siege Mastodon") == 0 && b.on("Opponent", "Grizzly Bears") >= 2, "three Bears block the Siege Mastodon beside a Fire Elemental not worth blocking");
         f.done();
     }
 

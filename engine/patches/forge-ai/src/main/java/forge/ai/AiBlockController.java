@@ -438,6 +438,10 @@ public class AiBlockController {
         // Try to block an attacker with two blockers of which only one will die
         for (final Card attacker : attackersLeft) {
             AITimeoutTracker.check();
+            if (SmartAi.on(ai, SmartAi.BLOCK_FIX)) {
+                // Proliferate (smarter AI): a "no" for one attacker used to stand for all that came after it (found by RageOfAbyss)
+                considerTripleBlock = true;
+            }
             if (ComputerUtilCombat.combatantCantBeDestroyed(ai, attacker)) {
                 // don't bother with gang blocking if the attacker will regenerate or is indestructible
                 continue;
