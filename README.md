@@ -234,22 +234,12 @@ progress.md "Deck tester speed-ups".
 - `tools/env.sh` – puts JDK 17 + Maven on PATH (`source tools/env.sh`)
 
 ## Setup (Linux box)
+Needs Git and a JDK 17 (for example Temurin). From the project folder:
 ```sh
-# Toolchain (apt mirror was down, so tarballs under tools/)
-cd tools
-curl -fsSL -o jdk17.tgz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
-curl -fsSL -o maven.tgz https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz
-tar xzf jdk17.tgz && tar xzf maven.tgz && rm *.tgz
-source env.sh            # Temurin 17.0.21, Maven 3.9.9
-
-# Forge, at the pinned commit, with Proliferate's changes (engine/patches) - or simply: java bridge/Launcher.java setup
-mkdir -p engine/forge && cd engine/forge
-git init -q && git remote add origin https://github.com/Card-Forge/forge.git
-git fetch --depth 1 origin "$(cat ../FORGE_COMMIT)" && git checkout -q FETCH_HEAD
-cd ../.. && cp -r engine/patches/forge-* engine/forge/ && cd engine/forge
-mvn -B -pl forge-gui-desktop -am -DskipTests package     # ~1.5 min on 8 cores
+java bridge/Launcher.java setup   # downloads Maven and Forge, applies engine/patches, builds
+java bridge/Launcher.java app     # starts the app
 ```
-Output: `forge-gui-desktop/target/forge-gui-desktop-2.0.17-SNAPSHOT-jar-with-dependencies.jar`
+Forge jar: `engine/forge/forge-gui-desktop/target/`
 
 ## Run a headless AI-vs-AI game
 ```sh
