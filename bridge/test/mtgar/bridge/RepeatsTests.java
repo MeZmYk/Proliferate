@@ -306,6 +306,65 @@ final class RepeatsTests {
 
     private static String ends(Combo c) { return c.ends.stream().map(m -> m.get("done") + ": " + ScriptPolicy.str(m, "reason")).toList().toString(); }
 
+    /** fb-0196: Ancestral Statue returning itself, soon cast for nothing with Animar: the same card each round. */
+    static void statueRepeat() throws Exception {
+        java.util.function.Function<JsonObject, JsonObject> self = d -> {
+            if (is(d, "priority") && BoardsQaTests.stackEmpty(d)) return pick(d, opt(d, "Cast Ancestral Statue"));
+            if (is(d, "select") && opt(d, "Ancestral Statue") >= 0) return pick(d, opt(d, "Ancestral Statue"));
+            return null;
+        };
+        // paid for twice, then free: the first three rounds alike are the third to the fifth
+        Combo c = combo(BoardsQaTests.scenarioFile("repeat-statue.state"), "Cast Ancestral Statue", 9, self, 5);
+        check(c.offers.size() == 2 && c.byHandAtOffer.get(0) == 5, "offered after three free rounds: " + c.byHandAtOffer + " " + c.asked);
+        check("Ancestral Statue".equals(ScriptPolicy.str(c.offers.get(0).getAsJsonObject("cycleOffer"), "source")) && ends(c).equals("[5: Repeated 5 times]"), "5 more rounds: " + ends(c));
+        // four Statues cast one after the other, each returning a Mind Stone: four cards, no combo
+        List<String> board = new ArrayList<>(BoardsQaTests.scenarioFile("repeat-statue.state"));
+        board.removeIf(l -> l.startsWith("p0hand") || l.startsWith("p0battlefield"));
+        board.addAll(List.of("p0hand=" + many("Ancestral Statue", 4), "p0battlefield=Animar, Soul of Elements|Counters:P1P1=4;" + many("Mind Stone", 4)));
+        Combo four = combo(board, "Cast Ancestral Statue", 9, d -> {
+            if (is(d, "priority") && BoardsQaTests.stackEmpty(d)) return opt(d, "Cast Ancestral Statue") < 0 ? null : pick(d, opt(d, "Cast Ancestral Statue"));
+            return is(d, "select") ? pick(d, opt(d, "Mind Stone")) : null;
+        }, 5);
+        check(four.offers.isEmpty() && four.byHand == 4 && four.count("hand", "Mind Stone") == 4, "different Statues are never offered: " + four.byHand + " " + four.asked);
+    }
+
+    /** fb-0196: Shrieking Drake returning itself, tapped for mana while its own trigger waits. */
+    static void drakeRepeat() throws Exception {
+        // the stop to tap it comes from Hold, pressed each round with the cast and again over the Drake itself
+        boolean[] over = { false };
+        Combo c = combo(BoardsQaTests.scenarioFile("repeat-drake.state"), "Cast Shrieking Drake", 8, d -> {
+            if (opt(d, "BLUE") >= 0) return pick(d, opt(d, "BLUE"));
+            if (is(d, "select") && opt(d, "Shrieking Drake") >= 0) return pick(d, opt(d, "Shrieking Drake"));
+            if (!is(d, "priority")) return null;
+            if (BoardsQaTests.stackEmpty(d)) { over[0] = true; return opt(d, "Cast Shrieking Drake") < 0 ? null : stops(true, pick(d, opt(d, "Cast Shrieking Drake"))); }
+            int tap = opt(d, "Tap for mana: Shrieking Drake");
+            if (tap >= 0 || !over[0]) return tap < 0 ? null : pick(d, tap);
+            over[0] = false;
+            return stops(true, pick(d, opt(d, "Pass")));
+        }, 5);
+        check(c.offers.size() == 2 && c.byHandAtOffer.get(0) == 3 && ends(c).equals("[5: Repeated 5 times]"), "with Hold: " + c.byHandAtOffer + " " + ends(c) + " " + c.asked);
+        // the stop comes from the reminder about an exiled card: passed over the Drake, used over its trigger
+        List<String> board = new ArrayList<>(BoardsQaTests.scenarioFile("repeat-drake.state"));
+        board.removeIf(l -> l.startsWith("p0battlefield") || l.startsWith("p1library"));
+        board.addAll(List.of("p0battlefield=Enduring Vitality;Shang-Chi, Master of Kung Fu;Badgermole Cub;Kinnan, Bonder Prodigy;Knacksaw Clique;Island", "p1library=Healing Salve;" + many("Plains", 9)));
+        boolean[] exiled = { false };
+        Combo r = combo(board, "Cast Shrieking Drake", 8, d -> {
+            if (opt(d, "BLUE") >= 0) return pick(d, opt(d, "BLUE"));
+            if (is(d, "select") && opt(d, "Shrieking Drake") >= 0) return pick(d, opt(d, "Shrieking Drake"));
+            if (!is(d, "priority")) return null;
+            if (BoardsQaTests.stackEmpty(d)) {
+                int tap = exiled[0] ? -1 : opt(d, "Tap for mana: Knacksaw Clique");
+                if (tap >= 0) return pick(d, tap);
+                if (!exiled[0]) { exiled[0] = true; return pick(d, opt(d, "Activate Knacksaw Clique")); }
+                return opt(d, "Cast Shrieking Drake") < 0 ? null : pick(d, opt(d, "Cast Shrieking Drake"));
+            }
+            int tap = opt(d, "Tap for mana: Shrieking Drake");
+            return tap >= 0 ? pick(d, tap) : null;
+        }, 5);
+        check(r.asked("Mana is floating") >= 6, "the reminder came over the Drake and over its trigger: " + r.asked);
+        check(r.offers.size() == 2 && ends(r).equals("[5: Repeated 5 times]"), "with the reminder's stop: " + r.byHandAtOffer + " " + ends(r) + " " + r.asked);
+    }
+
     /** fb-0197: the reminder about exiled cards you could play with floating mana doesn't stop a running repeat, nor hide the next offer. */
     static void repeatReminder() throws Exception {
         java.util.function.Function<JsonObject, JsonObject> clique = d -> {
