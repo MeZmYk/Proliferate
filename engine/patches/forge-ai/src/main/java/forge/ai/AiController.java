@@ -1317,8 +1317,8 @@ public class AiController {
                 return forCombo;
             }
             // and no deck throws away its win card while something else will do
-            final CardCollection safe = deckPlan(player).commander.withoutProtected(player,
-                    combos.withoutProtected(validCards));
+            final CardCollection safe = new CardCollection(deckPlan(player).commander.withoutProtected(player,
+                    combos.withoutProtected(validCards))); // a copy: without combos it is validCards itself
             if (SmartAi.on(player, SmartAi.TAX) && SmartAi.bigAttackThreatens(player)) {
                 safe.removeIf(SmartAi::taxesAttacks); // Proliferate (smarter AI): Ghostly Prison is not what to throw away now
             }
