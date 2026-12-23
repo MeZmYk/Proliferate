@@ -88,6 +88,9 @@ Since 0.3.3 also `"notes"` (only when there are any): plain sentences about card
 ("99 cards under "Maybeboard" are not in the deck, including everything from "Creatures (2)" (line 7) on. ...") and about
 group headings named like a card ("Counterspell (10)"). Notes never stop a game; `ok` does not depend on them.
 A line with a count and no name ("1 (M21) 15") is a line with `"ok": false`, no suggestions and a `note`.
+With `"format": "constructed"`, `"legalIn": "standard"|"pioneer"|"modern"|"pauper"|"legacy"` also checks the deck for that
+format: the answer has `"legalIn": "Modern"`, `issues` lists every rule it breaks (kinds `size`, `sideboard`, `copies`,
+`banned`, `legality`, each with its `cards`) and `legality` holds the same as one text. A game never refuses such a deck.
 
 ### POST /api/deck/save
 Request `{"name": "My Deck", "text": "1 Sol Ring\n...", "overwrite": false}`. Writes `my-decks/<name>.txt` (UTF-8).

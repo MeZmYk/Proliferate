@@ -1038,6 +1038,11 @@ html.phone.landscape.m-kbd dialog.m-picker .m-body { padding-top: 0; }
 html.phone .lab .left.m-folded .problem.soft:not(.legal) > span { display: inline; }
 html.phone .lab .left.m-folded .problem.soft:not(.legal) { padding: 8px 10px; flex-wrap: nowrap; align-items: flex-start; }
 html.phone .lab .left.m-folded .problem.soft:has(> [data-leave-out]) { flex-wrap: wrap; }
+/* fb-0024: Deck rules (Constructed) on top, beside Edit list; the line after a list of issues has no button, so it keeps its words */
+html.phone .lab .left.m-folded > .legal-in { grid-column: 1; grid-row: 1; margin: 0; }
+html.phone .lab .left.m-folded > .legal-in:not([hidden]) ~ #editor { grid-column: 1 / -1; grid-row: 2; margin-top: 10px; }
+html.phone .lab .left.m-folded .problem.issue ~ .problem.soft.legal { padding: 8px 10px; align-items: flex-start; }
+html.phone .lab .left.m-folded .problem.issue ~ .problem.soft.legal > span { display: inline; }
 
 /* m15: links in running text get a 44 px tap area without moving the text */
 html.phone :is(p, li, .cred, .small, .tiny, .lbl > span, #insLine) > a:not(.btn):not(.op-buy) { display: inline-block; line-height: 20px; min-width: 44px; text-align: center; padding: 12px 6px; margin: -12px -6px; box-sizing: border-box; }

@@ -165,6 +165,9 @@ public class LiveTests {
         run("sameStop", only, SameAnswerTests::sameStop);
         run("sameFewCards", only, SameAnswerTests::sameFewCards);
         run("sameOwnTax", only, SameAnswerTests::sameOwnTax);
+        run("formatCheckCards", only, FormatCheckTests::cards);           // fb-0024: Standard, Pioneer, Modern, Pauper, Legacy (FormatCheckTests)
+        run("formatCheckCounts", only, FormatCheckTests::counts);
+        run("formatCheckAnyCards", only, FormatCheckTests::anyCards);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);

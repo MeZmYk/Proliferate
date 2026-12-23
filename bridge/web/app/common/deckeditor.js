@@ -2,6 +2,7 @@
 // Used by Play setup (pasted decks) and the Deck Lab. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, get } from './api.js';
 import { esc, icon, debounce, capFirst, toast } from './ui.js';
+import { legalInFor, legalInBody } from './legalin.js';   // fb-0024
 
 const PLACEHOLDER = `Paste a list, one card per line, e.g.
 Commander
@@ -24,6 +25,7 @@ Arena, MTGO, Moxfield and Archidekt exports all work.`;
  */
 export function makeDeckEditor(root, opts = {}) {
   const format = opts.format || (() => 'commander');
+  const rules = () => format() + '|' + legalInFor(format());   // fb-0024: what the list is checked for
   root.classList.add('editor');
   root.innerHTML = `
     <textarea class="list" rows="${opts.rows || 12}" spellcheck="false" aria-label="${esc(opts.label || 'Deck list')}" placeholder="${esc(PLACEHOLDER)}"></textarea>
@@ -44,8 +46,8 @@ export function makeDeckEditor(root, opts = {}) {
 
   ed.text = () => ta.value;
   ed.textarea = ta;
-  ed.ok = () => !!ed.result && ed.result.ok && ed.checkedText === ta.value && ed.checkedFormat === format();
-  ed.fresh = () => !!ed.result && ed.checkedText === ta.value && ed.checkedFormat === format();
+  ed.ok = () => !!ed.result && ed.result.ok && ed.checkedText === ta.value && ed.checkedFormat === rules();
+  ed.fresh = () => !!ed.result && ed.checkedText === ta.value && ed.checkedFormat === rules();
   ed.setText = (t, commanders = []) => { ta.value = t || ''; ed.result = null; ed.commanders = commanders; ed.error = null; render(); };
   ed.payload = name => ({ name: name || 'My deck', text: ta.value, commanders: ed.commanders });
   ed.focus = () => ta.focus();
@@ -67,12 +69,12 @@ export function makeDeckEditor(root, opts = {}) {
   ed.check = () => new Promise((yes, no) => { waiting.push({ yes, no }); checkNow().catch(e => waiting.splice(0).forEach(w => w.no(e))); });
   const tell = () => waiting.splice(0).forEach(w => w.yes(ed.result));
   async function checkNow() {
-    const text = ta.value, fmt = format(), my = ++seq;
+    const text = ta.value, fmt = rules(), my = ++seq;
     typed = false;
     if (!text.trim()) { ed.result = null; ed.error = null; ed.checking = false; render(); tell(); return; }
     ed.checking = true; renderStatus();
     try {
-      const r = await api.check(text, fmt, ed.commanders);
+      const r = await api.check(text, format(), ed.commanders, undefined, legalInBody(format()));
       if (my !== seq) return;
       ed.result = r; ed.checkedText = text; ed.checkedFormat = fmt; ed.error = null;
       // keep the server's view of who the commanders are (it may have picked them from the list)
@@ -84,7 +86,7 @@ export function makeDeckEditor(root, opts = {}) {
       if (my === seq) ed.checking = false;
     }
     render();
-    if (ta.value === text && format() === fmt) tell();
+    if (ta.value === text && rules() === fmt) tell();
     else if (!typed) await checkNow();   // another list or format meanwhile, and no check is on its way
   }
 
@@ -120,8 +122,8 @@ export function makeDeckEditor(root, opts = {}) {
     // 2026-12-18 QA F1: "Ready to play" only for a deck with no rule problem at all; else how many (listed below)
     const issues = Array.isArray(r.issues) ? r.issues : null;
     if (bad) s += `<span class="chip bad">${icon('warn', 'sm')} ${bad} name${bad > 1 ? 's' : ''} not recognized</span>`;
-    else if (issues && issues.length) s += `<span class="chip warn">${icon('warn', 'sm')} Not legal: ${issues.length} issue${issues.length === 1 ? '' : 's'}</span>`;
-    else if (r.ok) s += `<span class="chip good">${icon('check', 'sm')} Ready to play</span>`;
+    else if (issues && issues.length) s += `<span class="chip warn">${icon('warn', 'sm')} Not legal${r.legalIn ? ` in ${esc(r.legalIn)}` : ''}: ${issues.length} issue${issues.length === 1 ? '' : 's'}</span>`;
+    else if (r.ok) s += `<span class="chip good">${icon('check', 'sm')} ${r.legalIn ? `Legal in ${esc(r.legalIn)}` : 'Ready to play'}</span>`;
     else s += `<span class="chip warn">${icon('warn', 'sm')} Needs attention</span>`;
     statusEl.innerHTML = s;
   }
@@ -175,7 +177,7 @@ export function makeDeckEditor(root, opts = {}) {
         const shown = issues.filter(i => !(i.kind === 'legality' && r.formatNote));
         for (const i of shown) html += `<div class="problem soft issue" data-kind="${esc(i.kind)}">${icon('warn', 'sm')}<span>${esc(i.text)}</span></div>`;
         // what Start really does: no commander / banned cards (without the house rule) are refused, the rest plays as a casual game
-        if (format() === 'commander' && shown.some(i => !i.blocks)) html += `<div class="problem soft legal">${icon('info', 'sm')}<span>${shown.some(i => i.blocks) ? 'The other issues do' : 'These issues do'} not stop a game: Forge still plays the deck as a casual game.</span></div>`;
+        if ((format() === 'commander' || r.legalIn) && shown.some(i => !i.blocks)) html += `<div class="problem soft legal">${icon('info', 'sm')}<span>${shown.some(i => i.blocks) ? 'The other issues do' : 'These issues do'} not stop a game: Forge still plays the deck as a casual game.</span></div>`;
       } else if (r.legality && !r.lines.some(l => !l.ok) && r.ok) html += `<div class="problem soft legal">${icon('info', 'sm')}<span>${bannedOnly ? `Legality note: ${r.banned.length} banned card${r.banned.length === 1 ? '' : 's'} (${esc(r.banned.join(', '))}). The deck plays only with House rules › Allow banned cards.` : `Legality note (the deck still plays): ${esc(legalityText(r, format()))}`}</span><button type="button" class="m-note-btn" aria-expanded="false">Legality note</button></div>`;   // R30 screens: the button shows only in the folded list on a phone (mobile.css)
       // 0.2.4 import audit: cards Forge's AI never plays (AI:RemoveDeck:All) when it plays this list
       const skips = Array.isArray(r.aiSkips) ? r.aiSkips : [];

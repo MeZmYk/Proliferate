@@ -11,6 +11,7 @@ import { makeDeckEditor } from '../common/deckeditor.js';
 import { startGame, gameState } from '../common/game.js';
 import { resumeButton } from './home.js';
 import { mountPractice } from './play-practice.js';   // R10 goldfish: Practice (goldfish) vs a dummy
+import { legalInName, legalInBody, mountLegalIn } from '../common/legalin.js';   // fb-0024
 import { FORMATS, FORMAT_IDS, fullLabel, formatLife, archenemyLife, generatesDecks, mountVariantOptions, variantBody, likelyFormat } from './formats.js';   // R10 formats; 2026-12-18 final QA (P-1): + likelyFormat
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
@@ -112,6 +113,7 @@ export async function render(view, params = {}) {
             <button type="button" role="tab" data-you="mine">My decks</button>
             <button type="button" role="tab" data-you="paste">Paste a list</button>
             <button type="button" role="tab" data-you="precon">Precon</button></div></div>
+        <div id="legalIn" hidden></div><!-- fb-0024 -->
         <div data-pane="mine"></div>
         <div data-pane="paste" hidden></div>
         <div data-pane="precon" hidden></div>
@@ -456,9 +458,11 @@ export async function render(view, params = {}) {
     view.querySelectorAll('[data-format]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.format === f)));
     if (youEd.text().trim()) youEd.check();
     oppEds.forEach((e, i) => { if (e && st.opps[i].mode === 'paste' && e.text().trim()) e.check(); if (st.opps[i].mode === 'mine' && oppViews[i]) oppViews[i].recheck(); });
+    drawLegalIn();
     persist(); summary();
     if ($('#lifeSeg')) drawLife();
   }
+  const drawLegalIn = mountLegalIn($('#legalIn'), fmt, () => setFormat(st.format));   // fb-0024: the lists are checked again
   view.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
     if (b.dataset.format === st.format) return;
     oppEds.forEach((e, i) => { if (e) Object.assign(st.opps[i], oppList(i)); });   // R15 final-shell: keep pasted rival lists
@@ -600,7 +604,7 @@ export async function render(view, params = {}) {
   let errSig = null;
   // 2026-12-18 QA m2: ... and once your deck changes (another file or precon, the source tab, a pasted list that checks
   // out): "Your deck needs fixing first" stayed after a good deck was picked
-  const setupSig = () => [st.format, st.variant, st.oppCount, practice && practice.on && practice.on(),
+  const setupSig = () => [st.format, legalInName(st.format), st.variant, st.oppCount, practice && practice.on && practice.on(),
     st.youMode, st.file, st.precon, st.youMode === 'paste' && youEd.ok(), ...st.opps.slice(0, st.oppCount).map(o => `${o.mode}|${o.file}|${o.precon}`)].join('|');   // + the rivals' decks: a deck that was gone is picked again
   // 0.3.3: what the check reads out of a saved deck's file (cards under "Maybeboard" are not in the deck), as under a pasted
   // list: a file put into the decks folder by hand, or saved from a paste, never said it
@@ -621,7 +625,7 @@ export async function render(view, params = {}) {
     // R30 screens: on a phone the one-row bar says it short ("vs 3 random"); the full line is the desktop's
     const short = document.documentElement.classList.contains('phone');
     const vs = list => short && list.length > 1 && list.every(x => x === list[0]) ? `${list.length} ${esc(list[0])}` : list.map(esc).join(', ');
-    $('#summary').innerHTML = `<b>${esc(fullLabel(st.format, st.variant))}</b> · ${st.oppCount + 1} players<br>You: <b>${esc(y || 'Choose a deck')}</b>
+    $('#summary').innerHTML = `<b>${esc(fullLabel(st.format, st.variant))}</b>${legalInName(st.format) ? ` · ${legalInName(st.format)}` : ''} · ${st.oppCount + 1} players<br>You: <b>${esc(y || 'Choose a deck')}</b>
       · ${st.variant === 'team' && st.oppCount === 3 ? `with ${esc(AI_NAMES[0])} (ally, ${esc(opp[0])}) vs ${vs(opp.slice(1))}` : `vs ${vs(opp)}`}`;   // R10 formats: Team battle
     const life = startingLife();
     if (life) $('#summary').insertAdjacentHTML('beforeend', ` · ${life} life`);
@@ -639,7 +643,7 @@ export async function render(view, params = {}) {
       $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals' precons are Commander decks (a casual game for them)</span>`);
     // 2026-12-18 QA m5: in Constructed, random and precon rivals play 100-card Commander precons (there are no others)
     else if (st.format === 'constructed' && !(practice && practice.on && practice.on()) && st.opps.slice(0, st.oppCount).some(o => o.mode !== 'paste' && o.mode !== 'mine'))
-      $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals play 100-card Commander precons as Constructed decks</span>`);
+      $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals play 100-card Commander precons as Constructed decks${legalInName(st.format) ? `, not ${legalInName(st.format)} decks` : ''}</span>`);
     drawFmtNote();
     // R30b: Commander (e.g. Home's Duel) with one of your decks that has no commander: the bar says so and offers the
     // same game as Constructed (Forge would otherwise ask at Start whether to play it anyway)
@@ -766,9 +770,9 @@ export async function render(view, params = {}) {
       if (await commanderDeckOk('p:' + st.precon, st.precon, null)) return validateYou();   // 2026-12-18 QA
       // R15 shell-polish: precons are Commander decks; in Brawl / Brawl 100 / Oathbreaker ask the same question as for
       // your own decks (a Commander precon started there silently, as a casual game). No answer from the check: play.
-      if (generatesDecks(st.format)) {
+      if (generatesDecks(st.format) || legalInName(st.format)) {
         let r = null;
-        try { const f = await api.deckFile('precon:' + st.precon); if (f && !f.error && f.text) r = await api.check(f.text, st.format, []); } catch { /* no check */ }
+        try { const f = await api.deckFile('precon:' + st.precon); if (f && !f.error && f.text) r = await api.check(f.text, st.format, [], undefined, legalInBody(st.format)); } catch { /* no check */ }
         if (r && r.ok) { bannedOk(r, st.precon); await legalOk(r, st.precon, true); }   // 0.3.3 (formats audit #11): banned first, then "Play it anyway?"
       }
       return { deck: { precon: st.precon }, name: st.precon, colors: (precons.find(p => p.name === st.precon) || {}).colors };
@@ -778,7 +782,7 @@ export async function render(view, params = {}) {
       const f = await api.deckFile(st.file);
       if (isGone(f)) throw new Error(`${deckTitle(st.file)} is not in your decks any more: it was renamed or deleted. Pick another deck, then start again.`);
       if (f.error) throw new Error(f.error);
-      const r = await api.check(f.text, st.format, [], undefined, houseRules ? { houseRules: true } : {});
+      const r = await api.check(f.text, st.format, [], undefined, houseRules ? { houseRules: true } : legalInBody(st.format));
       if (!r.ok) {
         // 2026-12-18 owner: a Commander game never starts without a commander: the list goes into the paste box, where
         // the Commander box under it picks one (same place as for any other problem, but it says what is missing)
@@ -805,7 +809,7 @@ export async function render(view, params = {}) {
     }
     // 2026-12-17: the editor's check knows nothing of the house rule: ask once more with it (banned list, relaxed legality)
     let r = r0;
-    try { r = await api.check(youEd.text(), st.format, youEd.commanders || [], undefined, houseRules ? { houseRules: true } : {}); } catch { r = r0; }
+    try { r = await api.check(youEd.text(), st.format, youEd.commanders || [], undefined, houseRules ? { houseRules: true } : legalInBody(st.format)); } catch { r = r0; }
     if (!r || !r.ok) r = r0;
     if (await otherFormatOk('t:' + youEd.text(), 'Your pasted list', r)) return validateYou();   // 2026-12-18 final QA (P-1)
     if (await commanderDeckOk('t:' + youEd.text(), 'Your pasted list', youEd.text(), youEd.commanders)) return validateYou();   // 2026-12-18 QA
@@ -844,23 +848,24 @@ export async function render(view, params = {}) {
    */
   /** 0.3.3 (hunt): every rule the deck breaks, not only Forge's first one ("" = the server listed none). */
   const allIssues = r => {
-    const list = ((r && r.issues) || []).filter(i => i && i.kind !== 'banned' && i.text).map(i => String(i.text).trim());
-    return list.length > 1 ? `<ul style="margin:0 0 10px;padding-left:18px">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+    const list = ((r && r.issues) || []).filter(i => i && (i.kind !== 'banned' || r.legalIn) && i.text).map(i => String(i.text).trim());
+    return list.length > (r && r.legalIn ? 0 : 1) ? `<ul style="margin:0 0 10px;padding-left:18px">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
   };
   async function legalOk(r, name, precon = false, rival = '') {
     // 0.3.3 (formats audit #5): Commander and Constructed too. A 6-card Constructed deck lost on turn 1 (empty library)
     // and a 70-card or off-colour Commander deck started without a word: Forge's own reason ("legality"), same question.
     // The banned list has its own check (bannedOk) and a precon is legal.
-    if (r && !precon && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
+    const label = r && r.legalIn || fullLabel(st.format);   // fb-0024: "Modern"
+    if (r && (!precon || r.legalIn) && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
       if (anyway === st.format) return;
       const all = allIssues(r);
-      const d = await dialog({ title: `Not a legal ${fullLabel(st.format)} deck`,
+      const d = await dialog({ title: `Not a legal ${label} deck`,
         body: all ? `<p>${esc(name)} breaks these rules:</p>${all}<p>Forge can still play it as a casual game.</p>`
           : `<p>${esc(`${name} ${String(r.legality).trim().replace(/[.!?]$/, '')}. Forge can still play it as a casual game.`)}</p>`,   // Forge: "should have at least 60 cards"
         buttons: [{ label: 'Cancel', value: false }, { label: 'Play it anyway', value: true, kind: 'primary' }] });
       const ok = !!(d && d.value);
-      if (!ok && rival) throw new Error(`${name} is not legal in ${fullLabel(st.format)} yet: fix it, or give ${rival} another deck.`);
-      if (!ok) throw new Error(`${name} is not a legal ${fullLabel(st.format)} deck yet: fix it in the Deck Lab, or pick another deck.`);
+      if (!ok && rival) throw new Error(`${name} is not legal in ${label} yet: fix it, or give ${rival} another deck.`);
+      if (!ok) throw new Error(`${name} is not a legal ${label} deck${r.legalIn && precon ? ': pick another deck, or other Deck rules.' : ' yet: fix it in the Deck Lab, or pick another deck.'}`);
       return;
     }
     if (!r || r.formatLegal !== false || !r.formatNote) return;
@@ -903,7 +908,7 @@ export async function render(view, params = {}) {
       if (lacksCommander(c.result)) throw new Error(`${who} has no commander. Pick one in the Deck Lab and save it, or give ${AI_NAMES[i]} another deck.`);
       if (!c.result || !c.result.ok) throw new Error(`${who} has problems: fix them in the Deck Lab, or give ${AI_NAMES[i]} another deck.`);
       rivalBanned(c.result, who, AI_NAMES[i]);
-      const key = `${st.format}|f:${file}|${c.text}`;
+      const key = `${st.format}|${legalInName(st.format)}|f:${file}|${c.text}`;
       if (!rivalOk.has(key)) { await legalOk(c.result, who, false, AI_NAMES[i]); rivalOk.add(key); }
       return { file };
     }
@@ -913,7 +918,7 @@ export async function render(view, params = {}) {
     if (!r || !r.ok) { if (r) ed.focus(); throw new Error(ed.whyNot(`${AI_NAMES[i]}'s list has problems — fix them first.`)); }
     // 0.3.3 (formats audit): a 7-card rival list started and lost on turn 1 without a word: the same question as for yours
     rivalBanned(r, `${AI_NAMES[i]}'s list`, AI_NAMES[i]);
-    const key = `${st.format}|${ed.text()}|${(ed.commanders || []).join('|')}`;
+    const key = `${st.format}|${legalInName(st.format)}|${ed.text()}|${(ed.commanders || []).join('|')}`;
     if (!rivalOk.has(key)) { await legalOk(r, `${AI_NAMES[i]}'s list`, false, AI_NAMES[i]); rivalOk.add(key); }
     return { text: ed.text(), commanders: ed.commanders };
   }

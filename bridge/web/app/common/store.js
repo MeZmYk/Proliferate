@@ -215,6 +215,9 @@ export function saveDraft(d) { write('stackwise.labDraft', d); }
 /** Last play setup (so the lobby remembers your choices). */
 export function loadLobby() { return read('stackwise.lobby', null); }
 export function saveLobby(l) { write('stackwise.lobby', l); }
+/** fb-0024: the rules a Constructed deck is checked for ('modern'...; '' = any cards): common/legalin.js. */
+export function loadLegalIn() { return read('stackwise.legalIn', ''); }
+export function saveLegalIn(v) { write('stackwise.legalIn', v); }
 
 // ------------------------------------------------------------------ R8: keep references in step with deck files
 /** A deck file was renamed: recent decks, the Play lobby's deck and the Deck Lab draft follow it. */
