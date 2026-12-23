@@ -1345,6 +1345,19 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-ticker.tw-tk-new .tw-tk-in { animation: tw-tk-in var(--t-med) var(--t-ease); }
 .tw-ticker.tw-tk-out { opacity: 0; }
 @keyframes tw-tk-in { from { opacity: .2; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* fb-0177: "Show each action in the middle of the table" (captions.js). The strip between the boards is its own: your board starts
+   below it, so the line never lies over a card, and it never takes a click. */
+.tw-midcap { display: none; }
+.tw-table.tw-midcaps { --midcap-h: 28px; }
+.tw-table.tw-m.tw-midcaps { --midcap-h: 22px; }
+.tw-table.tw-midcaps .tw-mid { margin-top: var(--midcap-h); }
+.tw-table.tw-midcaps .tw-midcap { display: flex; position: absolute; left: 0; right: 0; top: calc(0px - var(--midcap-h) - 2px); height: var(--midcap-h); justify-content: center; align-items: center; pointer-events: none; z-index: 5; }
+.tw-midcap > span { max-width: min(820px, 96%); padding: 2px 16px; border-radius: 99px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; font-size: 15px; font-weight: 600; line-height: 1.4;
+  color: var(--t-ink); background: rgba(12, 18, 32, .95); border: 1px solid color-mix(in srgb, var(--t-accent) 45%, var(--t-line)); opacity: 0; transition: opacity var(--t-med) var(--t-ease); }
+.tw-midcap.tw-on > span { opacity: 1; }
+.tw-midcap.tw-still > span { transition: none; }
+.tw-table.tw-m .tw-midcap > span { font-size: 12.5px; padding: 1px 12px; }
+
 /* the card being cast / the permanent whose ability it is, while its caption shows */
 .tw-card.tw-cap-glow > .tw-face { box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-accent) 80%, transparent), 0 0 18px 3px color-mix(in srgb, var(--t-accent) 45%, transparent); animation: tw-capglow 1.8s ease-in-out infinite; }
 @keyframes tw-capglow { 50% { box-shadow: 0 0 0 2px var(--t-accent), 0 0 26px 6px color-mix(in srgb, var(--t-accent) 55%, transparent); } }

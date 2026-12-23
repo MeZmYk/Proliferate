@@ -18,6 +18,7 @@ import { createDialogs } from './dialogs.js';
 import { createDecider, capFirst } from './decide.js';
 import { createSfx } from './sfx.js';   // R6 audio: sounds + commander entrance (hooks marked "R6 audio")
 import { marksHtml, setMarks, dayNightHtml, MARKED_COUNTERS } from './marks.js';   // R10: player status markers
+import { createCaptions } from './captions.js';   // fb-0177
 import { parseGameLog, mergeGameLog, claimWatch } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
@@ -62,6 +63,7 @@ const TEMPLATE = `
     <div class="tw-field tw-myfield">${FIELD_ROWS}</div>
     <aside class="tw-stack" aria-label="Stack"><h4 title="Spells and abilities waiting to happen. The top one resolves first, once every player has passed. Press ? for how a turn works.">Stack <span class="tw-stack-n"></span></h4><div class="tw-stack-list"></div></aside>
     <div class="tw-banner" hidden></div>
+    <div class="tw-midcap" role="status" aria-live="polite"><span></span></div>
     <div class="tw-dock" aria-label="Notices"><aside class="tw-away" hidden role="status"></aside><div class="tw-reveal" hidden role="status" aria-live="polite"></div></div>
     <div class="tw-holdbar" hidden>${icon('hold')} Hold on: the game stops once, at your next chance to act <kbd>H</kbd> to cancel</div>
   </section>
@@ -1072,7 +1074,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     feed.length = 0; feedUnread = 0; awayBase = null; veiled.clear(); hits.length = 0; diedIds.clear(); renderFeed(); $('.tw-away').hidden = true;
     $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
     revealQueue.length = 0; nextReveal();
-    capUnglow(); clearTimeout(capFadeT); clearTimeout(capSafeT); $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); capStack.clear(); capLeft = [];   // R9
+    capUnglow(); clearTimeout(capFadeT); clearTimeout(capSafeT); $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); midCap.clear(); capStack.clear(); capLeft = [];   // R9
     Object.assign(ctx.metrics, { clicks: 0, actions: 0, asked: 0, autoAnswered: 0, autoPassed: 0, started: Date.now() });
     clearLog();
     recap.reset();   // R10
@@ -3745,14 +3747,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         break;
       case 'SpellAbilityCast':
         if (!u.spell && u.card != null) anim.enqueue(() => { anim.flash(ctx.visibleEl(u.card), 'tw-activated'); return 120; });
-        if (u.player && u.player !== ctx.me) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
+        if (u.player && u.player !== ctx.me && !ctx.midCaption) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
         break;
       case 'PlayerEliminated':
         if (u.reason === 'IntentionalDraw') break;   // 0.3.3: a draw for the whole table: nobody was knocked out
         anim.enqueue(() => anim.banner(`${esc(u.player === ctx.me ? 'You are' : u.player + ' is')} out`, esc(reasonText(u.reason)), 'tw-bad'));
         break;
       case 'CreatureDied':
-        say(`${u.name} died`);
+        if (!ctx.midCaption) say(`${u.name} died`);
         break;
     }
   }
@@ -3907,8 +3909,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     clearTimeout(capFadeT); clearTimeout(capHideT); clearTimeout(capSafeT);
     capUnglow();
     box.innerHTML = `<span class="tw-tk-in">${html}</span>`;
-    box.hidden = false;
-    root.classList.add('tw-tk-on');                     // the caption takes the step rail's place in the top bar
+    box.hidden = !!ctx.midCaption;            // fb-0177: said in the middle of the table then, once is enough
+    root.classList.toggle('tw-tk-on', !box.hidden);                     // the caption takes the step rail's place in the top bar
     box.classList.remove('tw-tk-out');
     box.classList.toggle('tw-tk-quiet', quiet);
     if (!again) { box.classList.remove('tw-tk-new'); void box.offsetWidth; box.classList.add('tw-tk-new'); }   // R14 final: a count-up does not flash
@@ -3932,6 +3934,23 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     fadeCap(1600);
   }
   ctx.fadeCaption = () => fadeCap(0);
+  // fb-0177: every action as one short line between the boards (captions.js). It has a strip of its own there (table.css), so it
+  // lies over no card, and clicks go through it. A screen reader reads it (role=status) instead of the caption in the top bar.
+  const midCap = createCaptions({
+    show: text => { const b = $('.tw-midcap'); b.classList.toggle('tw-still', reducedMotion()); b.firstChild.textContent = text; b.classList.add('tw-on'); },
+    hide: () => { const b = $('.tw-midcap'); b.classList.remove('tw-on'); b.firstChild.textContent = ''; },
+  });
+  const midCapOn = () => {
+    const on = !!ctx.settings.midCaptions;
+    ctx.midCaption = on ? midCaption : null;
+    if (on) { $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); } else midCap.clear();
+    root.classList.toggle('tw-midcaps', on);
+  };
+  midCapOn();
+  function midCaption(line) {
+    const turn = TURN_LINE.exec(line);
+    midCap.add(turn ? { k: 'turn', t: `Turn ${turn[1]}: ${turn[2] === 'You' || turn[2] === ctx.me ? 'your' : `${turn[2]}'s`} turn` } : plainLog(line));
+  }
 
   // ---------------------------------------------------------------- log, toasts, metrics, settings
   // ---------------------------------------------------------------- game log (QA #23)
@@ -4057,6 +4076,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (t == null) { t = st?.turn || 0; a = st?.activePlayer || ''; }   // no engine turn seen yet (a reload without the saved log)
       if (typeof l === 'string' && claimed(logData.entries, t, x)) continue;   // 0.3.3: completeLog already had it (and looks again)
       logData.entries.push({ t, a, x, ...(l && l.alert ? { al: 1 } : {}), ...(l && l.quiet ? { q: 1 } : {}), ...(l && l.hidden ? { h: 1 } : {}) });
+      if (typeof l === 'string' && lines.length < 40) ctx.midCaption?.(l);   // (not the whole game at once, after coming back)
       const own = fd.filter(n => x.includes(n)); if (own.length) logData.entries[logData.entries.length - 1].fd = own;
     }
     if (logData.entries.length > 900) logData.entries.splice(0, logData.entries.length - 900);
@@ -4339,6 +4359,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       <label class="tw-field-l" title="Smart: auto-pay leaves untapped the lands your instants and flash cards in hand need (and any card you pin: right-click it, Keep mana open), and says what it keeps open. Forge's plan: Forge's own choice. Let me pick: every payment waits for you to tap lands or press Auto-pay.">Auto-pay <select class="tw-paymode">${[['smart', 'Smart: keep mana for my instants'], ['forge', "Forge's plan"], ['pick', 'Let me pick each time']].map(([v, l]) => `<option value="${v}" ${(!ctx.settings.autoPay ? 'pick' : s.payMode === 'forge' ? 'forge' : 'smart') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${/* R26 mana: one select (was the "Pay mana automatically" checkbox) */ ''}
       ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts (a plan that says "could" or "may pay life" needs a click); click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
+      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
       ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked after a short highlight (Esc cancels)', 'root')}
       ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
@@ -4365,7 +4386,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const keys = panel.querySelector('.tw-keys'); if (keys) { keys.previousElementSibling?.matches('h4') && keys.previousElementSibling.remove(); keys.remove(); }
     }
     panel.querySelector('.tw-x').onclick = () => { panel.hidden = true; };
-    panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); if (i.dataset.key === 'landsApart') { render(); decide.render(); } });
+    panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); if (i.dataset.key === 'midCaptions') midCapOn(); if (i.dataset.key === 'landsApart' || i.dataset.key === 'midCaptions') { render(); decide.render(); } });
     panel.querySelectorAll('input[data-step]').forEach(i => i.onchange = () => toggleStop(i.dataset.which, i.dataset.step));
     panel.querySelector('.tw-pace').onchange = e => { s.oppPace = e.target.value; ctx.saveSettings(); pace.draw(); };   // R8: sent in smartStops; R19 pause: the top bar's speed follows
     panel.querySelector('.tw-instant').onchange = e => { anim.setSpeed(e.target.checked ? 0 : pace.animSpeed()); };   // R19 finish (#1)
@@ -4393,6 +4414,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showGameOver(m) {
     gameOver = true; ctx.gameIsOver = true; dropConcede();
     pace.gameOver(true);   // R19 pause: nothing to pause any more
+    midCap.clear();   // fb-0177
     ctx.neverPay?.clear();   // R15 table-polish: "don't pay for <card>" rules end with the game
     ctx.holdUp.clear();   // R26 mana: so do "keep mana open" pins
     sfx.gameOver(m);   // R6 audio: victory / defeat stinger
