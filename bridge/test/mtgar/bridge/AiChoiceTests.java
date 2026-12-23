@@ -519,6 +519,7 @@ final class AiChoiceTests {
             { false, "two lands and five cards that cost six", "Forest;Forest;" + many("Colossal Dreadmaw", 5), green },
             { false, "two Mountains and five Serra Angels, in a deck without a Plains", "Mountain;Mountain;" + many("Serra Angel", 5), twoColours },
             { true, "Reanimate, a big creature and a way to discard it", "Swamp;Mountain;Reanimate;Colossal Dreadmaw;Faithless Looting;Colossal Dreadmaw;Swamp", grave },
+            { true, "the same with one spell the deck can cast", "Swamp;Swamp;Swamp;Exhume;" + many("Colossal Dreadmaw", 3), grave },
             { false, "big creatures and nothing that brings them into play", "Swamp;Swamp;Swamp;" + many("Colossal Dreadmaw", 4), grave },
         };
         for (Object[] h : hands) {
