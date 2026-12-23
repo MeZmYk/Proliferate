@@ -187,6 +187,8 @@ public class LiveTests {
         run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
         run("clansAllThree", only, TableWishesTests::clansAllThree);
         run("ygraPileFields", only, TableWishesTests::ygraPileFields);
+        run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
+        run("oracleOrders", only, ThassasOracleTests::oracleOrders);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
