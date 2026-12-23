@@ -44,6 +44,7 @@ import forge.game.zone.ZoneType;
  * 0.3.3 (docs/checklist-0.3.3/F-small-items.md): what an AI chooses on small boards. Each fix also has the case where the play is right.
  *   aiVoteOwn         F-64  Council's Judgment, Trap the Trespassers: an AI doesn't vote for its own creature
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
+ *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
  *   aiMustPickRival   F-66  Flickerwisp takes a rival's permanent, not the AI's own
  *   aiKeepOne         F-67  Promise of Loyalty and its kind: not when the AI loses the most
  *   aiKeepOneTeam     F-67  the same in a Team battle, and Parallel Evolution: the teammate's cards count
@@ -63,7 +64,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -78,6 +79,7 @@ final class AiChoiceTests {
         switch (name) {
             case "aiVoteOwn" -> voteOwn();
             case "aiWipeAnyRival" -> wipeAnyRival();
+            case "aiExileWipeAhead" -> exileWipeAhead();
             case "aiMustPickRival" -> mustPickRival();
             case "aiKeepOne" -> keepOne();
             case "aiKeepOneTeam" -> keepOneTeam();
@@ -272,6 +274,18 @@ final class AiChoiceTests {
 
     private static final String WRATH = "p1hand=Wrath of God", PLAINS = "p1battlefield=" + many("Plains", 4);
     private static String maws(int n) { return many("Colossal Dreadmaw", n); }
+
+    /** Exiling everything follows the same rule as destroying it: not while the AI has the best board. */
+    private static void exileWipeAhead() throws Exception {
+        Findings f = new Findings();
+        final String judge = "Final Judgment", hand = "p1hand=" + judge, own = "p1battlefield=" + many("Plains", 6) + ";" + maws(4), life = "p1life=40";
+        final String giants = "battlefield=" + many("Hill Giant", 4);
+        Seat a = board(4, 3, null, hand, own, life, "p0" + giants, "p2" + giants, "p3" + giants);
+        f.check(a.cast("Opponent", judge).isEmpty(), "kept while its four Dreadmaws beat each rival's four Hill Giants");
+        Seat b = board(4, 3, null, hand, own, life, "p0" + giants, "p2battlefield=" + maws(6), "p3" + giants);
+        f.check(!b.cast("Opponent", judge).isEmpty(), "cast when one rival is far ahead with six Dreadmaws");
+        f.done();
+    }
 
     private static void wipeAnyRival() throws Exception {
         Findings f = new Findings();

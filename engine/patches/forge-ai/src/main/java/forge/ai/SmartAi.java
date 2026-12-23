@@ -15,6 +15,13 @@ public final class SmartAi {
 
     /** Whom to attack. */
     public static final String TARGET = "target";
+    /** Blocking: search faults that left attackers out. */
+    public static final String BLOCK_FIX = "blockfix";
+    /** Blocking: worthwhile trades judged by the starting life. */
+    public static final String BLOCK_TRADE = "blocktrade";
+
+    /** Exiling or bouncing everything: not while the AI has the best board and survives the next attacks (as for destroying). */
+    public static final String WIPE = "wipe";
 
     private SmartAi() { }
 
