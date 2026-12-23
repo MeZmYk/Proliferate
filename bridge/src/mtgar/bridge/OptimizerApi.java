@@ -67,7 +67,7 @@ final class OptimizerApi {
                 } catch (RuntimeException bad) { return AppServer.error("budget must be a number of dollars (or null for no limit)"); }
                 if (budget != null && (budget.isNaN() || budget.isInfinite())) return AppServer.error("budget out of range");
                 if (budget != null && (budget < 0 || budget > 100000)) return AppServer.error("budget out of range");
-                JsonObject plan = OptimizerPlan.plan(deck, data, style, bracket, budget);
+                JsonObject plan = OptimizerPlan.plan(deck, data, style, bracket, budget, names(req, "keep"));
                 if (plan.has("text")) plan.addProperty("text", OptimizerPlan.withUnused(plan.get("text").getAsString(), unused));
                 return plan;
             }
@@ -126,6 +126,14 @@ final class OptimizerApi {
         }
         if (deck == null) throw new IllegalArgumentException("could not read that deck");
         return new Input(deck, unused);
+    }
+
+    /** 0.3.3 (fb-0066): a list of card names ("keep"), empty when absent. */
+    private static java.util.List<String> names(JsonObject o, String k) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (o.has(k) && o.get(k).isJsonArray())
+            for (com.google.gson.JsonElement e : o.getAsJsonArray(k)) if (out.size() < 150 && e.isJsonPrimitive()) out.add(e.getAsString());
+        return out;
     }
 
     private static String str(JsonObject o, String k) {

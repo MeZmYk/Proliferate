@@ -11,6 +11,7 @@
 // R23 shell: the ring and plan hints say "Tap" instead of "Click" on a touch screen (html.touch).
 import { esc, icon, cardName, toast, dialog, promptDialog } from '../common/ui.js';
 import { api, post, askAgainIn } from '../common/api.js';
+import { readJson, writeJson } from '../common/store.js';
 import { insights, insightsOn, setInsights, buyLink, valueText, STORES } from '../common/insights.js';   // R13 online deck insights
 
 const STYLE_ID = 'op-style-r12';
@@ -154,7 +155,12 @@ export function renderOptimize(body, ctx) {
   const ed = ctx.editor;
   const cmdKey = () => JSON.stringify(ed.commanders || []);
   if (cmdKey() !== lastGoalFor) lastGoal = { style: null, bracket: null, budget: lastGoal.budget };   // R14 lab: the budget is the player's, style and bracket are the deck's
-  const goal = { ...lastGoal };
+  // fb-0066, fb-0074: the cards kept in this commander's decks, remembered on this computer (the newest 40 commanders)
+  const allKept = () => { const v = readJson('stackwise.labKeep', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  // the commanders the list itself names count too (ed.commanders holds only picked ones); a deck without one goes by its name
+  const keepKey = () => { const c = (ed.result && ed.result.commanders) || ed.commanders || []; return c.length ? JSON.stringify([...c].sort()) : 'deck:' + ctx.name(); };
+  const goal = { ...lastGoal, keep: [].concat(allKept()[keepKey()] || []) };
+  const saveKept = names => { const { [keepKey()]: _, ...rest } = allKept(); writeJson('stackwise.labKeep', Object.fromEntries([...Object.entries(rest), ...(names.length ? [[keepKey(), names]] : [])].slice(-40))); setGoal({ keep: names }); };
   if (!document.getElementById(STYLE_ID)) {
     const st = document.createElement('style');
     st.id = STYLE_ID;
@@ -165,7 +171,7 @@ export function renderOptimize(body, ctx) {
   // R15 lab-verify: leaving the tab mid-test used to abandon the before/after test half way (the "before" games kept
   // running on the server, the "after" games never started, the result was lost). The test now runs to the end and an
   // Optimize tab opened again on the same deck and goal shows it.
-  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget]);
+  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget, goal.keep]);
   const adoptTest = () => {
     if (!liveTest || liveTest.key !== testKey()) return;
     testState = liveTest.state;
@@ -222,11 +228,17 @@ export function renderOptimize(body, ctx) {
 
   async function loadPlan(my = seq) {
     planBusy = true; planErr = null;
+    if (!ed.fresh()) {   // whose kept cards: known once the list is checked (Optimize opened straight from a link, or a new commander)
+      draw();
+      await ed.check().catch(() => null);
+      if (!alive || my !== seq) return;
+    }
+    goal.keep = [].concat(allKept()[keepKey()] || []);   // another commander picked under the list has its own
     const key = testKey();
     draw();
     let r;
     try {
-      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget });
+      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (!alive || my !== seq) return;
     planBusy = false;
@@ -259,7 +271,7 @@ export function renderOptimize(body, ctx) {
   let focusKey = null;
   const keyOf = el => {
     const q = v => String(v).replace(/["\\]/g, '\\$&');   // (window.CSS is shadowed by this module's CSS text)
-    for (const a of ['data-ring', 'data-style', 'data-bracket', 'data-budget', 'data-close']) if (el.hasAttribute(a)) return `[${a}="${q(el.getAttribute(a))}"]`;
+    for (const a of ['data-ring', 'data-style', 'data-bracket', 'data-budget', 'data-close', 'data-keep', 'data-unkeep']) if (el.hasAttribute(a)) return `[${a}="${q(el.getAttribute(a))}"]`;
     return el.id ? `[id="${q(el.id)}"]` : null;
   };
   function draw() {
@@ -328,7 +340,7 @@ export function renderOptimize(body, ctx) {
       </div>`;
     wire(intro);
     if (focusKey && (!document.activeElement || document.activeElement === document.body)) {
-      const el = body.querySelector(focusKey) || (focusKey.startsWith('[data-ring') ? body.querySelector('[data-close]') : null);
+      const el = body.querySelector(focusKey) || body.querySelector(focusKey.replace('[data-keep=', '[data-unkeep=')) || (focusKey.startsWith('[data-ring') ? body.querySelector('[data-close]') : null);
       if (el) el.focus({ preventScroll: true });
     }
   }
@@ -382,8 +394,11 @@ export function renderOptimize(body, ctx) {
     const buy = c.action === 'add' ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Open the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
     // R17 lab (owner): no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
     return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}</span>${gain}${c.action === 'add' ? `<span class="pr">${c.price != null ? money(c.price) : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
-      <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div></div></details>`;
+      <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div>${c.action === 'cut' ? `<button type="button" class="btn sm" data-keep="${esc(c.name)}" style="margin-top:6px" title="Plans for this deck leave it in">Keep this card</button>` : ''}</div></details>`;
   }
+
+  /** 0.3.3 (fb-0066, "every time ... it wants me to remove it"): the cards the player keeps. */
+  const keptHtml = () => goal.keep.length ? `<p class="small" style="margin:8px 0 0">You keep: ${goal.keep.map(n => `${cardName(n)} <button type="button" class="btn sm ghost" data-unkeep="${esc(n)}" title="Plans may suggest cutting it again" aria-label="Stop keeping ${esc(n)}">✕</button>`).join(' ')}</p>` : '';
 
   /** 0.3.3 (optimize audit): did the budget choose anything? Not without a known price (a "$25" plan cost $588). */
   const budgetApplied = p => p.goal.budget != null && !!((p.cost || {}).applied ?? (p.prices || {}).loaded);
@@ -445,8 +460,9 @@ export function renderOptimize(body, ctx) {
         : `<p class="small dim" style="grid-column:1 / 3;margin:0">${noSwapsText(p)}</p>`}
         ${projHtml(p, ringRows, before, after, cost, pr)}
       </div>
+      ${keptHtml()}
       ${p.note ? `<div class="notice" style="margin-top:8px">${icon('info', 'sm')}<div class="small">${esc(p.note)}</div></div>` : ''}
-      <p class="tiny dim" style="margin:8px 0 0">${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a card for why it is suggested. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-colour decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
+      <p class="tiny dim" style="margin:8px 0 0">${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a card for why it is suggested, or to keep it. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-colour decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
     </section>`;
   }
 
@@ -526,6 +542,8 @@ export function renderOptimize(body, ctx) {
     body.querySelectorAll('[data-budget]').forEach(b => b.onclick = () => setGoal({ budget: b.dataset.budget ? Number(b.dataset.budget) : null }));
     const bi = body.querySelector('#opBudget');
     if (bi) bi.onchange = () => { const v = Number(bi.value); if (v > 0 && v <= 10000) setGoal({ budget: Math.round(v) }); };
+    body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => saveKept([...new Set([].concat(allKept()[keepKey()] || [], b.dataset.keep))]));
+    body.querySelectorAll('[data-unkeep]').forEach(b => b.onclick = () => saveKept([].concat(allKept()[keepKey()] || []).filter(n => n !== b.dataset.unkeep)));
     const pb = body.querySelector('#opPrices');
     if (pb) pb.onclick = loadPrices;
     const pv = body.querySelector('#opPreview');

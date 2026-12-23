@@ -17,7 +17,7 @@ final class Reports3Tests {
     static final String[][] TESTS = {
         {"elugeHeld", "always"}, {"elugeTargeted", "always"}, {"elugeGeneric", "always"}, {"elugeAttack", "always"}, {"elugePhyrexian", "always"}, {"elugeSymbols", "always"}, {"elugeSorceries", "always"},
         {"elugeStory", "always"}, {"elugeEachTurn", "always"}, {"elugeUndo", "always"}, {"elugeAiCounters", "always"}, {"elugeAiAttack", "named"},
-        {"labDoubler", "always"},
+        {"labDoubler", "always"}, {"labKeep", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -35,6 +35,7 @@ final class Reports3Tests {
             case "elugeAiCounters" -> aiCounters();
             case "elugeAiAttack" -> aiAttack();
             case "labDoubler" -> labDoubler();
+            case "labKeep" -> labKeep();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -422,5 +423,36 @@ final class Reports3Tests {
         System.out.println("  with nothing to double: " + why);
         LiveTests.check(bad.isEmpty(), "Doubling Season stays in a Dinosaur deck with tokens and counters to double: " + bad);
         LiveTests.check(why != null && why.contains("not part of"), "with nothing to double it is still suggested as a cut: " + why);
+    }
+
+    /** "Keep this card": the kept cards are in no plan's cuts and no ladder step's, the deck keeps its size; without it they are cut. */
+    static void labKeep() throws Exception {
+        forge.deck.Deck deck = dinosaurs("Lifecrafter's Bestiary", "Omniscience");   // off plan, off colour and far above the curve: three reasons to cut it
+        int size = OptimizerTests.cards(OptimizerPlan.text(deck));
+        for (int bracket : new int[] { 2, 3, 5 }) {
+            JsonObject before = OptimizerPlan.plan(deck, OptimizerTests.data(), null, bracket, null);
+            LiveTests.check(cutWhy(before, "Omniscience") != null, "bracket " + bracket + ": Omniscience is a cut: " + before.get("cuts"));
+            List<String> keep = new ArrayList<>(List.of("omniscience"));   // names match in any case
+            for (JsonElement e : before.getAsJsonArray("cuts")) keep.add(ScriptPolicy.str(e.getAsJsonObject(), "name"));
+            JsonObject after = OptimizerPlan.plan(deck, OptimizerTests.data(), null, bracket, null, keep);
+            System.out.println("  bracket " + bracket + ": kept " + keep + "; now cut " + after.getAsJsonArray("cuts").size());
+            for (String k : keep) {
+                LiveTests.check(cutWhy(after, k) == null, "bracket " + bracket + ": " + k + " stays: " + after.get("cuts"));
+                for (JsonElement s : after.getAsJsonArray("ladder")) for (JsonElement i : s.getAsJsonObject().getAsJsonArray("items"))
+                    LiveTests.check(!("cut".equals(ScriptPolicy.str(i.getAsJsonObject(), "action")) && k.equalsIgnoreCase(ScriptPolicy.str(i.getAsJsonObject(), "name"))), "the ladder keeps " + k + " too: " + s);
+            }
+            LiveTests.check(ScriptPolicy.str(after, "text").contains("Omniscience"), "the new list has Omniscience");
+            LiveTests.check(OptimizerTests.cards(ScriptPolicy.str(after, "text")) == size, "the deck keeps its size " + size);
+        }
+        // two extra-turn cards where the bracket allows one: the one the player keeps stays, the other goes
+        forge.deck.Deck turns = dinosaurs("Lifecrafter's Bestiary", "Time Warp");
+        swap(turns, "Savage Stomp", "Temporal Manipulation");
+        String[] two = { "Time Warp", "Temporal Manipulation" };
+        for (int i = 0; i < 2; i++) {
+            JsonObject p = OptimizerPlan.plan(turns, OptimizerTests.data(), null, 2, null, List.of(two[i]));
+            System.out.println("  kept " + two[i] + ": " + two[1 - i] + " is cut: " + cutWhy(p, two[1 - i]));
+            LiveTests.check(cutWhy(p, two[i]) == null, two[i] + " stays: " + p.get("cuts"));
+            LiveTests.check(cutWhy(p, two[1 - i]) != null, "the other extra-turn card goes: " + p.get("cuts"));
+        }
     }
 }
