@@ -1,0 +1,17 @@
+# Player reports of Dec 23 on one board: Goblin Welder (fb-0195: the second target is in the graveyard of the first one's player),
+# Kilo killed by your own Murder (fb-0193: why your commander went home), Thassa's Oracle with Demonic Consultation in hand
+# (fb-0194: a stop while her trigger waits), Scute Swarms from before and copies from this turn (fb-0207).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0command=Kilo, Apogee Mind|IsCommander
+p0hand=Murder;Thassa's Oracle;Demonic Consultation;Forest
+p0graveyard=Wurmcoil Engine;Mind Stone;Grizzly Bears
+p0battlefield=Goblin Welder;Sol Ring;Scute Swarm;Scute Swarm;Scute Swarm;Scute Swarm;Island;Island;Island;Plains;Mountain;Swamp;Swamp;Swamp;Swamp
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Island;Island
+p1life=40
+p1hand=
+p1battlefield=Hill Giant;Ornithopter
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
