@@ -2,7 +2,7 @@
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
-import { splitOf, setSplit, splitEven } from './split.js';
+import { splitOf, setSplit, splitEven, canAttack } from './split.js';
 import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
@@ -1838,7 +1838,7 @@ export function createDecider(ctx) {
       for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) f.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); f.blur(); } });
       row.append(f); box.append(row);
     }
-    const foes = defs.filter(x => ctx.player(x));
+    const foes = defs.filter(x => ctx.player(x) && canAttack(d.options, members, x));   // a goaded stack: not the player who goaded it
     if (foes.length > 1) {
       const b = el('button', 'tw-btn', 'Split evenly'); b.title = `All ${members.length}, spread over ${foes.join(', ')}`;
       b.onclick = e => { e.stopPropagation(); splitEven(atk, members, d.options, foes, must); render(); };

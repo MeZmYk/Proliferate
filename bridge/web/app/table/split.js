@@ -37,9 +37,15 @@ export function setSplit(atk, members, options, x, n, must = new Set()) {
   return n - need;
 }
 
+/** May any of the stack attack x? A creature that must attack goes where that is satisfied (goaded: another player). */
+export const canAttack = (options, members, x) => options.some(o => o.defender === x && members.includes(o.card.id) && (!o.mustAttack || o.mustBest !== false));
+
 /** The whole stack, spread as evenly as it goes over these defenders. */
 export function splitEven(atk, members, options, defs, must = new Set()) {
   for (const id of members) atk.delete(id);
   const n = members.length, k = defs.length;
   defs.forEach((x, i) => setSplit(atk, members, options, x, Math.floor(n / k) + (i < n % k ? 1 : 0), must));
+  // a creature that can't go where its share was goes wherever it can
+  const left = members.filter(id => !atk.has(id));
+  for (const id of left) { const o = options.find(x => x.card.id === id && defs.includes(x.defender) && (!x.mustAttack || x.mustBest !== false)); if (o) atk.set(id, o.id); }
 }
