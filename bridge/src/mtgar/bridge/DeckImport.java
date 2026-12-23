@@ -38,9 +38,11 @@ public final class DeckImport {
     private DeckImport() {}
 
     /** What reading one deck file gave. deck is null if it can't be played (unknown cards, no commander...). */
-    public record Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes, String unused) {
+    public record Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes, String unused, String leftOut) {
         // notes (0.3.3): what was read in a way you may not expect (cards left out of the deck); they never stop a game
         // unused (0.3.3, D-18): the sections the game doesn't use (Attractions ...) as text, exactly as listed, for a list written from this deck
+        // leftOut (fb-0150): "Left out: 7 maybeboard cards, 2 sideboard cards", null when every card is in the deck
+        Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes, String unused) { this(name, deck, problems, legality, lines, parsed, notes, unused, null); }
         Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed, List<String> notes) { this(name, deck, problems, legality, lines, parsed, notes, ""); }
         Result(String name, Deck deck, List<String> problems, String legality, JsonArray lines, Deck parsed) { this(name, deck, problems, legality, lines, parsed, List.of()); }
         Result(String name, Deck deck, List<String> problems, String legality) { this(name, deck, problems, legality, new JsonArray(), deck); }
@@ -75,6 +77,12 @@ public final class DeckImport {
     private static final Pattern BULLET = Pattern.compile("^[-*\\u2022\\u00B7\\u25AA\\u25CF\\u2013]\\s+");
     private static final Pattern DIVIDER = Pattern.compile("^[-=_*~\\u2014\\u2500]{2,}$");
     private static final Pattern URL = Pattern.compile("^(?:https?://|www\\.)\\S*$", Pattern.CASE_INSENSITIVE);
+    // fb-0045: a deck link pasted instead of the list, also without "https://"
+    private static final Pattern BARE_LINK = Pattern.compile("^[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|gg|io|app)/\\S*$", Pattern.CASE_INSENSITIVE);
+    static final String ONLY_LINK = "that is a link, not a list. Proliferate can't open deck links: on that site, copy or export the deck as text, then paste the text here";
+    // fb-0150: an Archidekt card outside the deck: a category with {noDeck}, or its first category is the maybeboard / sideboard
+    private static final Pattern NO_DECK = Pattern.compile("[\\[,]\\s*([^\\[\\],{}]+)(?:\\{[^}]*\\})*?\\{noDeck\\}");
+    private static final Pattern OUT_CATEGORY = Pattern.compile("\\s\\[\\s*(maybeboard|sideboard)\\s*(?:\\{[^}]*\\})*\\s*(?:,[^\\]]*)?\\]\\s*(?:\\^.*)?$", Pattern.CASE_INSENSITIVE);
     // 0.3.3 (checklist A-158): the head of a Forge .dck pasted as text: "[metadata]" and its "Name=Test" lines; its sections
     // that are not part of the deck you play
     private static final Pattern DCK_KEY = Pattern.compile("^(?:name|title|comment|description|deck type|source url|tags|draftnotes|keycards|altcommanders"
@@ -217,6 +225,8 @@ public final class DeckImport {
         List<String> notes = new ArrayList<>();   // 0.3.3: see Result.notes
         List<Outside> outsides = new ArrayList<>();
         Outside outside = null;                    // the maybeboard / tokens / sideboard section we are in
+        java.util.Map<String, Integer> outCount = new java.util.TreeMap<>();   // fb-0150: see Result.leftOut
+        boolean link = false;
         boolean meta = false, counts = false;      // inside a .dck file's [metadata]; most lines write a count ("1 Sol Ring")
         Deck deck = new Deck(name);
         List<String> problems = new ArrayList<>();
@@ -272,7 +282,8 @@ public final class DeckImport {
             if (line.equalsIgnoreCase("About")) { afterAbout = true; continue; }
             if (line.regionMatches(true, 0, "name ", 0, 5) && (afterAbout || !sawCards) && find(line, null, false) == null) { afterAbout = false; continue; }
             afterAbout = false;
-            if (DIVIDER.matcher(line).matches() || URL.matcher(line).matches()) continue;   // R15 screens-firstrun
+            if (URL.matcher(line).matches() || BARE_LINK.matcher(line).matches()) { link = true; continue; }
+            if (DIVIDER.matcher(line).matches()) continue;   // R15 screens-firstrun
             if (line.startsWith("<")) {   // R15 screens-firstrun: MTGO .dek (XML); its other tags are not cards
                 Matcher q = DEK_QTY.matcher(line), dn = DEK_NAME.matcher(line);
                 if (!line.startsWith("<Cards") || !q.find() || !dn.find()) continue;
@@ -329,17 +340,21 @@ public final class DeckImport {
                 if (outside != null && outside.unused != null) unusedLines.append('\n').append(line).append('\n');
                 continue;
             }
+            boolean sbLine = false;   // R14 shell: MTGO .dec "SB: 2 Pyroblast"
+            String out = outCategory(line);
+            if (out != null) {   // R14 shell: Archidekt maybeboard/sideboard categories ("[Maybeboard{noDeck}]")
+                if (commander || section == null || !out.equals("sideboard")) { outCount.merge(out, countOf(line), Integer::sum); continue; }
+                sbLine = true;   // fb-0150: a 60-card deck keeps its sideboard
+            }
             if (section == null) {   // 0.3.3 (checklist A-154): left out, but counted: the note below says how many
-                if (outside != null && !line.contains("{noDeck}")) outside.add(countOf(line));
+                if (outside != null) outside.add(countOf(line));
                 continue;
             }
-            boolean sbLine = false;   // R14 shell: MTGO .dec "SB: 2 Pyroblast"
             if (line.regionMatches(true, 0, "SB:", 0, 3)) {
                 sbLine = true;
                 line = line.substring(3).trim();
                 if (line.isEmpty()) continue;
             }
-            if (line.contains("{noDeck}")) continue;   // R14 shell: Archidekt maybeboard/sideboard categories ("[Maybeboard{noDeck}]")
             int count = 1;
             boolean counted = false;   // 0.3.3: a count was given (prefix or trailing x1)
             String rest = line;
@@ -453,6 +468,12 @@ public final class DeckImport {
             int last = (int) loose.get(loose.size() - 1)[0];
             boolean noCmd = !deck.has(DeckSection.Commander) || deck.get(DeckSection.Commander).isEmpty();
             int cmdBlock = -1, sideBlock = -1;
+            if (commander) {   // fb-0150: exactly 100 cards, a blank line, a few more: those are the sideboard
+                int lastCount = 0, before = deck.getMain().countAll() + (noCmd ? 0 : deck.get(DeckSection.Commander).countAll());
+                for (Object[] e : loose) if ((int) e[0] == last) lastCount += (int) e[2]; else before += (int) e[2];
+                if (last > 0 && before == 100 && lastCount <= 15
+                        && (!noCmd || !commanderBlock(loose, last) || commanderBlock(loose, 0) || commanderBlock(loose, last - 1))) sideBlock = last--;
+            }
             if (commander && noCmd) {
                 if (last > 0 && commanderBlock(loose, last)) cmdBlock = last;
                 else if ((last > 0 || deck.getMain().countAll() > 0) && commanderBlock(loose, 0)) cmdBlock = 0;
@@ -512,10 +533,17 @@ public final class DeckImport {
         for (Outside o : outsides) {
             String n = o.note(deck.has(DeckSection.Sideboard) && !deck.get(DeckSection.Sideboard).isEmpty());
             if (n != null) notes.add(n);
+            if (!o.side && o.unused == null && o.afterHeading == 0 && o.cards > 0) outCount.merge(o.maybe ? "maybeboard" : o.title.toLowerCase().startsWith("token") ? "token" : "other", o.cards, Integer::sum);
         }
+        if (commander && deck.has(DeckSection.Sideboard) && deck.get(DeckSection.Sideboard).countAll() > companions.countAll())
+            outCount.merge("sideboard", deck.get(DeckSection.Sideboard).countAll() - companions.countAll(), Integer::sum);
         for (JsonObject o : companionLines) o.addProperty("companion", true);   // 0.3.3 (CO-7): meant as the companion, not just in the sideboard
         Result r = check(name, deck, problems, commander);
-        return new Result(r.name(), r.deck(), r.problems(), r.legality(), lines, deck, notes, unusedLines.toString().trim());
+        if (link && lines.isEmpty() && outCount.isEmpty()) return new Result(name, null, List.of(ONLY_LINK), null, lines, deck);
+        List<String> parts = new ArrayList<>();
+        outCount.forEach((k, n) -> parts.add(n + " " + k + (k.equals("token") ? "" : " card") + (n == 1 ? "" : "s")));
+        return new Result(r.name(), r.deck(), r.problems(), r.legality(), lines, deck, notes, unusedLines.toString().trim(),
+                parts.isEmpty() ? null : "Left out: " + String.join(", ", parts));
     }
 
     /**
@@ -570,6 +598,14 @@ public final class DeckImport {
             if (o.note(false) != null) notes.add(o.note(false));
         }
         return notes;
+    }
+
+    /** fb-0150: where Archidekt keeps a card that is not in the deck: "maybeboard", "sideboard" or "other"; null = it is in the deck. */
+    private static String outCategory(String line) {
+        Matcher m = NO_DECK.matcher(line);
+        if (!m.find() && !(m = OUT_CATEGORY.matcher(line)).find()) return line.contains("{noDeck}") ? "other" : null;
+        String c = m.group(1).trim().toLowerCase();
+        return c.startsWith("maybe") || c.startsWith("consider") ? "maybeboard" : c.startsWith("side") ? "sideboard" : "other";
     }
 
     /** How many copies a line stands for ("3 Sol Ring", "Sol Ring x3"), for counting the cards left out. */

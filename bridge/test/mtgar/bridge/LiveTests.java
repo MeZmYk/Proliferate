@@ -155,6 +155,12 @@ public class LiveTests {
         run("decksOldGames", only, Decks033Tests::oldGames);
         run("missingSetFile", only, PlayerReportTests::missingSetFile);   // reports after 0.3.3 (PlayerReportTests)
         run("sacOutletOffered", only, PlayerReportTests::sacOutletOffered);
+        run("pasteListCompare", only, PasteListTests::compare);   // fb-0045, fb-0150 (PasteListTests)
+        run("pasteListUpdate", only, PasteListTests::update);
+        run("pasteListRefused", only, PasteListTests::refused);
+        run("pasteListLink", only, PasteListTests::link);
+        run("importLeftOut", only, PasteListTests::leftOut);
+        run("importSideboardBlock", only, PasteListTests::sideboardBlock);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
