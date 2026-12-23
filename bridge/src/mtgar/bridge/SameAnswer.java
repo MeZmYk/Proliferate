@@ -9,6 +9,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
@@ -156,7 +157,7 @@ final class SameAnswer {
         return top != null && top.isTrigger() && top.getSourceCard() != null ? top : null;
     }
 
-    /** The stack ids of every trigger like this one: same player, same card name, same ability (numbers and all). */
+    /** The stack ids of every trigger like this one: same player, same card name, same ability (numbers and all), same player asked to pay. */
     private static Set<Integer> alike(Game game, SpellAbilityStackInstance top) {
         Set<Integer> r = new HashSet<>();
         String key = key(top);
@@ -167,13 +168,21 @@ final class SameAnswer {
     private static String key(SpellAbilityStackInstance si) {
         SpellAbility sa = si.getSpellAbility();
         String text = sa == null || sa.getTrigger() == null ? String.valueOf(sa) : sa.getTrigger().toString();
-        return (si.getActivatingPlayer() == null ? -1 : si.getActivatingPlayer().getId()) + "|" + (si.getSourceCard() == null ? "" : si.getSourceCard().getName()) + "|" + text;
+        return (si.getActivatingPlayer() == null ? -1 : si.getActivatingPlayer().getId()) + "|" + (si.getSourceCard() == null ? "" : si.getSourceCard().getName()) + "|" + text + "|" + payer(sa);
+    }
+
+    /** Smothering Tithe while three players draw: each pays for their own draws, so only those are one player's pile. */
+    private static String payer(SpellAbility sa) {
+        for (SpellAbility a = sa; a != null; a = a.getSubAbility())
+            if (a.hasParam("UnlessPayer") && a.getHostCard() != null) return String.valueOf(AbilityUtils.getDefinedPlayers(a.getHostCard(), a.getParam("UnlessPayer"), a));
+        return "";
     }
 
     /** The question's own words (what a "Triggered by" line names may differ), or null: never one for a whole pile. */
     private static String words(String kind, JsonObject q) {
         if (q == null || !q.has("options") || !("confirm".equals(kind) || "payMana".equals(kind) && bool(q, "optional"))) return null;
         String p = str(q, "prompt");
+        if ("payMana".equals(kind)) p = p.replaceAll("(?:\\{[^}]*\\})+", "{}");   // a land tapped first leaves less to pay: still the same question
         if (bool(q, "reveal") || bool(q, "commanderMove") || p.toLowerCase(java.util.Locale.ROOT).contains("lose the game")) return null;
         return kind + "|" + CycleRepeat.steady(p).replaceAll("#\\d+", "#").replaceAll("\\s+", " ").trim();
     }

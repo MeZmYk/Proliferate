@@ -870,7 +870,7 @@ export function createDecider(ctx) {
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
     if (d.sameOffer) renderSameOffer(d);   // fb-0137: many identical triggers wait
-    else if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
+    if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
     else if (d.cycleOffer) renderCycleOffer(d);   // 0.3.3: combos the player drives
     ctx.arrows.follow(30);
   }

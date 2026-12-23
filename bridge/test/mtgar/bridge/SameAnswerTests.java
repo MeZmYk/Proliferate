@@ -51,7 +51,8 @@ final class SameAnswerTests {
                 sc.removeIf(l -> l.startsWith("p0library="));
                 sc.add("p0library=" + String.join(";", java.util.Collections.nCopies(libraryCards, "Island")));
             }
-            BoardsQaTests.play(sc, 90, new BoardsQaTests.S("You", bot), new BoardsQaTests.S("Rival", null));
+            if (sc.stream().anyMatch(l -> l.startsWith("p2life"))) BoardsQaTests.play(sc, 90, new BoardsQaTests.S("You", bot), new BoardsQaTests.S("Rival", null), new BoardsQaTests.S("Third", null));
+            else BoardsQaTests.play(sc, 90, new BoardsQaTests.S("You", bot), new BoardsQaTests.S("Rival", null));
             System.out.println("  asked " + asked.size() + ", library " + library + (asked.isEmpty() ? "" : ", offer " + asked.get(0).get("sameOffer") + ", prompt " + asked.get(0).get("prompt")));
             check(cast, "Prosperity was cast");
             check(bot.stats.errors == 0, "no protocol errors: " + bot.kept);
@@ -91,6 +92,15 @@ final class SameAnswerTests {
         s.offer();
         check(s.asked.size() == 5 || s.asked.size() == 6, "after Stop each one is asked again: " + s.asked.size());
         check(s.asked.get(1).getAsJsonObject("sameOffer").get("count").getAsInt() <= 5, "and the offer counts what is left");
+    }
+
+    /** An opponent's Smothering Tithe while two players draw six cards each: only your six are yours to answer. */
+    static void sameOwnTax() throws Exception {
+        Seat s = new Seat("Smothering Tithe", "Don't pay", false);
+        s.play("same-tithe.state", 0);
+        s.offer();
+        check(s.asked.size() == 1, "asked once, not " + s.asked.size() + " times");
+        check(s.bot.told("\"done\":6"), "the table was told that all six are done");
     }
 
     /** A Yes for all never draws the last cards: with 11 left after Prosperity it stops and asks. */
