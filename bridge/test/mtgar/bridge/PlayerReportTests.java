@@ -37,6 +37,8 @@ import java.util.TreeMap;
  *                      mana before Rakdos Carnarium's trigger returned it
  *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
  *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
+ *   stackKeywords      fb-0170: with a card that gives spells cascade or replicate (Slivers), the whole table was worked out again
+ *                      twice for every card an AI could cast; blitz from Henzie is still found
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -227,6 +229,108 @@ final class PlayerReportTests {
         s.addProperty("hold", true);
         r.add("smartStops", s);
         return r;
+    }
+
+    /** Is the full look for other ways to cast a spell needed on this board? And which ways Lightning Bolt / Hill Giant then has. */
+    private static String castWays(String permanent, String inHand) throws Exception {
+        String[] got = { null };
+        Bot[] me = { null };
+        me[0] = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            if (got[0] == null) {   // the game thread waits for this answer
+                forge.game.Game g = Decider.forChannel(me[0].server).game();
+                forge.game.player.Player p = g.getPlayers().get(0);
+                List<String> ways = new ArrayList<>();
+                for (forge.game.card.Card c : p.getCardsIn(forge.game.zone.ZoneType.Hand)) if (c.getName().equals(inHand))
+                    for (forge.game.spellability.SpellAbility sa : c.getAllPossibleAbilities(p, false)) if (sa.isSpell()) ways.add(sa.getPayCosts().toSimpleString() + (sa.getAlternativeCost() == null ? "" : " " + sa.getAlternativeCost()));
+                got[0] = g.getAction().hasStaticAbilityAffectingZone(forge.game.zone.ZoneType.Stack, forge.game.staticability.StaticAbilityLayer.ABILITIES) + " " + ways;
+            }
+            return concede();
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + inHand, "p0battlefield=" + permanent + ";" + many("Mountain", 8), "p1life=20", "p1battlefield="), 40,
+                new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  " + permanent + ", " + inHand + " in hand: full look " + got[0]);
+        return got[0];
+    }
+
+    static void stackKeywords() throws Exception {
+        // none of the listed keywords makes another way to cast the card it is on
+        Bot[] me = { null };
+        List<String> bad = new ArrayList<>(), seen = new ArrayList<>();
+        me[0] = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            if (seen.isEmpty()) {
+                forge.game.player.Player p = Decider.forChannel(me[0].server).game().getPlayers().get(0);
+                forge.game.card.Card c = p.getCardsIn(forge.game.zone.ZoneType.Hand).get(0);
+                List<String> all = new ArrayList<>(forge.game.GameAction.NO_NEW_CAST);
+                all.add("Blitz");   // the control: this one does
+                for (String k : all) {
+                    String full = switch (k) { case "Affinity" -> "Affinity:Artifact"; case "Replicate" -> "Replicate:1"; case "Casualty" -> "Casualty:1"; case "Ripple" -> "Ripple:4"; case "Blitz" -> "Blitz:1 R"; default -> k; };
+                    try {
+                        forge.game.keyword.KeywordInterface inst = forge.game.keyword.Keyword.getInstance(full);
+                        inst.createTraits(c, false);
+                        seen.add(k);
+                        for (forge.game.spellability.SpellAbility sa : inst.getAbilities()) if (sa.isSpell()) bad.add(k);
+                    } catch (RuntimeException e) { bad.add(k + " " + e); }
+                }
+            }
+            return concede();
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Hill Giant", "p0battlefield=Mountain;Mountain;Mountain;Mountain", "p1life=20", "p1battlefield="), 40,
+                new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  " + seen.size() + " keywords, another way to cast: " + bad);
+        check(seen.size() == forge.game.GameAction.NO_NEW_CAST.size() + 1 && bad.equals(List.of("Blitz")), "only the control makes another way: " + bad);
+
+        check(castWays("The First Sliver", "Metallic Sliver").startsWith("false ["), "The First Sliver's cascade: no full look");
+        check(castWays("Hatchery Sliver", "Metallic Sliver").startsWith("false ["), "Hatchery Sliver's replicate: no full look");
+        String henzie = castWays("Henzie \"Toolbox\" Torre", "Craw Wurm");
+        check(henzie.startsWith("true [") && henzie.contains("Blitz"), "Henzie gives blitz: still looked at, and found: " + henzie);
+    }
+
+    /** fb-0170, a measurement: four normal AIs with the Sliver precon; every choice of an AI that takes over a second, and the code it was in. */
+    static void aiSlowProbe() throws Exception {
+        boolean[] done = { false };
+        List<String> slow = java.util.Collections.synchronizedList(new ArrayList<>());
+        long[] sums = { 0, 0, 0 };   // choices seen, their milliseconds, the longest
+        Thread sampler = new Thread(() -> {
+            java.util.Map<String, Integer> in = new java.util.HashMap<>();
+            long began = 0;
+            while (!done[0]) {
+                try { Thread.sleep(25); } catch (InterruptedException e) { return; }
+                StackTraceElement[] game = null, eval = null;
+                for (var e : Thread.getAllStackTraces().entrySet()) {
+                    boolean choosing = false;
+                    for (StackTraceElement f : e.getValue()) if (f.getMethodName().equals("chooseSpellAbilityToPlay") && f.getClassName().endsWith("AiController")) choosing = true;
+                    if (choosing) game = e.getValue();
+                    if (e.getKey().getName().equals("Game AI Eval") && e.getValue().length > 3) eval = e.getValue();
+                }
+                if (game == null) {
+                    if (began != 0) {
+                        long ms = (System.nanoTime() - began) / 1_000_000;
+                        sums[0]++; sums[1] += ms; sums[2] = Math.max(sums[2], ms);
+                        if (ms > 1000) {
+                            int all = in.values().stream().mapToInt(Integer::intValue).max().orElse(1);
+                            slow.add(ms + " ms: " + in.entrySet().stream().filter(x -> x.getValue() * 4 >= all).sorted((x, y) -> y.getValue() - x.getValue()).limit(26).map(x -> x.getKey() + " " + 100 * x.getValue() / all + "%").toList());
+                        }
+                    }
+                    began = 0;
+                    in.clear();
+                    continue;
+                }
+                if (began == 0) began = System.nanoTime();
+                java.util.Set<String> once = new java.util.HashSet<>();
+                for (StackTraceElement f : eval != null ? eval : game) if (f.getClassName().startsWith("forge.") && once.add(f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName())) in.merge(f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName(), 1, Integer::sum);
+            }
+        });
+        sampler.setDaemon(true);
+        sampler.start();
+        List<LiveGame.Seat> seats = new ArrayList<>();
+        for (String n : new String[] { "Ann", "Ben", "Cat", "Dan" }) seats.add(new LiveGame.Seat(n, "Sliver Swarm [CMM] [2023].dck", null));
+        long t0 = System.currentTimeMillis();
+        JsonObject r = LiveGame.play(LiveTests.decksDir(), seats, 11, null, forge.game.GameType.Commander, 32, 240);
+        done[0] = true;
+        System.out.println("  SLIVERS " + (System.currentTimeMillis() - t0) + " ms, turns " + r.get("turns") + ", stopped by " + r.get("stoppedBy") + "; choices " + sums[0] + ", together " + sums[1] + " ms, longest " + sums[2] + " ms; over a second: " + slow.size());
+        for (String s : slow.stream().sorted((a, b) -> Integer.parseInt(b.split(" ")[0]) - Integer.parseInt(a.split(" ")[0])).limit(12).toList()) System.out.println("  SLOW " + s);
     }
 
     static void holdFloatsMana() throws Exception {
