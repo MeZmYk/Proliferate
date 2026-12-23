@@ -66,7 +66,7 @@ export default async ({ eq, root }) => {
     const btn = text => ({ innerHTML: text, disabled: false }), on = { '#run': btn('Run test'), '#watchGame': btn('Watch a game'), '#runErr': { textContent: '' }, '#results': {}, '#capWarn': {}, '#form': { hidden: false } };
     const checks = [], sent = [], errors = [], env = { alive: true }; let running = false;
     const left = at => { if (leave !== at) return; env.alive = false; for (const k of Object.keys(on)) delete on[k]; };
-    const editor = new Function('api', 'before', `const ta = { value: '1 Island', focus() {}, addEventListener() {} }, opts = {}, debounce = f => f, format = () => 'commander', render = () => {}, renderStatus = () => {};\n${own}\ned.result = before ? { ok: true } : null; return ed;`)
+    const editor = new Function('api', 'before', `const ta = { value: '1 Island', focus() {}, addEventListener() {} }, opts = {}, debounce = f => f, format = () => 'commander', rules = () => 'commander|', legalInBody = () => ({}), render = () => {}, renderStatus = () => {};\n${own}\ned.result = before ? { ok: true } : null; return ed;`)
       ({ check: () => new Promise(ok => checks.push(() => { left('check'); ok({ ok: true }); })) }, before);
     // the server: one test at a time (TesterServer.run)
     const api = { run: async () => { if (running) return { error: 'a test is already running' }; running = true; sent.push('test'); left('run'); return { started: true }; } };
