@@ -1,0 +1,14 @@
+# fb-0101: tapped out in main phase 2: Vulshok Morningstar's equip is free on Cloud, so it glows and the turn waits
+turn=1
+activeplayer=p0
+activephase=MAIN2
+removesummoningsickness=true
+p0life=40
+p0hand=
+p0graveyard=
+p0battlefield=Cloud, Planet's Champion;Grizzly Bears;Vulshok Morningstar;Mountain|Tapped
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
