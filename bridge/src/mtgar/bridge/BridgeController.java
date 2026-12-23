@@ -1419,8 +1419,11 @@ public class BridgeController extends PlayerControllerHuman {
         // without a stop): with something on the stack, tapping for mana is something to do while you hold
         if (!hasActions && decider.stops.holding() && !game.getStack().isEmpty())
             for (Playable p : playable) if (p.sa().isManaAbility()) { hasActions = true; break; }
-        SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
+        String elsewhere = otherZoneStop(game, playable);
+        SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, elsewhere,
                 idleOnMyTurn(game, playable), couldPay, canAnswerTop(game, playable), heldFor(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
+        // fb-0197: asked with something on the stack only to say what you could play (a repeating combo passes it: CycleRepeat)
+        boolean reminder = v.ask() && elsewhere != null && elsewhere.startsWith(FLOATING) && elsewhere.equals(v.reason());
         if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
             askAfterUndo = false;
             if (!v.ask()) v = new SmartStops.Verdict(true, "Undone: it is your move again");
@@ -1452,8 +1455,10 @@ public class BridgeController extends PlayerControllerHuman {
         // R15 final-table (acceptance F4, the owner's Jeska's Will complaint): the priority in which cards became playable from
         // exile is never passed without asking (End my turn automatically, End turn, any smart stop): the player sees them once
         // (with an empty stack it is also the reason shown: "You may play Counterspell and Island from exile ...", not "Main phase 1")
-        if (fresh != null && (!v.ask() || (game.getStack().isEmpty() && !String.valueOf(v.reason()).startsWith("Undone"))))
+        if (fresh != null && (!v.ask() || (game.getStack().isEmpty() && !String.valueOf(v.reason()).startsWith("Undone")))) {
+            reminder |= !v.ask();
             v = new SmartStops.Verdict(true, fresh);
+        }
         // Something of yours is targeted but we're not stopping (you're tapped out, End turn / Resolve all is running):
         // tell the client anyway, so it never happens silently. {"type":"notice","text":"Alice's Murder targets your ..."}
         String notice = decider.stops.takeNotice();
@@ -1506,6 +1511,7 @@ public class BridgeController extends PlayerControllerHuman {
         extra.addProperty("stop", v.reason());
         heldStop = SmartStops.HOLDING.equals(v.reason());
         if (heldStop) extra.addProperty("held", true);   // fb-0105: mana sources can be tapped by hand now, with automatic payment on too
+        if (reminder && !game.getStack().isEmpty()) extra.addProperty("reminder", true);
         // 0.3.3 (combos audit #6): the same opponent trigger stopped you again (a drain loop): Resolve all lets it repeat
         int again = decider.stops.repeatedStop(game, player);
         if (again >= 2) extra.addProperty("repeatStop", again);
@@ -2559,6 +2565,8 @@ public class BridgeController extends PlayerControllerHuman {
         return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
     }
 
+    private static final String FLOATING = "Mana is floating: ";
+
     /**
      * R11: a reason to stop at a moment smart stops would otherwise pass (empty stack), because of a card you may play
      * from another zone and can afford: mana is floating that could pay for it, or (your end step) it expires.
@@ -2589,7 +2597,7 @@ public class BridgeController extends PlayerControllerHuman {
             if (myMain2 && p.sa().isLandAbility() && lastTurnFor(game, p.sa(), from))
                 return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played this turn, and lands only in a main phase";
             String kind = from.has("untilKind") ? from.get("untilKind").getAsString() : "";
-            if (floating) return "Mana is floating: you can still play " + name + " from " + from.get("where").getAsString();
+            if (floating) return FLOATING + "you can still play " + name + " from " + from.get("where").getAsString();
             // 0.3.3 (zones audit): "until end of your NEXT turn" was announced a whole turn early: only "this turn" now
             if (myEnd && kind.equals("turn")) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played " + from.get("until").getAsString().toLowerCase();
             // 0.3.3 (B96: no reminder at all on the real last turn)

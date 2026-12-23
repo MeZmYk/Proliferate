@@ -230,4 +230,100 @@ final class RepeatsTests {
         Swarm b = swarm("Lightning Bolt", 5, 5, many("Lightning Bolt", 5), many("Mountain", 5), 20);
         check(b.offer == null && b.byHand == 5, "the same spell from different cards is never offered: " + b.byHand);
     }
+
+    // ------------------------------------------------------------------ fb-0196, fb-0197
+
+    /** One combo played by hand and repeated: the offers, how the repeats ended, every question. */
+    static final class Combo {
+        final List<JsonObject> offers = new ArrayList<>(), ends = new ArrayList<>();
+        final List<Integer> byHandAtOffer = new ArrayList<>();
+        final List<String> asked = new ArrayList<>();
+        int byHand;
+        Bot you;
+        int asked(String text) { return (int) asked.stream().filter(a -> a.contains(text)).count(); }
+        int count(String zone, String card) {
+            int n = 0;
+            for (var c : BoardsQaTests.player(you.lastState, zone.equals("exile") ? "Bob" : "You").getAsJsonArray(zone)) if (card.isEmpty() || ScriptPolicy.str(c.getAsJsonObject(), "name").equals(card)) n++;
+            return n;
+        }
+    }
+
+    /** This reply with smart stops on, and Hold pressed. */
+    private static JsonObject stops(boolean hold, JsonObject r) {
+        JsonObject s = new JsonObject();
+        s.addProperty("enabled", true);
+        s.addProperty("oppPace", "off");
+        s.addProperty("autoEndTurn", false);
+        if (hold) s.addProperty("hold", true);
+        r.add("smartStops", s);
+        return r;
+    }
+
+    /**
+     * Plays this board by hand (hand: the answer to a question, null = the usual one), takes each repeat offered for the next of
+     * these numbers of rounds (-1: 500, and Stop is pressed at once), and concedes at the offer after the last one or once `most` rounds were begun by hand.
+     */
+    private static Combo combo(List<String> board, String begins, int most, java.util.function.Function<JsonObject, JsonObject> hand, int... rounds) throws Exception {
+        Combo c = new Combo();
+        boolean[] over = { false }, stop = { false };
+        c.you = new Bot(d -> {
+            if (over[0]) return null;
+            c.asked.add(ScriptPolicy.str(d, "kind") + ": " + ScriptPolicy.str(d, "prompt").replace("\n", " / ") + (d.has("cycleOffer") ? " OFFER " + d.get("cycleOffer") : ""));
+            if (d.has("cycleOffer")) {
+                c.offers.add(d);
+                c.byHandAtOffer.add(c.byHand);
+                if (c.offers.size() > rounds.length) { over[0] = true; return concede(); }
+                JsonObject r = new JsonObject(), n = new JsonObject();
+                r.addProperty("seq", d.get("seq").getAsInt());
+                r.add("choose", d.getAsJsonObject("cycleOffer").get("answer"));
+                int times = rounds[c.offers.size() - 1];
+                stop[0] = times < 0;
+                n.addProperty("n", times < 0 ? 500 : times);
+                r.add("cycle", n);
+                return r;
+            }
+            JsonObject r = hand.apply(d);
+            if (r != null && !r.has("smartStops")) stops(false, r);
+            if (is(d, "priority") && BoardsQaTests.stackEmpty(d) && (r == null || c.byHand >= most)) { over[0] = true; return concede(); }
+            if (r != null && r.has("choose") && is(d, "priority")
+                    && ScriptPolicy.str(d.getAsJsonArray("options").get(r.getAsJsonArray("choose").get(0).getAsInt()).getAsJsonObject(), "label").startsWith(begins)) c.byHand++;
+            return r;
+        }) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if (stop[0] && "loop".equals(ScriptPolicy.str(m, "type")) && m.get("running").getAsBoolean()) {
+                    stop[0] = false;
+                    Decider.forChannel(server).stops.apply(BoardsQaTests.j("{'loopStop':true}"), null);   // the table's Stop
+                }
+                return super.onMessage(m);
+            }
+        };
+        BoardsQaTests.play(board, 120, new BoardsQaTests.S("You", c.you), new BoardsQaTests.S("Bob", null));
+        for (JsonObject m : c.you.kept) if ("loop".equals(ScriptPolicy.str(m, "type")) && m.has("reason")) c.ends.add(m);
+        System.out.println("  by hand " + c.byHand + ", offers " + c.offers.size() + " at " + c.byHandAtOffer + ", ends " + c.ends);
+        return c;
+    }
+
+    private static String ends(Combo c) { return c.ends.stream().map(m -> m.get("done") + ": " + ScriptPolicy.str(m, "reason")).toList().toString(); }
+
+    /** fb-0197: the reminder about exiled cards you could play with floating mana doesn't stop a running repeat, nor hide the next offer. */
+    static void repeatReminder() throws Exception {
+        java.util.function.Function<JsonObject, JsonObject> clique = d -> {
+            if (opt(d, "BLUE") >= 0) return pick(d, opt(d, "BLUE"));
+            if (!is(d, "priority") || !BoardsQaTests.stackEmpty(d)) return null;
+            int tap = opt(d, "Tap for mana: Knacksaw Clique"), act = opt(d, "Activate Knacksaw Clique");
+            return tap >= 0 ? pick(d, tap) : act >= 0 ? pick(d, act) : null;
+        };
+        Combo c = combo(BoardsQaTests.scenarioFile("repeat-clique.state"), "Activate Knacksaw Clique", 12, clique, 12);
+        check(c.byHandAtOffer.equals(List.of(3, 3)) && ends(c).equals("[12: Repeated 12 times]"), "3 rounds by hand, 12 repeated, nothing asked between: " + c.byHandAtOffer + " " + ends(c) + " " + c.asked);
+        check(c.count("exile", "") == 15 && c.count("exile", "Healing Salve") == 1, "15 of Bob's cards are exiled, none was played: " + c.count("exile", ""));
+        // the instant is exiled first, so the reminder comes in the rounds by hand, but not in the first; Stop, and three more by hand
+        List<String> board = new ArrayList<>(BoardsQaTests.scenarioFile("repeat-clique.state"));
+        board.removeIf(l -> l.startsWith("p1library"));
+        board.add("p1library=Healing Salve;" + many("Plains", 29));
+        Combo s = combo(board, "Activate Knacksaw Clique", 12, clique, -1, 4);
+        check(s.asked("Mana is floating") >= 2, "the reminder came by hand: " + s.asked);
+        check(s.byHandAtOffer.equals(List.of(3, 6, 6)) && s.ends.size() == 2 && ends(s).contains("You stopped it") && ends(s).contains("4: Repeated 4 times"),
+                "offered after three rounds, and after Stop again after three more: " + s.byHandAtOffer + " " + ends(s) + " " + s.asked);
+    }
 }
