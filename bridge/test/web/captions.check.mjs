@@ -50,6 +50,7 @@ export default async ({ eq, page, root }) => {
   eq('in the table\'s Settings', /\$\{chk\('midCaptions', 'Show each action in the middle of the table'/.test(src), true);
   const css = read('table.css').replace(/\/\*[\s\S]*?\*\//g, ''), rule = sel => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
   eq('a strip of its own, no clicks, nothing while it is off', [/margin-top: var\(--midcap-h\)/.test(rule('.tw-table.tw-midcaps .tw-mid')), /pointer-events: none/.test(rule('.tw-table.tw-midcaps .tw-midcap')), /display: none/.test(rule('\n.tw-midcap'))], [true, true, true]);
+  eq('the turn is said once: no big banner under it', /case 'TurnBegan': \{\r?\n\s*if \(ctx\.midCaption\) break;/.test(src), true);
   eq('a screen reader reads it', /class="tw-midcap" role="status" aria-live="polite"/.test(src), true);
   eq('reduced motion: no fading', [/classList\.toggle\('tw-still', reducedMotion\(\)\)/.test(src), /transition: none/.test(rule('.tw-midcap.tw-still > span'))], [true, true]);
 };
