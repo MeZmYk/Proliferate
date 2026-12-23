@@ -15,16 +15,17 @@ import forge.deck.DeckSection;
 import forge.item.PaperCard;
 import forge.model.FModel;
 
-/** 0.3.4, player reports about the Deck Lab's picks: fb-0182 (Scion of the Ur-Dragon), fb-0124 (one bracket for the table). Each entry of TESTS: name, "always" or "named". */
+/** 0.3.4, player reports about the Deck Lab's picks: fb-0182 (Scion of the Ur-Dragon), fb-0106 (lands only), fb-0124 (one bracket for the table). Each entry of TESTS: name, "always" or "named". */
 final class LabPicksTests {
     private LabPicksTests() {}
 
-    static final String[][] TESTS = { { "labCopies", "always" }, { "labReanimation", "always" }, { "tableBracket", "always" } };
+    static final String[][] TESTS = { { "labCopies", "always" }, { "labReanimation", "always" }, { "labLands", "always" }, { "tableBracket", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "labCopies" -> copies();
             case "labReanimation" -> reanimation();
+            case "labLands" -> lands();
             case "tableBracket" -> tableBracket();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
@@ -107,6 +108,62 @@ final class LabPicksTests {
             LiveTests.check(!Optimizer.bringsBack(card(n).getRules()), n + " is no reanimation");
     }
 
+    /** "Lands only": every swap is a land for a land; spells, deck size, number of lands and bracket stay, whatever bracket was asked for. */
+    static void lands() throws Exception {
+        int[][] makes = { { 1, 31 }, { 5, 31 }, { 31, 31 }, { 31, 31 }, { 0, 31 }, { 0, 31 }, { 6, 31 }, { 8, 9 } };
+        String[] of = { "Plains", "Godless Shrine", "Command Tower", "Evolving Wilds", "Cavern of Souls", "Ancient Tomb", "Polluted Delta", "Wooded Foothills" };
+        for (int i = 0; i < of.length; i++) LiveTests.check(OptimizerPlan.makes(card(of[i]).getRules(), makes[i][1]) == makes[i][0], of[i] + " makes " + OptimizerPlan.makes(card(of[i]).getRules(), makes[i][1]));
+        check("Scion", scion(), 4, List.of());
+        String[] boros = { "Lightning Helix", "Boros Charm", "Lightning Bolt", "Chaos Warp", "Swords to Plowshares", "Sol Ring", "Arcane Signet", "Comet Storm", "Blasphemous Act", "Fiery Confluence",
+            "Sunforger", "Electrostatic Field", "Guttersnipe", "Fireblast", "Fireball", "Banefire", "Star of Extinction", "Chain Reaction", "Young Pyromancer", "Solphim, Mayhem Dominus" };
+        // Ancient Tomb is a Game Changer: it stays, so the bracket does; the Island can't be played; Plains outnumber what the red cards ask for
+        Deck d = deck("Firesong and Sunspeaker", new String[] { "Plains" }, boros, new String[] { "Ancient Tomb", "Island", "Mountain", "Mountain", "Mountain" });
+        JsonObject p = check("Boros", d, 2, List.of());
+        LiveTests.check(names(p, "cuts").contains("Island") && !names(p, "cuts").contains("Ancient Tomb"), "Island goes, Ancient Tomb stays: " + names(p, "cuts"));
+        LiveTests.check(names(p, "cuts").contains("Plains") && !names(p, "cuts").contains("Mountain"), "Plains go: " + names(p, "cuts"));
+        Deck red = deck("Firesong and Sunspeaker", new String[] { "Plains" }, boros, new String[] { "Mountain", "Mountain", "Mountain" });
+        LiveTests.check(!names(check("Boros, a land kept", red, 3, List.of("Plains")), "cuts").contains("Plains"), "a kept land stays");
+        // planned again and again it comes to rest (nothing goes in and out), adds basics too, and keeps enough of them
+        Deck now = red;
+        Set<String> in = new LinkedHashSet<>(), out = new LinkedHashSet<>();
+        int rounds = 0;
+        for (; rounds < 15; rounds++) {
+            JsonObject r = check("Boros again " + rounds, now, 3, List.of());
+            if (names(r, "adds").isEmpty()) break;
+            in.addAll(names(r, "adds"));
+            out.addAll(names(r, "cuts"));
+            now = DeckImport.parse("again", ScriptPolicy.str(r, "text"), true).parsed();
+        }
+        LiveTests.check(rounds < 15, "the plan comes to rest");
+        LiveTests.check(in.contains("Mountain") && in.contains("Command Tower"), "basic and special lands come in: " + in);
+        LiveTests.check(java.util.Collections.disjoint(in, out), "nothing goes in and out again: " + in + " / " + out);
+        long basics = lines(OptimizerPlan.text(now)).stream().filter(n -> n.equals("Plains") || n.equals("Mountain")).count();
+        LiveTests.check(basics >= OptimizerPlan.FEWEST_BASICS[2], basics + " basics left");
+        for (String precon : new String[] { "Token Triumph", "Veloci-Ramp-Tor", "Mirror Mastery" }) check(precon, forge.deck.io.DeckSerializer.fromFile(LiveGame.precon(precon)), 3, List.of());
+        // the way the page asks for it, and the plan without it is the plan as before
+        LiveTests.check(!OptimizerPlan.plan(red, OptimizerTests.data(), null, 3, null).getAsJsonObject("goal").has("lands"), "off unless asked for");
+    }
+
+    private static JsonObject check(String what, Deck deck, int bracket, List<String> keep) throws Exception {
+        if (CurveStats.appDir == null) CurveStats.appDir = LiveTests.bridge.resolve("web").resolve("app");
+        JsonObject p = OptimizerPlan.plan(deck, OptimizerTests.data(), null, bracket, null, keep, true);
+        List<String> out = names(p, "cuts"), in = names(p, "adds");
+        System.out.println("  " + what + ": " + p.getAsJsonArray("swaps") + " | " + p.get("note"));
+        for (JsonElement e : p.getAsJsonArray("cuts")) System.out.println("    - " + ScriptPolicy.str(e.getAsJsonObject(), "name") + ": " + ScriptPolicy.str(e.getAsJsonObject(), "why"));
+        for (JsonElement e : p.getAsJsonArray("adds")) System.out.println("    + " + ScriptPolicy.str(e.getAsJsonObject(), "name") + ": " + ScriptPolicy.str(e.getAsJsonObject(), "why"));
+        LiveTests.check(out.size() == in.size() && out.size() <= OptimizerPlan.MAX_SWAPS && p.getAsJsonArray("swaps").size() == in.size(), what + ": as many in as out");
+        for (String n : out) LiveTests.check(card(n).getRules().getType().isLand(), what + ": only lands go: " + n);
+        for (String n : in) LiveTests.check(card(n).getRules().getType().isLand(), what + ": only lands come: " + n);
+        List<String> expect = lines(OptimizerPlan.text(deck));
+        for (String n : out) LiveTests.check(expect.remove(n), what + ": " + n + " was in the deck");
+        expect.addAll(in);
+        java.util.Collections.sort(expect);
+        LiveTests.check(expect.equals(lines(ScriptPolicy.str(p, "text"))), what + ": the new list is the old one with these swaps, nothing else");
+        JsonObject was = p.getAsJsonObject("before").getAsJsonObject("bracket"), now = p.getAsJsonObject("after").getAsJsonObject("bracket");
+        LiveTests.check(was.get("bracket").equals(now.get("bracket")) && was.get("gameChangers").equals(now.get("gameChangers")), what + ": the bracket stays: " + was + " -> " + now);
+        return p;
+    }
+
     /** One bracket for the table (Play setup sends it with every random rival): three different precons that really read as that bracket. */
     static void tableBracket() throws Exception {
         AppServer app = new AppServer(java.nio.file.Files.createTempDirectory("labpicks").toFile(), LiveTests.bridge.resolve("web"));
@@ -131,5 +188,16 @@ final class LabPicksTests {
             System.out.println("  Bracket " + bracket + ": " + dealt);
             LiveTests.check(dealt.size() == 3, "three different decks: " + dealt);
         }
+    }
+
+    /** A saved list, one entry per copy. */
+    private static List<String> lines(String text) {
+        List<String> out = new ArrayList<>();
+        for (String l : text.split("\n")) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+) (.+?)(?: \\([A-Za-z0-9]{2,6}\\)(?: \\S+)?)?$").matcher(l.trim());
+            if (m.matches()) for (int i = 0; i < Integer.parseInt(m.group(1)); i++) out.add(m.group(2));
+        }
+        java.util.Collections.sort(out);
+        return out;
     }
 }
