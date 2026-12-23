@@ -12,13 +12,15 @@ export default async ({ eq, root, page }) => {
     const b = { ta: { value, focus() {}, addEventListener: (t, f) => { on[t] = f; } }, format: 'commander', asked,
       type(text) { b.ta.value = text; on.input(); }, async pause() { const all = [...timers.values()]; timers.clear(); all.forEach(f => f()); await settle(); }, broken: false };
     const api = opts.api || { check: (text, format) => new Promise((yes, no) => asked.push({ text, format, ok: async () => { yes({ ok: !/bad/.test(text), text, format }); await settle(); }, fail: async () => { no(new Error('lost')); await settle(); } })) };
-    b.ed = new Function('env', `const { ta, api, opts, setTimeout, clearTimeout, b } = env, format = () => b.format, render = () => { if (b.broken) throw new Error('drawing'); }, renderStatus = () => {};\n${debounce}\n${src.slice(from, to)}\nreturn ed;`)
+    b.ed = new Function('env', `const { ta, api, opts, setTimeout, clearTimeout, b } = env, format = () => b.format, legalInFor = () => b.rules || '', legalInBody = () => b.rules ? { legalIn: b.rules } : {}, render = () => { if (b.broken) throw new Error('drawing'); }, renderStatus = () => {};\n${src.match(/  const rules = .*\n/)[0]}${debounce}\n${src.slice(from, to)}\nreturn ed;`)
       ({ ta: b.ta, api, opts, b, setTimeout: f => { timers.set(++id, f); return id; }, clearTimeout: t => timers.delete(t) });
     return b;
   };
   /** Somebody waits: got stays 'waiting' until the answer is there. */
   const wait = b => { const w = { got: 'waiting' }; b.ed.check().then(r => { w.got = r && (r.ok ? 'good: ' : 'bad: ') + r.text; }, e => { w.got = 'error: ' + e.message; }); return w; };
 
+  // fb-0024: other Deck rules make the answer an old one
+  { const c = box('1 Island'); c.format = 'constructed'; const v = wait(c); await c.asked[0].ok(); eq('checked for any cards', [v.got, c.ed.fresh()], ['good: 1 Island', true]); c.rules = 'modern'; eq('other Deck rules: not the answer any more', [c.ed.fresh(), c.ed.ok()], [false, false]); }
   // one click within 0.65 s after an edit: the box's own check overtakes it
   let b = box(''), w; b.type('1 Island'); w = wait(b); await b.pause();
   await b.asked[0].ok(); eq('overtaken: it waits for the newer check', w.got, 'waiting');
