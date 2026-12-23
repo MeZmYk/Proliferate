@@ -101,6 +101,7 @@ don't want to share). Security problems: see
 
 - **Original Proliferate by Smiles.** Copyright (C) 2026 Smiles; credits and the attribution term in [NOTICE.md](NOTICE.md).
 - [Forge](https://github.com/Card-Forge/forge) and its contributors: the rules engine and AI (GPL-3.0).
+- **RageOfAbyss:** ideas and findings for smarter AI opponents, from their own GPL-3.0 work on Proliferate's AI.
 - **Tyler Domingue:** the original bridge between Forge and a web table, Copyright (C) 2026, GPL-3.0-or-later, used and
   extended with permission.
 - [Scryfall](https://scryfall.com): card images and data (loaded at runtime, never bundled). Proliferate is not

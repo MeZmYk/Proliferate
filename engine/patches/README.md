@@ -439,3 +439,14 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-core/.../card/CardDb.java` (after 0.3.3, fb-0098): a card's second name (`FlavorName`) that is in no loaded set file is
   skipped when the names are indexed. One missing or damaged set file threw `NoSuchElementException` there and no card loaded at all.
   Android's forge-core needs it too (its build patches forge-game only). Test: `LiveTests missingSetFile` (PlayerReportTests.java).
+
+- **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java` (all on in the app; only `AiDuel` turns some
+  off to play old against new: `tools/ai-duel.py`). Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
+  written anew here: by what a card does, without card names. New files: `SmartAi`, `SmartTiming` (Pact spells, borrowed creatures),
+  `SmartBlink` (R: exile and return, played at all and only for a gain; soulbond partner), `SmartOverload` (R), `SmartLand` (R: the
+  colour the hand is short of). Copies of Forge's files with our changes marked "smarter AI": `AiBlockController` (gang blocks that
+  stopped at the first attacker, and a triple block ruled out once for all (R); trades by share of the starting life), `ability/CounterAi`
+  (what is worth a counterspell, per AI style), `ability/ControlGainAi` (R: two steals, two targets), `ability/BondAi`,
+  `ability/TapAiBase` (the attacker of the player whose turn it is). Changed in files already here: `AiAttackController` (whom to attack,
+  by what the attack does), `ChangeZoneAllAi` and `DestroyAllAi` (no wipe while safely ahead), `ComputerUtilAbility` (R: attack taxes under
+  pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: deck-aware opening hands, combos of the list without Strong AI).
