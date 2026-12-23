@@ -637,6 +637,101 @@ public class AiAttackController {
         }
     }
 
+    /**
+     * Proliferate (smarter AI): whom to attack, seen from the attack itself. The constructor picks the opponent with the strongest
+     * board (random among similar ones), before anybody knows whether an attack there does anything: the AI ran past an opponent
+     * it could have killed, or stayed home because the strongest one had blockers while another had none. Here every opponent is
+     * looked at: a kill comes first (of the strongest board, if several); otherwise the damage that is likely to get through
+     * counts, more against a strong board and against somebody close to dead. Public information only.
+     */
+    private void chooseTargetByAttack(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        final List<Player> opps = new ArrayList<>();
+        double sum = 0;
+        final Map<Player, Integer> threat = Maps.newHashMap();
+        for (final Player opp : ai.getOpponents()) {
+            if (combat.getDefenders().contains(opp)) {
+                opps.add(opp);
+                final int t = Math.max(1, ComputerUtil.evaluateBoardPosition(ai, opp));
+                threat.put(opp, t);
+                sum += t;
+            }
+        }
+        if (opps.size() < 2) {
+            return;
+        }
+        final double average = sum / opps.size();
+        Player best = null, kill = null;
+        double bestScore = -1;
+        for (final Player opp : opps) {
+            AITimeoutTracker.check();
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            if (attackers.isEmpty()) {
+                continue;
+            }
+            if (opp.canLoseLife() && doAssault()) {
+                if (kill == null || threat.get(opp) > threat.get(kill)) {
+                    kill = opp;
+                }
+                continue;
+            }
+            double through = likelyDamage();
+            if (through > 0 && ((opp.isMonarch() && ai.canBecomeMonarch()) || opp.hasInitiative())) {
+                through += 4;
+            }
+            if (!opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+                through /= 4;
+            }
+            final double strength = Math.max(0.5, Math.min(2, threat.get(opp) / average));
+            final double score = (through + 0.5) * strength * (1 + 10.0 / Math.max(5, opp.getLife()));
+            if (score > bestScore) {
+                bestScore = score;
+                best = opp;
+            }
+        }
+        defendingOpponent = kill != null ? kill : best != null ? best : before;
+        refreshCombatants(defendingOpponent);
+    }
+
+    /** Damage the current attackers are likely to do to the current opponent: each untapped blocker stops the strongest it can. */
+    private double likelyDamage() {
+        final List<Card> sorted = new ArrayList<>(attackers);
+        CardLists.sortByPowerDesc(sorted);
+        final List<Card> left = new ArrayList<>(blockers);
+        double damage = 0;
+        for (final Card a : sorted) {
+            final int d = ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false);
+            if (d <= 0) {
+                continue;
+            }
+            Card blocker = null;
+            int danger = 0;
+            for (final Card b : left) {
+                if (CombatUtil.canBlock(a, b)) {
+                    if (blocker == null) {
+                        blocker = b;
+                    }
+                    danger = Math.max(danger, b.getNetCombatDamage());
+                }
+            }
+            if (blocker == null) {
+                damage += d;
+            } else {
+                left.remove(blocker);
+                if (a.hasKeyword(Keyword.TRAMPLE)) {
+                    damage += Math.max(0, d - blocker.getNetToughness());
+                } else if (danger < a.getNetToughness()) {
+                    damage += 0.35 * d;   // attacks safely: they lose a blocker or take the damage
+                }
+            }
+        }
+        return damage;
+    }
+
     private boolean doAssault() {
         if (ai.cantWin()) {
             return false;
@@ -808,6 +903,18 @@ public class AiAttackController {
             }
         }
 
+        if (SmartAi.on(ai, SmartAi.TARGET) && defendingOpponent.canLoseLife() && ai.getGame().getRules().hasCommander()) {
+            // 21 damage from one commander is lethal as well
+            for (Card c : Iterables.concat(unblockedAttackers, trampleDmg.keySet())) {
+                if (c.isCommander()) {
+                    final int dmg = trampleDmg.containsKey(c) ? trampleDmg.get(c) : ComputerUtilCombat.damageIfUnblocked(c, defendingOpponent, null, false);
+                    if (dmg > 0 && defendingOpponent.getCommanderDamage(c) + dmg >= 21) {
+                        return true;
+                    }
+                }
+            }
+        }
+
         int totalPoisonDamage = ComputerUtilCombat.sumPoisonIfUnblocked(unblockedAttackers, defendingOpponent);
         if (totalPoisonDamage >= defendingOpponent.getGame().getRules().getPoisonCountersToLose() - defendingOpponent.getPoisonCounters()) {
             return true;
@@ -887,6 +994,10 @@ public class AiAttackController {
                 opps.remove(defendingOpponent);
                 defendingOpponent = Aggregates.random(opps);
                 refreshCombatants(defendingOpponent);
+            }
+
+            if (SmartAi.on(ai, SmartAi.TARGET)) {
+                chooseTargetByAttack(combat);
             }
 
             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
