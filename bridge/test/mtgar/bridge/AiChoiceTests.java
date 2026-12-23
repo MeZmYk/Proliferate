@@ -96,7 +96,10 @@ final class AiChoiceTests {
             case "aiVoteOwn" -> voteOwn();
             case "aiWipeAnyRival" -> wipeAnyRival();
             case "aiExileWipeAhead" -> exileWipeAhead();
-            case "aiAttackWhom" -> attackWhom();
+            case "aiAttackWhom" -> {   // this piece is off in the app (SmartAi.OFF); it must still do what it says
+                forge.ai.SmartAi.test = (p, piece) -> true;
+                try { attackWhom(); } finally { forge.ai.SmartAi.test = null; }
+            }
             case "aiCounterWhat" -> counterWhat();
             case "aiPactAndHaste" -> pactAndHaste();
             case "aiBlink" -> blink();

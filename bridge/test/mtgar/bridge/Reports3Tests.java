@@ -16,7 +16,7 @@ final class Reports3Tests {
 
     static final String[][] TESTS = {
         {"elugeHeld", "always"}, {"elugeTargeted", "always"}, {"elugeGeneric", "always"}, {"elugeAttack", "always"}, {"elugePhyrexian", "always"}, {"elugeSymbols", "always"}, {"elugeSorceries", "always"},
-        {"elugeStory", "always"}, {"elugeEachTurn", "always"}, {"elugeUndo", "always"}, {"elugeAiCounters", "always"}, {"elugeAiAttack", "named"},
+        {"elugeStory", "always"}, {"elugePierce", "always"}, {"elugeEachTurn", "always"}, {"elugeUndo", "always"}, {"elugeAiCounters", "always"}, {"elugeAiAttack", "named"},
         {"labDoubler", "always"}, {"labKeep", "always"},
     };
 
@@ -30,6 +30,7 @@ final class Reports3Tests {
             case "elugeSymbols" -> symbols();
             case "elugeSorceries" -> sorceries();
             case "elugeStory" -> story();
+            case "elugePierce" -> pierce();
             case "elugeEachTurn" -> eachTurn(false);
             case "elugeUndo" -> eachTurn(true);
             case "elugeAiCounters" -> aiCounters();
@@ -158,6 +159,25 @@ final class Reports3Tests {
         LiveTests.check(seen.get(0).startsWith("Counterspell castable, free, untapped lands 0"), "castable, for nothing, with every land tapped: " + seen);
         LiveTests.check(cast.equals(List.of("T2 MAIN1 Counterspell")) && seat[0].pays.isEmpty(), "cast on their turn, nothing to pay: " + cast + " " + seat[0].pays);
         LiveTests.check(BoardsQaTests.count(seat[0].lastState, "Opponent", "graveyard", "Craw Wurm") == 1, "Craw Wurm was countered");
+    }
+
+    /** The same report's other card, and "or cheaper": Spell Pierce {U} is free with one flooded land; Counterspell costs {U} then, and one untapped Island pays it. */
+    static void pierce() throws Exception {
+        for (String[] w : new String[][] { { "Spell Pierce", "", "Rampant Growth", "free" }, { "Counterspell", ";Island", "Craw Wurm", "{U}" } }) {
+            List<String> seen = new ArrayList<>(), cast = new ArrayList<>();
+            Seat[] seat = new Seat[1];
+            Function<JsonObject, JsonObject> counter = casts(cast, w[2], w[0]);
+            seat[0] = new Seat(until(3, d -> {
+                if (BoardsQaTests.is(d, "priority") && cast.isEmpty()) seen.add(offer(seat[0], d, w[0]));
+                return counter.apply(d);
+            }));
+            BoardsQaTests.Bot opp = new BoardsQaTests.Bot(casts(new ArrayList<>(), null, w[2]));
+            BoardsQaTests.play(board(eluge(1) + w[1], "p0hand=" + w[0], "p1hand=" + w[2]), 60, new BoardsQaTests.S("You", seat[0]), new BoardsQaTests.S("Opponent", opp));
+            show(w[0] + " with one flooded land, tapped" + w[1] + ": " + seen, seat[0], cast);
+            LiveTests.check(!seen.isEmpty() && seen.get(0).equals(w[0] + " castable, " + w[3]), w[0] + " is castable for " + w[3] + " on their turn: " + seen);
+            LiveTests.check(cast.equals(List.of("T2 MAIN1 " + w[0])) && BoardsQaTests.count(seat[0].lastState, "Opponent", "battlefield", w[2]) == 0
+                    && BoardsQaTests.count(seat[0].lastState, "Opponent", "graveyard", w[2]) == 1 && BoardsQaTests.count(seat[0].lastState, "You", "graveyard", w[0]) == 1, "cast on their turn, and it countered " + w[2] + ": " + cast);
+        }
     }
 
     /**

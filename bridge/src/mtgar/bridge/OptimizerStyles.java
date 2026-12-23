@@ -108,7 +108,7 @@ final class OptimizerStyles {
             Set.of(), sc(b(5, 7, 9), DRAW_SCALE), sc(b(7, 9, 11), RAMP_SCALE), sc(b(5, 7, 9), INTERACTION_SCALE), b(0, 1, 2), b(3, 5, 7), 35, 37, 3.4, 0.4),
         new Style("reanimator", "Reanimator", "Fill the graveyard, then bring big creatures back cheaply.", "B",
             // R15 lab-advice: creature / permanent cards (Lord Windgrace's LAND cards and a looter's "discard" read as reanimator)
-            p("(?:creature|permanent|nonland) cards? [^.]*(?:from|in) (?:your|a|their) graveyards?|return target creature card|cast [^.]*from your graveyard|\\bmills?\\b"),
+            p("(?:creature|permanent|nonland) cards? [^.]*(?:from|in) (?:your|a|their) graveyards?|return target creature card|cast [^.]*from your graveyard|\\bmills?\\b|(?<!is )(?<!are )(?<!be )(?<!was )\\bputs? [^.]*into your graveyard\\b(?! from\\b)"),   // 0.3.4 (fb-0182): + searches cards into it (Scion of the Ur-Dragon)
             p("graveyard (?:to|onto) the battlefield|return target creature card|\\bmills?\\b|surveil|discard|unearth|into your graveyard"),
             Set.of(), sc(b(5, 7, 10), DRAW_SCALE), sc(b(6, 8, 10), RAMP_SCALE), sc(b(5, 7, 9), INTERACTION_SCALE), b(1, 2, 3), b(1, 3, 5), 35, 37, 3.6, 0.35),
         new Style("landfall", "Landfall", "Play extra lands and trigger something each time one enters.", "G",

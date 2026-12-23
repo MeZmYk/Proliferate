@@ -124,7 +124,7 @@
 .tw-chip:focus-visible, .tw-btn:focus-visible, .tw-yieldbtn:focus-visible, .tw-dlg footer button:focus-visible, .tw-min:focus-visible, .tw-primary-btn:focus-visible { clip-path: none; }
 
 /* ------------------------------------------------------------------ text */
-.tw-opp.tw-defender::before { content: "Attacking here"; }
+.tw-opp.tw-defender:not(:has(> .tw-aim-b))::before { content: "Attacking here"; }
 
 @media (forced-colors: active) {
   .tw-table::before, .tw-table::after, .tw-opp::after, .tw-me::after, .tw-actions::after, .tw-stack::after, .tw-dlg::after,

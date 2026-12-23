@@ -167,6 +167,102 @@ final class PayHelp {
         }
     }
 
+    // ------------------------------------------------------------------ "in any combination of colours"
+
+    /** What such a source is to make: plan (no question needed), or null and the most of each colour that can still pay. */
+    record Split(int amount, java.util.Map<Byte, Integer> plan, java.util.Map<Byte, Integer> most) {}
+
+    /** One way to divide it: what it leaves to pay (coloured symbols, generic mana) and what floats. */
+    private record Way(java.util.Map<Byte, Integer> made, ManaCostBeingPaid rest, List<String> coloured, int left, List<String> floats) {
+        /** No worse in anything: nothing more to pay, no other colour needed for it, nothing more left over. */
+        boolean covers(Way w) { return left <= w.left && within(coloured, w.coloured) && within(floats, w.floats); }
+        private static boolean within(List<String> a, List<String> b) {
+            List<String> rest = new ArrayList<>(b);
+            for (String s : a) if (!rest.remove(s)) return false;
+            return true;
+        }
+    }
+
+    /**
+     * 0.3.4 (fb-0178, Vivi Ornitier: "Add X mana in any combination of {U} and/or {R}"): the ways to divide two or more mana for this
+     * payment. Those after which the rest can't be paid are left out, and those that are only worse than another ({U} owed
+     * instead of {1}). One way left, or all come to the same: that is the plan. A spell that counts the colours spent on it
+     * (adamant) makes every way different. Null: not such a source, or one that costs mana (a filter land: as Forge does).
+     */
+    static Split split(SpellAbility ma, InputPayMana pay) {
+        try {
+            var m = ma.getManaPart();
+            Card host = ma.getHostCard();
+            if (m == null || ma.getApi() != forge.game.ability.ApiType.Mana || !m.isComboMana() || !ma.hasParam("Amount") || ma.hasParam("Each") || ma.hasParam("Optional")
+                    || ma.hasParam("Chooser") || ma.usesTargeting() || m.getOrigProduced().contains("Different") || ma.getPayCosts() == null || !ma.getPayCosts().getTotalMana().isZero()) return null;
+            int amount = forge.game.ability.AbilityUtils.calculateAmount(host, ma.getParam("Amount"), ma), mask = 0;
+            for (String s : m.getComboColors(ma).trim().split("\\s+")) mask |= ChainPay.atom(s);
+            if (amount < 2 || Integer.bitCount(mask) < 2 || (mask & ~MagicColor.ALL_COLORS) != 0) return null;
+            if (!(AutoPay.field(pay, "manaCost") instanceof ManaCostBeingPaid cost) || !(AutoPay.field(pay, "player") instanceof Player p)
+                    || !(AutoPay.field(pay, "saPaidFor") instanceof SpellAbility paid) || !m.meetsManaRestrictions(paid)) return null;
+            List<Byte> colours = new ArrayList<>();
+            for (byte c : MagicColor.WUBRG) if ((mask & c) != 0) colours.add(c);
+            java.util.Map<Byte, Integer> most = new java.util.LinkedHashMap<>();
+            List<int[]> all = new ArrayList<>();
+            if (!divide(new int[colours.size()], 0, amount, all)) {   // too many to look at: just ask
+                for (byte c : colours) most.put(c, amount);
+                return new Split(amount, null, most);
+            }
+            boolean counts = paid.tracksManaSpent();
+            ChainPay.Board others = ChainPay.board(p, host);
+            java.util.Map<String, Boolean> payable = new java.util.HashMap<>();
+            List<Way> ways = new ArrayList<>(), can = new ArrayList<>();
+            for (int[] a : all) {
+                Way w = way(a, colours, cost, p);
+                ways.add(w);
+                if (w.rest().isPaid() || payable.computeIfAbsent(w.rest().toString(), k ->
+                        ChainPay.check(others, paid, p, new ManaCostBeingPaid(w.rest())).verdict() != ChainPay.Verdict.NO)) can.add(w);
+            }
+            if (can.isEmpty()) can = ways;   // more mana is still to come from somewhere: all of them
+            List<Way> best = new ArrayList<>();
+            for (Way w : can) {
+                if (!counts && best.stream().anyMatch(b -> b.covers(w))) continue;
+                if (!counts) best.removeIf(w::covers);
+                best.add(w);
+            }
+            if (best.size() == 1) return new Split(amount, best.get(0).made(), null);
+            for (byte c : colours) most.put(c, can.stream().mapToInt(w -> w.made().getOrDefault(c, 0)).max().orElse(0));
+            most.values().removeIf(n -> n == 0);
+            return new Split(amount, null, most);
+        } catch (RuntimeException e) {
+            return null;   // as Forge does
+        }
+    }
+
+    /** Every way to divide `left` among a[i..], at most 500. False: there are more. */
+    private static boolean divide(int[] a, int i, int left, List<int[]> out) {
+        if (i == a.length - 1) {
+            a[i] = left;
+            out.add(a.clone());
+            return out.size() <= 500;
+        }
+        for (int n = left; n >= 0; n--) {
+            a[i] = n;
+            if (!divide(a, i + 1, left - n, out)) return false;
+        }
+        return true;
+    }
+
+    private static Way way(int[] a, List<Byte> colours, ManaCostBeingPaid cost, Player p) {
+        ManaCostBeingPaid rest = new ManaCostBeingPaid(cost);
+        java.util.Map<Byte, Integer> made = new java.util.LinkedHashMap<>();
+        List<String> floats = new ArrayList<>(), coloured = new ArrayList<>();
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] == 0) continue;
+            String c = MagicColor.toShortString(colours.get(i));
+            made.put(colours.get(i), a[i]);
+            for (int n = 0; n < a[i]; n++) if (rest.isPaid() || !rest.ai_payMana(c, p.getManaPool())) floats.add(c);
+        }
+        List<ManaCostShard> owed = rest.getUnpaidShards();
+        for (ManaCostShard s : owed) if (s != ManaCostShard.GENERIC) coloured.add(s.toString());
+        return new Way(made, rest, coloured, owed.size(), floats);
+    }
+
     // ------------------------------------------------------------------ floating mana
 
     /**

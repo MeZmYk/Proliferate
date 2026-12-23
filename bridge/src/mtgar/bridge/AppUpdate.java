@@ -253,7 +253,7 @@ final class AppUpdate {
             Path root = packagedRoot();
             if (root != null && stagedVersion(root) != null && stagedVersion(root).equals(latest.version)) {
                 state = "ready";
-                message = "Proliferate " + latest.version + " is ready. Restart to update.";
+                message = "Proliferate " + latest.version + READY;
             }
         } else if (outcome != null) {
             state = outcome.equals("available") ? "upToDate" : outcome;
@@ -273,6 +273,9 @@ final class AppUpdate {
             default -> "";
         };
     }
+
+    /** fb-0185 ("I restart the app and it is still in the older version asking for a restart"): only the button installs it. */
+    static final String READY = " is ready. Press \"Restart to update\". Closing and opening Proliferate yourself doesn't install it.";
 
     /** The version waiting in <root>/.update-new (complete and newer than this one), or null. */
     static String stagedVersion(Path root) {
@@ -330,7 +333,7 @@ final class AppUpdate {
                 System.out.println("[update] check failed (offline?): " + e);
                 if (latest != null && Release.isNewer(latest.version, Release.current())) {   // keep offering what we already know
                     state = before.equals("ready") ? "ready" : "available";
-                    message = "Proliferate " + latest.version + (state.equals("ready") ? " is ready. Restart to update." : " is available.");
+                    message = "Proliferate " + latest.version + (state.equals("ready") ? READY : " is available.");
                 } else {
                     state = "offline";
                     message = messageFor("offline");
@@ -385,7 +388,7 @@ final class AppUpdate {
         Path root = packagedRoot();
         if (outcome.equals("available") && root != null && m.version.equals(stagedVersion(root))) {
             state = "ready";
-            message = "Proliferate " + m.version + " is ready. Restart to update.";
+            message = "Proliferate " + m.version + READY;
         } else {
             state = outcome;
             message = outcome.equals("available") ? "Proliferate " + m.version + " is available." : messageFor(outcome);
@@ -630,7 +633,7 @@ final class AppUpdate {
                     // still open in a virus scanner: tidy() deletes it at a later start
                 }   // the unpacked copy in .update-new is what gets installed
                 state = "ready";
-                message = "Proliferate " + m.version + " is ready. Restart to update.";
+                message = "Proliferate " + m.version + READY;
             } catch (Throwable e) {
                 Path root = packagedRoot();
                 String why = plain(e, zip != null && root != null ? root : Release.updatesDir());   // before the clean-up frees the disk

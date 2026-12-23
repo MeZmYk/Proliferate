@@ -90,6 +90,8 @@ export default async ({ eq, page, root }) => {
 
   // the table's own part (cut out of table.js), with a made-up clock and server: J-13 to J-16
   const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/table.js'), 'utf8').replace(/\r\n/g, '\n'), GL = await page('table/gamelog.js'), { createRecap } = await page('table/recap.js');
+  // fb-0069: the Save log button's file has clock times; the one the table reads back into its own log stays as it was
+  eq('clock times only in the saved file', [...src.matchAll(/fetch\('(\/api\/game\/log[^']*)'/g)].map(m => m[1]), ['/api/game/log', '/api/game/log?times=1']);
   const from = src.indexOf("  let logData = { sig: ''"), to = src.indexOf('  /** R9: a cast line names its targets', from), stateHas = (turn, ann = 40) => ({ you: 'You', turn, activePlayer: '', players: [{ name: 'You', life: 40 }, { name: 'Ann', life: ann }] });
   const make = new Function('G', 'env', `const { parseGameLog, mergeGameLog } = G, claimWatch = f => G.claimWatch(f, env.setTimeout), { ctx, recap, $, fetch, sessionStorage, location, signal, readGameAt, setTimeout, queueMicrotask } = env; const isRemote = false, ws = 'ws://x', logKey = 'log', logMode = 'x', sock = {}, seatToken = 't', renderLog = () => {};\n${src.slice(from, to)}\nreturn { addLog, completeLog, logQuestion, get log() { return logData; } };`);
   const table = () => {

@@ -36,7 +36,8 @@ import forge.model.FModel;
  * (newer cards) has no k/n; OptimizerPlan then leans on style fit, commander text, combos and popularity (Scryfall rank).
  *
  * Candidates: Commander-legal (Forge's Commander format: card pool + banned list), inside the commander's colour
- * identity, not already in the deck, not a basic land, and seen in the corpus at least once.
+ * identity, not already in the deck, not a basic land, not made for many copies ("A deck can have any number of cards
+ * named ..."), and seen in the corpus at least once.
  */
 final class OptimizerPool {
     private OptimizerPool() {}
@@ -263,7 +264,7 @@ final class OptimizerPool {
             PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(name);
             if (pc == null) continue;
             CardRules r = pc.getRules();
-            if (r.getType().isBasicLand()) continue;
+            if (r.getType().isBasicLand() || Optimizer.manyCopies(r)) continue;   // 0.3.4 (fb-0182): never ONE Dragon's Approach
             if ((r.getColorIdentity().getColor() & ~identityMask) != 0) continue;
             if (f != null && (f.getBannedCardNames().contains(name) || !f.getFilterRules().test(pc))) continue;
             RealCurve.Info i = RealCurve.of(r);
