@@ -8,7 +8,7 @@ const WAITING = 3;   // more than this waiting and the line would lag behind the
 
 /** One log line (table.js plainLog) as a caption, or null: mana, steps, "resolves" and damage (the life lost says it) are left out. */
 export function captionOf(p) {
-  if (!p || p.skip || !p.t && p.k !== 'attack') return null;
+  if (!p || p.skip || !p.t && p.k !== 'attack' || /Couldn't add to stack/.test(p.t || '')) return null;   // (a trigger without a target: the engine's own words, nothing happened)
   if (!KINDS.has(p.k) && !(p.k === 'other' && !p.tag && /( don't block | doesn't block | enters the battlefield| goes to the command zone)/.test(p.t))) return null;
   return p.k === 'attack' ? { k: p.k, who: p.who, def: p.def, cards: [p.card], n: 1 } : { k: p.k, t: p.t, n: 1 };
 }

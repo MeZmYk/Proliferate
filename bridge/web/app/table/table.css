@@ -1359,6 +1359,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-midcap.tw-on > span { opacity: 1; }
 .tw-midcap.tw-still > span { transition: none; }
 .tw-table.tw-m .tw-midcap > span { font-size: 12.5px; padding: 1px 12px; }
+/* upright a long line ("Corvina activates Hero's Heirloom targeting Barret, Avalanche Leader") ran out of room: two rows there */
+.tw-table.tw-m.tw-m-port.tw-midcaps { --midcap-h: 38px; }
+.tw-table.tw-m.tw-m-port .tw-midcap > span { white-space: normal; text-align: center; text-wrap: balance; line-height: 1.25; max-height: 36px; border-radius: 14px; }
 
 /* the card being cast / the permanent whose ability it is, while its caption shows */
 .tw-card.tw-cap-glow > .tw-face { box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-accent) 80%, transparent), 0 0 18px 3px color-mix(in srgb, var(--t-accent) 45%, transparent); animation: tw-capglow 1.8s ease-in-out infinite; }
