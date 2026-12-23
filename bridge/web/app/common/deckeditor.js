@@ -136,7 +136,9 @@ export function makeDeckEditor(root, opts = {}) {
       let html = '';
       // 0.3.3 (deck audit): what the server read in a way you may not expect (cards outside the deck, a heading named like a
       // card): first, so a long list of names below never hides it. It stops nothing
-      for (const n of Array.isArray(r.notes) ? r.notes : []) if (n) html += `<div class="problem soft read-note">${icon('info', 'sm')}<span>${esc(n)}</span></div>`;
+      const left = !view && r.leftOut;   // fb-0150: one line for all of them, instead of a note for each plain section
+      if (left) html += `<div class="problem soft">${icon('info', 'sm')}<span>${esc(left)}.</span></div>`;
+      for (const n of Array.isArray(r.notes) ? r.notes : []) if (n && !(left && /^\d+ cards? under "[^"]*" (is|are) not in the deck\.$/.test(n))) html += `<div class="problem soft read-note">${icon('info', 'sm')}<span>${esc(n)}</span></div>`;
       const unknown = r.lines.filter(l => !l.ok);
       for (const l of unknown) {
         const sug = l.suggestions || [];

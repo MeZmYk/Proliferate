@@ -3,6 +3,7 @@ import { api, decks } from '../common/api.js';
 import { saveDraft, loadDraft, keepList, dropKept, newLine } from '../common/store.js';
 import { esc, icon, toast, deckTitle, isDeckFile, dialog, confirmDialog, errorNotice } from '../common/ui.js';   // R14 final: + confirmDialog
 import { saveDeckFlow, deckMeta, fillDeckMeta, cleanDeckName } from '../common/decksave.js';   // R15 screens-firstrun: + cleanDeckName
+import { onlyLink, LINK_HELP } from '../common/pastelist.js';
 import { deckTile, newDeckTile, keepTiles, tileBracket, tileRecord, ensureExtras } from '../common/decktile.js';   // 0.3.2: + sort keys
 import { openInLab, mayReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
@@ -180,6 +181,11 @@ async function importSteps(pre, opened) {
   if (!r || !r.value) return;
   const chosen = r.dialog.querySelector('[name=format]').value;
   if (!r.dialog.querySelector('[name=text]').value.trim()) { toast('Nothing pasted.', 'bad'); return; }   // 0.3.3 (hunt): before the question about the Lab's draft
+  if (onlyLink(r.dialog.querySelector('[name=text]').value)) {   // fb-0045: a link was saved as a deck without cards
+    toast(LINK_HELP, 'bad', 12000);
+    opened(null);
+    return importFlow({ text: '', name: r.dialog.querySelector('[name=name]').value, format: chosen });
+  }
   const d = r.dialog, at = location.hash;
   const typed = d.querySelector('[name=name]').value.trim();
   const format = chosen;

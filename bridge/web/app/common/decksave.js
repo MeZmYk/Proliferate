@@ -2,7 +2,7 @@
 // Also a small per-file metadata cache (commander, colors, card count) for nicer library tiles. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks } from './api.js';
 import { promptDialog, confirmDialog, toast, dialog, esc, deckTitle } from './ui.js';
-import { readJson, writeJson, moveDeckRefs, dropDeckRefs, restoreDeckRefs, sameList, loadLobby, loadDraft, keepList } from './store.js';
+import { readJson, writeJson, moveDeckRefs, dropDeckRefs, restoreDeckRefs, sameList, loadLobby, loadDraft, saveDraft, keepList } from './store.js';
 export { sameList };
 import { lookupCard } from './cards.js';
 import { textWithCommanders } from './deckeditor.js';
@@ -97,6 +97,15 @@ async function listedName(file, refresh) {
 // ------------------------------------------------------------------ R8: rename / delete / undo
 // Every screen that lists decks listens for this event and redraws: detail = {kind:'rename'|'delete'|'restore', file, to?}
 const changed = detail => { decks(true).catch(() => {}); window.dispatchEvent(new CustomEvent('decks-changed', { detail })); };
+/** fb-0045: another list is in this deck's file now: its tile is worked out again, and a Deck Lab without changes of its own follows. */
+export function deckReplaced(file, text) {
+  const all = readJson(META_KEY, {});
+  delete all[file];
+  writeJson(META_KEY, all);
+  const d = loadDraft();
+  if (d && d.file === file && sameList(d.text, d.base)) saveDraft({ ...d, text, base: text, commanders: [] });
+  changed({ kind: 'update', file });
+}
 const busy = new Set();   // one rename/delete at a time per file (double clicks)
 
 /** The name rules of /api/deck/save and /api/deck/rename (AppServer.cleanDeckName), for a live preview. */
