@@ -17,12 +17,34 @@ import java.util.List;
 
 /**
  * Players' reports about pictures and plain words (the page's part is in web/cardpics.check.mjs). Registered in LiveTests.
+ *   nestTokenPrinting   fb-0123: a Tarmogoyf token (Tarmogoyf Nest) names the real card's printing, so the page can find its picture
  *   randomDecksPaper    fb-0099: random Standard Brawl and Oathbreaker decks have no Alchemy ("A-") versions
  */
 final class CardPictureTests {
     private CardPictureTests() {}
 
     private static String str(JsonObject d, String k) { return ScriptPolicy.str(d, k); }
+
+    static void nestTokenPrinting() throws Exception {
+        boolean[] used = { false };
+        JsonObject[] token = { null };
+        Bot you = new Bot(d -> {
+            if (!is(d, "priority") || !stackEmpty(d)) return null;
+            for (JsonElement e : player(d.getAsJsonObject("state"), "You").getAsJsonArray("battlefield")) if (str(e.getAsJsonObject(), "name").equals("Tarmogoyf")) token[0] = e.getAsJsonObject();
+            if (token[0] != null) return concede();
+            if (used[0]) return null;
+            used[0] = true;
+            for (JsonElement e : d.getAsJsonArray("options")) if (str(e.getAsJsonObject(), "label").contains("Tarmogoyf token")) return pick(d, e.getAsJsonObject().get("id").getAsInt());
+            System.out.println("  options: " + d.get("options"));
+            return null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0battlefield=Forest|Id:801;Tarmogoyf Nest|AttachedTo:801;Forest;Forest;Forest", "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  token: " + token[0]);
+        check(token[0] != null && token[0].has("token"), "a Tarmogoyf token was made");
+        check(str(token[0], "name").equals("Tarmogoyf"), "and it is called what the card is called");
+        check(token[0].has("set") && !token[0].has("tokenSet"), "it names the real card's printing, not a token's");
+    }
 
     static void randomDecksPaper() {
         String list = String.valueOf(DeckImport.parse("list", "1 Moon-Circuit Hacker\n1 Thousand-Faced Shadow (NEO)\n1 A-Satoru Umezawa\n57 Island", false).deck().getMain().toFlatList());

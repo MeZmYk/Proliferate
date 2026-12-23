@@ -1,4 +1,4 @@
-// fb-0099: which picture a card gets when its own isn't found (table/images.js and common/images.js)
+// fb-0099, fb-0123: which picture a card gets when its own isn't found (table/images.js and common/images.js)
 export default async ({ eq, page }) => {
   const asked = [];
   // a stand-in for Scryfall: what it knows, by path
@@ -24,6 +24,8 @@ export default async ({ eq, page }) => {
       eq(`${where}: without a set, by name`, await pic({ name: 'A-Dokuchi Silencer' }), 'https://pics/Dokuchi Silencer');
       eq(`${where}: a card really called A-...`, await pic({ name: 'A-Real Name' }), 'https://pics/A-Real Name');
       eq(`${where}: no other name is cut`, [await pic({ name: 'A Little Chat' }), asked.length], [null, 1]);
+      eq(`${where}: a Tarmogoyf token whose printing isn't found`, await pic({ name: 'Tarmogoyf', token: true, set: 'XXX', collectorNumber: '1' }), 'https://pics/Tarmogoyf');
+      eq(`${where}: the same as Tarmogoyf Nest makes it (with a token picture's key)`, await pic({ name: 'Tarmogoyf', token: true, set: 'FRA', collectorNumber: '116', imageKey: 't:tarmogoyf|M3C|22', colors: ['G'], power: 0, toughness: 1 }), 'https://pics/Tarmogoyf');
       eq(`${where}: a plain token never gets a card's picture`, [await pic({ name: 'Soldier', token: true, tokenSet: 'M11', imageKey: 't:w_1_1_soldier|M11|1', colors: ['W'] }), asked.some(p => p.includes('named'))], [null, false]);
       eq(`${where}: a token with no printing at all neither`, [await pic({ name: 'Soldier', token: true }), asked.length], [null, 0]);
     }

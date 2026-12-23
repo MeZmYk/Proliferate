@@ -195,6 +195,7 @@ public class LiveTests {
         run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
         run("clansAllThree", only, TableWishesTests::clansAllThree);
         run("ygraPileFields", only, TableWishesTests::ygraPileFields);
+        run("nestTokenPrinting", only, CardPictureTests::nestTokenPrinting);   // pictures and plain words (CardPictureTests)
         run("randomDecksPaper", only, CardPictureTests::randomDecksPaper);
         run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
         run("oracleOrders", only, ThassasOracleTests::oracleOrders);

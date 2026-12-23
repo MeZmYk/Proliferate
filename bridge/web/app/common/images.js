@@ -73,7 +73,7 @@ async function probeLocal(src) {
 
 // Round 8: a token made from a token script ("tokenSet"/"imageKey" from the server, no set/collectorNumber) is never
 // looked up by name or number: only token art that matches it (same rules as table/images.js), else the text frame.
-const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || /^t:/.test(c.imageKey || ''));
+const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || !c.set && /^t:/.test(c.imageKey || ''));
 const tokenName = n => String(n || '').replace(/\s+Token$/i, '').trim();
 const normText = t => String(t || '').toLowerCase().replace(/\([^)]*\)/g, ' ')
   .replace(/\b(this (creature|token|artifact|enchantment|permanent)|cardname)\b/g, '~').replace(/[^a-z0-9{}~+\/-]+/g, ' ').trim();
@@ -137,7 +137,7 @@ function printing(card) {
     set: card.set || (known && known.set) || '',
     collectorNumber: card.collectorNumber || (known && known.collectorNumber) || '',
     art: card.art ?? (known && known.art) ?? '',
-    token: !!card.token,
+    token: !!card.token && !card.set,   // (fb-0123: with a card's own printing it is a copy of that card, found by name too)
   };
 }
 
