@@ -20,6 +20,7 @@ import java.util.List;
  *   nestTokenPrinting   fb-0123: a Tarmogoyf token (Tarmogoyf Nest) names the real card's printing, so the page can find its picture
  *   orderSaysTargets    fb-0097: the order question marks the triggers that ask for a target, and the last to resolve asks first
  *   lastAsksFirst       fb-0097: of two triggers with targets, the one that resolves last is asked first
+ *   duplicateQuestion   fb-0180: Flesh Duplicate's copy question mentions "sacrifice" only in vanishing's reminder text
  *   randomDecksPaper    fb-0099: random Standard Brawl and Oathbreaker decks have no Alchemy ("A-") versions
  */
 final class CardPictureTests {
@@ -90,6 +91,27 @@ final class CardPictureTests {
         System.out.println("  resolves first: " + first[0] + ", targets asked: " + asked);
         check(first[0] != null, "the order question came");
         check(asked.equals(List.of("Flametongue Kavu", "Banisher Priest")), "the one that resolves last asks for its target first: " + asked);
+    }
+
+    static void duplicateQuestion() throws Exception {
+        boolean[] cast = { false };
+        List<String> asked = new ArrayList<>();
+        Bot you = new Bot(d -> {
+            if (cast[0] && !is(d, "priority") && !is(d, "payMana")) {
+                asked.add(str(d, "kind") + " | " + str(d, "prompt").replace("\n", " / ") + " | source " + (d.has("source") ? str(d.getAsJsonObject("source"), "name") : "-"));
+                if (is(d, "confirm")) return pick(d, opt(d, "Yes") >= 0 ? opt(d, "Yes") : 0);
+                if (opt(d, "Hill Giant") >= 0) return pick(d, opt(d, "Hill Giant"));
+            }
+            if (!is(d, "priority") || !stackEmpty(d)) return null;
+            if (!cast[0]) { cast[0] = true; return pick(d, opt(d, "Cast Flesh Duplicate")); }
+            for (JsonElement e : player(d.getAsJsonObject("state"), "You").getAsJsonArray("battlefield")) if (str(e.getAsJsonObject(), "name").equals("Hill Giant")) asked.add("card " + e);
+            return concede();
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Flesh Duplicate", "p0battlefield=Island;Island", "p1life=20", "p1battlefield=Hill Giant"), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        for (String a : asked) System.out.println("  " + a);
+        check(asked.stream().anyMatch(a -> a.contains("Hill Giant") && a.startsWith("card ")), "it became a Hill Giant");
+        check(asked.stream().filter(a -> !a.startsWith("card ")).noneMatch(a -> a.replaceAll("\\([^()]*\\)", "").toLowerCase().contains("sacrific")), "nothing is sacrificed: the word is only in the reminder text");
     }
 
     static void randomDecksPaper() {

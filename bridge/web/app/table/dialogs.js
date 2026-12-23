@@ -87,6 +87,10 @@ function titleFor(d) {
   { const m = /^\s*apply replacement effect of (.+?)\?\s*$/i.exec(String(d.prompt || '')); if (m) return `Use ${m[1]}'s replacement effect?`; }   // R31 (P4): it said "Question"
   if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'trigger') || /simultaneous (?:abilities|triggers)/i.test(p))) return d._team ? "Order your team's triggers" : 'Order your triggers';
   if (['mulligan', 'mulliganBottom', 'order', 'libraryTop', 'libraryBottom', 'assignDamage', 'divide', 'convoke', 'number', 'text'].includes(d.kind)) return null;
+  // fb-0180 (Ezri Dax as Flesh Duplicate was asked under the title "Sacrifice", a word of vanishing's reminder text): a clone's
+  // question says what it is, and reminder text ("(... When the last is removed, sacrifice it.)") never makes the title
+  if (d.kind === 'confirm' && /\benters? (?:the battlefield )?(?:tapped )?as a copy of\b/i.test(p)) return 'Enter as a copy?';
+  p = p.replace(/\([A-Z][^()]*[.!]\)/g, ' ');
   if (/choose (a |one |two |three )?modes?\b/i.test(p)) return 'Choose a mode';
   if (/^\s*Delve:/i.test(p)) return 'Delve';   // R15 table-polish: the one delve question (BridgeController.chooseCardsToDelve)
   // R15 final-table (acceptance F7): Expressive Iteration's "... and exile one of them. Choose cards to put into hand" was

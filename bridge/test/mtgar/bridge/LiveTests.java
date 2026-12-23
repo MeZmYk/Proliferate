@@ -198,6 +198,7 @@ public class LiveTests {
         run("nestTokenPrinting", only, CardPictureTests::nestTokenPrinting);   // pictures and plain words (CardPictureTests)
         run("orderSaysTargets", only, CardPictureTests::orderSaysTargets);
         run("lastAsksFirst", only, CardPictureTests::lastAsksFirst);
+        run("duplicateQuestion", only, CardPictureTests::duplicateQuestion);
         run("randomDecksPaper", only, CardPictureTests::randomDecksPaper);
         run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
         run("oracleOrders", only, ThassasOracleTests::oracleOrders);
