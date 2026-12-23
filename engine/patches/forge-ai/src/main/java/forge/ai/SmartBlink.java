@@ -159,11 +159,14 @@ public final class SmartBlink {
 
     /** Whether leaving really saves this from the top of the stack: back at once, it is there again for a board wipe. */
     public static boolean saves(final SpellAbility sa, final Card c) {
+        if (c.getGame().getStack().isEmpty()) {
+            return true; // a trigger on its way to the empty stack: nothing to save it from, there is another reason to blink it
+        }
         final SpellAbility top = c.getGame().getStack().peekAbility();
-        if (top != null && isBlink(top instanceof WrappedAbility w ? w.getWrappedAbility() : top) && !top.getActivatingPlayer().isOpponentOf(c.getController())) {
+        if (isBlink(top instanceof WrappedAbility w ? w.getWrappedAbility() : top) && !top.getActivatingPlayer().isOpponentOf(c.getController())) {
             return false; // the AI's own blink is no threat: another Conjurer's Closet takes another creature
         }
-        return top == null || comesBackLater(sa) || (top.usesTargeting() && top.getTargets().contains(c));
+        return comesBackLater(sa) || (top.usesTargeting() && top.getTargets().contains(c));
     }
 
     /** Everything else of the AI's that is about to go, for a spell that can take several. */
