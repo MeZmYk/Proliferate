@@ -1016,7 +1016,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'chat': if (m.text) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
-      case 'info': if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); toast(m.text, '', 5000); pushFeed(m.text); } break;
+      case 'info': if (m.text) ctx.tell(m.text); break;
       // soak B7 (0.2.4 audit): Forge's own notes ("Carol picked You", die rolls, votes, error dialogs): log + feed, no toast
       case 'message': if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); pushFeed(m.text); } break;
       case 'reveal': showReveal(m); break;               // R3: cards shown to you that need no answer
@@ -4328,6 +4328,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const t = (open ? `${open}. ${cleanForge(d.prompt || '')}` : p).replace(/\s+/g, ' ').trim();
     if (t) $('.tw-sr').textContent = (Date.now() - saidAt < 1500 && said ? said.replace(/[.]?$/, '. ') : '') + t.slice(0, 400);
   }
+  /** News in plain words: five seconds on the table, and in the log to read again. */
+  ctx.tell = text => { addLog([{ text, hidden: true }], ctx.state); toast(text, '', 5000); pushFeed(text); };
   function toast(text, cls = '', ms = 2600) {
     const box = $('.tw-toasts');
     text = ctx.touchText ? ctx.touchText(text) : text;   // R21 mtable

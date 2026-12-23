@@ -2595,6 +2595,8 @@ public class BridgeController extends PlayerControllerHuman {
         if (fb != null) return fb;
         String last = lastUseBeforeOwnTrigger(game, playable);
         if (last != null) return last;
+        String win = emptiesBeforeOwnWin(game, playable);
+        if (win != null) return win;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myMain2 = game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN2;
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
@@ -2815,6 +2817,51 @@ public class BridgeController extends PlayerControllerHuman {
             // no stop
         }
         return null;
+    }
+
+    /**
+     * fb-0194 (Thassa's Oracle, then Demonic Consultation: the trigger had resolved by itself before he could answer it, and he was
+     * decked): your own trigger that wins only with few enough cards in your library, and has too many now, while you can pay for
+     * something that takes the rest of them. Any other instant (a Brainstorm with half a deck left) is no reason to stop.
+     */
+    private String emptiesBeforeOwnWin(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            if (top == null || top.getActivatingPlayer() != player || !top.isTrigger()) return null;
+            SpellAbility win = top;
+            while (win != null && win.getApi() != forge.game.ability.ApiType.WinsGame) win = win.getSubAbility();
+            if (win == null || !win.getParamOrDefault("ConditionSVarCompare", "").startsWith("LE")
+                    || !win.getSVar(win.getParamOrDefault("ConditionCheckSVar", "")).startsWith("Count$ValidLibrary Card.YouOwn")) return null;
+            Card host = win.getHostCard();
+            int tooMany = player.getCardsIn(ZoneType.Library).size()
+                    - forge.game.ability.AbilityUtils.calculateAmount(host, win.getParam("ConditionSVarCompare").substring(2), win);
+            if (tooMany <= 0) return null;   // it wins as it is
+            for (Playable p : playable) {
+                if (p.sa().isManaAbility() || !p.affordable()) continue;
+                for (SpellAbility s : answerParts(p.sa()))
+                    if (takesFromLibrary(s) >= tooMany) return "Your " + host.getName() + " trigger hasn't resolved yet: " + nameOf(p.sa().getHostCard()) + " can still empty your library first";
+            }
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    /** How many cards this part of a spell can take from your library (Demonic Consultation, Tainted Pact: all of them). */
+    private static int takesFromLibrary(SpellAbility s) {
+        if (!s.usesTargeting() && !s.getParamOrDefault("Defined", "You").matches("You|Player") && s.getApi() != forge.game.ability.ApiType.Repeat) return 0;   // somebody else's
+        String count = switch (s.getApi() == null ? forge.game.ability.ApiType.InternalIgnoreEffect : s.getApi()) {
+            case DigUntil -> "Card.NamedCard".equals(s.getParam("Valid")) && "Exile".equals(s.getParam("RevealedDestination")) ? "all" : null;
+            case Repeat -> {
+                for (SpellAbility x = s.getAdditionalAbility("RepeatSubAbility"); x != null; x = x.getSubAbility()) if (takesFromLibrary(x) > 0) yield "all";
+                yield null;
+            }
+            case Mill, Draw -> s.getParamOrDefault("NumCards", "1");
+            case Dig -> "All".equals(s.getParam("ChangeNum")) && s.getParamOrDefault("DestinationZone", "").matches("Exile|Graveyard|Hand") ? s.getParam("DigNum") : null;
+            default -> null;
+        };
+        return count == null ? 0 : count.equals("all") ? Integer.MAX_VALUE : forge.game.ability.AbilityUtils.calculateAmount(s.getHostCard(), count, s);
     }
 
     /** 0.3.3 (D85: Mulldrifter evoked with Ephemerate up: no window): an affordable "exile it, then return it" for this card. */

@@ -170,6 +170,11 @@ public class LiveTests {
         if (!only.isEmpty()) run("squirrelMeasure", only, RepeatsTests::squirrelMeasure);   // fb-0183, measurements: only when named
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
         if (!only.isEmpty()) run("swarmMeasure", only, RepeatsTests::swarmMeasure);   // fb-0162, fb-0203, fb-0206
+        run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
+        run("laterTarget", only, CardReportTests::laterTarget);
+        run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
+        run("villainousLog", only, CardReportTests::villainousLog);   // fb-0200
+        run("villainousWords", only, CardReportTests::villainousWords);
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);
@@ -190,6 +195,10 @@ public class LiveTests {
         run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
         run("clansAllThree", only, TableWishesTests::clansAllThree);
         run("ygraPileFields", only, TableWishesTests::ygraPileFields);
+        run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
+        run("oracleOrders", only, ThassasOracleTests::oracleOrders);
+        run("kiloTakenBack", only, CommanderHomeTests::kiloTakenBack);
+        run("kiloWhy", only, CommanderHomeTests::kiloWhy);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);

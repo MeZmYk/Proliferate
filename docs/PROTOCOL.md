@@ -335,7 +335,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   `button:"cancel"` option is "Don't pay"). A `choose` with `"nameACard":true` (`searchable`: how many names) also takes
   `{"seq":N,"text":"<card name>"}`; an inexact name comes back as the same question listing up to 60 close names with a
   `lastError`. A `confirm` with `"commanderMove":true` (`from`, `ifNot`, `card`) is the command-zone question; with
-  `"important":true` (it can still be cast from exile) no client rule may answer it. A `target` with `"retarget":true`
+  `"important":true` (it can still be cast from exile) no client rule may answer it. `why` (optional) = what put it there:
+  `"was countered by Counterspell"`, `"was exiled by Swords to Plowshares"`, `"died to Murder"`, `"died"`. A `target` with `"retarget":true`
   (`currentTargets`) asks new targets for a copy or redirect: its `button:"cancel"` option KEEPS the current targets
   ("Keep the current target: Hill Giant"). `block` options may carry `"mustBlock":true`. State cards may carry `chosen`
   ({name/names, type, type2, colors, player, number, mode}) and `merged` (a mutated pile, top first).
