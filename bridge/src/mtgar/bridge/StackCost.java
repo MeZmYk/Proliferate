@@ -308,6 +308,117 @@ final class StackCost {
         return false;
     }
 
+    /** The most different targets looked at for one play (withTarget). */
+    private static final int TARGET_LOOK = 60;
+
+    /**
+     * fb-0101 (Cloud, Planet's Champion, tapped out: "equip abilities you activate that target Cloud cost {2} less" was never offered
+     * as payable, and the turn ended by itself): the cost is looked at before a target is chosen, so what only some targets make
+     * cheaper counted in full. For a play that can't be paid as it stands: is there a legal target with which it can? NO also when
+     * no target changes its cost. The targets are tried on the ability itself, and what it had is put back. Call with an AI
+     * controller in place, X as in CastBack.payableAt.
+     */
+    static ChainPay.Verdict withTarget(SpellAbility sa, Player p, int x, ChainPay.Board[] board) {
+        java.util.Map<SpellAbility, Price> seen = SEEN.get();
+        SEEN.remove();   // these prices are not what the option costs
+        try {
+            Card host = sa.getHostCard();
+            boolean charm = sa.getApi() == forge.game.ability.ApiType.Charm;
+            if (host == null || !charm && !aims(sa)) return ChainPay.Verdict.NO;
+            java.util.List<Card> from = new java.util.ArrayList<>();
+            for (Card c : p.getGame().getCardsIn(java.util.List.of(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command))) from.add(c);
+            if (!from.contains(host)) from.add(host);
+            Card face = sa.getAlternateHost(host);
+            if (face != null) from.add(face);
+            java.util.List<StaticAbility> cheaper = new java.util.ArrayList<>();   // "... if it targets a tapped creature"
+            boolean counts = sa.hasParam("ReduceCost") && readsTarget(sa, sa.getParam("ReduceCost"), 0);   // "where X is the power of the creature it targets"
+            for (Card c : from)
+                for (StaticAbility st : c.getStaticAbilities()) {
+                    if (!(st.checkMode(StaticAbilityMode.ReduceCost) || st.checkMode(StaticAbilityMode.RaiseCost) && st.hasParam("UnlessValidTarget"))) continue;
+                    String type = st.getParamOrDefault("Type", "");
+                    if (type.equals("Spell") && !sa.isSpell() || type.equals("Ability") && sa.isSpell() || !st.matchesValidParam("Activator", p)
+                            || !st.matchesValidParam("ValidSpell", sa) || !st.matchesValidParam("ValidCard", host) && (face == null || !st.matchesValidParam("ValidCard", face))) continue;
+                    if (st.hasParam("ValidTarget")) cheaper.add(st);
+                    else counts |= readsTarget(st, st.getParamOrDefault("Amount", ""), 0);
+                }
+            if (cheaper.isEmpty() && !counts) return ChainPay.Verdict.NO;
+            if (!charm) return withTarget(sa, sa, cheaper, counts, p, x, board);
+            // a charm's modes are only part of it once they are chosen: each is put there for the look
+            if (sa.getSubAbility() != null || sa.getAdditionalAbilityList("Choices") == null || !CastQuestions.withEachMode(sa, p).isEmpty()) return ChainPay.Verdict.NO;
+            ChainPay.Verdict best = ChainPay.Verdict.NO;
+            for (forge.game.spellability.AbilitySub mode : sa.getAdditionalAbilityList("Choices")) {
+                if (!aims(mode)) continue;
+                SpellAbility parent = mode.getParent();
+                try {
+                    sa.setSubAbility(mode);
+                    if (!forge.ai.ComputerUtilAbility.isFullyTargetable(sa)) continue;
+                    ChainPay.Verdict v = withTarget(sa, mode, cheaper, counts, p, x, board);
+                    if (v == ChainPay.Verdict.YES) return v;
+                    if (v == ChainPay.Verdict.UNKNOWN) best = v;
+                } finally {
+                    sa.setSubAbility(null);
+                    mode.setParent(parent);
+                }
+            }
+            return best;
+        } catch (RuntimeException e) {
+            return ChainPay.Verdict.NO;   // Forge's answer stands
+        } finally {
+            if (seen != null) SEEN.set(seen);
+        }
+    }
+
+    private static ChainPay.Verdict withTarget(SpellAbility sa, SpellAbility first, java.util.List<StaticAbility> cheaper, boolean counts, Player p, int x, ChainPay.Board[] board) {
+        ChainPay.Verdict best = ChainPay.Verdict.NO;
+        int looked = 0;
+        for (SpellAbility s = first; s != null; s = s.getSubAbility()) {
+            if (!s.usesTargeting()) continue;
+            java.util.List<forge.game.GameObject> all = new java.util.ArrayList<>(s.getTargetRestrictions().getAllCandidates(s));
+            if (s.getTargetRestrictions().getZone().contains(ZoneType.Stack))
+                for (forge.game.spellability.SpellAbilityStackInstance si : p.getGame().getStack()) if (s.canTargetSpellAbility(si.getSpellAbility())) all.add(si.getSpellAbility());
+            java.util.Set<String> alike = new java.util.HashSet<>();   // a thousand Treasures are one look
+            forge.game.spellability.TargetChoices was = s.getTargets();
+            try {
+                for (forge.game.GameObject o : all) {
+                    boolean may = counts;
+                    for (StaticAbility st : cheaper)
+                        may = may || o.isValid(st.getParam("ValidTarget").split(","), st.getHostCard().getController(), st.getHostCard(), s);
+                    if (!may || o instanceof Card c && !alike.add(c.getName() + "|" + c.getController() + "|" + c.getNetPower() + "|" + c.getNetToughness() + "|" + c.isTapped() + "|" + c.getColor() + "|" + c.getCounters())) continue;
+                    if (++looked > TARGET_LOOK) return ChainPay.Verdict.UNKNOWN;
+                    s.resetTargets();
+                    s.getTargets().add(o);
+                    Boolean paid = CastBack.payableAt(p, sa, x, board);
+                    if (Boolean.TRUE.equals(paid)) return ChainPay.Verdict.YES;
+                    if (paid == null) best = ChainPay.Verdict.UNKNOWN;
+                }
+                if (counts && s.getMaxTargets() > 1) {   // "{1} less for each creature it targets": as many as it may take
+                    s.resetTargets();
+                    for (forge.game.GameObject o : all) if (s.getTargets().size() < s.getMaxTargets() && s.canTarget(o)) s.getTargets().add(o);
+                    if (Boolean.TRUE.equals(CastBack.payableAt(p, sa, x, board))) return ChainPay.Verdict.YES;
+                }
+            } finally {
+                s.setTargets(was);
+            }
+        }
+        return best;
+    }
+
+    private static boolean aims(SpellAbility sa) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) if (s.usesTargeting()) return true;
+        return false;
+    }
+
+    /** Is this number of a script read from the targets, itself or through the numbers it names ("Count$Compare Y GE8.3.0")? */
+    private static boolean readsTarget(forge.game.CardTraitBase of, String number, int depth) {
+        if (number.contains("Targeted")) return true;
+        if (depth < 4)
+            for (String w : number.split("\\W+")) {
+                String more = w.isEmpty() ? "" : of.getSVar(w);
+                if (!more.isEmpty() && readsTarget(of, more, depth + 1)) return true;
+            }
+        return false;
+    }
+
     /**
      * The mana cost with the X you are asked for. 0.3.3 (PC-7b: Foggy Swamp Visions and Waterbender's Restoration asked for X
      * without "you can afford up to N"): their Waterbend {X} is an additional cost, which Forge adds only when paying, after

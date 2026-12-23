@@ -2731,6 +2731,12 @@ public class BridgeController extends PlayerControllerHuman {
                         affordable = true;
                         chain = ChainPay.Verdict.YES;
                     }
+                    // fb-0101 (Cloud, Planet's Champion): cheaper with one of its targets, and payable then
+                    if (!affordable && !xCost) {
+                        ChainPay.Verdict aimed = StackCost.withTarget(sa, player, 0, board);
+                        if (aimed == ChainPay.Verdict.YES) affordable = true;
+                        if (aimed != ChainPay.Verdict.NO) chain = aimed;
+                    }
                     // CO-4: a tax that has to be paid in life
                     int taxLife = affordable ? StackCost.taxInLife(sa, player) : 0;
                     if (taxLife > 0 && !player.canPayLife(taxLife, false, sa)) { affordable = false; chain = ChainPay.Verdict.NO; }
@@ -2778,6 +2784,11 @@ public class BridgeController extends PlayerControllerHuman {
                                 onlyZero = !nothing && !one;
                             }
                         }
+                    }
+                    if (!affordable && xCost && !CardMarks.isDieRoll(sa) && CastWhy.enoughForX(sa, player, 1) && StackCost.withTarget(sa, player, 1, board) == ChainPay.Verdict.YES) {   // fb-0101: Fireball with Killian
+                        affordable = true;
+                        chain = ChainPay.Verdict.YES;
+                        onlyZero = false;
                     }
                     result.add(new Playable(sa, affordable, chain, onlyZero, prices.get(sa)));
                 }

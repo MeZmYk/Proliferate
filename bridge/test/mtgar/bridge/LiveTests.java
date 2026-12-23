@@ -197,6 +197,8 @@ public class LiveTests {
         run("ygraPileFields", only, TableWishesTests::ygraPileFields);
         run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
         run("oracleOrders", only, ThassasOracleTests::oracleOrders);
+        run("targetPriceStops", only, TargetPriceTests::targetPriceStops);   // fb-0101
+        run("targetPricePaid", only, TargetPriceTests::targetPricePaid);
         run("kiloTakenBack", only, CommanderHomeTests::kiloTakenBack);
         run("kiloWhy", only, CommanderHomeTests::kiloWhy);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
