@@ -765,6 +765,14 @@ finish the WebSocket handshake) within 10 s, and a friends' WebSocket must send 
 within 30 s, or it is closed. Normal tables and lobby pages do both at once. With "Let friends join over the internet"
 a friend reaches the same listener through the host's router, with the same protocol (`docs/MULTIPLAYER.md`).
 
+## Whom the AIs attack (0.3.4)
+
+`/api/game/start` takes an optional `"spreadAttacks":true` (Play setup: "AI attacks: Spread around"; missing or `false` = off,
+as before). Forge's AI picks the opponent with the strongest board; with this on, every AI seat of that game also looks at what
+its attack does to each opponent (a kill first, then the damage likely to get through). It applies to this game and its
+rematches, and only with three players or more. Nothing in the messages changes. Server: `AiStyles.Setup.spreadAttacks`,
+`SmartAi.turnOn` with `SmartAi.TARGET`.
+
 ## Watch the AI (R18)
 
 A game started with `"watch":true` (APP-API.md `POST /api/game/start`; `WatchMode.java`) has Forge's AI in seat 1 as well.

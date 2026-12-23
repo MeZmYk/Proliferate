@@ -446,7 +446,8 @@ run don't have the script patches, so those tests put the patched script in plac
   (`at`); Forge's own constructors stay. The saved log prints it (AppServer.logText). Test: `LiveTests rowsLogTimes`.
 
 - **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java`. On in the app are all but those in `OFF`, which didn't win
-  games against the old AI (whom to attack: 46 % of 150; trades by share of the starting life: 47 % of 195). `AiDuel` turns them on and off to play old against new: `tools/ai-duel.py`. Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
+  games against the old AI (whom to attack: 46 % of 150; trades by share of the starting life: 47 % of 195). A player can turn the first one on for one game in Play setup ("AI attacks: Spread around",
+  `SmartAi.turnOn`). `AiDuel` turns them on and off to play old against new: `tools/ai-duel.py`. Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
   written anew here: by what a card does, without card names. New files: `SmartAi`, `SmartTiming` (Pact spells, borrowed creatures),
   `SmartBlink` (R: exile and return, played at all and only for a gain; soulbond partner), `SmartOverload` (R), `SmartLand` (R: the
   colour the hand is short of). Copies of Forge's files with our changes marked "smarter AI": `AiBlockController` (gang blocks that

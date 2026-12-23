@@ -187,6 +187,7 @@ One game at a time. The human is always seat 1 on the game WebSocket; the other 
 - 1 to 5 opponents. Missing names: "You", "Opponent 1", "Opponent 2", ...; duplicates get " (2)".
 - `seed`: number or null (random). Game n of a rematch uses seed + n - 1.
 - `strongAi`: Forge's lookahead AI, the same switch as the deck tester's `--strong-ai`.
+- `spreadAttacks` (0.3.4): `true` = Play setup's "AI attacks: Spread around", see PROTOCOL.md "Whom the AIs attack". Missing = off.
 - R10 formats (bridge `Formats.java`): `format` may also be `"brawl"` (Standard Brawl: 60 cards with the commander,
   Standard-legal; Forge's GameType.Brawl: 25 life 1v1, 30 multiplayer), `"brawl100"` (Brawl, formerly Historic Brawl:
   100 cards, Forge's Brawl pool) or `"oathbreaker"` (Oathbreaker + Signature Spell, 20 life). In these three formats a
