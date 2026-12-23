@@ -650,7 +650,7 @@ html.phone.landscape .home .hero .cta .btn { min-height: 50px; padding: 8px 14px
 html.phone.landscape .home .hero .cta .btn.xl { font-size: 17px; }
 /* p2: no subtitle; the mode tiles that repeat the menu are left out (Commander = Play, Deck Library = Decks; on its
    side Deck Lab is in the rail too); the rest are compact rows */
-html.phone .home .section-title:not(:has(#recentTitle)) > .dim { display: none; }
+html.phone .home .section-title:not(:has(#recentTitle)) > .dim:not(.home-forge) { display: none; }
 html.phone #modes .mode[data-mode="commander"], html.phone #modes .mode[data-mode="library"], html.phone.landscape #modes .mode[data-mode="lab"] { display: none; }
 html.phone.portrait .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.phone.landscape .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }

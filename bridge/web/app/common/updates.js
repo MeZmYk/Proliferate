@@ -155,13 +155,23 @@ function closeNotice(n) {
 export function noticesToShow(list, home) {
   const gone = new Set([...closedNow, ...goneIds(forGood), ...goneIds(thisRun)]);
   return (Array.isArray(list) ? list : []).filter(n => n && n.id && (n.title || n.text) && !gone.has(String(n.id)))
-    .map(n => ({ id: String(n.id), kind: ['bad', 'warn'].includes(n.kind) ? n.kind : 'info', title: String(n.title || ''), text: String(n.text || '') }))
+    .map(n => ({ id: String(n.id), kind: ['bad', 'warn'].includes(n.kind) ? n.kind : 'info', title: String(n.title || ''), text: String(n.text || ''), ...(n.actions ? { actions: n.actions } : {}) }))
     .filter(n => home || n.kind === 'bad');
+}
+const onHome = () => /^(#\/?(home.*)?)?$/.test(location.hash);
+let appNotice = null;   // a new version of the app, said on Home by its number (owner, Dec 22: clearer than the chip in the menu)
+/** The Home notice for this chip of render() (key "app:<version>"), or null. */
+export function updateNotice(chip, version, now, manual) {
+  if (!chip || !version || !/^app:/.test(chip.key) || !(chip.actions || []).some(a => !a.dim)) return null;
+  const ready = /:ready$/.test(chip.key);
+  return { id: chip.key, kind: chip.kind === 'warn' ? 'warn' : 'info', title: chip.kind === 'warn' ? chip.line : ready ? `Proliferate ${version} is ready to install` : `Proliferate ${version} is out`,
+    text: `${now ? `You have ${now}. ` : ''}${chip.kind === 'warn' ? chip.tip : ready ? 'Restarting takes about a minute. Your decks, results and settings stay.' : `The update is free and keeps your decks, results and settings.${manual ? ' It opens the download page.' : ''}`}`,
+    actions: chip.actions };
 }
 function drawNotices() {
   const main = document.getElementById('main');
   if (!main) return;
-  const show = noticesToShow(notices, /^(#\/?(home.*)?)?$/.test(location.hash));
+  const home = onHome(), show = noticesToShow([...(appNotice ? [appNotice] : []), ...notices], home);
   if (!noticeBox) {
     noticeBox = document.createElement('div');
     noticeBox.id = 'appNotices';
@@ -181,6 +191,11 @@ function drawNotices() {
       el.querySelector('b').textContent = n.title;
       el.querySelector('.small').textContent = n.text;
       const ok = el.querySelector('button');
+      if (n.actions) {   // the new version: its own buttons, the first one in gold
+        el.classList.add('an-update');
+        ok.replaceWith(...n.actions.map((a, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn sm${i ? '' : ' primary'}`; b.textContent = a.label; b.onclick = () => a.run(el); return b; }));
+        return el;
+      }
       ok.setAttribute('aria-label', `OK: ${n.title || 'close this notice'}`);
       ok.onclick = () => { closeNotice(n); drawNotices(); const next = noticeBox.querySelector('button'); if (next) next.focus({ preventScroll: true }); };
       return el;
@@ -282,7 +297,7 @@ function render(st) {
   if (gameMounted() || document.documentElement.classList.contains('in-game')) sawGame = true;   // R15 shell-polish: see firstRunQuiet()
   const done = seen();
   const items = [];
-  const later = key => ({ label: 'Later', dim: true, run: () => { dismiss(key); poll(); } });
+  const later = key => ({ label: 'Later', dim: true, run: () => { dismiss(key); if (appNotice && appNotice.id === key) { appNotice = null; drawNotices(); } poll(); } });
   const ok = key => ({ label: 'OK', run: () => { dismiss(key); poll(); } });
   const app = st.app || {}, cards = st.cards || {};
 
@@ -341,14 +356,17 @@ function render(st) {
     }
   }
   for (let i = items.length - 1; i >= 0; i--) if (hiddenNow.has(items[i].key)) items.splice(i, 1);
+  // on Home the new version has its own notice, whatever else waits: the chip doesn't say it twice there
+  const chip = items.find(n => /^app:/.test(n.key));
+  appNotice = updateNotice(chip, v, st.version, st.manual); drawNotices();
   busyKey = app.state === 'downloading' || cards.installing ? 'busy' : null;
   // never during a game; not on Settings either (its Card updates / App updates panels show the same, with buttons)
   const away = gameMounted() || /^#\/?settings/.test(location.hash);
   markSettings(away ? [] : items);
   // 0.3.3 (hunt): how the last update went keeps its own chip: folded into "2 updates" it was never read, and never went away
-  const result = items.filter(n => n.result), rest = items.filter(n => !n.result);
+  const result = items.filter(n => n.result), rest = items.filter(n => !n.result && !(appNotice && n === chip && onHome()));
   const shown = away ? [] : [...result, ...(rest.length > 1
-    ? [{ key: 'many:' + rest.map(n => n.key).join(','), line: `${rest.length} updates`, tip: rest.map(n => n.line).join(' · '),
+    ? [{ key: 'many:' + rest.map(n => n.key).join(','), line: /^app/.test(rest[0].key) && v ? `Proliferate ${v}, and card updates` : `${rest.length} updates`, tip: rest.map(n => n.line).join(' · '),
       actions: [{ label: 'Open Settings', run: () => { location.hash = '#/settings'; } }] }]
     : rest)];
   const sig = shown.map(n => n.key + '|' + n.line).join(',');
@@ -424,7 +442,7 @@ export function mountAppUpdates(el) {
         ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet.${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
-      ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: "once a day" is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
+      ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: how often is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
     const $ = s => el.querySelector(s);
     if ($('#auResultOk')) $('#auResultOk').onclick = () => { dismiss(res.key); refresh(); };
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
