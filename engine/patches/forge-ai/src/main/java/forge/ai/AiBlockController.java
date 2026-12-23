@@ -71,6 +71,8 @@ public class AiBlockController {
     private int diff = 0;
 
     private boolean lifeInDanger = false;
+    // Proliferate (fb-0162): the same for every pair of one block assignment; counted again for each pair, 300 attackers took seconds
+    private final Map<Player, Integer> usefulCreatures = new HashMap<>();
 
     // set to true when AI is predicting a blocking for another player so it doesn't use hidden information
     private boolean checkingOther = false;
@@ -1105,6 +1107,37 @@ public class AiBlockController {
         assignBlockers(combat, possibleBlockers);
     }
     /**
+     * Proliferate (fb-0162: 300 to 600 Scute Swarms, every look at the next combat ran into the time limit): the same for a combat that is
+     * only predicted. Of attackers that are all alike, no more are looked at than the blockers can matter for; the others stay
+     * in the combat unblocked, so their damage counts.
+     */
+    void predictBlockersForCombat(final Combat combat, final CardCollection excludedBlockers) {
+        List<Card> possibleBlockers = ai.getCreaturesInPlay();
+        if (excludedBlockers != null && !excludedBlockers.isEmpty()) {
+            possibleBlockers.removeAll(excludedBlockers);
+        }
+        attackers = sortPotentialAttackers(combat);
+        if (possibleBlockers.stream().noneMatch(b -> b.canBlockAny() || b.canBlockAdditional() > 0)) {
+            final int enough = 12 + 2 * possibleBlockers.size(); // a trade can be a roll of the dice for each attacker: leave plenty of rolls
+            final Map<String, Integer> alike = new HashMap<>();
+            attackers = CardLists.filter(attackers, a -> {
+                final String kind = lookAlike(a);
+                return kind == null || alike.merge(kind, 1, Integer::sum) <= enough;
+            });
+        }
+        assignBlockers(combat, possibleBlockers);
+    }
+
+    /** The same text for creatures that are the same to a blocker; null for one that is like no other. */
+    private static String lookAlike(final Card c) {
+        if (c.hasCardAttachments() || c.isCommander() || c.isFaceDown()) {
+            return null;
+        }
+        return c.getName() + "|" + c.isToken() + "|" + c.getNetPower() + "|" + c.getNetToughness() + "|" + c.getDamage() + "|"
+                + c.getCounters() + "|" + c.getKeywords().stream().map(k -> k.getOriginal()).sorted().toList();
+    }
+
+    /**
      * assignBlockersForCombat() with additional and possibly "virtual" blockers.
      * @param combat combat instance
      * @param blockers blockers to add in addition to creatures already in play
@@ -1143,6 +1176,7 @@ public class AiBlockController {
         }
 
         clearBlockers(combat, possibleBlockers);
+        usefulCreatures.clear();
 
         diff = (ai.getLife() * 2) - 5; // This is the minimal gain for an unnecessary trade
         if (ai.getStartingLife() > 20 && SmartAi.on(ai, SmartAi.BLOCK_TRADE)) {
@@ -1403,10 +1437,10 @@ public class AiBlockController {
             return false;
         }
 
-        aiCreatureCount = ComputerUtil.countUsefulCreatures(ai);
+        aiCreatureCount = usefulCreatures.computeIfAbsent(ai, ComputerUtil::countUsefulCreatures);
 
         if (!attackersLeft.isEmpty()) {
-            oppCreatureCount = ComputerUtil.countUsefulCreatures(attackersLeft.get(0).getController());
+            oppCreatureCount = usefulCreatures.computeIfAbsent(attackersLeft.get(0).getController(), ComputerUtil::countUsefulCreatures);
         }
 
         if (attacker.getOwner().equals(ai) && "6".equals(attacker.getSVar("SacMe"))) {

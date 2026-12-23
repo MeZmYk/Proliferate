@@ -462,4 +462,10 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
   big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
   asks once per player what the stack threatens, not again for every creature. No trigger is dropped. Tests: `LiveTests sameTriggers
-  squirrelTriggers`; `squirrelMeasure` prints times.
+  squirrelTriggers`; `squirrelMeasure` prints times. Also when each trigger sets off another one (fb-0203, fb-0206: Scute Swarm beside
+  Soul Warden, the stack doesn't get shorter): what counts is that every kind of trigger waiting has been thought about, never in a
+  greater number, and that every other stack item is the same. `AiBlockController.wouldLikeToRandomlyTrade` counts each side's creatures
+  once per block assignment, not again for every attacker and blocker, and `ComputerUtil.predictNextCombat` tries its blocks against
+  12 + 2 per blocker of a crowd of identical attackers (`predictBlockersForCombat`; the rest count as unblocked; real blocks are
+  untouched). `forge-game/.../combat/CombatUtil.java` (new copy): `mustBlockAnAttacker` looks up an attacker's blockers only when it
+  has a lure, same answer. Tests: `swarmTriggers swarmAnswer`; `swarmMeasure` prints times.

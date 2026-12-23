@@ -3376,7 +3376,7 @@ public class ComputerUtil {
         // TODO if it's next turn ignore mustBlockCards
         AiBlockController block = new AiBlockController(ai, false);
         // TODO for performance skip ahead to safer blocking approach (though probably only when not in checkDiff mode as that could lead to inflated prediction)
-        block.assignBlockersForCombat(combat, excludedBlockers);
+        block.predictBlockersForCombat(combat, excludedBlockers); // Proliferate (fb-0162)
         return combat;
     }
 

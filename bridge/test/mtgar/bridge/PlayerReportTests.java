@@ -129,10 +129,16 @@ final class PlayerReportTests {
     }
 
     /** Decisions the AIs did not have to think through (forge.ai.RepeatedTriggers, not public). */
-    static long saved() throws Exception {
-        var f = Class.forName("forge.ai.RepeatedTriggers").getDeclaredField("SAVED");
-        f.setAccessible(true);
-        return ((java.util.concurrent.atomic.AtomicLong) f.get(null)).get();
+    static long saved() { return counter("SAVED"); }
+
+    static long counter(String name) {
+        try {
+            var f = Class.forName("forge.ai.RepeatedTriggers").getDeclaredField(name);
+            f.setAccessible(true);
+            return ((java.util.concurrent.atomic.AtomicLong) f.get(null)).get();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** One land with n of these landfall creatures and three AIs that have cards and mana: how long the stack takes, and in which code (sampled). */
@@ -195,7 +201,7 @@ final class PlayerReportTests {
         long[] r = { 0, 0, 0 };   // milliseconds, copies on the board after, decisions saved
         pile("Scute Swarm", 40, r);
         check(r[1] >= 77 && r[1] <= 80, "every trigger still makes its token (each AI has one Murder it may use on a Swarm): " + r[1]);
-        // each of the three AIs thinks for number 1, 2, 3, 8, 16, 32 and the last: 33 of 40 saved, a few less when one of them acts,
+        // each of the three AIs thinks for number 1, 16 and the last: 37 of 40 saved, a few less when one of them acts,
         // up to 38 on a busy computer (a slow thought isn't repeated)
         check(r[2] >= 85 && r[2] <= 3 * 38, "the AIs don't think everything through again for each trigger: " + r[2] + " decisions saved");
         pile("Tunneling Geopede", 10, r);   // each one costs them a life: they think every time

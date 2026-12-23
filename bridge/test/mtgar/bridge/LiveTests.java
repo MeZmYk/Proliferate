@@ -165,8 +165,11 @@ public class LiveTests {
         run("drakeRepeat", only, RepeatsTests::drakeRepeat);   // fb-0196
         run("repeatReminder", only, RepeatsTests::repeatReminder);   // fb-0197
         run("squirrelTriggers", only, RepeatsTests::squirrelTriggers);   // fb-0183
+        run("swarmTriggers", only, RepeatsTests::swarmTriggers);   // fb-0203, fb-0206
+        run("swarmAnswer", only, RepeatsTests::swarmAnswer);
         if (!only.isEmpty()) run("squirrelMeasure", only, RepeatsTests::squirrelMeasure);   // fb-0183, measurements: only when named
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
+        if (!only.isEmpty()) run("swarmMeasure", only, RepeatsTests::swarmMeasure);   // fb-0162, fb-0203, fb-0206
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);

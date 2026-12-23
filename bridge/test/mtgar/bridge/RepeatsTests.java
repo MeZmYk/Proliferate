@@ -31,10 +31,11 @@ final class RepeatsTests {
 
     /** What one measured game came to. */
     static final class Run {
-        long ms, heapMb;
-        int squirrels;
+        long ms, heapMb, saved;
+        int squirrels, swarms;
         final Map<String, Integer> life = new TreeMap<>();
         final Map<String, Integer> hot = new TreeMap<>();   // code on the game thread's stack, in samples of 10 ms
+        final Map<String, Integer> part = new TreeMap<>();  // the same samples, each counted once: whose work it was
         List<Map.Entry<String, Integer>> top(int n) {
             List<Map.Entry<String, Integer>> l = new ArrayList<>(hot.entrySet());
             l.sort((a, b) -> b.getValue() - a.getValue());
@@ -106,7 +107,7 @@ final class RepeatsTests {
     }
 
     private static void look(Run r, Game g) {
-        for (Card c : g.getCardsIn(ZoneType.Battlefield)) if (c.getName().contains("Squirrel") && c.isToken()) r.squirrels++;
+        for (Card c : g.getCardsIn(ZoneType.Battlefield)) if (c.getName().contains("Squirrel") && c.isToken()) r.squirrels++; else if (c.getName().equals("Scute Swarm")) r.swarms++;
         for (var p : g.getPlayers()) r.life.put(p.getName(), p.getLife());
         System.gc();
         Runtime rt = Runtime.getRuntime();
@@ -126,6 +127,9 @@ final class RepeatsTests {
                         if (f.getClassName().startsWith("forge") || f.getClassName().startsWith("mtgar")) seen.add(f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName());
                     }
                     if (loop) for (String m : seen) r.hot.merge(m, 1, Integer::sum);
+                    if (loop && java.util.Arrays.stream(st).anyMatch(f -> f.getMethodName().equals("mainLoopStep"))) r.part.merge(seen.contains("AiController.chooseSpellAbilityToPlay") ? "AI thinks" : seen.contains("BridgeController.chooseSpellAbilityToPlay") ? "your priority"
+                            : seen.contains("Game.fireEvent") ? "events to the page" : seen.contains("MagicStack.resolveStack") ? "trigger resolves"
+                            : seen.contains("PhaseHandler.checkStateBasedEffects") ? "state-based checks" : "other", 1, Integer::sum);
                 }
             }
         });
@@ -142,7 +146,7 @@ final class RepeatsTests {
         check(r.squirrels == 40, "20 Squirrels become 40: " + r.squirrels);
         for (String foe : new String[] { "Ann", "Ben", "Cat" }) check(r.life.get(foe) == 9000 - 20, foe + " lost a life for each new one: " + r.life);
         check(r.life.get("You") >= 60, "Soul Warden saw each one: " + r.life);
-        // 40 triggers, three AIs: each thinks for number 1, 2, 3, 8, 16 and the last of both kinds, and when a life total reaches another band
+        // 40 triggers, three AIs: each thinks for number 1 and 16 of both kinds, for the last, and when a life total reaches another band
         check(saved >= 45, "the AIs don't think everything through again for each trigger: " + saved + " of 120 decisions saved");
     }
 
@@ -158,6 +162,94 @@ final class RepeatsTests {
         theirs(25, "");
         theirs(50, "");
         theirs(25, ";Impact Tremors;Soul Warden");
+    }
+
+    // ------------------------------------------------------------------ fb-0162, fb-0203, fb-0206: Scute Swarm
+
+    /** One land with n Scute Swarms out, beside these other cards of yours: from the land until the stack is empty again. */
+    static Run swarm(int n, String payoffs, String hand) throws Exception {
+        Run r = new Run();
+        long[] t = { 0, 0 };
+        boolean[] done = { false };
+        Bot[] me = { null };
+        me[0] = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            int land = opt(d, "Play Forest");
+            if (land >= 0 && t[0] == 0) { t[0] = System.nanoTime(); return pick(d, land); }
+            if (t[0] != 0 && BoardsQaTests.stackEmpty(d)) {
+                t[1] = System.nanoTime();
+                done[0] = true;
+                look(r, Decider.forChannel(me[0].server).game());
+                return concede();
+            }
+            return null;
+        });
+        me[0].smartStops = true;
+        sample(r, t, done);
+        long before = PlayerReportTests.saved();
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p0hand=Forest;Giant Growth", "p0battlefield=" + many("Forest", 6) + ";" + many("Scute Swarm", n) + payoffs,
+                "p1life=9000", "p2life=9000", "p3life=9000", "p1hand=" + hand, "p2hand=" + hand, "p3hand=" + hand, "p1battlefield=" + FOE, "p2battlefield=" + FOE, "p3battlefield=" + FOE,
+                "p2library=" + many("Island", 20), "p3library=" + many("Island", 20)), 900,
+                new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Ann", null), new BoardsQaTests.S("Ben", null), new BoardsQaTests.S("Cat", null));
+        done[0] = true;
+        r.saved = PlayerReportTests.saved() - before;
+        r.ms = (t[1] - t[0]) / 1_000_000;
+        System.out.println("  " + n + " Scute Swarms" + payoffs + ": " + r.ms + " ms, " + r.swarms + " after, life " + r.life + ", decisions saved " + r.saved + "\n    by part " + r.part + "\n    " + r.top(70));
+        check(t[1] != 0, "the triggers resolve");
+        return r;
+    }
+
+    /** fb-0203, fb-0206: every token sets off Soul Warden, so the stack doesn't get shorter each time; no decision was saved then. */
+    static void swarmTriggers() throws Exception {
+        long thought = PlayerReportTests.counter("THOUGHT");
+        Run r = swarm(24, ";Soul Warden", HAND);
+        thought = PlayerReportTests.counter("THOUGHT") - thought;
+        System.out.println("  thought through in full: " + thought + ", saved: " + r.saved);
+        check(r.swarms >= 45 && r.swarms <= 48, "every trigger still makes its token (each AI has two cards it may use on a Swarm): " + r.swarms);
+        check(r.life.get("You") >= 61, "Soul Warden saw each one: " + r.life);
+        // 48 triggers, three AIs: each thinks for number 1 and 16 of both kinds, again after a card of its own, and for the last (0 saved before)
+        check(r.saved >= 75, "the AIs don't think everything through again for each trigger: " + r.saved + " of 144 decisions saved");
+    }
+
+    /** The same pile, and halfway through it you cast a big creature with flash: an AI with a Counterspell still answers it. */
+    static void swarmAnswer() throws Exception {
+        long before = PlayerReportTests.saved();
+        long[] at = { 0, 0 };   // decisions saved when the spell was cast; triggers waiting then
+        String[] end = { null };
+        Bot[] me = { null };
+        me[0] = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            Game g = Decider.forChannel(me[0].server).game();
+            int land = opt(d, "Play Forest"), big = opt(d, "Cast Cloudthresher");
+            if (land >= 0) return pick(d, land);
+            if (big >= 0 && at[1] == 0 && g.getStack().size() >= 2 && g.getStack().size() <= 14) {
+                at[0] = PlayerReportTests.saved() - before;
+                at[1] = g.getStack().size();
+                return pick(d, big);
+            }
+            if (at[1] != 0 && BoardsQaTests.stackEmpty(d)) {
+                for (Card c : g.getCardsInGame()) if (c.getName().equals("Cloudthresher")) end[0] = String.valueOf(c.getZone().getZoneType());
+                return concede();
+            }
+            return null;
+        });
+        String foe = many("Island", 4) + ";Hill Giant", hand = "Counterspell;Divination";
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p0hand=Forest;Giant Growth;Cloudthresher", "p0battlefield=" + many("Forest", 6) + ";" + many("Scute Swarm", 24) + ";Soul Warden",
+                "p1life=9000", "p2life=9000", "p3life=9000", "p1hand=" + hand, "p2hand=" + hand, "p3hand=" + hand, "p1battlefield=" + foe, "p2battlefield=" + foe, "p3battlefield=" + foe,
+                "p1library=" + many("Island", 20), "p2library=" + many("Island", 20), "p3library=" + many("Island", 20)), 300,
+                new BoardsQaTests.S("You", me[0]), new BoardsQaTests.S("Ann", null), new BoardsQaTests.S("Ben", null), new BoardsQaTests.S("Cat", null));
+        System.out.println("  Cloudthresher cast with " + at[1] + " waiting, " + at[0] + " decisions saved by then, ended in " + end[0]);
+        check(at[0] > 0, "the AIs were passing on the pile without thinking when the spell came: " + at[0]);
+        check("Graveyard".equals(end[0]), "an AI counters the spell cast in the middle of the pile: " + end[0]);
+    }
+
+    /** A measurement, only when named. SWARM_BOARDS=100,300,100+Soul Warden */
+    static void swarmMeasure() throws Exception {
+        String boards = System.getenv("SWARM_BOARDS");
+        for (String b : (boards == null ? "100,300,50+Soul Warden" : boards).split(",")) {
+            String[] x = b.split("\\+", 2);
+            swarm(Integer.parseInt(x[0]), x.length > 1 ? ";" + x[1] : "", HAND);
+        }
     }
 
     // ------------------------------------------------------------------ fb-0131, fb-0138: Sprout Swarm
