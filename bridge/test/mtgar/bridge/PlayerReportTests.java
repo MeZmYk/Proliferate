@@ -1,6 +1,14 @@
 // mtg-ar bridge tests. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
 package mtgar.bridge;
 
+import static mtgar.bridge.BoardsQaTests.Bot;
+import static mtgar.bridge.BoardsQaTests.concede;
+import static mtgar.bridge.BoardsQaTests.is;
+import static mtgar.bridge.BoardsQaTests.many;
+import static mtgar.bridge.BoardsQaTests.number;
+import static mtgar.bridge.BoardsQaTests.opt;
+import static mtgar.bridge.BoardsQaTests.pick;
+import static mtgar.bridge.BoardsQaTests.turn;
 import static mtgar.bridge.LiveTests.check;
 
 import com.google.gson.JsonObject;
@@ -10,6 +18,8 @@ import forge.card.CardRules;
 import forge.item.PaperCard;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -19,6 +29,14 @@ import java.util.TreeMap;
  *                      name is printed only in one set; without that set's file every other card must still load
  *   sacOutletOffered   fb-0151: Krark-Clan Ironworks could not be used by hand with automatic mana payment on (the table hides
  *                      mana abilities then): the server marks the ones that sacrifice another permanent ("outlet")
+ *   discardBelowZero   fb-0168: the scheme Your Nightmares Are Delicious with two cards in hand asked to discard -3 cards, and no
+ *                      answer was accepted. Also Breakthrough with an X bigger than the hand
+ *   sameTriggers       fb-0162: 390 Scute Swarm triggers took minutes, because every AI thought through its whole hand and board
+ *                      again for each of them
+ *   holdFloatsMana     fb-0163 / GitHub 12, fb-0105: Hold with only lands to tap was used up without a stop, so a Mountain gave no
+ *                      mana before Rakdos Carnarium's trigger returned it
+ *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
+ *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -60,6 +78,200 @@ final class PlayerReportTests {
             Files.deleteIfExists(spider);
             Files.deleteIfExists(sets);
         }
+    }
+
+    static void discardBelowZero() throws Exception {
+        for (int hand : new int[] { 2, 7 }) {   // two cards: nothing to discard; seven: two
+            List<String> asked = new ArrayList<>();
+            boolean[] set = { false };
+            Bot[] me = { null };
+            me[0] = new Bot(d -> {
+                if (!set[0] && is(d, "priority")) {   // the game thread waits for this answer: the scheme goes on top of the AI's scheme deck
+                    set[0] = true;
+                    forge.game.player.Player ai = Decider.forChannel(me[0].server).game().getPlayers().get(1);
+                    forge.game.card.Card scheme = forge.game.card.Card.fromPaperCard(forge.StaticData.instance().getVariantCards().getCard("Your Nightmares Are Delicious"), ai);
+                    ai.getZone(forge.game.zone.ZoneType.SchemeDeck).add(scheme, 0);
+                }
+                if (is(d, "select") && ScriptPolicy.str(d, "prompt").toLowerCase().contains("discard")) {
+                    asked.add(d.get("min").getAsInt() + "-" + d.get("max").getAsInt());
+                    return d.get("max").getAsInt() < 0 ? concede() : pick(d, 0, 1);
+                }
+                return turn(d) >= 3 && is(d, "priority") ? concede() : null;
+            });
+            QueueChannel[] pair = QueueChannel.pair();
+            LiveTests.runClient(pair[1], me[0]);
+            me[0].server = pair[0];
+            JsonObject r = LiveGame.play(LiveTests.decksDir(), List.of(new LiveGame.Seat("You", "mono-green.dck", pair[0]), new LiveGame.Seat("Archenemy", "mono-red.dck", null)), 42,
+                    BigNumberTests.board("p0life=40", "p0hand=" + many("Giant Growth", hand), "p0battlefield=Forest;Grizzly Bears", "p1life=40", "p1hand=", "p1battlefield="),
+                    forge.game.GameType.Constructed, 0, 60, Shortcuts.Options.OFF, AiStyles.Setup.NONE, new Formats.Spec("constructed", "archenemy", 1, "random", "random"));
+            JsonObject end = me[0].gameOver == null ? me[0].lastState : me[0].gameOver.getAsJsonObject("state");
+            System.out.println("  " + hand + " in hand: asked " + asked + ", last turn " + end.get("turn"));
+            check(set[0] && !r.has("timedOut"), hand + " cards: the game goes on: " + r);
+            check(asked.equals(hand == 2 ? List.of() : List.of("2-2")), hand + " cards in hand: asked " + asked);
+            check(end.get("turn").getAsInt() >= 3, hand + " cards: past the archenemy's turn, turn " + end.get("turn"));
+        }
+        // Breakthrough for X = 6: four cards drawn, six to keep: nothing to discard
+        List<String> asked = new ArrayList<>();
+        boolean[] cast = { false };
+        Bot you = new Bot(d -> {
+            if (is(d, "number")) return number(d, 6);
+            if (is(d, "select") && ScriptPolicy.str(d, "prompt").toLowerCase().contains("discard")) { asked.add(d.get("min").getAsInt() + "-" + d.get("max").getAsInt()); return concede(); }
+            if (!is(d, "priority")) return null;
+            if (!cast[0] && opt(d, "Cast Breakthrough") >= 0) { cast[0] = true; return pick(d, opt(d, "Cast Breakthrough")); }
+            return turn(d) >= 2 ? concede() : null;
+        });
+        JsonObject r = BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Breakthrough", "p0battlefield=" + many("Island", 7), "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        check(cast[0] && asked.isEmpty() && !r.has("timedOut"), "Breakthrough for six: cast " + cast[0] + ", asked " + asked + ", " + r);
+    }
+
+    /** Decisions the AIs did not have to think through (forge.ai.RepeatedTriggers, not public). */
+    private static long saved() throws Exception {
+        var f = Class.forName("forge.ai.RepeatedTriggers").getDeclaredField("SAVED");
+        f.setAccessible(true);
+        return ((java.util.concurrent.atomic.AtomicLong) f.get(null)).get();
+    }
+
+    /** One land with n of these landfall creatures and three AIs that have cards and mana: how long the stack takes, and in which code (sampled). */
+    private static java.util.Map<String, Integer> pile(String card, int n, long[] ms) throws Exception {
+        java.util.Map<String, Integer> where = new java.util.TreeMap<>();
+        long[] t = { 0, 0 };
+        boolean[] done = { false };
+        int[] after = { 0 };
+        Bot[] me = { null };
+        long before = saved();
+        Bot you = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            int land = opt(d, "Play Forest");
+            if (land >= 0 && t[0] == 0) { t[0] = System.nanoTime(); return pick(d, land); }
+            if (t[0] != 0 && BoardsQaTests.stackEmpty(d)) { if (t[1] == 0) t[1] = System.nanoTime();
+                done[0] = true;
+                for (var c : Decider.forChannel(me[0].server).game().getPlayers().get(0).getCardsIn(forge.game.zone.ZoneType.Battlefield)) if (c.getName().equals(card)) after[0]++;
+                 return concede(); }
+            return null;
+        });
+        me[0] = you;
+        you.smartStops = true;
+        Thread sampler = new Thread(() -> {
+            while (!done[0]) {
+                try { Thread.sleep(20); } catch (InterruptedException e) { return; }
+                if (t[0] == 0) continue;
+                for (var e : Thread.getAllStackTraces().entrySet()) {
+                    boolean loop = false;
+                    String at = null;
+                    for (StackTraceElement f : e.getValue()) {
+                        String m = f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName();
+                        if (m.equals("PhaseHandler.mainLoopStep")) loop = true;
+                        else if (m.equals("AiController.chooseSpellAbilityToPlay") || m.equals("MagicStack.resolveStack") || m.equals("PhaseHandler.checkStateBasedEffects")
+                                || m.equals("Game.stashGameState") || m.equals("Game.copyLastState") || m.equals("Game.fireEvent") && at == null || m.equals("BridgeController.chooseSpellAbilityToPlay")) at = m;
+                    }
+                    if (loop) where.merge(at == null ? "other" : at, 1, Integer::sum);
+                }
+            }
+        });
+        sampler.setDaemon(true);
+        sampler.start();
+        String foe = "Hill Giant;Grizzly Bears;Serra Angel;Mind Stone;Llanowar Elves;" + many("Plains", 3) + ";" + many("Swamp", 3) + ";" + many("Island", 2);
+        String hand = "Murder;Swords to Plowshares;Counterspell;Serra Angel;Divination";
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p0hand=Forest;Giant Growth", "p0battlefield=" + many("Forest", 6) + ";" + many(card, n),
+                "p1life=40", "p2life=40", "p3life=40", "p1hand=" + hand, "p2hand=" + hand, "p3hand=" + hand, "p1battlefield=" + foe, "p2battlefield=" + foe, "p3battlefield=" + foe,
+                "p2library=" + many("Island", 20), "p3library=" + many("Island", 20)), 600,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Ann", null), new BoardsQaTests.S("Ben", null), new BoardsQaTests.S("Cat", null));
+        done[0] = true;
+        ms[0] = (t[1] - t[0]) / 1_000_000;
+        ms[1] = after[0];
+        System.out.println("  " + n + " " + card + " triggers: " + ms[0] + " ms, " + where + ", on the board after: " + after[0] + ", decisions saved: " + (saved() - before));
+        ms[2] = saved() - before;
+        check(t[1] != 0, n + " triggers resolve");
+        return where;
+    }
+
+    static void sameTriggersBig() throws Exception { pile("Scute Swarm", 390, new long[3]); }
+
+    static void sameTriggers() throws Exception {
+        long[] r = { 0, 0, 0 };   // milliseconds, copies on the board after, decisions saved
+        pile("Scute Swarm", 40, r);
+        check(r[1] >= 77 && r[1] <= 80, "every trigger still makes its token (each AI has one Murder it may use on a Swarm): " + r[1]);
+        // each of the three AIs thinks for number 1, 2, 3, 8, 16, 32 and the last: 33 of 40 saved, a few less when one of them acts,
+        // up to 38 on a busy computer (a slow thought isn't repeated)
+        check(r[2] >= 85 && r[2] <= 3 * 38, "the AIs don't think everything through again for each trigger: " + r[2] + " decisions saved");
+        pile("Tunneling Geopede", 10, r);   // each one costs them a life: they think every time
+        check(r[2] == 0, "when life changes, no decision is skipped: " + r[2]);
+    }
+
+    /** A Bot with smart stops whose answer may press Hold (Bot writes its own settings into every answer). */
+    private static Bot holder(java.util.function.Function<JsonObject, JsonObject> brain) {
+        boolean[] hold = { false };
+        Bot b = new Bot(d -> {
+            JsonObject r = brain.apply(d);
+            hold[0] = r != null && r.has("smartStops");
+            return r;
+        }) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject msg) {
+                hold[0] = false;
+                JsonObject r = super.onMessage(msg);
+                if (r != null && hold[0]) held(r);
+                return r;
+            }
+        };
+        b.smartStops = true;
+        return b;
+    }
+
+    private static JsonObject held(JsonObject r) {
+        JsonObject s = new JsonObject();
+        s.addProperty("enabled", true);
+        s.addProperty("oppPace", "off");
+        s.addProperty("autoEndTurn", false);
+        s.addProperty("hold", true);
+        r.add("smartStops", s);
+        return r;
+    }
+
+    static void holdFloatsMana() throws Exception {
+        List<String> seen = new ArrayList<>();
+        Bot you = holder(d -> {
+            if (turn(d) >= 2) return is(d, "priority") ? concede() : null;
+            if (!is(d, "priority")) return null;
+            int land = opt(d, "Play Rakdos Carnarium"), tap = opt(d, "Tap for mana: Mountain"), loot = opt(d, "Cast Faithless Looting");
+            boolean trigger = !BoardsQaTests.stackEmpty(d);
+            if (land >= 0) { seen.add("play"); return held(pick(d, land)); }   // Hold, then the land
+            if (trigger && !seen.contains("tap")) { seen.add("stop " + d.has("held")); if (tap >= 0) { seen.add("tap"); return pick(d, tap); } }
+            else if (trigger) seen.add("again " + d.has("held"));   // (the second Mountain: one mana ability is not the end of the hold)
+            else if (loot >= 0 && !seen.contains("loot")) { seen.add("loot"); return pick(d, loot); }
+            return null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Rakdos Carnarium;Faithless Looting", "p0battlefield=Mountain;Mountain", "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  " + seen);
+        check(seen.equals(List.of("play", "stop true", "tap", "again true", "loot")), "Hold, the bounce land, the Mountain's mana, Faithless Looting: " + seen);
+    }
+
+    static void holdWhileCasting() throws Exception {
+        List<String> seen = new ArrayList<>();
+        int[] copies = { 0 };
+        Bot you = holder(d -> {
+            if (turn(d) >= 2) return is(d, "priority") ? concede() : null;
+            if (is(d, "target")) {
+                boolean first = !seen.contains("target");
+                if (first) seen.add("target");
+                JsonObject r = pick(d, first || copies[0] >= 10 && opt(d, "Grizzly Bears") >= 0 ? opt(d, "Grizzly Bears") : opt(d, "Dualcaster Mage") >= 0 ? opt(d, "Dualcaster Mage") : opt(d, "Molten Duplication"));
+                if (!first && opt(d, "Dualcaster Mage") >= 0) copies[0]++;
+                return first ? held(r) : r;
+            }
+            if (!is(d, "priority")) return null;
+            int cast = opt(d, "Cast Molten Duplication"), mage = opt(d, "Cast Dualcaster Mage");
+            if (cast >= 0 && !seen.contains("cast")) { seen.add("cast"); return pick(d, cast); }
+            if (!BoardsQaTests.stackEmpty(d) && mage >= 0) { seen.add(ScriptPolicy.str(d, "stop")); return pick(d, mage); }
+            return null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Molten Duplication;Dualcaster Mage", "p0battlefield=Grizzly Bears;" + many("Mountain", 5), "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        long mages = 0;
+        for (var c : BoardsQaTests.player(you.lastState, "You").getAsJsonArray("battlefield")) if ("Dualcaster Mage".equals(ScriptPolicy.str(c.getAsJsonObject(), "name"))) mages++;
+        System.out.println("  " + seen + ", Dualcaster Mages: " + mages);
+        check(seen.size() == 3 && seen.get(2).equals("You're holding priority") && seen.get(1).equals("target") && copies[0] >= 10, "a stop with Molten Duplication on the stack, then the combo: " + seen + ", " + copies[0] + " copies");
     }
 
     static void sacOutletOffered() throws Exception {

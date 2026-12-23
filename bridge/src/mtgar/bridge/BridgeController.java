@@ -71,6 +71,7 @@ public class BridgeController extends PlayerControllerHuman {
     final CastBack castBack;
     private boolean askAfterUndo = false;
     private boolean askAfterCancel = false;   // 0.3.3 (undo audit #3): a cancelled cast never gives up your priority
+    private boolean heldStop = false;          // fb-0163: the open priority question is Hold's stop: tapping mana keeps the hold
     private boolean holdAfterCancel = false;  // 0.3.3 (undo audit #3, H2): a cancelled held cast keeps Hold for the recast
     private boolean askAfterSandbox = false;   // R10 goldfish: a Practice sandbox tool changed the game: ask again
 
@@ -506,7 +507,9 @@ public class BridgeController extends PlayerControllerHuman {
             forgetColour();
         }
         undo.played(chosenSa, ok);   // Round 10: a cancelled cast changed nothing (Undo skips it)
-        if (!ok) { askAfterCancel = true; holdAfterCancel = held; }
+        if (!ok) { askAfterCancel = true; holdAfterCancel = held || decider.stops.holding(); }   // (fb-0173: Hold pressed while casting too)
+        // fb-0163: mana tapped at Hold's stop (two lands, then the spell) is not the action you held for: you keep the moment
+        if (ok && heldStop && chosenSa.isManaAbility()) decider.stops.rearmHold();
         String back = ok ? null : undo.takeBackCancelled();   // 0.3.3 (E-8): Cancel takes back what was paid too
         if (back != null) {
             decider.undone(back);
@@ -1370,6 +1373,10 @@ public class BridgeController extends PlayerControllerHuman {
             if (p.affordable() || (permanentAbility && !p.surelyNot()) || (!p.surelyNot() && !sa.isLandAbility()))
                 worthResponding |= !(lastChance && !worthResponding && CastWhy.onlyMineAlready(sa, player));
         }
+        // fb-0163 (Rakdos Carnarium's trigger on the stack, a Mountain to float mana from, nothing else to do: Hold was used up
+        // without a stop): with something on the stack, tapping for mana is something to do while you hold
+        if (!hasActions && decider.stops.holding() && !game.getStack().isEmpty())
+            for (Playable p : playable) if (p.sa().isManaAbility()) { hasActions = true; break; }
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, otherZoneStop(game, playable),
                 idleOnMyTurn(game, playable), couldPay, canAnswerTop(game, playable), heldFor(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
         if (askAfterUndo) {   // Round 10: right after an undo the same moment is asked again, whatever the stops say
@@ -1455,6 +1462,8 @@ public class BridgeController extends PlayerControllerHuman {
         disambiguate(options);   // R14 sweep (G-1)
         JsonObject extra = new JsonObject();
         extra.addProperty("stop", v.reason());
+        heldStop = SmartStops.HOLDING.equals(v.reason());
+        if (heldStop) extra.addProperty("held", true);   // fb-0105: mana sources can be tapped by hand now, with automatic payment on too
         // 0.3.3 (combos audit #6): the same opponent trigger stopped you again (a drain loop): Resolve all lets it repeat
         int again = decider.stops.repeatedStop(game, player);
         if (again >= 2) extra.addProperty("repeatStop", again);
@@ -1951,6 +1960,12 @@ public class BridgeController extends PlayerControllerHuman {
 
     /** 0.3.3 (row PC-21): the name of the open card choice's cancel button ("Back"), or null for Forge's own. */
     volatile String cancelLabel;
+
+    /** fb-0168: "discard cards equal to the difference" with fewer cards than that works out below zero: nothing to discard, no question. */
+    @Override
+    public CardCollectionView chooseCardsToDiscardFrom(Player p, SpellAbility sa, forge.game.card.CardCollection valid, int min, int max, CardCollectionView visibleToChooser) {
+        return max <= 0 ? forge.game.card.CardCollection.EMPTY : super.chooseCardsToDiscardFrom(p, sa, valid, Math.max(0, min), max, visibleToChooser);
+    }
 
     /** Choose exactly n of these cards to discard; null when the player pressed Back. */
     private CardCollectionView discardOrBack(SpellAbility sa, CardCollectionView from, int n) {

@@ -13,5 +13,8 @@ export default async ({ eq, page, root }) => {
   const phone = fs.readFileSync(path.join(root, 'bridge/web/app/table/phone.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   eq('phone: a line of Settings is as high as its text', [/label\.tw-check \{[^}]*min-height: 44px/.test(phone), /\.tw-drawer-body > label\.tw-check \{[^}]*flex-shrink: 0/.test(phone)], [true, true]);
   eq('phone: a long choice in Settings never makes the list wider than the screen', [/\.tw-drawer-body > \.tw-field-l \{[^}]*flex-wrap: wrap; flex-shrink: 0/.test(phone), /\.tw-drawer-body :is\(select, \.sw-line > label\) \{[^}]*min-width: 0; max-width: 100%/.test(phone)], [true, true]);
+  // fb-0096: with High contrast on, the dimmed layer behind a question was solid black: the whole board was gone, also after "View battlefield"
+  const a11y = fs.readFileSync(path.join(root, 'bridge/web/app/common/a11y.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  eq('High contrast: the layers over the whole board stay see-through', [...a11y.matchAll(/([^{}]+)\{[^}]*background[^}]*\}/g)].map(m => m[1].trim()).filter(s => /\.tw-(modal|dock)\b/.test(s)), []);
   eq('card panel, play menu, lifted card: the notes\' colour and size leave the mana symbols alone', hit, []);
 };

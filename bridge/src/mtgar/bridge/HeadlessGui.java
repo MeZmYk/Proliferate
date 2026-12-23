@@ -2287,6 +2287,12 @@ public final class HeadlessGui implements InvocationHandler {
         int min = Math.min((Integer) field(list, "min"), choices.size());
         int max = Math.min((Integer) field(list, "max"), choices.size());
         boolean canCancel = button2On && !button2.isEmpty();
+        // fb-0168 (Your Nightmares Are Delicious with two cards in hand: "discard -3 cards", and nothing could be clicked): a
+        // number a card worked out below zero means none: there is nothing to choose, and no answer would ever be accepted
+        if (max < 0) {
+            list.stop();
+            return;
+        }
 
         Decider.Options options = new Decider.Options();
         for (Object c : choices) {
