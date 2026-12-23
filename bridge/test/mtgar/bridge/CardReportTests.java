@@ -157,4 +157,72 @@ final class CardReportTests {
         check(attack.containsKey(3) && attack.containsKey(5), "attackers were asked on turns 3 and 5: " + attack);
         check(wrong.isEmpty(), "only the new ones are summoning sick: " + wrong);
     }
+
+    // ------------------------------------------------------------------ fb-0200
+
+    /** The log lines of a game with these boards that speak of a villainous choice; each opponent (a person) picks the option with this text. */
+    private static List<String> villain(String[] picks, List<String> board, String cast) throws Exception {
+        List<String> log = new ArrayList<>();
+        class Seat extends Bot {
+            final boolean first;
+            Seat(boolean first, java.util.function.Function<JsonObject, JsonObject> f) { super(f); this.first = first; }
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if (first && m.has("log")) for (var l : m.getAsJsonArray("log")) log.add(l.getAsString());
+                return super.onMessage(m);
+            }
+        }
+        boolean[] done = { false };
+        Seat you = new Seat(true, d -> {
+            if (turn(d) >= 2) return concede();
+            if (cast != null && !done[0] && is(d, "priority") && opt(d, cast) >= 0) { done[0] = true; return pick(d, opt(d, cast)); }
+            return is(d, "target") && opt(d, "Ann") >= 0 ? pick(d, opt(d, "Ann")) : null;
+        });
+        java.util.function.Function<String, Seat> foe = text -> new Seat(false, d -> {
+            if (turn(d) >= 2) return concede();
+            if (opt(d, text) >= 0 && !is(d, "priority")) return pick(d, opt(d, text));
+            return null;
+        });
+        BoardsQaTests.play(board, 90, new S("Dave", you), new S("Ann", foe.apply(picks[0])), new S("Ben", foe.apply(picks[1])));
+        log.forEach(l -> System.out.println("    " + l));
+        return log;
+    }
+
+    /** What each opponent picked for a villainous choice stands in the log, with the names in it. */
+    static void villainousLog() throws Exception {
+        String lib = "p2library=" + many("Island", 20);
+        List<String> log = villain(new String[] { "discards 1 card", "You draw a card" }, BigNumberTests.board("p0life=20", "p0hand=Flame Rift;Lightning Bolt", "p0battlefield=Davros, Dalek Creator;" + many("Mountain", 4),
+                "p1life=20", "p1hand=Island;Grizzly Bears", "p1battlefield=", "p2life=20", "p2hand=Island;Grizzly Bears", "p2battlefield=", lib), "Cast Flame Rift");
+        check(log.stream().filter(l -> l.contains("villainous choice (Davros, Dalek Creator)")).toList().equals(List.of(
+                "Resolved: Ann's villainous choice (Davros, Dalek Creator): Ann discards 1 card.",
+                "Resolved: Ben's villainous choice (Davros, Dalek Creator): Dave draws a card.")), "one line for each opponent: " + log);
+        // the line comes before what the choice does
+        int ann = log.indexOf("Resolved: Ann's villainous choice (Davros, Dalek Creator): Ann discards 1 card.");
+        check(log.subList(ann, log.size()).stream().anyMatch(l -> l.startsWith("Discard: Ann")), "then the discard: " + log);
+    }
+
+    private static String words(String text, String chooser, String controller) throws Exception {
+        var m = forge.game.ability.effects.VillainousChoiceEffect.class.getDeclaredMethod("inWords", String.class, String.class, String.class, String.class);
+        m.setAccessible(true);
+        return Decider.cleanLog("Resolve Stack: X: " + m.invoke(null, text, chooser, controller, "Sycorax Commander")).substring("Resolved: X: ".length());
+    }
+
+    /** The words of the other cards' choices, for a chooser and a controller with a name and for the only player here ("You"). */
+    static void villainousWords() throws Exception {
+        for (String[] w : new String[][] {
+                { "That player loses 2 life and you draw two cards.", "Ann loses 2 life and Dave draws two cards.", "You lose 2 life and Dave draws two cards.", "Ann loses 2 life and you draw two cards." },
+                { "You may put a Construct, Robot, or Vehicle card from your hand onto the battlefield.", "Dave may put a Construct, Robot, or Vehicle card from their hand onto the battlefield.", null, "You may put a Construct, Robot, or Vehicle card from your hand onto the battlefield." },
+                { "Opponent discards their hand, then draws that many cards minus one.", "Ann discards their hand, then draws that many cards minus one.", "You discard your hand, then draw that many cards minus one.", null },
+                { "CARDNAME deals damage to opponent equal to the number of cards in their hand.", "Sycorax Commander deals damage to Ann equal to the number of cards in their hand.", null, null },
+                { "Destroy all Dalek creatures and each of your opponents loses life equal to the total power of Daleks that died this turn.", "Destroy all Dalek creatures and each of Dave's opponents loses life equal to the total power of Daleks that died this turn.", null, null },
+                { "Targeted creature's owner loses 5 life.", "Ann loses 5 life.", "You lose 5 life.", null },
+                { "You create a token that's a copy of it.", "Dave creates a token that's a copy of it.", null, "You create a token that's a copy of it." } }) {
+            String[][] who = { { "Ann", "Dave" }, { "You", "Dave" }, { "Ann", "You" } };
+            for (int i = 0; i < 3; i++) {
+                String got = words(w[0], who[i][0], who[i][1]);
+                System.out.println("  " + who[i][0] + " for " + who[i][1] + "'s card: " + got);
+                if (w[i + 1] != null) check(got.equals(w[i + 1]), w[0] + " -> " + got);
+            }
+        }
+    }
 }

@@ -170,6 +170,8 @@ public class LiveTests {
         run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
         run("laterTarget", only, CardReportTests::laterTarget);
         run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
+        run("villainousLog", only, CardReportTests::villainousLog);   // fb-0200
+        run("villainousWords", only, CardReportTests::villainousWords);
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);
