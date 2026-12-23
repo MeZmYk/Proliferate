@@ -3,6 +3,7 @@
 
 import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';
 import { imageUrl, cachedUrl, isScriptToken } from './images.js';
+import { cardWords } from './spoken.js';
 
 const BADGES = `<span class="tw-badge tw-b-spark" title="Playable">${icon('spark')}</span>`
   + `<span class="tw-badge tw-b-q" title="Playable, but maybe not affordable">?</span>`
@@ -91,6 +92,7 @@ export function createCards(ctx) {
     e.innerHTML = `<div class="tw-face"><div class="tw-frame"></div><img alt="" draggable="false" decoding="async"><i class="tw-ring"></i></div>`
       + `<div class="tw-tuck"></div><div class="tw-ov">${BADGES}<div class="tw-stats"></div></div>`;
     e._tracked = tracked;
+    e.setAttribute('role', 'group');   // fb-0160: a name and a description need a role to be read out
     if (tracked) ctx.bindCard(e);
     return e;
   }
@@ -168,6 +170,14 @@ export function createCards(ctx) {
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
       c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
       c.classLevel || 0, (c.lockedDoors || []).map(x => x?.name).join('/'), !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
+    // fb-0160: what is on the picture, for screen readers: built again only when something in it changed. (A pile of tokens is
+    // one element here, so one text.)
+    const said = [sig, c.name === '(hidden)', c.text, c.manaCost, c.pt, (c.types || []).join(), (c.subtypes || []).join(), (c.supertypes || []).join(), !!c.token, !!c.lostAbilities, c.otherFace?.name, (c.attachments || []).map(a => a.name).join()].join('|');
+    if (e._said !== said) {
+      e._said = said;
+      const words = cardWords(c, chosenLines(c));
+      if (words) e.setAttribute('aria-description', words); else e.removeAttribute('aria-description');
+    }
     if (e._sig === sig) return e;
     e._sig = sig;
     e.classList.toggle('tw-tapped', !!c.tapped);

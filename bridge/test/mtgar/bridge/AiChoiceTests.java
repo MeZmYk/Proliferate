@@ -45,6 +45,7 @@ import forge.game.zone.ZoneType;
  *   aiVoteOwn         F-64  Council's Judgment, Trap the Trespassers: an AI doesn't vote for its own creature
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
  *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
+ *   aiSpreadSetting fb-0119 "AI attacks: Spread around" (Play setup) turns that on for the AI seats of its own game, rematch included, and no other
  *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
  *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
  *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
@@ -80,7 +81,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiOpeningHands", "always" }, { "aiKeepsAttackTax", "always" }, { "aiReanimatorStart", "named" }, { "aiBlockEverywhere", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiSpreadSetting", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiOpeningHands", "always" }, { "aiKeepsAttackTax", "always" }, { "aiReanimatorStart", "named" }, { "aiBlockEverywhere", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -101,6 +102,7 @@ final class AiChoiceTests {
                 forge.ai.SmartAi.test = (p, piece) -> true;
                 try { attackWhom(); } finally { forge.ai.SmartAi.test = null; }
             }
+            case "aiSpreadSetting" -> spreadSetting();
             case "aiCounterWhat" -> counterWhat();
             case "aiPactAndHaste" -> pactAndHaste();
             case "aiBlink" -> blink();
@@ -233,7 +235,7 @@ final class AiChoiceTests {
         System.out.println("  -- " + String.join(" | ", lines));
         java.util.concurrent.CompletableFuture<JsonObject> done = new java.util.concurrent.CompletableFuture<>();
         Thread t = new Thread(() -> {
-            try { done.complete(style != null ? playStyle(b, you, style) : spec == null ? BoardsQaTests.play(b, 90, seats) : playSpec(b, you, spec)); }
+            try { done.complete(style != null ? playStyle(b, players, you, style) : spec == null ? BoardsQaTests.play(b, 90, seats) : playSpec(b, you, spec)); }
             catch (Throwable e) { done.completeExceptionally(e); }
         }, "choice-game");
         t.setDaemon(true);
@@ -247,14 +249,15 @@ final class AiChoiceTests {
     /** Asks the engine something the first time you may act on the next board (the questions before that come before the board is laid out). */
     static volatile java.util.function.Consumer<Game> ask;
 
-    /** The AI styles of the next boards (two players), or null: Default. */
+    /** The AI styles and settings of the next boards, or null: Default. */
     private static volatile AiStyles.Setup style;
 
-    private static JsonObject playStyle(List<String> board, Seat you, AiStyles.Setup setup) throws Exception {
+    private static JsonObject playStyle(List<String> board, int players, Seat you, AiStyles.Setup setup) throws Exception {
         QueueChannel[] pair = QueueChannel.pair();
         LiveTests.runClient(pair[1], you);
         you.server = pair[0];
-        List<LiveGame.Seat> seats = List.of(new LiveGame.Seat(NAMES[0], "mono-green.dck", pair[0]), new LiveGame.Seat(NAMES[1], "mono-red.dck", null));
+        List<LiveGame.Seat> seats = new ArrayList<>();
+        for (int i = 0; i < players; i++) seats.add(new LiveGame.Seat(NAMES[i], i % 2 == 0 ? "mono-green.dck" : "mono-red.dck", i == 0 ? pair[0] : null));
         return LiveGame.play(LiveTests.decksDir(), seats, 42, board, GameType.Constructed, 0, 90, Shortcuts.Options.OFF, setup);
     }
 
@@ -347,6 +350,95 @@ final class AiChoiceTests {
         f.check(b.has("ATTACK Opponent -> Fourth"), "You and Third are walled up: the open Fourth is attacked");
         Seat c = board(4, 3, null, "p1battlefield=" + maws(4), "p0battlefield=Wastes", "p2battlefield=Grizzly Bears", "p3battlefield=" + many("Hill Giant", 5));
         f.check(c.has("ATTACK Opponent -> Fourth"), "Dreadmaws beat everything: the strongest rival is attacked, not the weakest");
+        f.done();
+    }
+
+    /** You and Third are walled up, Fourth is open: only an AI that looks at what its attack does goes there. SmartAi.test stays null. */
+    private static Seat openFourth(boolean spread) throws Exception {
+        String wall = "battlefield=" + maws(3);
+        style = new AiStyles.Setup(java.util.Map.of(), 0, true, false, spread);
+        boolean[] on = new boolean[2];
+        ask = g -> {   // the game's thread waits for You: the board can be copied, as the AI's look-ahead does
+            on[0] = forge.ai.SmartAi.on(g.getPlayers().get(1), forge.ai.SmartAi.TARGET);
+            on[1] = forge.ai.SmartAi.on(new forge.ai.simulation.GameCopier(g).makeCopy().getPlayers().get(1), forge.ai.SmartAi.TARGET);
+        };
+        try {
+            Seat s = board(4, 3, null, "p1battlefield=" + many("Hill Giant", 3), "p0" + wall, "p2" + wall, "p3battlefield=Wastes");
+            LiveTests.check(ask == null && on[0] == spread && on[1] == spread, "the piece is " + (spread ? "on" : "off") + " in the game and in a look-ahead copy: " + on[0] + ", " + on[1]);
+            return s;
+        } finally { style = null; ask = null; }
+    }
+
+    /** Its first attack, on turn 2, while both walls stand. */
+    private static boolean goesFourth(Seat s) {
+        synchronized (s.log) { return s.log.stream().anyMatch(l -> l.startsWith("ATTACK Opponent -> Fourth") && l.contains("@ turn 2 ")); }
+    }
+
+    /** One app with one game from the real start message, joined by You. */
+    private static final class Table implements AutoCloseable {
+        final AppServer app;
+        final WebSocketClientChannel you;
+        JsonObject open;   // the question that waits
+
+        Table(java.io.File decks, int rivals, String more) throws Exception {
+            app = new AppServer(decks, LiveTests.bridge.resolve("web"), OnlineTests.freePort());
+            app.prefs = null;
+            app.value.setRecords(null);
+            List<String> opps = new ArrayList<>();
+            for (int i = 1; i <= rivals; i++) opps.add("{'name':'" + NAMES[i] + "','deck':{'random':true}}");
+            JsonObject ok = app.start(OnlineTests.obj("{'format':'commander','you':{'deck':{'file':'example.txt'}},'opponents':[" + String.join(",", opps) + "],'seed':5" + more + "}"));
+            LiveTests.check(ok.get("ok").getAsBoolean(), "started: " + ok);
+            you = new WebSocketClientChannel(ok.get("ws").getAsString(), 1);
+        }
+
+        /** The game of the next question. */
+        Game game() throws Exception {
+            for (JsonObject m; (m = you.receive()) != null; ) if ("decision".equals(ScriptPolicy.str(m, "type"))) {
+                open = m;
+                return Decider.forChannel((Channel) AiStyleTests.field(AiStyleTests.field(app, "game"), "human")).game();
+            }
+            throw new AssertionError("the game ended without a question");
+        }
+
+        /** You concede, and the same table plays again. */
+        Game rematch() throws Exception {
+            JsonObject c = concede();
+            c.add("seq", open.get("seq"));
+            you.send(c);
+            for (JsonObject m; (m = you.receive()) != null; ) if ("waiting".equals(ScriptPolicy.str(m, "type"))) {
+                you.send(BoardsQaTests.j("{'type':'newGame'}"));
+                return game();
+            }
+            throw new AssertionError("no rematch was offered");
+        }
+
+        @Override public void close() { you.close(); app.stop("test: done"); }
+    }
+
+    /** How many AI seats have the piece on. */
+    private static int spreading(Game g, int rivals) {
+        int ais = 0, on = 0;
+        for (Player p : g.getRegisteredPlayers()) if (p.getController().isAI()) { ais++; if (forge.ai.SmartAi.on(p, forge.ai.SmartAi.TARGET)) on++; }
+        LiveTests.check(ais == rivals, rivals + " AI seats: " + ais);
+        return on;
+    }
+
+    private static void spreadSetting() throws Exception {
+        LiveTests.check(forge.ai.SmartAi.test == null, "the app's own switches");
+        Findings f = new Findings();
+        f.check(goesFourth(openFourth(true)), "Spread around: the open Fourth is attacked");
+        f.check(!goesFourth(openFourth(false)), "without it: not, as before");
+        java.nio.file.Path decks = java.nio.file.Files.createTempDirectory("ai-spread").resolve("my-decks");
+        java.nio.file.Files.createDirectories(decks);
+        java.nio.file.Files.copy(LiveTests.bridge.resolve("../my-decks/example-mutant-menace.txt"), decks.resolve("example.txt"));
+        try (Table with = new Table(decks.toFile(), 2, ",'spreadAttacks':true"); Table without = new Table(decks.toFile(), 2, ""); Table duel = new Table(decks.toFile(), 1, ",'spreadAttacks':true")) {
+            Game a = with.game(), b = without.game(), c = duel.game();   // all three are running
+            f.check(spreading(a, 2) == 2, "started with it: on for both AIs");
+            f.check(spreading(b, 2) == 0, "started without it, at the same time: off");
+            f.check(spreading(c, 1) == 0, "one opponent: nothing to spread, off");
+            Game again = with.rematch();
+            f.check(again != a && spreading(again, 2) == 2, "the rematch keeps it");
+        }
         f.done();
     }
 

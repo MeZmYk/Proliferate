@@ -146,7 +146,7 @@ export async function render(view) {
         // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
         // 0.3.3: the AI difficulty and personalities picked in Play setup count here too
         opponents: rivalNames().slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
-        seed: null, strongAi: !!lobby.strongAi,
+        seed: null, strongAi: !!lobby.strongAi, ...(lobby.spreadAttacks ? { spreadAttacks: true } : {}),   // 0.3.4: "AI attacks" too
       });
       if (r) pushRecent(last);
     } catch (e) {

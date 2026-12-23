@@ -73,7 +73,7 @@ async function probeLocal(src) {
 
 // Round 8: a token made from a token script ("tokenSet"/"imageKey" from the server, no set/collectorNumber) is never
 // looked up by name or number: only token art that matches it (same rules as table/images.js), else the text frame.
-const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || /^t:/.test(c.imageKey || ''));
+const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || !c.set && /^t:/.test(c.imageKey || ''));
 const tokenName = n => String(n || '').replace(/\s+Token$/i, '').trim();
 const normText = t => String(t || '').toLowerCase().replace(/\([^)]*\)/g, ' ')
   .replace(/\b(this (creature|token|artifact|enchantment|permanent)|cardname)\b/g, '~').replace(/[^a-z0-9{}~+\/-]+/g, ' ').trim();
@@ -137,11 +137,21 @@ function printing(card) {
     set: card.set || (known && known.set) || '',
     collectorNumber: card.collectorNumber || (known && known.collectorNumber) || '',
     art: card.art ?? (known && known.art) ?? '',
-    token: !!card.token,
+    token: !!card.token && !card.set,   // (fb-0123: with a card's own printing it is a copy of that card, found by name too)
   };
 }
 
+/** fb-0099: the paper card an Alchemy version ("A-Moon-Circuit Hacker", number "A-67") was made from, or null (as in table/images.js). */
+const paperCard = c => /^A-\S/.test(c.name || '') && !c.scriptToken ? { ...c, name: c.name.slice(2), collectorNumber: String(c.collectorNumber || '').replace(/^A-?/i, '') } : null;
+
 async function resolve(c, version, t) {
+  const u = await resolveExact(c, version, t);
+  if (u || t.transient) return u;
+  const paper = paperCard(c);   // only when the name as it stands has none
+  return paper ? resolveExact(paper, version, t) : null;
+}
+
+async function resolveExact(c, version, t) {
   if (c.scriptToken) return resolveToken(c, version, t);
   // 1. the local image cache (full card images only), one origin, one try
   if (version === 'normal' && c.set && (picDead < 6 || picOk)) {

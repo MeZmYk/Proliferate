@@ -86,6 +86,7 @@ export async function render(view, params = {}) {
     aiMulligans: saved.aiMulligans !== false,
     matchBracket: !!saved.matchBracket,
     tableBracket: [2, 3].includes(saved.tableBracket) ? saved.tableBracket : 0,   // 0.3.4 (fb-0124): the bracket picked for the table (0 = none)
+    spreadAttacks: saved.spreadAttacks === true,   // 0.3.4 (fb-0119, fb-0186): "AI attacks: Spread around"
     // R10 formats: variant (planechase / archenemy / team), the Archenemy's seat, planar and scheme decks
     variant: typeof saved.variant === 'string' ? saved.variant : '',
     archenemySeat: Number(saved.archenemySeat) || 0,
@@ -141,6 +142,8 @@ export async function render(view, params = {}) {
               <label class="small" id="matchWrap" style="display:inline-flex;align-items:center;gap:8px"><span class="opt-label">Bracket of random AI decks</span><select id="tableBracket"><option value="">Any</option><option value="mine">Same as my deck</option><option value="2">Bracket 2</option><option value="3">Bracket 3</option></select></label><!-- 0.3.4 (fb-0124): was the switch "Match AI decks to my bracket". 2 and 3 only: one precon reads as 4 and one as 5 -->
             </div>
             <p class="small dim opt-help" id="matchNote" hidden></p>
+            <div class="opt-line" id="spreadLine" hidden><span class="opt-label" id="spreadLbl">AI attacks</span><div class="seg" role="group" aria-labelledby="spreadLbl"><button type="button" data-spread="0">Strongest player</button><button type="button" data-spread="1">Spread around</button></div></div><!-- 0.3.4 (fb-0119, fb-0186) -->
+            <p class="small dim opt-help" id="spreadNote" hidden>AI opponents usually attack whoever has the strongest board. Now they look more at where their attack does something, so attacks are spread more. They can still attack you.</p>
             <div id="variantOpts"></div>
             <div class="opt-line ph-only m-ai-line"><span class="opt-label">AI difficulty</span><div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong">Strong</button></div></div><!-- R29 screens: on a phone the difficulty lives here (the start bar is one row) -->
             <details class="opt-more" id="optMore"><summary class="small">More options</summary>
@@ -554,6 +557,14 @@ export async function render(view, params = {}) {
   $('#aiMull').checked = st.aiMulligans;
   if (!st.aiMulligans || st.seed !== '') $('#optMore').open = true;   // R14 final: a changed hidden option stays in view
   $('#aiMull').onchange = e => { st.aiMulligans = e.target.checked; persist(); summary(); };
+  // 0.3.4 (fb-0119, fb-0186): whom the AIs attack. Only where an AI rival has two players or more to choose from (not with you as the Archenemy)
+  const canSpread = () => st.oppCount > 1 && !(practice && practice.on()) && !(st.variant === 'archenemy' && !st.archenemySeat);
+  function drawSpread() {
+    $('#spreadLine').hidden = !canSpread();
+    $('#spreadNote').hidden = !canSpread() || !st.spreadAttacks;
+    view.querySelectorAll('[data-spread]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.spread === '1') === st.spreadAttacks)));
+  }
+  view.querySelectorAll('[data-spread]').forEach(b => b.onclick = () => { st.spreadAttacks = b.dataset.spread === '1'; persist(); drawSpread(); });
   $('#tableBracket').value = st.tableBracket ? String(st.tableBracket) : st.matchBracket ? 'mine' : '';
   $('#tableBracket').onchange = e => { st.tableBracket = Number(e.target.value) || 0; st.matchBracket = e.target.value === 'mine'; persist(); drawMatchNote(); summary(); };
   drawLife();
@@ -668,6 +679,7 @@ export async function render(view, params = {}) {
     const note = $('#oppNote');
     if (note) note.textContent = `${st.oppCount + 1} players`;   // R14 final: the count sits right here (it was "change the number below")
     drawMatchNote();
+    drawSpread();
     $('#start').disabled = !y;
     { const wb = $('#watchAi'); if (wb) { const pr = !!(practice && practice.on && practice.on()); wb.disabled = !y || pr; wb.title = pr ? 'A Practice game cannot be watched: switch Practice off' : wb.title.replace(/^A Practice.*$/, "Forge's AI plays this deck while you watch from behind its seat (its hand face up), against the same opponents."); } }   // R18 watch
     if (practice) practice.summary($('#summary'));   // R10 goldfish
@@ -993,6 +1005,7 @@ export async function render(view, params = {}) {
       const seed = st.seed === '' || st.seed == null ? null : Number(st.seed);
       const body = { format: st.format, ...variantBody(st), you: { name: watchRun ? 'Your AI' : 'You', deck: you.deck }, opponents, seed, strongAi: st.strongAi, aiMulligans: st.aiMulligans };   // R10 formats: variant fields
       if (houseRules && st.format !== 'constructed') body.houseRules = true;   // 2026-12-17: banned cards allowed in your deck, this game only
+      if (st.spreadAttacks && canSpread()) body.spreadAttacks = true;   // 0.3.4 (fb-0119, fb-0186)
       if (startingLife()) body.startingLife = startingLife();
       if (watchRun) body.watch = true;   // R18 watch: Forge's AI plays your deck; you watch
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded

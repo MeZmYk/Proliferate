@@ -226,6 +226,7 @@ public class LiveGame {
         if (spec != null) Formats.watch(game);   // R10 formats: planar die / planeswalk / scheme log lines (before the seats)
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
         if (setup.houseRules()) HouseRules.attach(game);   // 2026-12-17: "Allow banned cards": log line, state.houseRules (table chip)
+        if (setup.spreadAttacks() && seats.size() > 2) forge.ai.SmartAi.turnOn(game, forge.ai.SmartAi.TARGET);   // 0.3.4 (fb-0119, fb-0186): "AI attacks: Spread around", this game only
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         List<Decider> inOrder = new ArrayList<>(deciders.values());
         inOrder.sort(Decider.BY_SEAT);

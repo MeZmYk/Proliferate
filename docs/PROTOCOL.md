@@ -66,6 +66,7 @@ the next cast from the command zone costs); commander cards carry `"commander":t
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
 `colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art`.
+A creature card you can see that is not in play has `pt` (`"1/4"`, its power and toughness where it is now; fb-0160).
 **Tokens (Round 8):** a token made from a token script has NO card printing: instead of `set`/`collectorNumber`/`art`
 it carries `tokenSet` and `tokenNumber` (where Forge files the token art, e.g. Lorehold Command's Spirit = `STX` / `6`;
 as a card printing `STX` #6 is the unrelated Wandering Archaic, so never look these up as a card), `imageKey`
@@ -307,6 +308,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   triggers by itself; the ids alone make no difference. The field is absent when nothing known comes back: cards that are
   sacrificed, destroyed, exiled or go to a hand, a token that died, a target or search still to be chosen, a card you may
   not know (exiled face down). An option without it is not compared.
+- **`asksTarget` on trigger order items (fb-0097):** `true` when this trigger will ask you for a target as it goes on the stack, right
+  after the order is sent. The one that resolves last goes on the stack first, so its target question comes first.
 - **Reveals carry the cards:** Forge's "Looking at cards in Bob's hand" prompt is a `confirm` decision with
   `"reveal":true` and `"cards":[{card}...]` (the revealed cards, visible to you for the reveal). Its second button
   (Forge's "End Turn") is relabelled `"OK, and pass until end of turn"` with `"button":"pass"` (it is not a cancel).
@@ -764,6 +767,14 @@ if still too big, as a `notice`; it never closes the room's relay link.
 finish the WebSocket handshake) within 10 s, and a friends' WebSocket must send its first message (`hello` or `join`)
 within 30 s, or it is closed. Normal tables and lobby pages do both at once. With "Let friends join over the internet"
 a friend reaches the same listener through the host's router, with the same protocol (`docs/MULTIPLAYER.md`).
+
+## Whom the AIs attack (0.3.4)
+
+`/api/game/start` takes an optional `"spreadAttacks":true` (Play setup: "AI attacks: Spread around"; missing or `false` = off,
+as before). Forge's AI picks the opponent with the strongest board; with this on, every AI seat of that game also looks at what
+its attack does to each opponent (a kill first, then the damage likely to get through). It applies to this game and its
+rematches, and only with three players or more. Nothing in the messages changes. Server: `AiStyles.Setup.spreadAttacks`,
+`SmartAi.turnOn` with `SmartAi.TARGET`.
 
 ## Watch the AI (R18)
 

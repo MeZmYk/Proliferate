@@ -536,6 +536,8 @@ public final class ViewJson {
             forge.card.mana.ManaCost cost = c.getManaCost();
             if (cost != null && !cost.isNoCost()) j.addProperty("manaCost", cost.getSimpleString());
             j.addProperty("cmc", c.getCMC());
+            // fb-0160: a creature that isn't in play has no "power" / "toughness"; a screen reader can't read them off the picture
+            if (c.isCreature() && !c.isInPlay()) j.addProperty("pt", c.getNetPower() + "/" + c.getNetToughness());
             java.util.Set<String> kws = new java.util.LinkedHashSet<>();
             for (forge.game.keyword.KeywordInterface k : c.getKeywords()) {
                 String t = k.getTitle();
