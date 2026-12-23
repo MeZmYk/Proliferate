@@ -449,4 +449,4 @@ run don't have the script patches, so those tests put the patched script in plac
   (what is worth a counterspell, per AI style), `ability/ControlGainAi` (R: two steals, two targets), `ability/BondAi`,
   `ability/TapAiBase` (the attacker of the player whose turn it is). Changed in files already here: `AiAttackController` (whom to attack,
   by what the attack does), `ChangeZoneAllAi` and `DestroyAllAi` (no wipe while safely ahead), `ComputerUtilAbility` (R: attack taxes under
-  pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: deck-aware opening hands, combos of the list without Strong AI).
+  pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: combos of the list without Strong AI; the deck-aware opening hands were on already, `AiProps.FLAT_MC_MULLIGAN`).
