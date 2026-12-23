@@ -1953,12 +1953,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
    * A tab pins (or unpins) that opponent's board. During an attack or target question its avatar stands for the
    * player (choose them as the defender / the target); the rest of the tab still just shows their board.
    */
+  ctx.aimAt = name => { attackFocus = name; decide.onPlayerClick(name); render(); decide.render(); arrows.follow(450); };   // fb-0179: also the button of decide.js renderAim
   function onTab(name, onAvatar, pinOnly) {
     const d = ctx.decision, t = oppTab(name);
     peek = null;   // R29 phone: a pin (the sheet's Pin this board) replaces a board shown for the moment
     // R15 table-polish (N1 review): the pin badge always pins / unpins, so a board can still be pinned during a target question
     if (!pinOnly && onAvatar && d?.kind === 'attack' && (t?.matches('.tw-targetable, .tw-defender') || oppPanel(name)?.matches('.tw-targetable, .tw-defender'))) {   // R15 live-modes: the shown opponent's own tab avatar picks them too (its panel carries the mark), instead of unpinning
-      attackFocus = name; decide.onPlayerClick(name); render(); decide.render(); arrows.follow(450); return;
+      ctx.aimAt(name); return;
     }
     // R26 targeting (play-test: "any target" with the arrow out, a click on another opponent's tab bolted that player
     // instead of opening their board): during a target question a tab only ever shows that board, and the question and its
