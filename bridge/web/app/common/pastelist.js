@@ -11,13 +11,17 @@ export const onlyLink = text => { const l = String(text || '').split('\n').map(s
 export const LINK_HELP = "That is a link, not a list. Proliferate can't open deck links: on that site, copy or export the deck as text, then paste the text here.";
 
 const CSS = `
-.pl-dlg .editor textarea { max-height: calc(26vh / var(--a11y-zoom, 1)); }
-.pl-dlg .editor .problems { max-height: 150px; }
+html:not(.phone) .pl-dlg .editor textarea { max-height: calc(19vh / var(--a11y-zoom, 1)); }
+html:not(.phone) .pl-dlg .m-foot { position: sticky; bottom: 0; background: #10172b; border-top: 1px solid var(--line); padding-top: 12px; padding-bottom: 14px; }
+html:not(.phone) .pl-dlg .cmd-pick:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+html:not(.phone) .pl-dlg .cmd-pick label { display: flex; align-items: center; gap: 8px; }
+.pl-dlg .cmd-pick select { min-width: 0; flex: 1; }
+.pl-dlg .editor .problems { max-height: 130px; }
 .pl-diff { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .pl-diff:empty { display: none; }
 .pl-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; }
 .pl-cols h4 { margin: 0 0 4px; font-size: 14px; }
-.pl-cols ul { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow-y: auto; font-size: 14px; line-height: 1.55; }
+.pl-cols ul { list-style: none; margin: 0; padding: 0; max-height: 132px; overflow-y: auto; font-size: 14px; line-height: 1.55; }
 .pl-in { color: var(--good); } .pl-out { color: var(--bad); }
 .pl-diff p { margin: 0 0 8px; }
 .pl-diff p b { color: var(--ink); }
@@ -25,7 +29,7 @@ html.phone .pl-cols ul { max-height: none; }`;
 
 const count = list => list.reduce((n, c) => n + c.count, 0);
 const cards = n => `${n} card${n === 1 ? '' : 's'}`;
-const column = (list, kind, word) => `<div><h4 class="${kind}">${cards(count(list))} ${word}</h4><ul>${list.map(c => `<li>${c.count} ${esc(c.name)}${c.side ? ' <span class="dim">(sideboard)</span>' : ''}</li>`).join('')}</ul></div>`;
+const column = (list, kind, word) => `<div><h4 class="${list.length ? kind : 'dim'}">${list.length ? cards(count(list)) : 'No cards'} ${word}</h4><ul>${list.map(c => `<li>${c.count} ${esc(c.name)}${c.side ? ' <span class="dim">(sideboard)</span>' : ''}</li>`).join('')}</ul></div>`;
 
 function diffHtml(c, keptCommander) {
   const was = c.commandersBefore.join(' + '), now = c.commandersAfter.join(' + ');
@@ -34,7 +38,7 @@ function diffHtml(c, keptCommander) {
   else if (now && [...c.commandersBefore].sort().join('|') !== [...c.commandersAfter].sort().join('|'))
     html += `<div class="problem soft" style="margin-bottom:8px">${icon('crown', 'sm')}<span>${was ? `The commander changes from <b>${esc(was)}</b> to <b>${esc(now)}</b>.` : `The commander is <b>${esc(now)}</b>.`}</span></div>`;
   if (!c.added.length && !c.removed.length) return html + '<p>Same cards as the saved deck.</p>';
-  return html + `<p>The deck goes from ${c.before} to ${cards(c.after)}.</p><div class="pl-cols">${column(c.added, 'pl-in', 'added')}${column(c.removed, 'pl-out', 'removed')}</div>`;
+  return html + `<p>${c.before === c.after ? `The deck stays at ${cards(c.after)}.` : `The deck goes from ${c.before} to ${cards(c.after)}.`}</p><div class="pl-cols">${column(c.added, 'pl-in', 'added')}${column(c.removed, 'pl-out', 'removed')}</div>`;
 }
 
 /** Ask for the new list of a saved deck and save it. Returns the new text, or null when nothing was changed. */
@@ -47,7 +51,7 @@ export async function pasteNewList(file, pre = '') {
   const r = await dialog({
     title: `Paste a new list for “${name}”`,
     wide: true,
-    body: `<style>${CSS}</style><p>Changed this deck on another site? Copy the whole list there as text and paste it here. You see what changes before anything is saved.</p>
+    body: `<style>${CSS}</style><p>Copy the whole list as text on the site where you changed it and paste it here. Nothing is saved until you press Update deck.</p>
       <div class="pl-ed"></div><div class="pl-diff" aria-live="polite"></div>
       <p class="small dim" style="margin:12px 0 0">The version you have now is kept as “${esc(deckTitle(old.copy))}”.</p>`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Update deck', value: true, kind: 'primary' }],
@@ -74,7 +78,7 @@ export async function pasteNewList(file, pre = '') {
         if (my !== seq) return;
         if (!c || !c.ok) { out.innerHTML = `<p>${esc((c && c.error) || 'Could not compare the lists.')}</p>`; return; }
         shown = c;
-        out.innerHTML = diffHtml(c, kept);
+        out.innerHTML = (e.ok() ? '' : `<p><b>The saved deck can't be updated with this list yet: fix what is marked above first.</b></p>`) + diffHtml(c, kept);
         ok.disabled = !e.ok();
       };
       ed = makeDeckEditor(d.querySelector('.pl-ed'), { format: () => format, rows: 9, label: 'New deck list', onResult: e => ed && onResult(e) });

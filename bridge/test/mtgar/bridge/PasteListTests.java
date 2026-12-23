@@ -130,6 +130,8 @@ final class PasteListTests {
         JsonObject q = new JsonObject();
         q.addProperty("text", ATRAXA + "Deck\n" + deck + "\nMaybeboard\n7 Opt\n");
         check(TesterServer.check(q).get("leftOut").getAsString().equals("Left out: 7 maybeboard cards"), "the deck check carries it");
+        q.addProperty("text", ATRAXA + "Deck\n" + deck + "\nSideboard\n1 Lightning Bolt\n1 Sol Ring\n1 Opt\n");
+        check(TesterServer.check(q).getAsJsonArray("issues").isEmpty(), "a sideboard card of another colour, or one that is in the deck too, is no problem: " + TesterServer.check(q).get("issues"));
     }
 
     static void sideboardBlock() {

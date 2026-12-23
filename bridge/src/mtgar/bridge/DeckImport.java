@@ -760,7 +760,12 @@ public final class DeckImport {
         if (deck.getMain().countAll() == 0 && problems.stream().noneMatch(p -> p.startsWith("unknown card"))) {
             problems.add("no cards in the deck yet: list them one per line" + (commander ? " under a \"Deck\" line" : ""));
         }
-        String legality = (commander ? DeckFormat.Commander : DeckFormat.Constructed).getDeckConformanceProblem(deck);
+        Deck played = deck;
+        if (commander && deck.has(DeckSection.Sideboard)) {   // fb-0150: a sideboard is no part of a Commander deck, so it can't make it illegal
+            played = (Deck) deck.copyTo(name);
+            for (PaperCard pc : deck.get(DeckSection.Sideboard).toFlatList()) if (!isCompanion(pc)) played.get(DeckSection.Sideboard).remove(pc, 1);
+        }
+        String legality = (commander ? DeckFormat.Commander : DeckFormat.Constructed).getDeckConformanceProblem(played);
         boolean playable = problems.isEmpty() && deck.getMain().countAll() > 0;
         return new Result(name, playable ? deck : null, problems, legality);
     }

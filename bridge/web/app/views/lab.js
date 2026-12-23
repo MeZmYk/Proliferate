@@ -127,7 +127,7 @@ export async function render(view, params) {
     $('#deckName').insertAdjacentHTML('afterend', '<h1 class="ttitle">Test a deck against the AI</h1>');
   }
   // QA R2-16: the breadcrumb follows the file (after "Save as" too)
-  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; $('#pasteNew').hidden = !draft.file; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
+  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; $('#pasteNew').hidden = !draft.file; $('#pasteNew').previousElementSibling.hidden = !!draft.file; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
   drawCrumb();
 
   // 2026-12-18 owner: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers

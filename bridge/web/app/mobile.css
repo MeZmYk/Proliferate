@@ -250,7 +250,7 @@ html.touch .chart svg .hit { touch-action: pan-y; }
 /* Deck Lab on a phone: the list folds to its status line ("Edit list" opens it; common/mobile.js) */
 .m-fold { display: none; }
 html.phone .lab .left .m-fold { display: inline-flex; }
-html.phone .lab .left.m-folded textarea, html.phone .lab .left.m-folded .cmd-pick, html.phone .lab .left.m-folded .panel-title .tiny { display: none; }
+html.phone .lab .left.m-folded textarea, html.phone .lab .left.m-folded .cmd-pick, html.phone .lab .left.m-folded #pasteNew, html.phone .lab .left.m-folded .panel-title .tiny { display: none; }
 html.phone .lab .left.m-folded .editor .status { margin-bottom: 0; }
 /* About: the keyboard-shortcuts panel means nothing to a finger */
 html.touch .about-cols > section.panel:has(> .keys) { display: none; }
