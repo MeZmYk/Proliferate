@@ -50,6 +50,8 @@ public final class SmartAi {
     /** The combos of the list are put together in its own main phases, also without Strong AI. */
     public static final String COMBOS = "combos";
 
+    /** What to tap in a rival's turn: that rival's best attacker against the AI. */
+    public static final String TAP = "tap";
     /** Mana rocks first while they still lead to bigger spells. */
     public static final String RAMP = "ramp";
 

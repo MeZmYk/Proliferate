@@ -52,6 +52,7 @@ import forge.game.zone.ZoneType;
  *   aiFetchTaxSteal  fetches the land colour its hand needs, two steals take two things, Ghostly Prison before more creatures, a rescue saves all
  *   aiBlinkMore      blinks that repeat, that search in between or keep the creature away, and what other permanents add to a blink
  *   aiRampFirst      mana rocks and cost reducers before creatures early on, and not the first cards discarded
+ *   aiTapAttacker    Icy Manipulator in your turn: your best attacker before it attacks
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -74,7 +75,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -98,6 +99,7 @@ final class AiChoiceTests {
             case "aiFetchTaxSteal" -> fetchTaxSteal();
             case "aiBlinkMore" -> blinkMore();
             case "aiRampFirst" -> rampFirst();
+            case "aiTapAttacker" -> tapAttacker();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -433,6 +435,17 @@ final class AiChoiceTests {
         }
         Seat b = board(2, 2, null, "p1life=40", "p0life=40", "p1hand=Emerald Medallion;Grizzly Bears;Hill Giant", "p1battlefield=Forest;Mountain");
         f.check(b.cast("Opponent", "Emerald Medallion").stream().anyMatch(l -> l.contains("turn 2 ")), "Emerald Medallion before Grizzly Bears: " + b.log);
+        f.done();
+    }
+
+    private static void tapAttacker() throws Exception {
+        Findings f = new Findings();
+        String icy = "Icy Manipulator";
+        Seat a = board(2, 2, null, "p1life=20", "p1battlefield=Icy Manipulator;Wastes", "p0battlefield=Forest;Colossal Dreadmaw;Grizzly Bears");
+        f.check(a.cast("Opponent", icy).stream().anyMatch(l -> l.contains("Dreadmaw") && l.contains("turn 1 ")), "Icy Manipulator taps the Dreadmaw before it attacks: " + a.cast("Opponent", icy));
+        Seat b = board(3, 2, null, "p1life=20", "p1battlefield=Icy Manipulator;Wastes", "p0battlefield=Forest;Colossal Dreadmaw;Grizzly Bears", "p2battlefield=Forest;Darksteel Colossus;Serra Angel");
+        f.check(b.cast("Opponent", icy).stream().filter(l -> l.contains("turn 1 ")).allMatch(l -> l.contains("Dreadmaw")) && b.has("-> [Colossal Dreadmaw"),
+                "and not the third player's Darksteel Colossus, whose turn it isn't: " + b.cast("Opponent", icy));
         f.done();
     }
 
