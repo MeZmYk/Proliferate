@@ -58,6 +58,7 @@ function titleFor(d) {
   // History. Select up to one target artifact card ..."): the title follows Forge's closing instruction, not the rules text
   if (d.kind === 'target') { p = p.replace(PARENT_TARGETED, ''); const m = /(?:^|[.!?]\s+|\n)\s*((?:Select|Choose)\b[^\n]*?)\s*$/i.exec(p); if (m) p = m[1]; }
   for (const n of [d.source && d.source.name, d.card && d.card.name]) if (n) p = p.split(n).join(' ');   // R15 table-prompts: Path to Exile's search is not an "Exile" question
+  if (isLegendRule(d)) return 'Which one do you keep?';   // fb-0191
   if (d.reveal) return 'Revealed cards';            // QA3 N7: it is a reveal, not "looking at a hand" 
   if (Array.isArray(d.piles) && d.piles.length === 2) return 'Choose a pile';   // R10
   if (d.kind === 'number' && /\bX\b/.test(p)) return 'Choose X';
@@ -110,6 +111,24 @@ function titleFor(d) {
   if (/\boptional costs?\b/i.test(p)) return 'Optional costs';
   if (/\bchoose an? (player|opponent)\b/i.test(p)) { const w = RegExp.$1.toLowerCase(); return `Choose ${w === 'opponent' ? 'an' : 'a'} ${w}`; }
   return null;
+}
+
+/** The legend rule's question (the server's words, or Forge's own from an older host). */
+export const isLegendRule = d => d.kind === 'select' && /^\s*Legend rule:|\bthe one to stay on battlefield\b/i.test(String(d.prompt || ''));
+
+/**
+ * fb-0191: what sets cards of one name apart in a window that lets you choose between them, as far as the pictures don't say it
+ * (tapped, counters, damage and power are on them): the card itself or a token, your commander, what is attached.
+ * One text per card, '' = nothing to say.
+ */
+export function apartWords(cards) {
+  const facts = c => [c.token ? 'Token' : 'The card, not a token', c.commander ? 'Commander' : '', (c.attachments || []).length ? 'With ' + c.attachments.map(a => a.name).sort().join(', ') : ''];
+  const by = new Map();
+  for (const c of cards) if (c?.name && c.tapped != null) (by.get(c.name) || by.set(c.name, []).get(c.name)).push(facts(c));   // (tapped: only what is in play)
+  return cards.map(c => {
+    const same = c?.tapped != null && by.get(c.name) || [];
+    return same.length < 2 ? '' : facts(c).filter((f, i) => f && same.some(x => x[i] !== f)).join(' \u00b7 ');
+  });
 }
 
 /** Tab in an order window: OK comes right after the last row. Reset is before it on the screen, and Enter there clears every number (J-34). */
@@ -316,7 +335,7 @@ export function createDialogs(ctx) {
     t.dataset.oid = o.id;
     t.tabIndex = 0;   // R15 table-prompts: Tab reaches the cards; Enter / Space clicks the focused one
     if (o.card) {
-      t.append(ctx.cards.copy(o.card));
+      t.append(ctx.cards.copy(o.card, { markToken: true }));
       if (o.card.tapped) t.append(el('span', 'tw-tapbadge', 'Tapped'));   // R2-9: tiles stay upright; a badge says it
       // R2-22 / N20: no Forge tags ("[Phase: You]"), and no repeat of the card's own name before the text
       let lab = cleanLabel(shortLabel(o.label));
@@ -943,7 +962,7 @@ export function createDialogs(ctx) {
     } else if (d.kind === 'convoke') {   // R15 table-prompts: it said "Choose one … then OK" next to a "Done" button
       f.body.append(el('div', 'tw-guide', (ctx.touchText || String)('<b>Tap a creature to help pay</b> <span class="tw-dim">— one at a time: click it, then confirm (double-click taps at once) · Done: pay the rest with mana</span>')));   // R30b (M11)
     } else if (single && !instant) {
-      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)(`<b>${d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`)));   // R21 mtable: touch wording
+      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)(`<b>${isLegendRule(d) ? 'Choose the one that stays' : d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`)));   // R21 mtable: touch wording
     }
     guideN = f.body.querySelector('.tw-guide-n');
     // 0.3.3 (A-29): a cost that needs a total: the running total, and no OK before it is reached
@@ -973,7 +992,7 @@ export function createDialogs(ctx) {
       if (g) goalEl.innerHTML = `<span class="tw-chip ${g.met ? 'tw-chip-ok' : ''}">${g.met ? icon('check') + ' ' : ''}${esc(g.text)}</span>`;
       const sel = units.filter(u => count.get(u.key));
       ok.textContent = !n ? (d.min === 0 && !g ? 'None' : 'OK')
-        : single && sel[0].rep.card ? `OK: ${shortName(nameOf(sel[0].rep))}`
+        : single && sel[0].rep.card ? `${isLegendRule(d) ? 'Keep' : 'OK'}: ${shortName(nameOf(sel[0].rep))}`
         : single ? 'OK'
         : `OK (${n}${d.max > 1 && d.max < 99 ? '/' + d.max : ''})`;
       if (guideN) guideN.textContent = `${n} of ${d.max} chosen`;
@@ -996,7 +1015,8 @@ export function createDialogs(ctx) {
       const m = new RegExp('(?:^|\\n)\\s*(?:\\u2022\\s*)?' + lit + '\\s*[\\u2014\\u2013]\\s*([^\\n]+)', 'i').exec(optSrc);
       return m ? m[1].trim() : '';
     };
-    for (const u of units) {
+    const apart = apartWords(units.map(u => u.rep.card));   // fb-0191
+    for (const [ui, u] of units.entries()) {
       const o = u.rep;
       const hint = isCards ? '' : optHint(rowText(o));
       // R15 table-prompts2: a "name a card" list shows the names as card tiles (art looked up by name; the state's printing when
@@ -1009,6 +1029,7 @@ export function createDialogs(ctx) {
       if (!isCards && o.affordable === false) { t.classList.add('tw-cant-now'); t.append(el('span', 'tw-opt-hint', `${icon('warn')} ${esc(o.reason || 'Not enough mana')}`)); }
       if (nameTile) { nameTile.append(el('div', 'tw-tile-name', `<b>${esc(rowText(o))}</b>`)); nameTile.title = `${rowText(o)} · hover to read`; }
       if (offCards) caption(t, o, d);
+      if (apart[ui]) t.append(el('div', 'tw-tile-lab tw-tile-apart', esc(apart[ui])));
       // R15 live-practice: a creature already chosen to help pay (server "selected"): marked, since choosing it again untaps it
       if (d.kind === 'convoke' && o.selected) {
         t.classList.add('tw-convoked');

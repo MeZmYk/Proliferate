@@ -2,7 +2,7 @@
 // The image is never altered; every highlight is drawn around or over it (ring, corner ticks, badges).
 
 import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';
-import { imageUrl, cachedUrl } from './images.js';
+import { imageUrl, cachedUrl, isScriptToken } from './images.js';
 
 const BADGES = `<span class="tw-badge tw-b-spark" title="Playable">${icon('spark')}</span>`
   + `<span class="tw-badge tw-b-q" title="Playable, but maybe not affordable">?</span>`
@@ -60,6 +60,13 @@ export function chosenLines(c) {
   if (c && c.preventNext > 0) out.unshift({ short: `Prevents ${c.preventNext}`, full: `The next ${c.preventNext} damage to it is prevented`, cls: 'tw-st-state' });
   return out;
 }
+
+/**
+ * fb-0191 ("I could not figure out which was the token"): the word "Token" on a card's picture. A token that copies a card has that
+ * card's own picture, so it is marked everywhere; a plain token (Treasure, Soldier) shows what it is, and is marked only where you
+ * choose between cards (always).
+ */
+export const tokenChip = (c, always) => c.token && (always || !isScriptToken(c)) ? '<span class="tw-st tw-st-token" title="A token, not a card">Token</span>' : '';
 
 function typeLine(c) {
   const left = [...(c.supertypes || []), ...(c.types || [])].join(' ');
@@ -166,7 +173,7 @@ export function createCards(ctx) {
     e.classList.toggle('tw-tapped', !!c.tapped);
     e.classList.toggle('tw-sick', !!c.summoningSick && creature);
     e.classList.toggle('tw-cmdr', !!c.commander);
-    let s = '';
+    let s = tokenChip(c, e._markTok);
     if (c.summoningSick && creature) s += `<span class="tw-st tw-st-sick" title="Summoning sick">${icon('sleep')}</span>`;
     if (c.counters) {
       // loyalty already has its own badge (QA #33)
@@ -194,8 +201,9 @@ export function createCards(ctx) {
   }
 
   /** An untracked copy for dialogs, viewers and the stack's ability items. */
-  function copy(c, { inspect = true } = {}) {
+  function copy(c, { inspect = true, markToken = false } = {}) {
     const e = build(c, false);
+    e._markTok = markToken;
     update(e, c);
     if (inspect) ctx.bindInspect(e);
     return e;

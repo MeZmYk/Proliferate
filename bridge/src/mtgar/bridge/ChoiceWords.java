@@ -250,6 +250,7 @@ final class ChoiceWords {
     static String title(SpellAbility sa, String title) {
         if (sa == null || title == null) return title;
         try {
+            if (sa.getApi() == ApiType.InternalLegendaryRule) return legendRule(title);
             if (sa.getApi() == ApiType.Dig && "PlanarDeck".equals(sa.getParam("DestinationZone")) && "-1".equals(sa.getParam("LibraryPosition")) && !sa.hasParam("PrimaryPrompt"))
                 return "Put this plane on the bottom of your planar deck? (Choose it, or choose none to leave it on top.)";
             if (sa.getApi() == ApiType.ChoosePlayer && title.trim().equals("Choose a player") && sa.getSubAbility() != null) {
@@ -267,6 +268,13 @@ final class ChoiceWords {
             // Forge's title
         }
         return title;
+    }
+
+    /** fb-0191: the legend rule asks which one stays, in a sentence that says so first (Forge: "You have multiple legendary permanents named ... in play."). */
+    static String legendRule(String title) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("named \"(.+)\" in play").matcher(title);
+        return "Legend rule: choose the one you keep. The rest go to the graveyard, because you control more than one legendary permanent "
+                + (m.find() ? "named " + m.group(1) : "with the same name") + ".";
     }
 
     /** F-18: "the caster of this spell don't control" (Volcanic Offering cast at you): the caster's name, or "you". */

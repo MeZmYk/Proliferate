@@ -1,0 +1,15 @@
+# fb-0191: which of two legends is the token? p0 = "You" casts Cackling Counterpart on Uugguu, the Omniplasm: the token copy is
+# legendary too, so the legend rule asks which one you keep. The original has a counter and is tapped, the token is neither.
+# Altar's Reap then asks what to sacrifice: a card, a token copy and plain tokens side by side.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Cackling Counterpart;Altar's Reap
+p0battlefield=Uugguu, the Omniplasm|Id:501|Counters:P1P1=1|Tapped;Grizzly Bears;T:w_1_1_soldier;T:w_1_1_soldier;Island;Island;Island;Swamp;Swamp
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

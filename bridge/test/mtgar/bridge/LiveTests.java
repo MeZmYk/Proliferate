@@ -181,6 +181,7 @@ public class LiveTests {
         run("sameOwnTaxBelow", only, SameAnswerTests::sameOwnTaxBelow);
         run("firebendNotice", only, PlayerReportTests::firebendNotice);
         run("stackKeywords", only, PlayerReportTests::stackKeywords);
+        run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
