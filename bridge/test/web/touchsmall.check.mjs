@@ -7,6 +7,9 @@ export default async ({ eq, root }) => {
   { const css = read('mlayout.css'), cols = sel => (/grid-template-columns: ([^;]+)/.exec(rule(css, sel))?.[1] || '').replace(/minmax\([^)]*\)/g, 'x').split(' ').filter(Boolean).length, box = '.tw-table.tw-m-land .tw-optrow .tw-loop-offer:not(.tw-cycle-offer)';
     eq('loop offer on its side: one row for the small choices', [cols(box), cols(box + ':not(:has(.tw-loop-order))')], [4, 3]);
     eq('... and no word in it is broken into letters (the classic phone table)', /overflow-wrap: normal/.test(rule(css, '.tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-btn:not(.tw-loop-go)')), true); }
+  // the combo offer ("Repeat it for you?") on its side: "Repeat" was cut off and "No thanks" out of sight under the long text
+  { const css = read('mlayout.css'), box = '.tw-table.tw-m-land .tw-optrow .tw-loop-offer.tw-cycle-offer:not(:has(.tw-loop-order))';
+    eq('combo offer on its side: the short text, "No thanks" beside the number, Repeat under them', [/display: none/.test(rule(css, '.tw-table.tw-m-land .tw-cycle-offer .tw-cyc-more')), /max-content 52px/.test(rule(css, box)), /grid-row: 3/.test(rule(css, '.tw-table.tw-m-land .tw-cycle-offer > .tw-loop-go')), (read('decide.js').match(/class="tw-cyc-more"/g) || []).length], [true, true, true, 2]); }
   // N1: a long press on a chip opens the sheet, and the click of letting go lands on the scrim under the finger
   { const src = read('phone.js'), cut = src.slice(src.indexOf('  let lpTimer = 0'), src.indexOf("  addEventListener('contextmenu'"));
     const on = { root: [], win: [] }, scrim = { closest: () => null }, chip = { classList: { contains: c => c === 'tw-me-chip' }, dataset: {}, closest: s => s.includes('.tw-me-chip') ? chip : null };

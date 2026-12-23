@@ -3729,6 +3729,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function animateEvent(u) {
     switch (u.event) {
       case 'TurnBegan': {
+        if (ctx.midCaption) break;   // fb-0177: the line in the middle says it, in the same place
         const mine = ctx.state.activePlayer === ctx.me && !ctx.watching;   // R23 table: Watch the AI said "Your turn" (the top bar says "Your AI's turn")
         anim.enqueue(() => anim.banner(mine ? 'Your turn' : `${esc(ctx.state.activePlayer)}'s turn`, `Turn ${ctx.state.turn}`, mine ? 'tw-mine' : ''));
         say(mine ? 'Your turn' : `${ctx.state.activePlayer}'s turn`);

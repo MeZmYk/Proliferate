@@ -1629,7 +1629,7 @@ export function createDecider(ctx) {
     const cap = Number(co.cap) || 500;
     const box = el('div', 'tw-loop-offer tw-cycle-offer');
     const life = co.lifeCost ? ` Each round costs ${Number(co.lifeCost)} life: it stops before your last.` : '';
-    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you? Type how many more times and press Repeat; Stop ends it early.${life}`));
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? `<span class="tw-cyc-more"> (${esc(co.summary)})</span>` : ''}. Repeat it for you?<span class="tw-cyc-more"> Type how many more times and press Repeat; Stop ends it early.</span>${life}`));
     box.title = `Answered for you on the server: it stops by itself on any difference, a new question, an opponent acting, or after ${cap} rounds. Stop is in the dock while it runs.`;
     const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
     const n = el('input', 'tw-cycle-n');

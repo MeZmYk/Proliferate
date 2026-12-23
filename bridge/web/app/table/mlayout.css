@@ -86,6 +86,11 @@
 .tw-table.tw-m-land .tw-optrow .tw-loop-offer:not(.tw-cycle-offer):not(:has(.tw-loop-order)) { grid-template-columns: 48px min-content minmax(0, 1fr); }
 .tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-cycle-n { width: auto; min-width: 0; height: auto; padding: 0 2px; text-align: center; }
 .tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-btn:not(.tw-loop-go) { padding: 2px 3px; font-size: 12px; overflow-wrap: normal; }
+/* a phone on its side: "Repeat" was cut off under the long text and "No thanks" was out of sight: the short text there, both buttons in view */
+.tw-table.tw-m-land .tw-cycle-offer .tw-cyc-more { display: none; }
+.tw-table.tw-m-land .tw-optrow .tw-loop-offer.tw-cycle-offer:not(:has(.tw-loop-order)) { grid-template-columns: max-content 52px minmax(0, 1fr); align-items: center; }
+.tw-table.tw-m-land .tw-cycle-offer > .tw-cycle-n { width: 52px; height: 32px; }
+.tw-table.tw-m-land .tw-cycle-offer > .tw-loop-go { grid-row: 3; }
 /* fb-0152: the split numbers keep their players' names, on its side too */
 .tw-table.tw-m .tw-optrow .tw-loop-offer.tw-split:not(.tw-cycle-offer):not(:has(.tw-loop-order)) { display: flex; flex-wrap: wrap; }
 /* fb-0137: one answer for all: a line of words and whole buttons, on its side too */
