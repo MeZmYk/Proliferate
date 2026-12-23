@@ -175,6 +175,7 @@ public class LiveTests {
         run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
         run("villainousLog", only, CardReportTests::villainousLog);   // fb-0200
         run("villainousWords", only, CardReportTests::villainousWords);
+        run("arcaneDenial", only, CardReportTests::arcaneDenial);   // fb-0169
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);

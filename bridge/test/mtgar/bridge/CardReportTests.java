@@ -225,4 +225,36 @@ final class CardReportTests {
             }
         }
     }
+
+    /**
+     * fb-0169: with Arcane Denial and two blue mana you're asked when somebody else casts a spell on their own turn (one opponent and
+     * three), and it counters that spell. Kiora's Follower, untapped by Murkfiend Liege in their untap step, can be used in their upkeep
+     * when that step is ticked in Settings, Stops.
+     */
+    static void arcaneDenial() throws Exception {
+        for (int players : new int[] { 2, 4 }) {
+            HuntStopsTests.Seat you = new HuntStopsTests.Seat("{}", d -> {
+                int o = is(d, "priority") && !stackEmpty(d) ? opt(d, "Cast Arcane Denial") : is(d, "target") ? opt(d, "Hill Giant") : -1;
+                return o < 0 ? null : pick(d, o);
+            });
+            BoardsQaTests.Bot[] seats = new BoardsQaTests.Bot[players];
+            for (int i = 0; i < players; i++) seats[i] = i == 0 ? you : i == 1 ? HuntStopsTests.bot("Hill Giant") : HuntStopsTests.bot();
+            HuntStopsTests.go(HuntStopsTests.board(players, "turn=2", "activeplayer=p1", "p0hand=Arcane Denial", "p0battlefield=Island;Island", "p1hand=Hill Giant", "p1battlefield=" + many("Mountain", 4)),
+                    null, forge.game.GameType.Constructed, 2, seats);
+            you.show("Arcane Denial, " + players + " players");
+            String who = players == 2 ? "Opponent" : "Ally";
+            check(you.asked("Hill Giant", "Arcane Denial can respond"), players + " players: Arcane Denial gets its moment: " + you.asks);
+            check(BoardsQaTests.count(you.lastState, who, "graveyard", "Hill Giant") == 1, players + " players: and it counters Hill Giant");
+        }
+        for (boolean ticked : new boolean[] { false, true }) {
+            int[] used = { 0 };
+            HuntStopsTests.Seat you = new HuntStopsTests.Seat(ticked ? "{'theirStops':['UPKEEP']}" : "{}", d -> {
+                if (is(d, "priority") && turn(d) == 2 && stackEmpty(d) && used[0] == 0 && opt(d, "Kiora's Follower") >= 0) { used[0]++; return pick(d, opt(d, "Kiora's Follower")); }
+                return is(d, "target") && opt(d, "Forest") >= 0 ? pick(d, opt(d, "Forest")) : null;
+            });
+            HuntStopsTests.go(HuntStopsTests.board(2, "p0battlefield=Murkfiend Liege;Kiora's Follower|Tapped;Forest|Tapped;Island|Tapped", "p1hand="), null, forge.game.GameType.Constructed, 2, you, HuntStopsTests.bot());
+            you.show("Kiora's Follower in their upkeep, ticked " + ticked);
+            if (ticked) check(used[0] == 1, "Kiora's Follower can be used in their upkeep: " + you.asks);
+        }
+    }
 }
