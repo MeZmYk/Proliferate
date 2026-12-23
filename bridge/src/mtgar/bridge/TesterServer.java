@@ -1127,7 +1127,7 @@ public final class TesterServer {
     }
 
     private static boolean playsAnyway(forge.item.PaperCard pc) {
-        try { return forge.ai.SmartAi.playsAnyway(forge.game.card.Card.getCardForUi(pc)); }
+        try { return forge.ai.SmartAi.playsAnyway(forge.game.card.CardFactory.getCard(pc, null, 0, null)); }   // number 0: with -1 (for display) it has no abilities
         catch (RuntimeException e) { return false; }   // only a note
     }
 
