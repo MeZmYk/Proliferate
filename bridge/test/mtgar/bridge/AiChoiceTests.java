@@ -54,6 +54,10 @@ import forge.game.zone.ZoneType;
  *   aiRampFirst      mana rocks and cost reducers before creatures early on, and not the first cards discarded
  *   aiTapAttacker    Icy Manipulator in your turn: your best attacker before it attacks
  *   aiComboFirst     the second half of a combo of the list comes before a bigger creature
+ *   aiOpeningHands   opening hands are judged by the deck: colours, plays, the discard spell a reanimator needs
+ *   aiKeepsAttackTax Ghostly Prison is not what the AI discards while a big attack threatens
+ *   aiBlockEverywhere  fb-0155  the blocks of aiBlockTrade40 also in "Watch AI play it" and in Deck Lab's Test vs AI
+ *   aiReanimatorStart  fb-0149  (named) prints the first turns of a reanimator deck
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -76,7 +80,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiOpeningHands", "always" }, { "aiKeepsAttackTax", "always" }, { "aiReanimatorStart", "named" }, { "aiBlockEverywhere", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -102,6 +106,10 @@ final class AiChoiceTests {
             case "aiRampFirst" -> rampFirst();
             case "aiTapAttacker" -> tapAttacker();
             case "aiComboFirst" -> comboFirst();
+            case "aiOpeningHands" -> openingHands();
+            case "aiKeepsAttackTax" -> keepsAttackTax();
+            case "aiBlockEverywhere" -> blockEverywhere();
+            case "aiReanimatorStart" -> reanimatorStart();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -156,9 +164,14 @@ final class AiChoiceTests {
             if (game == null && server != null) {
                 Decider d = Decider.forChannel(server);
                 Game g = d == null ? null : d.game();
-                if (g != null) { game = g; g.subscribeToEvents(this); }
+                if (g != null) {
+                    game = g;
+                    g.subscribeToEvents(this);
+                }
             }
             if ("decision".equals(ScriptPolicy.str(msg, "type")) && msg.has("state")) seen = msg.getAsJsonObject("state");
+            java.util.function.Consumer<Game> now = ask;
+            if (now != null && game != null && "decision".equals(ScriptPolicy.str(msg, "type"))) { ask = null; now.accept(game); }   // the game thread waits for this answer
             return super.onMessage(msg);
         }
 
@@ -219,6 +232,9 @@ final class AiChoiceTests {
         LiveTests.check(you.seen != null, "the board was played");
         return you;
     }
+
+    /** Asks the engine something at the first question of the next board. */
+    private static volatile java.util.function.Consumer<Game> ask;
 
     /** The AI styles of the next boards (two players), or null: Default. */
     private static volatile AiStyles.Setup style;
@@ -457,6 +473,94 @@ final class AiChoiceTests {
         List<String> bond = a.cast("Opponent", "Sanguine Bond");
         f.check(!bond.isEmpty() && a.cast("Opponent", "Colossal Dreadmaw").isEmpty(), "Sanguine Bond to its Exquisite Blood before a Dreadmaw: " + a.log);
         f.done();
+    }
+
+    /** Whether the AI ("Opponent") keeps these seven cards with this library, then Forge's plain rule, which doesn't look at the deck. */
+    private static boolean[] keeps(String hand, String library) throws Exception {
+        boolean[] out = new boolean[2];
+        String[] failed = { "not asked" };
+        ask = g -> {
+            try {
+                Player ai = g.getPlayers().stream().filter(p -> p.getName().equals("Opponent")).findFirst().orElseThrow();
+                out[0] = ai.getController().mulliganKeepHand(ai, 0);
+                out[1] = !forge.ai.ComputerUtil.wantMulligan(ai, 0);
+                failed[0] = null;
+            } catch (RuntimeException e) { failed[0] = String.valueOf(e); }
+        };
+        try { board(2, 1, null, "p1hand=" + hand, "p1library=" + library); } finally { ask = null; }
+        LiveTests.check(failed[0] == null, "the hand was judged: " + failed[0]);
+        return out;
+    }
+
+    private static void openingHands() throws Exception {
+        Findings f = new Findings();
+        String green = many("Forest", 14) + ";" + many("Grizzly Bears", 8) + ";" + many("Llanowar Elves", 8) + ";" + many("Colossal Dreadmaw", 3);
+        String twoColours = many("Forest", 13) + ";Mountain;Mountain;" + many("Grizzly Bears", 9) + ";" + many("Lightning Bolt", 9);
+        String grave = many("Swamp", 14) + ";" + many("Reanimate", 3) + ";" + many("Exhume", 3) + ";" + many("Colossal Dreadmaw", 6) + ";" + many("Faithless Looting", 3) + ";" + many("Mountain", 3);
+        Object[][] hands = {
+            { true, "three lands and three plays", "Forest;Forest;Forest;Grizzly Bears;Llanowar Elves;Grizzly Bears;Colossal Dreadmaw", green },
+            { false, "one land", "Forest;Grizzly Bears;Grizzly Bears;Colossal Dreadmaw;Grizzly Bears;Colossal Dreadmaw;Grizzly Bears", green },
+            { false, "six lands", many("Forest", 6) + ";Grizzly Bears", green },
+            { false, "two lands and five cards that cost six", "Forest;Forest;" + many("Colossal Dreadmaw", 5), green },
+            { false, "two Mountains and five Serra Angels, in a deck without a Plains", "Mountain;Mountain;" + many("Serra Angel", 5), twoColours },
+            { true, "Reanimate, a big creature and a way to discard it", "Swamp;Mountain;Reanimate;Colossal Dreadmaw;Faithless Looting;Colossal Dreadmaw;Swamp", grave },
+            { false, "big creatures and nothing that brings them into play", "Swamp;Swamp;Swamp;" + many("Colossal Dreadmaw", 4), grave },
+        };
+        for (Object[] h : hands) {
+            boolean[] k = keeps((String) h[2], (String) h[3]);
+            f.check(k[0] == (boolean) h[0], h[1] + ": " + (k[0] ? "kept" : "sent back") + " (Forge's plain rule: " + (k[1] ? "kept" : "sent back") + ")");
+        }
+        f.done();
+    }
+
+    private static void keepsAttackTax() throws Exception {
+        Findings f = new Findings();
+        String hand = "p1hand=Ghostly Prison;Hill Giant;Grizzly Bears;Grizzly Bears", own = "p1battlefield=Plains;Forest", rot = "p0hand=Mind Rot", lands = "Swamp;Swamp;Swamp";
+        Seat a = board(2, 2, castAt("Mind Rot", "Opponent"), "p1life=20", hand, own, rot, "p0battlefield=" + lands + ";" + many("Hill Giant", 5));
+        f.check(!a.cast("You", "Mind Rot").isEmpty() && BoardsQaTests.count(a.seen, "Opponent", "graveyard", "Ghostly Prison") == 0, "five Hill Giants against it: Mind Rot doesn't take Ghostly Prison");
+        f.check(BoardsQaTests.count(a.seen, "Opponent", "graveyard", "Hill Giant") == 1, "it discards the Hill Giant instead");
+        Seat b = board(2, 2, castAt("Mind Rot", "Opponent"), "p1life=20", "p1hand=Ghostly Prison;Ghostly Prison;Grizzly Bears", own, rot, "p0battlefield=" + lands + ";" + many("Hill Giant", 5));
+        f.check(BoardsQaTests.count(b.seen, "Opponent", "graveyard", "Ghostly Prison") == 1 && BoardsQaTests.count(b.seen, "Opponent", "graveyard", "Grizzly Bears") == 1,
+                "two Prisons and a Bear: it still discards two cards, one Prison and the Bear");
+        f.done();
+    }
+
+    /**
+     * "Typhoid Rats trade with a big attacker at 40 life", at the tables the app builds for "Watch AI play it" and for Deck Lab's
+     * Test vs AI: nobody is asked anything there. Juggernaut must attack; when the Rats block, a creature of theirs dies,
+     * and Bastion of Remembrance takes the attacker's last life. More creatures than the AI has: no trade by chance.
+     */
+    private static void blockEverywhere() throws Exception {
+        Findings f = new Findings();
+        List<String> b = List.of("turn=1", "activeplayer=p0", "activephase=MAIN1", "removesummoningsickness=true", "p0life=1", "p1life=40", "p0hand=", "p1hand=",
+                "p0library=" + many("Wastes", 12), "p1library=" + many("Wastes", 12), "p0battlefield=Juggernaut;Wall of Wood;Wall of Wood", "p1battlefield=Typhoid Rats;Bastion of Remembrance");
+        for (boolean watched : new boolean[] { true, false }) {
+            QueueChannel[] pair = QueueChannel.pair();
+            if (watched) {
+                WatchMode.register(pair[0]).apply(com.google.gson.JsonParser.parseString("{\"watch\":{\"speed\":\"instant\"}}").getAsJsonObject());
+                new WatchTests.Collector(pair[1]);
+            }
+            List<LiveGame.Seat> seats = List.of(new LiveGame.Seat("Attacker", LiveTests.FANTASTIC_FOUR, null), new LiveGame.Seat("Blocker", LiveTests.MUTANT_MENACE, watched ? pair[0] : null));
+            JsonObject r = LiveGame.play(".", seats, 42, b, GameType.Commander, 1, 90, watched ? Shortcuts.Options.OFF : new Shortcuts.Options(false, false, 2, false));
+            f.check(r.get("eliminated").toString().contains("Attacker"), (watched ? "Watch" : "Test vs AI") + ": the Rats block the Juggernaut: " + r.get("eliminated"));
+        }
+        f.done();
+    }
+
+    /** Prints what the AI does with the first turns of a reanimator deck (Entomb, Reanimate, Griselbrand); it fails on nothing. */
+    private static void reanimatorStart() throws Exception {
+        String deck = "p1library=Griselbrand;Swamp;Lotus Petal;Dark Ritual;Swamp;Island;Vampiric Tutor;Mountain;Swamp;Brainstorm;Demonic Tutor;Swamp;Island;Chrome Mox;Necropotence;Ponder;Swamp;Mountain";
+        String[][] boards = {
+            { "Entomb;Reanimate", "Swamp;Swamp", "" }, { "Entomb;Animate Dead", "Swamp;Swamp;Swamp", "" }, { "Reanimate", "Swamp", "Griselbrand" },
+            { "Necromancy", "Swamp;Swamp;Swamp", "Griselbrand" }, { "Shallow Grave", "Swamp;Swamp", "Griselbrand" }, { "Swamp;Ponder", "Swamp;Griselbrand", "" },
+            { "Faithless Looting;Griselbrand;Reanimate", "Swamp;Mountain", "" }, { "Demonic Tutor;Reanimate;Griselbrand", "Swamp;Swamp;Swamp", "" },
+            { "Vampiric Tutor;Ponder", "Swamp;Island", "" }, { "Dark Ritual;Necropotence;Swamp;Ponder", "", "" },
+            { "Rograkh, Son of Rohgahh;Mana Crypt;Chrome Mox;Lotus Petal;Mox Amber;Necropotence;Swamp", "", "" },
+        };
+        for (String[] b : boards) {
+            Seat s = board(2, 7, null, "p1life=40", "p1hand=" + b[0], "p1battlefield=" + b[1], "p1graveyard=" + b[2], deck);
+            System.out.println("  after three turns: Griselbrand in play " + s.on("Opponent", "Griselbrand") + ", life " + s.life("Opponent"));
+        }
     }
 
     private static void blockTogether() throws Exception {
