@@ -48,6 +48,7 @@ import forge.game.zone.ZoneType;
  *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
  *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
  *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
+ *   aiOverload       Cyclonic Rift: overloaded against a big board, not spent on one small creature the turn before it could be
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -70,7 +71,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -90,6 +91,7 @@ final class AiChoiceTests {
             case "aiCounterWhat" -> counterWhat();
             case "aiPactAndHaste" -> pactAndHaste();
             case "aiBlink" -> blink();
+            case "aiOverload" -> overload();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -360,6 +362,22 @@ final class AiChoiceTests {
         f.check(d.cast("Opponent", "Flicker").isEmpty(), "Skyclave Apparition with nothing to exile: Flicker is kept");
         Seat e = board(2, 4, null, "p1hand=Flicker", plains + ";Skyclave Apparition", "p0battlefield=Forest;Hill Giant");
         f.check(!e.cast("Opponent", "Flicker").isEmpty() && e.on("You", "Hill Giant") == 0, "with a Hill Giant to exile it is cast, and the Giant is gone");
+        f.done();
+    }
+
+    private static void overload() throws Exception {
+        Findings f = new Findings();
+        String rift = "Cyclonic Rift", isles = "p1battlefield=" + many("Island", 8), big = "p0battlefield=Forest;Sol Ring;" + maws(3);
+        Seat a = board(2, 3, null, "p1life=30", "p1hand=" + rift, isles, big);
+        f.check(a.cast("Opponent", rift).size() == 1 && a.on("You", "Colossal Dreadmaw") == 0, "eight Islands and three Dreadmaws against it: overloaded: " + a.cast("Opponent", rift));
+        Seat b = board(2, 3, attackAll(), "p1life=16", "p1hand=" + rift, isles, big);
+        f.check(b.on("You", "Colossal Dreadmaw") == 0 && b.life("Opponent") > 0, "three Dreadmaws attack for the win at 16 life: overloaded, and it lives: " + b.cast("Opponent", rift));
+        Seat c = board(2, 3, null, "p1life=30", "p1hand=" + rift, isles, "p0battlefield=Forest;Grizzly Bears");
+        f.check(c.cast("Opponent", rift).stream().noneMatch(l -> l.contains("turn 2")) || c.on("You", "Grizzly Bears") == 1, "one Bear isn't worth seven mana: " + c.cast("Opponent", rift));
+        Seat d = board(2, 3, null, "p1life=20", "p1hand=Winds of Abandon", "p1battlefield=" + many("Plains", 6) + ";Grizzly Bears", "p0battlefield=Forest;" + maws(3));
+        f.check(d.on("You", "Colossal Dreadmaw") == 0 && d.on("Opponent", "Grizzly Bears") == 1, "Winds of Abandon with six Plains: all three Dreadmaws: " + d.cast("Opponent", "Winds of Abandon"));
+        Seat e = board(2, 3, null, "p1life=20", "p1hand=Damn", "p1battlefield=" + many("Plains", 6) + ";" + maws(3), "p0battlefield=Forest;Grizzly Bears;Hill Giant");
+        f.check(e.on("Opponent", "Colossal Dreadmaw") == 3, "Damn isn't overloaded over its own three Dreadmaws: " + e.cast("Opponent", "Damn"));
         f.done();
     }
 

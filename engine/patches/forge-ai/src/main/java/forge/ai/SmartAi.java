@@ -35,6 +35,9 @@ public final class SmartAi {
     /** Cards that exile a permanent and bring it back: played at all, and only for what gains something. */
     public static final String BLINK = "blink";
 
+    /** Overload on removal spells (Cyclonic Rift): judged by what each side loses. */
+    public static final String OVERLOAD = "overload";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {

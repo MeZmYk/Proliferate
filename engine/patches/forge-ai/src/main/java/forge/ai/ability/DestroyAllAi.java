@@ -245,7 +245,7 @@ public class DestroyAllAi extends SpellAbilityAi {
      * Whether the AI's side would lose more than any single rival side, and their next attacks together wouldn't kill it. Then
      * it is winning, and small losses of several rivals don't add up to a reason to wipe its own board.
      */
-    static boolean leadsSafely(final Player ai, final PlayerCollection rivals, final CardCollection ailist,
+    public static boolean leadsSafely(final Player ai, final PlayerCollection rivals, final CardCollection ailist,
             final CardCollection opplist, final ToIntFunction<CardCollection> worth) {
         final int own = worth.applyAsInt(ailist);
         for (final Player rival : rivals) {
