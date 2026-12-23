@@ -442,8 +442,8 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-game/.../GameLogEntry.java` (new here, for 0.3.4, fb-0069): each entry of the game log also keeps the clock time it was written
   (`at`); Forge's own constructors stay. The saved log prints it (AppServer.logText). Test: `LiveTests rowsLogTimes`.
 
-- **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java` (all on in the app; only `AiDuel` turns some
-  off to play old against new: `tools/ai-duel.py`). Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
+- **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java`. On in the app are all but those in `OFF`, which didn't win
+  games against the old AI (whom to attack: 46 % of 150). `AiDuel` turns them on and off to play old against new: `tools/ai-duel.py`. Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
   written anew here: by what a card does, without card names. New files: `SmartAi`, `SmartTiming` (Pact spells, borrowed creatures),
   `SmartBlink` (R: exile and return, played at all and only for a gain; soulbond partner), `SmartOverload` (R), `SmartLand` (R: the
   colour the hand is short of). Copies of Forge's files with our changes marked "smarter AI": `AiBlockController` (gang blocks that
@@ -451,7 +451,8 @@ run don't have the script patches, so those tests put the patched script in plac
   (what is worth a counterspell, per AI style), `ability/ControlGainAi` (R: two steals, two targets), `ability/BondAi`,
   `ability/TapAiBase` (the attacker of the player whose turn it is). Changed in files already here: `AiAttackController` (whom to attack,
   by what the attack does), `ChangeZoneAllAi` and `DestroyAllAi` (no wipe while safely ahead), `ComputerUtilAbility` (R: attack taxes under
-  pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: combos of the list without Strong AI; the deck-aware opening hands were on already, `AiProps.FLAT_MC_MULLIGAN`).
+  pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: combos of the list without Strong AI; the deck-aware opening hands were on already, `AiProps.FLAT_MC_MULLIGAN`;
+  a full hand whose spells the deck's mana can never pay for goes back; a forced discard keeps one attack tax).
   `SmartPlan` (switch "plan", fb-0149, fb-0109): a small group of the cards marked `AI:RemoveDeck:All` is played without Strong AI, chosen
   by effect: a search of the own library for one card (Vampiric Tutor), a fixed amount of mana for a spell of the same turn (Culling the
   Weak), a creature or artifact put into play from the own hand or graveyard (Through the Breach). Called from `AiController`,
