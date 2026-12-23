@@ -1,7 +1,7 @@
 // Proliferate: "Paste a new list" on a saved deck (fb-0045): the list changed on another site is pasted, the window shows what
 // changes, and Update deck keeps the old version as a dated copy. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, post } from './api.js';
-import { esc, icon, dialog, confirmDialog, toast, deckTitle } from './ui.js';
+import { esc, icon, dialog, confirmDialog, toast, deckTitle, errorNotice } from './ui.js';
 import { makeDeckEditor, textWithCommanders, pickLost } from './deckeditor.js';
 import { deckReplaced } from './decksave.js';
 
@@ -15,6 +15,7 @@ html:not(.phone) .pl-dlg .editor textarea { max-height: calc(19vh / var(--a11y-z
 html:not(.phone) .pl-dlg .m-foot { position: sticky; bottom: 0; background: #10172b; border-top: 1px solid var(--line); padding-top: 12px; padding-bottom: 14px; }
 html:not(.phone) .pl-dlg .cmd-pick:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 html:not(.phone) .pl-dlg .cmd-pick label { display: flex; align-items: center; gap: 8px; }
+html.phone .pl-dlg .editor textarea { min-height: 0; height: calc(22vh / var(--a11y-zoom, 1)); }
 .pl-dlg .cmd-pick select { min-width: 0; flex: 1; }
 .pl-dlg .editor .problems { max-height: 130px; }
 .pl-diff { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -41,8 +42,8 @@ function diffHtml(c, keptCommander) {
   return html + `<p>${c.before === c.after ? `The deck stays at ${cards(c.after)}.` : `The deck goes from ${c.before} to ${cards(c.after)}.`}</p><div class="pl-cols">${column(c.added, 'pl-in', 'added')}${column(c.removed, 'pl-out', 'removed')}</div>`;
 }
 
-/** Ask for the new list of a saved deck and save it. Returns the new text, or null when nothing was changed. */
-export async function pasteNewList(file, pre = '') {
+/** Ask for the new list of a saved deck and save it. Returns the new text, or null when nothing was changed. pre, why: the window again after a list that was not saved. */
+export async function pasteNewList(file, pre = '', why = '') {
   const name = deckTitle(file);
   let old;
   try { old = await post('/api/deck/compare', { file, text: '' }); } catch (e) { old = { error: e.message }; }
@@ -51,7 +52,7 @@ export async function pasteNewList(file, pre = '') {
   const r = await dialog({
     title: `Paste a new list for “${name}”`,
     wide: true,
-    body: `<style>${CSS}</style><p>Copy the whole list as text on the site where you changed it and paste it here. Nothing is saved until you press Update deck.</p>
+    body: `<style>${CSS}</style>${why ? errorNotice(why) : ''}<p>Copy the whole list as text on the site where you changed it and paste it here. Nothing is saved until you press Update deck.</p>
       <div class="pl-ed"></div><div class="pl-diff" aria-live="polite"></div>
       <p class="small dim" style="margin:12px 0 0">The version you have now is kept as “${esc(deckTitle(old.copy))}”.</p>`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Update deck', value: true, kind: 'primary' }],
@@ -96,10 +97,10 @@ export async function pasteNewList(file, pre = '') {
   if (!r || !r.value) return null;
   const typed = ed.text(), picks = ed.commanders;
   const c = await textWithCommanders(typed, picks, format);
-  if (!c.kept) { toast(pickLost(picks), 'bad', 9000); return pasteNewList(file, typed); }
+  if (!c.kept) return pasteNewList(file, typed, pickLost(picks));
   let a;
   try { a = await post('/api/deck/update', { file, text: c.text, format }); } catch (e) { a = { error: e.message }; }
-  if (!a || !a.ok) { toast((a && a.error) || 'The deck was not changed.', 'bad', 9000); return pasteNewList(file, typed); }
+  if (!a || !a.ok) return pasteNewList(file, typed, (a && a.error) || 'The deck was not changed.');
   let text = c.text;
   try { const f = await api.deckFile(file); if (f && !f.error) text = f.text; } catch { /* as pasted */ }   // a .dck reads back in its own way
   deckReplaced(file, text);

@@ -157,7 +157,7 @@ async function importSteps(pre, opened) {
   const r = await dialog({
     title: 'Import a deck list',
     wide: true,
-    body: `<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Set codes, categories and foil markers are fine; anything unclear is pointed out in the Deck Lab.</p>
+    body: `${pre && pre.why ? errorNotice(pre.why) : ''}<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Set codes, categories and foil markers are fine; anything unclear is pointed out in the Deck Lab.</p>
       <div class="row" style="margin:6px 0 12px">
         <label class="field" style="flex:1">Deck name<input type="text" name="name" value="" placeholder="Leave empty to name it after its commander" autocomplete="off"></label>
         <label class="field">Format<select name="format"><option value="commander">Commander</option><option value="constructed">Constructed</option></select></label>
@@ -182,9 +182,8 @@ async function importSteps(pre, opened) {
   const chosen = r.dialog.querySelector('[name=format]').value;
   if (!r.dialog.querySelector('[name=text]').value.trim()) { toast('Nothing pasted.', 'bad'); return; }   // 0.3.3 (hunt): before the question about the Lab's draft
   if (onlyLink(r.dialog.querySelector('[name=text]').value)) {   // fb-0045: a link was saved as a deck without cards
-    toast(LINK_HELP, 'bad', 12000);
     opened(null);
-    return importFlow({ text: '', name: r.dialog.querySelector('[name=name]').value, format: chosen });
+    return importFlow({ text: '', name: r.dialog.querySelector('[name=name]').value, format: chosen, why: LINK_HELP });
   }
   const d = r.dialog, at = location.hash;
   const typed = d.querySelector('[name=name]').value.trim();
