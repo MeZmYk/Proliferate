@@ -15,7 +15,11 @@ html:not(.phone) .pl-dlg .editor textarea { max-height: calc(19vh / var(--a11y-z
 html:not(.phone) .pl-dlg .m-foot { position: sticky; bottom: 0; background: #10172b; border-top: 1px solid var(--line); padding-top: 12px; padding-bottom: 14px; }
 html:not(.phone) .pl-dlg .cmd-pick:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 html:not(.phone) .pl-dlg .cmd-pick label { display: flex; align-items: center; gap: 8px; }
-html.phone .pl-dlg .editor textarea { min-height: 0; height: calc(22vh / var(--a11y-zoom, 1)); }
+html.phone dialog.modal.m-full.pl-dlg textarea { height: calc(22vh / var(--a11y-zoom, 1)); }
+/* typing on a phone: only the box, as in the import window (mobile.css) */
+html.phone.m-kbd dialog.modal.m-full.pl-dlg:has(textarea:focus) .m-content > .pl-ed { display: flex !important; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+html.phone.m-kbd dialog.modal.m-full.pl-dlg:has(textarea:focus) .pl-ed > textarea { flex: 1 1 auto; height: auto; min-height: 60px; }
+html.phone.m-kbd dialog.modal.m-full.pl-dlg:has(textarea:focus) .pl-ed > :not(textarea) { display: none; }
 .pl-dlg .cmd-pick select { min-width: 0; flex: 1; }
 .pl-dlg .editor .problems { max-height: 130px; }
 .pl-diff { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
