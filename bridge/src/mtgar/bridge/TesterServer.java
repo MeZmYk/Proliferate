@@ -734,6 +734,17 @@ public final class TesterServer {
         } catch (RuntimeException e) {
             out.add("issues", new JsonArray());   // Forge still loading
         }
+        String legalIn = fmt.equals("constructed") && d.getMain().countAll() > 0 ? LegalIn.asked(req) : null;   // fb-0024: Standard, Modern...
+        if (legalIn != null) {
+            List<LegalIn.Problem> broken = LegalIn.problems(legalIn, d);
+            out.addProperty("legalIn", legalIn);
+            if (!broken.isEmpty()) {   // else Forge's own answer stays (stickers, attractions...)
+                JsonArray all = new JsonArray();
+                broken.forEach(p -> all.add(issue(p.kind(), p.text(), p.cards(), false)));
+                out.add("issues", all);
+                out.addProperty("legality", String.join(" ", broken.stream().map(LegalIn.Problem::text).toList()));
+            }
+        }
         companion(out, fmt, d, r.lines());
         if (fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker")) {
             String problem = d.getMain().countAll() > 0 ? Formats.legality(fmt, d, houseRules) : null;

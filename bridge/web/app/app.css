@@ -1213,6 +1213,9 @@ html.phone .bk-table td { white-space: normal; }
 .opt-seedf { display: inline-flex; align-items: center; gap: 8px; }
 .opt-label { font-size: 13px; color: var(--ink-dim); }
 .opt-help { margin: -2px 0 0; }
+.legal-in { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 12px; }   /* fb-0024: Deck rules (common/legalin.js) */
+.legal-in[hidden] { display: none; }
+.legal-in select { margin-left: 6px; }
 .opt-sw { gap: 8px 22px; }
 
 /* R10 (owner: "not intrusive"): the support message is one slim line under the decks, not a banner on top */

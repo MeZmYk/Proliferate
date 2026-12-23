@@ -11,6 +11,7 @@ import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   /
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
 import { api, get, post, askAgainIn } from '../common/api.js';
+import { mountLegalIn } from '../common/legalin.js';   // fb-0024
 import { FORMATS, formatOf, hasCommander } from './formats.js';   // R10 formats: Brawl, Brawl 100, Oathbreaker
 import { insights, overviewLine, mountConsent } from '../common/insights.js';   // R13 online deck insights
 
@@ -106,6 +107,7 @@ export async function render(view, params) {
     <div class="lab">
       <section class="panel left" aria-label="Deck list">
         <div class="panel-title"><h3>Deck list</h3><span class="dim tiny">Checks as you type</span></div>
+        <div id="legalIn" hidden></div><!-- fb-0024 -->
         <div id="editor"></div>
       </section>
       <section class="panel" aria-label="Analysis">
@@ -215,9 +217,11 @@ export async function render(view, params) {
   view.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
     state.format = b.dataset.format;
     view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
+    drawLegalIn();
     persist();
     if (ed.text().trim()) ed.check();
   });
+  const drawLegalIn = mountLegalIn($('#legalIn'), () => state.format, () => { if (ed.text().trim()) ed.check(); });   // fb-0024
   view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
 
   // 2026-12-18 owner: a commander picked in the Commander box under the list lived only in this page (the draft), so
