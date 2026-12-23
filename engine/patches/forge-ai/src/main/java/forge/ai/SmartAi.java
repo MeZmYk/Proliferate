@@ -7,7 +7,7 @@ import forge.game.player.Player;
 /**
  * Proliferate (smarter AI): each improvement to the AI's play asks here whether it is on for this seat. In the app all of
  * them are on. The test that plays the old AI against the new one (bridge/test AiDuel) sets {@link #test}, so both can sit
- * at one table; nothing else may set it.
+ * at one table, and AiPlanTests, which plays each board with the old and the new AI; nothing else may set it.
  */
 public final class SmartAi {
     /** (seat, piece) -> on? null = every piece is on, for everybody. */
@@ -52,6 +52,9 @@ public final class SmartAi {
     public static final String TAP = "tap";
     /** Mana rocks first while they still lead to bigger spells. */
     public static final String RAMP = "ramp";
+
+    /** A chosen group of the cards marked "not for the AI": searches, mana for a spell of this turn, and cards put into play. */
+    public static final String PLAN = "plan";
 
     private SmartAi() { }
 

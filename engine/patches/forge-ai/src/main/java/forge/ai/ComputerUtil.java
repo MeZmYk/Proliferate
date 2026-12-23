@@ -172,6 +172,7 @@ public class ComputerUtil {
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
             game.getStack().addAndUnfreeze(sa);
             SmartBlink.played(ai, sa); // Proliferate (smarter AI)
+            SmartPlan.played(ai, sa);
             if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
             }

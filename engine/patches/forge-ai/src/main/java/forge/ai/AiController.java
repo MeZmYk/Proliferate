@@ -195,6 +195,8 @@ public class AiController {
     private StormSolver stormSolver;
     /** Proliferate (smarter AI): the turn, and how many abilities blinked in it (SmartBlink). */
     final int[] blinks = new int[2];
+    /** Proliferate (smarter AI): what SmartPlan remembers. */
+    final int[] plan = new int[3];
 
     /** Whether Flat Monte Carlo is switched on for this player. */
     public boolean flatMonteCarloActive() {
@@ -1120,7 +1122,8 @@ public class AiController {
             Sentry.setExtra("SA", sa.toString());
 
             final Boolean overload = SmartOverload.decide(player, sa);
-            final Boolean smart = overload != null ? overload : SmartBlink.decideSelf(player, sa);
+            final Boolean blink = overload != null ? overload : SmartBlink.decideSelf(player, sa);
+            final Boolean smart = blink != null ? blink : SmartPlan.decide(player, sa);
             boolean canPlay = smart != null ? smart : SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa).willingToPlay();
 
             // remove added extra
@@ -2178,7 +2181,8 @@ public class AiController {
             // Proliferate: the commander is cast even when its script says AI:RemoveDeck:All (Winter, Ghoulcaller Gisa)
             return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc
                     && !ComputerUtilAbility.isCommanderCastFromCommandZone(spellAbility)
-                    && !(SmartAi.on(player, SmartAi.BLINK) && SmartBlink.mayPlay(player, spellAbility))) || ComboAssembly.deadOnArrival(player, spellAbility)
+                    && !(SmartAi.on(player, SmartAi.BLINK) && SmartBlink.mayPlay(player, spellAbility))
+                    && !SmartPlan.frees(player, spellAbility)) || ComboAssembly.deadOnArrival(player, spellAbility)
                     || (flatMc && LoopRunner.held(player, spellAbility))
                     || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
                     || (flatMc && FlatMonteCarloPicker.needlessTrick(player, spellAbility))

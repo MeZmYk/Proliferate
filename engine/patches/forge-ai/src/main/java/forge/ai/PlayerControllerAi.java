@@ -1983,6 +1983,9 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<OptionalCostValue> optionalCostValues) {
+        if (SmartPlan.frees(player, chosen)) {
+            return new ArrayList<>(); // Proliferate (smarter AI): Demonic Collusion without throwing two cards away for its buyback
+        }
         return SpellApiToAi.Converter.get(chosen).chooseOptionalCosts(player, chosen, optionalCostValues);
     }
 

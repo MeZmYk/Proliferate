@@ -450,3 +450,8 @@ run don't have the script patches, so those tests put the patched script in plac
   `ability/TapAiBase` (the attacker of the player whose turn it is). Changed in files already here: `AiAttackController` (whom to attack,
   by what the attack does), `ChangeZoneAllAi` and `DestroyAllAi` (no wipe while safely ahead), `ComputerUtilAbility` (R: attack taxes under
   pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: combos of the list without Strong AI; the deck-aware opening hands were on already, `AiProps.FLAT_MC_MULLIGAN`).
+  `SmartPlan` (switch "plan", fb-0149, fb-0109): a small group of the cards marked `AI:RemoveDeck:All` is played without Strong AI, chosen
+  by effect: a search of the own library for one card (Vampiric Tutor), a fixed amount of mana for a spell of the same turn (Culling the
+  Weak), a creature or artifact put into play from the own hand or graveyard (Through the Breach). Called from `AiController`,
+  `ComputerUtil`, `ComputerUtilAbility` and `ability/ChangeZoneAi`. Tests: `LiveTests aiPlan...` (AiPlanTests.java); decks for `AiDuel`:
+  `bridge/test/combo-decks` (`-Dduel.decks=`).

@@ -518,6 +518,8 @@ public class ComputerUtilAbility {
                 p += 4; // Proliferate (smarter AI, idea by RageOfAbyss)
             }
 
+            p += SmartPlan.priority(ai, sa); // Proliferate (smarter AI)
+
             // try to use mana ritual before casting spells to maximize potential mana
             if ("ManaRitual".equals(sa.getParam("AILogic"))) {
                 p += 9;

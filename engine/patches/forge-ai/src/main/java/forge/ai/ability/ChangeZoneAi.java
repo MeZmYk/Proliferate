@@ -1637,6 +1637,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
             break;
         }
 
+        if (keycardFound == null && player == decider && origin.contains(ZoneType.Library)) {
+            keycardFound = SmartPlan.needed(decider, sa, fetchList); // Proliferate (smarter AI)
+        }
         if (keycardFound == null && player == decider && player.getController() instanceof PlayerControllerAi
                 && (ZoneType.Hand.equals(destination) || ZoneType.Library.equals(destination) && "0".equals(position))) {
             // no key card named by the deck file: the deck plan (combo, commander, ramp) knows what is missing,

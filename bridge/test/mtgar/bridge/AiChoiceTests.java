@@ -135,7 +135,7 @@ final class AiChoiceTests {
     private static final String[] NAMES = { "You", "Opponent", "Third", "Fourth" };
 
     /** Everything that is wrong on the boards of one test: all of them are played before it fails. */
-    private static final class Findings {
+    static final class Findings {
         final List<String> bad = new ArrayList<>();
         void check(boolean ok, String what) { System.out.println("  " + (ok ? "ok   " : "BAD  ") + what); if (!ok) bad.add(what); }
         void done() { LiveTests.check(bad.isEmpty(), bad.size() + " wrong: " + String.join("; ", bad)); }
@@ -145,7 +145,7 @@ final class AiChoiceTests {
     static final class Seat extends BoardsQaTests.Bot {
         final List<String> log = java.util.Collections.synchronizedList(new ArrayList<>());
         volatile JsonObject seen;
-        private volatile Game game;
+        volatile Game game;
 
         Seat(int until, Function<JsonObject, JsonObject> brain) {
             super(d -> {
@@ -204,7 +204,7 @@ final class AiChoiceTests {
     }
 
     /** Your first main phase on turn 1, life 30, empty hands, twelve Wastes per library; each line replaces its default. */
-    private static Seat board(int players, int until, Function<JsonObject, JsonObject> brain, String... lines) throws Exception {
+    static Seat board(int players, int until, Function<JsonObject, JsonObject> brain, String... lines) throws Exception {
         return board(players, until, brain, null, lines);
     }
 
@@ -234,7 +234,7 @@ final class AiChoiceTests {
     }
 
     /** Asks the engine something at the first question of the next board. */
-    private static volatile java.util.function.Consumer<Game> ask;
+    static volatile java.util.function.Consumer<Game> ask;
 
     /** The AI styles of the next boards (two players), or null: Default. */
     private static volatile AiStyles.Setup style;

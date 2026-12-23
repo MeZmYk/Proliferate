@@ -35,6 +35,8 @@ import forge.game.zone.ZoneType;
  * pieces: a comma list of SmartAi names; every other piece is off for everybody, unless named in -Dduel.base (on for all).
  * none = both sides are the same AI: a and b must come out move for move the same (proves the test itself is fair).
  * handicap: the "new" seats start with that much less life (a check that the test sees a known disadvantage).
+ * -Dduel.decks=folder: the .dck files of that folder (four or more) instead of the precons, for a piece that no precon has the
+ * cards for: bridge/test/combo-decks for "plan".
  * Games already in the file are skipped, so a run can be stopped and taken up again. Read with tools/ai-duel.py.
  */
 public class AiDuel {
@@ -66,7 +68,8 @@ public class AiDuel {
             if (w != null) w.see(p.getGame());
             return base.contains(piece) || (newSeats.contains(p.getName()) && (pieces.contains(piece) || pieces.contains("all")));
         };
-        List<String> precons = new ArrayList<>(LiveGame.preconNames());
+        List<String> precons = new ArrayList<>(DECKS.isEmpty() ? LiveGame.preconNames() : folder());
+        if (precons.size() < 4) throw new IllegalArgumentException("four decks or more, not " + precons);
         Collections.sort(precons);
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(out, StandardOpenOption.CREATE, StandardOpenOption.APPEND), true)) {
             for (int t = first; t < first + tables; t++) for (String g : everybody ? new String[] { "a" } : new String[] { "a", "b" }) {
@@ -83,6 +86,15 @@ public class AiDuel {
         }
         System.out.println("ALL DONE");
         System.exit(0);
+    }
+
+    static final String DECKS = System.getProperty("duel.decks", "");
+
+    static List<String> folder() {
+        List<String> names = new ArrayList<>();
+        String[] files = new java.io.File(DECKS).list((d, f) -> f.endsWith(".dck"));
+        if (files != null) for (String f : files) names.add(f.substring(0, f.length() - 4));
+        return names;
     }
 
     /** -Dduel.style=Hard: that AI style for all four seats. */
@@ -116,7 +128,7 @@ public class AiDuel {
         try {
             List<LiveGame.Seat> s = new ArrayList<>();
             for (int i = 0; i < 4; i++) {
-                Deck d = forge.deck.io.DeckSerializer.fromFile(LiveGame.precon(decks.get(i)));
+                Deck d = forge.deck.io.DeckSerializer.fromFile(DECKS.isEmpty() ? LiveGame.precon(decks.get(i)) : new java.io.File(DECKS, decks.get(i) + ".dck"));
                 s.add(LiveGame.Seat.ai(NAMES[i], d));
             }
             JsonObject r = LiveGame.play(null, s, 50_000L + t, null, GameType.Commander, maxRounds * 4, maxSeconds, Shortcuts.Options.OFF, setup());
