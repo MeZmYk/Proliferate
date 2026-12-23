@@ -15,16 +15,17 @@ import forge.deck.DeckSection;
 import forge.item.PaperCard;
 import forge.model.FModel;
 
-/** 0.3.4, player reports about the Deck Lab's picks: fb-0182 (Scion of the Ur-Dragon). Each entry of TESTS: name, "always" or "named". */
+/** 0.3.4, player reports about the Deck Lab's picks: fb-0182 (Scion of the Ur-Dragon), fb-0124 (one bracket for the table). Each entry of TESTS: name, "always" or "named". */
 final class LabPicksTests {
     private LabPicksTests() {}
 
-    static final String[][] TESTS = { { "labCopies", "always" }, { "labReanimation", "always" } };
+    static final String[][] TESTS = { { "labCopies", "always" }, { "labReanimation", "always" }, { "tableBracket", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "labCopies" -> copies();
             case "labReanimation" -> reanimation();
+            case "tableBracket" -> tableBracket();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -104,5 +105,31 @@ final class LabPicksTests {
         for (String n : REANIMATION) LiveTests.check(Optimizer.bringsBack(card(n).getRules()), n + " brings cards back");
         for (String n : new String[] { "Regrowth", "Scavenging Ooze", "Crucible of Worlds", "Bloodghast", "Counterspell" })
             LiveTests.check(!Optimizer.bringsBack(card(n).getRules()), n + " is no reanimation");
+    }
+
+    /** One bracket for the table (Play setup sends it with every random rival): three different precons that really read as that bracket. */
+    static void tableBracket() throws Exception {
+        AppServer app = new AppServer(java.nio.file.Files.createTempDirectory("labpicks").toFile(), LiveTests.bridge.resolve("web"));
+        for (int bracket : new int[] { 2, 3 }) for (int game = 1; game <= 5; game++) {
+            List<JsonElement> seats = new ArrayList<>(List.of(new com.google.gson.JsonPrimitive("precon:Veloci-Ramp-Tor")));
+            for (int i = 0; i < 3; i++) {
+                JsonObject s = new JsonObject();
+                s.addProperty("random", true);
+                s.addProperty("bracket", bracket);
+                seats.add(s);
+            }
+            Set<String> taken = new java.util.HashSet<>();
+            app.reservePrecons(seats, taken);
+            java.util.Random random = new java.util.Random(game);
+            Set<String> dealt = new LinkedHashSet<>();
+            for (int i = 1; i < 4; i++) {
+                Deck d = app.resolveDeck(seats.get(i), true, random, "Rival " + i, taken);
+                dealt.add(d.getName());
+                int b = BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(d), OptimizerTests.data()).get("bracket").getAsInt();
+                LiveTests.check(b == bracket, d.getName() + " is Bracket " + b + ", asked for " + bracket);
+            }
+            System.out.println("  Bracket " + bracket + ": " + dealt);
+            LiveTests.check(dealt.size() == 3, "three different decks: " + dealt);
+        }
     }
 }
