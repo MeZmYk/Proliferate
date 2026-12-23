@@ -145,7 +145,7 @@ export async function render(view, params = {}) {
             <div class="opt-line ph-only m-ai-line"><span class="opt-label">AI difficulty</span><div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong">Strong</button></div></div><!-- R29 screens: on a phone the difficulty lives here (the start bar is one row) -->
             <details class="opt-more" id="optMore"><summary class="small">More options</summary>
               <div class="opt-line opt-sw">
-                <label class="opt-seedf" title="The same seed and decks give the same shuffles, so a game can be replayed."><span class="opt-label">Seed</span><input type="number" id="seed" placeholder="Random" value="${esc(st.seed)}" style="width:96px"></label>
+                <label class="opt-seedf" title="The same seed and decks give the same shuffles, so a game can be replayed."><span class="opt-label">Seed</span><input type="number" id="seed" placeholder="Random" value="${esc(st.seed)}" style="width:96px"></label><span class="small" id="seedNote" hidden>Same shuffles each time you use this number: empty the box for a random hand</span>
                 <label class="switch small" title="Off: the AI always keeps its opening hand (an easier game)."><input type="checkbox" id="aiMull"><span class="track"></span><span>AI mulligans</span></label>
               </div></details>
             <div class="opt-house" id="houseBox" role="group" aria-labelledby="hrLbl"><!-- 2026-12-17: house rules, per game, never remembered -->
@@ -505,7 +505,7 @@ export async function render(view, params = {}) {
     varUi.redraw();
     fixNote(msgs);
   });
-  $('#seed').oninput = () => { st.seed = $('#seed').value; persist(); };
+  $('#seed').oninput = () => { st.seed = $('#seed').value; persist(); summary(); };
   const setAi = strong => {
     st.strongAi = strong;
     view.querySelectorAll('[data-ai]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.ai === 'strong') === strong)));
@@ -671,6 +671,7 @@ export async function render(view, params = {}) {
     $('#start').disabled = !y;
     { const wb = $('#watchAi'); if (wb) { const pr = !!(practice && practice.on && practice.on()); wb.disabled = !y || pr; wb.title = pr ? 'A Practice game cannot be watched: switch Practice off' : wb.title.replace(/^A Practice.*$/, "Forge's AI plays this deck while you watch from behind its seat (its hand face up), against the same opponents."); } }   // R18 watch
     if (practice) practice.summary($('#summary'));   // R10 goldfish
+    drawSeed();
     // R15 shell-polish: rivals' precons are Commander decks; in Brawl / Brawl 100 / Oathbreaker say so in one line
     if (generatesDecks(st.format) && !(practice && practice.on && practice.on()) && st.opps.slice(0, st.oppCount).some(o => o.mode === 'precon'))
       $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals' precons are Commander decks (a casual game for them)</span>`);
@@ -692,6 +693,16 @@ export async function render(view, params = {}) {
       const b = $('#summary [data-nocmd]');
       b.onclick = e => { e.stopPropagation(); const n = st.oppCount; view.querySelector('[data-format="constructed"]').click(); if (st.oppCount !== n) { st.oppCount = n; drawOpps(); persist(); summary(); } };   // R31 (N2): the same number of rivals
     }
+  }
+
+  /** PP, Discord Dec 23 ("my starting hand is always the same"): a number in the Seed box says what it does, beside it and next to Start (More options may be folded). */
+  function drawSeed() {
+    const on = st.seed !== '' && st.seed != null;
+    $('#seedNote').hidden = !on;
+    if (!on) return;
+    const says = `<span class="sb-house">Seed ${esc(st.seed)}: same shuffles each time</span>`;
+    if (document.documentElement.classList.contains('phone')) $('#summary').insertAdjacentHTML('afterbegin', `${says} · `);   // first: a phone's bar cuts its lines off
+    else $('#summary').insertAdjacentHTML('beforeend', ` · ${says}`);
   }
 
   // R15 shell-polish: Brawl / Brawl 100 / Oathbreaker out of the box: the decks and precons here are Commander decks, so

@@ -124,6 +124,82 @@ final class RematchDeckTests {
         }
     }
 
+    /** The hand dealt in a game you concede at once (sorted), after "first" (null = the next message). */
+    private static java.util.List<String> dealt(WebSocketClientChannel table, JsonObject first) {
+        LiveTests.untilGameOver(table, first);
+        java.util.List<String> hand = new java.util.ArrayList<>(LiveTests.hand(LiveTests.lastHandDecision, "You"));
+        java.util.Collections.sort(hand);
+        return hand;
+    }
+
+    /** No two of these hands are alike; "most" = the most cards any two of them share. */
+    private static void different(java.util.List<java.util.List<String>> hands, String what) {
+        int most = 0, pairs = 0, shared = 0;
+        for (int i = 0; i < hands.size(); i++) {
+            check(hands.get(i).size() == 7, what + ": seven cards: " + hands.get(i));
+            for (int k = 0; k < i; k++) {
+                java.util.List<String> both = new java.util.ArrayList<>(hands.get(i));
+                int n = 0;
+                for (String c : hands.get(k)) if (both.remove(c)) n++;
+                most = Math.max(most, n); shared += n; pairs++;
+            }
+        }
+        System.out.println("  " + what + ": " + hands.size() + " hands, two of them share " + String.format(java.util.Locale.ROOT, "%.2f", shared / (double) pairs) + " cards on average, at most " + most + "; the first: " + hands.get(0));
+        check(most < 6, what + ": no two hands are (nearly) the same: " + hands);
+    }
+
+    /** PP, Discord Dec 23: "my starting hand of cards is always the same every time I play". Only a typed seed deals a hand again. */
+    static void openingHands() throws Exception {
+        LiveGame.initForge();
+        Path decks = Files.createTempDirectory("hands").resolve("my-decks");
+        Files.createDirectories(decks);
+        Files.copy(LiveGame.precon(DeckTester.preconsWith("WUBRG").get(0)).toPath(), decks.resolve("Mine.dck"));
+        AppServer app = new AppServer(decks.toFile(), LiveTests.bridge.resolve("web"), OnlineTests.freePort());
+        app.prefs = null;
+        app.value.setRecords(null);
+        WebSocketClientChannel table = null;
+        try {
+            String setup = "{'format':'commander','you':{'deck':{'file':'Mine.dck'}},'opponents':[{'name':'Ashling','deck':{'random':true}}]";
+            java.util.List<java.util.List<String>> starts = new java.util.ArrayList<>(), rematches = new java.util.ArrayList<>(), practice = new java.util.ArrayList<>(), seeded = new java.util.ArrayList<>();
+            for (int i = 0; i < 24; i++) {   // the page sends 'seed':null for an empty Seed field, Home's quick start too
+                JsonObject ok = app.start(OnlineTests.obj(setup + (i % 2 == 0 ? ",'seed':null}" : "}")));
+                check(ok.get("ok").getAsBoolean(), "starts: " + ok);
+                table = new WebSocketClientChannel(ok.get("ws").getAsString(), 1);
+                starts.add(dealt(table, null));
+                if (i == 23) for (int r = 0; r < 20; r++) rematches.add(dealt(table, again(table)));
+                app.stop("next");
+                table.close();
+                table = null;
+            }
+            for (int i = 0; i < 10; i++) {
+                JsonObject ok = app.start(OnlineTests.obj("{'format':'commander','practice':true,'you':{'deck':{'file':'Mine.dck'}},'opponents':[],'seed':null}"));
+                check(ok.get("ok").getAsBoolean(), "Practice starts: " + ok);
+                table = new WebSocketClientChannel(ok.get("ws").getAsString(), 1);
+                practice.add(dealt(table, null));
+                if (i == 9) for (int r = 0; r < 10; r++) practice.add(dealt(table, again(table)));
+                app.stop("next");
+                table.close();
+                table = null;
+            }
+            for (int i = 0; i < 2; i++) {   // a number in the Seed field: the same hand, and the same ones in its rematches
+                JsonObject ok = app.start(OnlineTests.obj(setup + ",'seed':5}"));
+                table = new WebSocketClientChannel(ok.get("ws").getAsString(), 1);
+                seeded.add(dealt(table, null));
+                seeded.add(dealt(table, again(table)));
+                app.stop("next");
+                table.close();
+                table = null;
+            }
+            different(starts, "new games");
+            different(rematches, "rematches");
+            different(practice, "Practice");
+            check(seeded.get(0).equals(seeded.get(2)) && seeded.get(1).equals(seeded.get(3)) && !seeded.get(0).equals(seeded.get(1)), "seed 5 deals the same hands again, its rematch another one: " + seeded);
+        } finally {
+            if (table != null) table.close();
+            app.stop("test over");
+        }
+    }
+
     /** A rival plays your saved copy of a precon (under another name): a random rival never gets that same precon. */
     static void copyOfPrecon() throws Exception {
         LiveGame.initForge();

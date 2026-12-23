@@ -302,6 +302,7 @@ public class LiveTests {
         run("houseRulesRivalPrecons", only, HouseRulesTests::rivalPrecons);
         run("houseRulesRecords", only, HouseRulesTests::records);
         run("houseRulesGame", only, HouseRulesTests::game);
+        run("openingHands", only, RematchDeckTests::openingHands);   // PP, Discord Dec 23
         run("rematchRivalFile", only, RematchDeckTests::rivalFile);   // 0.3.3: Rematch reads a rival's saved deck again
         run("rivalCopyOfPrecon", only, RematchDeckTests::copyOfPrecon);
         run("onlineOffPublicBuild", only, HouseRulesTests::onlineOff);
