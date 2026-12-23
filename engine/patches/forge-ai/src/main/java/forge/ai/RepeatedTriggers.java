@@ -1,6 +1,7 @@
 package forge.ai;
 
-import java.util.Iterator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import forge.game.Game;
@@ -20,21 +21,33 @@ import forge.game.zone.ZoneType;
  * targets is always thought about. Nothing here chooses a play: the worst it can do is pass once more on what was passed before.
  * When one such thought takes longer than {@link #SLOW_NANOS} (hundreds of creatures: up to the 5 second limit each), it thinks for
  * the first and the last of the pile only.
+ *
+ * fb-0183 (The Unbeatable Squirrel Girl doubles her Squirrels; Impact Tremors and Soul Warden see each one enter): two kinds of
+ * trigger that take turns on the stack are two piles, each counted on its own, and in a pile of {@link #LONG} or more a life total
+ * counts as changed only when it reaches another band ({@link #band}): every single point from 10 down, wider steps above.
  */
 final class RepeatedTriggers {
     /** How many decisions were saved, in all games (for tests). */
     static final AtomicLong SAVED = new AtomicLong();
 
     private static final long SLOW_NANOS = 500_000_000L;
+    /** From this many triggers of one kind on the stack, life that goes up or down with each of them is no news. */
+    private static final int LONG = 16;
 
     private final Player player;
     private final Game game;
-    private String pile;      // the trigger last passed on; null: it was something else, or not a pass
-    private long situation;
+    /** One kind of trigger passed on: how many of it came by, and whether many of them waited when the first one did. */
+    private static final class Pile {
+        private int seen;
+        private boolean big;
+        private long situation;   // when it was last passed on, with every life total as it was
+    }
+
+    private final Map<String, Pile> piles = new HashMap<>();   // empty: the last decision was about something else, or not a pass
+    private long roughly;     // the situation at the last decision, with life in bands
     private int stackSize;
-    private int seen;         // how many of this pile came by in a row
     private long began;       // when the open decision began
-    private boolean slow;     // the last full thought about this pile took long
+    private boolean slow;     // the last full thought about these piles took long
 
     RepeatedTriggers(final Player player, final Game game) {
         this.player = player;
@@ -45,38 +58,70 @@ final class RepeatedTriggers {
     boolean passAgain() {
         began = System.nanoTime();
         final int size = game.getStack().size();
-        final String top = size < 2 ? null : key(game.getStack().peek());
-        if (top == null || !top.equals(pile) || size != stackSize - 1 || situation() != situation) {
-            seen = 0;
+        final String top = size < 2 || piles.isEmpty() ? null : key(game.getStack().peek());
+        if (top == null || size != stackSize - 1) {
+            piles.clear();
             return false;
         }
-        final Iterator<SpellAbilityStackInstance> below = game.getStack().iterator();
-        below.next();
-        final boolean last = !top.equals(key(below.next()));
-        final int number = seen + 1;
-        if (last || !slow && (number <= 3 || number >= 8 && Integer.bitCount(number) == 1)) {
+        if (situation(true) != roughly) {
+            piles.values().forEach(p -> p.seen = 0); // something changed: count again from here
+            return false;
+        }
+        final Pile pile = piles.get(top);
+        if (pile == null || pile.seen == 0) {
+            return false; // the first of another kind, or the first since something changed
+        }
+        if (!pile.big && situation(false) != pile.situation) {
+            pile.seen = 0;
+            return false;
+        }
+        final int number = pile.seen + 1;
+        if (!slow && (number <= 3 || number >= 8 && Integer.bitCount(number) == 1) || count(top, 2) < 2) {
             return false;
         }
         SAVED.incrementAndGet();
-        remember();
+        remember(top);
         return true;
     }
 
     /** What came of a full thought: a pass on a trigger is remembered for the next one of its pile. */
     void decided(final boolean passed) {
-        pile = passed && !game.getStack().isEmpty() ? key(game.getStack().peek()) : null;
-        if (pile == null) {
-            seen = 0;
+        final String top = passed && !game.getStack().isEmpty() ? key(game.getStack().peek()) : null;
+        if (top == null) {
+            piles.clear();
             return;
         }
         slow = System.nanoTime() - began > SLOW_NANOS;
-        remember();
+        remember(top);
     }
 
-    private void remember() {
-        seen++;
+    private void remember(final String top) {
+        Pile pile = piles.get(top);
+        if (pile == null) {
+            pile = new Pile();
+            pile.big = count(top, LONG) >= LONG;
+            piles.put(top, pile);
+        }
+        pile.seen++;
         stackSize = game.getStack().size();
-        situation = situation();
+        pile.situation = situation(false);
+        roughly = situation(true);
+    }
+
+    /** How many of this pile are on the stack (counted up to max). */
+    private int count(final String pile, final int max) {
+        int n = 0;
+        for (final SpellAbilityStackInstance item : game.getStack()) {
+            if (pile.equals(key(item)) && ++n >= max) {
+                break;
+            }
+        }
+        return n;
+    }
+
+    /** Life as an answer hangs on it: every point up to 10, then steps of 5 up to 20, of 10 up to 50, and each doubling after that. */
+    private static int band(final int life) {
+        return life <= 10 ? life : life <= 20 ? 100 + (life - 1) / 5 : life <= 50 ? 200 + (life - 1) / 10 : 300 + Integer.numberOfLeadingZeros(life);
     }
 
     /** Which pile this stack item belongs to; null for a spell, an activated ability or anything with targets. */
@@ -96,12 +141,12 @@ final class RepeatedTriggers {
     }
 
     /** Everything this AI's answer hangs on, except what the pile itself makes for somebody else. */
-    private long situation() {
+    private long situation(final boolean bands) {
         final PhaseHandler ph = game.getPhaseHandler();
         long h = 31L * ph.getTurn() + ph.getPhase().ordinal();
         for (final Player p : game.getPlayers()) {
             h = h * 31 + p.getId();
-            h = h * 31 + p.getLife();
+            h = h * 31 + (bands ? band(p.getLife()) : p.getLife());
             h = h * 31 + p.getPoisonCounters();
         }
         h = h * 31 + player.getManaPool().totalMana();

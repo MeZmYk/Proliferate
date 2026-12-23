@@ -675,7 +675,7 @@ include cheap on-plan cards. Styles and their bands: OptimizerStyles.java (Proli
 | Route | What it does |
 |---|---|
 | `GET /api/curve/optimize/styles` | `{ok, styles:[{id,label,blurb}]}` (all 18 profiles) |
-| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit), `keep?` (card names never to cut, whatever the reason) -> one plan (no network) |
+| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit), `keep?` (card names never to cut, whatever the reason), `lands?` (true = swap lands for lands only, at the deck's own bracket; `ladder` is empty) -> one plan (no network) |
 | `POST /api/curve/optimize/prices` | deck body + `style?` -> fetches missing Scryfall prices for the deck and the best candidates. **User action only** (the "Load prices" button) -> `{ok, fetched, requests, asked, offline?, error?}` |
 
 Plan answer: `{ok, estimated, style, goal{style,bracket,budget}, data{source,commanderKnown,sampleDecks,error?},

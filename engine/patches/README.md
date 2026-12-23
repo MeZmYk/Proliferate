@@ -439,6 +439,8 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-core/.../card/CardDb.java` (after 0.3.3, fb-0098): a card's second name (`FlavorName`) that is in no loaded set file is
   skipped when the names are indexed. One missing or damaged set file threw `NoSuchElementException` there and no card loaded at all.
   Android's forge-core needs it too (its build patches forge-game only). Test: `LiveTests missingSetFile` (PlayerReportTests.java).
+- `forge-game/.../GameLogEntry.java` (new here, for 0.3.4, fb-0069): each entry of the game log also keeps the clock time it was written
+  (`at`); Forge's own constructors stay. The saved log prints it (AppServer.logText). Test: `LiveTests rowsLogTimes`.
 
 - **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java` (all on in the app; only `AiDuel` turns some
   off to play old against new: `tools/ai-duel.py`). Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
@@ -455,3 +457,8 @@ run don't have the script patches, so those tests put the patched script in plac
   Weak), a creature or artifact put into play from the own hand or graveyard (Through the Breach). Called from `AiController`,
   `ComputerUtil`, `ComputerUtilAbility` and `ability/ChangeZoneAi`. Tests: `LiveTests aiPlan...` (AiPlanTests.java); decks for `AiDuel`:
   `bridge/test/combo-decks` (`-Dduel.decks=`).
+
+- `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
+  big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
+  asks once per player what the stack threatens, not again for every creature. No trigger is dropped. Tests: `LiveTests sameTriggers
+  squirrelTriggers`; `squirrelMeasure` prints times.

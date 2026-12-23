@@ -182,6 +182,7 @@ final class Optimizer {
         // Psychosis Crawler, Fate Unraveler and Queza were cut as "off plan" for Control)
         Set<String> engine = new LinkedHashSet<>();
         Map<String, Integer> copies = new LinkedHashMap<>();
+        boolean fills = fillsGraveyard(cmdText.toString());
         CostCtx kc = costCtx(lines);   // R15 lab-polish: miracle set-up, creature / artifact counts for alternative costs
         int nonlandCount = 0, synergyCount = 0;
         for (RealCurve.Line l : lines) {
@@ -202,6 +203,7 @@ final class Optimizer {
             // broad ("instant", "draws a card"), and protecting every matching spell left nothing to cut
             if (i.permanent() && RealCurve.group(role).equals(RealCurve.PROACTIVE))
                 for (Theme t : themes) if (t.card().matcher(hay).find()) { engine.add(i.name()); break; }
+            if (fills && bringsBack(l.rules())) engine.add(i.name());   // 0.3.4 (fb-0182): reanimation for a commander that fills your graveyard
             if (i.permanent() && multiplied(l.rules(), lines) >= ENOUGH_TO_MULTIPLY) engine.add(i.name());   // 0.3.3 (fb-0066): Doubling Season with enough to double
             if (role.equals(RealCurve.DRAW) || role.equals(RealCurve.TUTOR)) add(counted, n, "draw", i.name(), c);
             else if (i.tags().contains("draw") || i.tags().contains("tutor")) also.get("draw").add(i.name());
@@ -496,6 +498,35 @@ final class Optimizer {
         if (w.matches("^(?:hour|honest|honou?r|heir).*")) return "an";
         return "aeiou".indexOf(w.charAt(0)) >= 0 ? "an" : "a";
     }
+
+    /**
+     * 0.3.4 (player report fb-0182: Scion of the Ur-Dragon's reanimation was cut). A commander whose own text puts cards into
+     * your graveyard (searches them there, mills you, puts "the rest" there) makes the cards that bring creatures and other
+     * permanents back part of its engine: never a cut for being off plan or for their cost, whatever the style. Permanents
+     * that die ("is put into your graveyard from the battlefield") and cards that mill only opponents are not meant.
+     */
+    static final Pattern FILLS_GRAVEYARD = Pattern.compile("(?<!\\bis )(?<!\\bare )(?<!\\bwas )(?<!\\bwere )(?<!\\bbe )(?<!\\bbeen )\\bputs? [^.\\n]*\\binto your graveyard\\b(?! from\\b)"
+            + "|(?:(?:^|[.,:;\\u2014\\u2022]\\s*|\\byou (?:may )?|\\bthen |\\band )mill|\\beach player mills)\\b", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+
+    static boolean fillsGraveyard(String commanderText) { return FILLS_GRAVEYARD.matcher(commanderText.replaceAll("\\([^)]*\\)", "")).find(); }
+
+    /** Returns creature (or other nonland) cards from a graveyard to the battlefield, or lets you cast them from yours. */
+    private static final Pattern BRINGS_BACK = p("\\b(?:creature|permanent|nonland|artifact|enchantment|planeswalker)\\b[^.\\n]*\\bcards?\\b[\\s\\S]{0,160}\\bgraveyards?\\b[\\s\\S]{0,200}\\b(?:to|onto) the battlefield"
+            + "|\\bcast [^.\\n]*\\b(?:creature|permanent|artifact|enchantment)\\b[^.\\n]*\\bfrom your graveyard");
+
+    static boolean bringsBack(CardRules card) { return BRINGS_BACK.matcher(oracle(card).replaceAll("\\([^)]*\\)", "")).find(); }
+
+    /**
+     * 0.3.4 (fb-0182: ONE Dragon's Approach was suggested as card draw). Cards the rules let a deck run many copies of
+     * (Dragon's Approach, Relentless Rats, Shadowborn Apostle, Nazgul ...) are made for exactly that: one copy does little.
+     */
+    private static final Pattern MANY_COPIES = p("\\ba deck can have (?:any number of|up to \\w+) cards named\\b");
+
+    static boolean manyCopies(CardRules card) { return MANY_COPIES.matcher(oracle(card)).find(); }
+
+    /** Finds or counts cards with its own name (Squadron Hawk, Take Inventory): in a one-of-each deck it is no card draw or tutor. */
+    static boolean countsItself(CardRules card) { return oracle(card).toLowerCase(Locale.ROOT).contains("cards named " + card.getName().toLowerCase(Locale.ROOT))
+            || oracle(card).toLowerCase(Locale.ROOT).contains("card named " + card.getName().toLowerCase(Locale.ROOT)); }
 
     /**
      * 0.3.3 (player report fb-0066: Doubling Season was a cut for a Dinosaur deck every time). A card that adds to the tokens or

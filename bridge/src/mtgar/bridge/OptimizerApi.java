@@ -14,7 +14,8 @@ import forge.deck.Deck;
  * R12 optimizer routes (from ValuePack, one hook marked `R12 optimizer`); the deck body is the same as /api/curve/optimize:
  * {"text","commanders","name","format"} | {"file"} | {"precon"}.
  *   GET  /api/curve/optimize/styles  -> {"ok","styles":[{"id","label","blurb"}]}
- *   POST /api/curve/optimize/plan    deck + {"style"?, "bracket"?: 2-5, "budget"?: dollars} -> OptimizerPlan.plan (no network)
+ *   POST /api/curve/optimize/plan    deck + {"style"?, "bracket"?: 2-5, "budget"?: dollars, "lands"?: true (swap lands only,
+ *                                    at the deck's own bracket)} -> OptimizerPlan.plan (no network)
  *   POST /api/curve/optimize/prices  deck + {"style"?, "online": true, "names"?: [..]} -> fetches missing Scryfall prices
  *                                    for the deck and the best candidates (or only "names", at most 150: the plan's
  *                                    unpriced suggestions), 24 h cache -> {"ok","fetched","requests","asked","offline"?,"error"?}
@@ -67,7 +68,8 @@ final class OptimizerApi {
                 } catch (RuntimeException bad) { return AppServer.error("budget must be a number of dollars (or null for no limit)"); }
                 if (budget != null && (budget.isNaN() || budget.isInfinite())) return AppServer.error("budget out of range");
                 if (budget != null && (budget < 0 || budget > 100000)) return AppServer.error("budget out of range");
-                JsonObject plan = OptimizerPlan.plan(deck, data, style, bracket, budget, names(req, "keep"));
+                JsonObject plan = OptimizerPlan.plan(deck, data, style, bracket, budget, names(req, "keep"),
+                        req.has("lands") && req.get("lands").isJsonPrimitive() && req.get("lands").getAsBoolean());   // 0.3.4 (fb-0106): lands only
                 if (plan.has("text")) plan.addProperty("text", OptimizerPlan.withUnused(plan.get("text").getAsString(), unused));
                 return plan;
             }

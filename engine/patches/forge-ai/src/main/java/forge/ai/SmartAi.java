@@ -6,14 +6,15 @@ import forge.game.player.Player;
 
 /**
  * Proliferate (smarter AI): each improvement to the AI's play asks here whether it is on for this seat. In the app all of
- * them are on. The test that plays the old AI against the new one (bridge/test AiDuel) sets {@link #test}, so both can sit
- * at one table, and AiPlanTests, which plays each board with the old and the new AI; nothing else may set it.
+ * them are on but those in {@link #OFF}. The test that plays the old AI against the new one (bridge/test AiDuel) sets
+ * {@link #test}, so both can sit at one table; so do AiPlanTests (each board with the old and the new AI)
+ * and the check of a piece that is off. Nothing else may set it.
  */
 public final class SmartAi {
-    /** (seat, piece) -> on? null = every piece is on, for everybody. */
+    /** (seat, piece) -> on? null = every piece is on but those in OFF, for everybody. */
     public static volatile BiPredicate<Player, String> test;
 
-    /** Whom to attack. */
+    /** Whom to attack. Off: with it the AI won 46 % of 150 games against the old one, where 50 % is even (0.3.4). */
     public static final String TARGET = "target";
     /** Blocking: search faults that left attackers out. */
     public static final String BLOCK_FIX = "blockfix";
@@ -55,6 +56,9 @@ public final class SmartAi {
 
     /** A chosen group of the cards marked "not for the AI": searches, mana for a spell of this turn, and cards put into play. */
     public static final String PLAN = "plan";
+
+    /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
+    private static final java.util.Set<String> OFF = java.util.Set.of(TARGET);
 
     private SmartAi() { }
 
@@ -98,8 +102,13 @@ public final class SmartAi {
                 || ai.getCardsIn(forge.game.zone.ZoneType.Command).anyMatch(h -> h.isCommander() && h.getCMC() > mana));
     }
 
+    /** Whether the AI may play this card although its script says "not for the AI" (for the note about a deck's cards it never casts). */
+    public static boolean playsAnyway(final forge.game.card.Card c) {
+        return !OFF.contains(BLINK) && SmartBlink.blinks(c) || !OFF.contains(PLAN) && c.getSpellAbilities().stream().anyMatch(SmartPlan::inGroup);
+    }
+
     public static boolean on(final Player ai, final String piece) {
         final BiPredicate<Player, String> t = test;
-        return t == null || t.test(ai, piece);
+        return t == null ? !OFF.contains(piece) : t.test(ai, piece);
     }
 }

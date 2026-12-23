@@ -946,7 +946,7 @@ final class InstallTests {
                 String[] q = x.getRequestURI().getQuery().split(",");
                 String sha = "a".repeat(64);
                 try {
-                    answer[0] = q[0].equals("none") ? "" : UpdateTests.manifestJson(q[0], "https://example.org/P.zip", 9, sha, q[1].equals("good") ? Release.sign(k.getPrivate(), q[0], sha) : "AAAA");
+                    answer[0] = q[0].equals("none") ? "" : q[0].equals("junk") ? "<html>blocked</html>" : UpdateTests.manifestJson(q[0], "https://example.org/P.zip", 9, sha, q[1].equals("good") ? Release.sign(k.getPrivate(), q[0], sha) : "AAAA");
                 } catch (Exception e) { throw new IOException(e); }
                 x.sendResponseHeaders(204, -1); x.close(); });
             s.start();
@@ -976,6 +976,10 @@ final class InstallTests {
             AppUpdate.check(true);
             check(AppUpdate.state.equals("ready") && AppUpdate.latest.version().equals("9.0.0"), q + " leaves 9.0.0 ready: " + AppUpdate.state);
         }
+        // fb-0185: players closed and opened the app themselves, which never installs it: the line says so (here: a filtered GitHub)
+        http.send(HttpRequest.newBuilder(URI.create(say + "junk,x")).build(), HttpResponse.BodyHandlers.discarding());
+        AppUpdate.check();
+        check(AppUpdate.state.equals("ready") && AppUpdate.message.contains("Closing and opening Proliferate yourself doesn't install it"), "still ready, and says what installs it: " + AppUpdate.state + " " + AppUpdate.message);
         http.send(HttpRequest.newBuilder(URI.create(say + "9.1.0,good")).build(), HttpResponse.BodyHandlers.discarding());
         AppUpdate.check(true);
         check(AppUpdate.state.equals("available") && AppUpdate.latest.version().equals("9.1.0"), "9.1.0 is offered instead: " + AppUpdate.state + " " + AppUpdate.message);

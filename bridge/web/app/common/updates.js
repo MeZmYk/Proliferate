@@ -165,7 +165,7 @@ export function updateNotice(chip, version, now, manual) {
   if (!chip || !version || !/^app:/.test(chip.key) || !(chip.actions || []).some(a => !a.dim)) return null;
   const ready = /:ready$/.test(chip.key);
   return { id: chip.key, kind: chip.kind === 'warn' ? 'warn' : 'info', title: chip.kind === 'warn' ? chip.line : ready ? `Proliferate ${version} is ready to install` : `Proliferate ${version} is out`,
-    text: `${now ? `You have ${now}. ` : ''}${chip.kind === 'warn' ? chip.tip : ready ? 'Restarting takes about a minute. Your decks, results and settings stay.' : `The update is free and keeps your decks, results and settings.${manual ? ' It opens the download page.' : ''}`}`,
+    text: `${now ? `You have ${now}. ` : ''}${chip.kind === 'warn' ? chip.tip : ready ? 'Press Restart here: closing and opening Proliferate yourself doesn\'t install it. It opens again by itself in about a minute. Your decks, results and settings stay.' : `The update is free and keeps your decks, results and settings.${manual ? ' It opens the download page.' : ''}`}`,
     actions: chip.actions };
 }
 function drawNotices() {
@@ -314,7 +314,7 @@ function render(st) {
       items.push({ key: 'app-dl', line: `Downloading ${v}… ${pct}%`, tip: `Downloading Proliferate ${v}`, pct });
     } else if (!done.includes(k)) {
       if (app.state === 'ready') {
-        items.push({ key: k, kind: 'good', line: `Proliferate ${v} is ready`, tip: `Proliferate ${v} is downloaded and ready: restart to update (decks, results and settings are kept).`,
+        items.push({ key: k, kind: 'good', line: `Proliferate ${v} is ready`, tip: `Proliferate ${v} is downloaded. Press Restart to install it: closing and opening Proliferate yourself doesn't. Decks, results and settings are kept.`,
           actions: [{ label: 'Restart', run: async () => { await applyUpdate(v); poll(); } }, { label: "What's new", run: () => showNotes(app.latest) }, later(k)] });
       } else if (app.state === 'verified') {
         items.push({ key: k, line: `Proliferate ${v} downloaded`, tip: `Proliferate ${v} was downloaded and verified. ${app.message || ''}`, actions: [later(k)] });

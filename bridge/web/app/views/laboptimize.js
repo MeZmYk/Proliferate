@@ -35,6 +35,7 @@ const CSS = `
 .op-chip { font: inherit; font-size: 12.5px; color: var(--ink); background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; cursor: pointer; }
 .op-chip:hover { border-color: rgba(244, 184, 96, .6); }
 .op-chip.on { background: #f4b860; color: #1b1204; border-color: #f4b860; font-weight: 650; }
+.op-chip:disabled { opacity: .55; cursor: default; }
 .op-chip .cur { font-size: 10px; opacity: .8; margin-left: 4px; }
 .op-goals select, .op-goals input[type=number] { font: inherit; font-size: 12.5px; background: #121a2e; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; }
 .op-goals input[type=number] { width: 84px; }
@@ -171,7 +172,7 @@ export function renderOptimize(body, ctx) {
   // R15 lab-verify: leaving the tab mid-test used to abandon the before/after test half way (the "before" games kept
   // running on the server, the "after" games never started, the result was lost). The test now runs to the end and an
   // Optimize tab opened again on the same deck and goal shows it.
-  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget, goal.keep]);
+  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget, goal.keep, !!goal.lands]);
   const adoptTest = () => {
     if (!liveTest || liveTest.key !== testKey()) return;
     testState = liveTest.state;
@@ -238,7 +239,7 @@ export function renderOptimize(body, ctx) {
     draw();
     let r;
     try {
-      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep });
+      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep, ...(goal.lands ? { lands: true } : {}) });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (!alive || my !== seq) return;
     planBusy = false;
@@ -284,7 +285,7 @@ export function renderOptimize(body, ctx) {
     const cur = rings.find(x => x.id === sel);
     const styles = r.styles || [];
     const curBracket = b.bracket || intro.bracketNumber || 2;
-    const tgt = goal.bracket || Math.max(2, curBracket);
+    const tgt = (!goal.lands && goal.bracket) || Math.max(2, curBracket);   // 0.3.4 (fb-0106): lands only keeps the deck's bracket
     const others = allStyles.filter(s => !styles.some(x => x.id === s.id));
     const leftOut = r.leftOut || [], needs = r.needs || [];   // 0.3.3 (lab + optimize audits): both were worked out and never shown
     body.innerHTML = `
@@ -308,7 +309,7 @@ export function renderOptimize(body, ctx) {
         </section>
         ${cur ? ringPanel(cur) : ''}
         ${needs.length ? `<section class="op-panel op-needs" aria-label="What the deck needs"><h3>What the deck needs <span class="tiny dim">(estimated)</span></h3>
-          <ul class="small">${needs.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${needs.some(n => /\blands?\b/.test(n)) ? '<p class="tiny dim" style="margin:6px 0 0">The plan below swaps spells: change the number of lands yourself.</p>' : ''}</section>` : ''}
+          <ul class="small">${needs.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${needs.some(n => /\blands?\b/.test(n)) ? `<p class="tiny dim" style="margin:6px 0 0">The plan below swaps ${goal.lands ? 'lands for lands' : 'spells'}: change the number of lands yourself.</p>` : ''}</section>` : ''}
         <section class="op-goals" aria-label="Goal">
           <div class="grp" role="group" aria-label="Play style"><span class="gl">Style</span>
             <button type="button" class="op-chip${!goal.style ? ' on' : ''}" data-style="" title="Score the deck as it is built now">Keep my plan</button>
@@ -316,8 +317,9 @@ export function renderOptimize(body, ctx) {
             ${others.length ? `<select id="opMoreStyles" aria-label="Other styles"><option value="">More styles…</option>${others.map(s => `<option value="${esc(s.id)}"${goal.style === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select>` : ''}
           </div>
           <div class="grp" role="group" aria-label="Bracket"><span class="gl">Bracket</span>
-            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}" title="Bracket ${n} · ${BRACKET_NAME[n]}: ${n === curBracket ? 'where your deck is now' : n > curBracket ? 'step up' : 'step down'} (estimated)">${n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
+            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}"${goal.lands ? ' disabled' : ''} title="${goal.lands ? 'Lands only keeps your deck\u2019s bracket. ' : ''}Bracket ${n} · ${BRACKET_NAME[n]}: ${n === curBracket ? 'where your deck is now' : n > curBracket ? 'step up' : 'step down'} (estimated)">${n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
           </div>
+          <label class="switch small" title="Only swaps lands for lands, basic and special: your spells, the number of lands and the bracket stay as they are"><input type="checkbox" id="opLands"${goal.lands ? ' checked' : ''}><span class="track"></span><span>Lands only</span></label><!-- 0.3.4 (fb-0106) -->
           <div class="grp" role="group" aria-label="Budget"><span class="gl">Budget</span>
             ${BUDGETS.map(v => `<button type="button" class="op-chip${goal.budget === v ? ' on' : ''}" data-budget="${v}">$${v}</button>`).join('')}
             <button type="button" class="op-chip${goal.budget == null ? ' on' : ''}" data-budget="">No limit</button>
@@ -325,7 +327,7 @@ export function renderOptimize(body, ctx) {
           </div>
         </section>
         ${planHtml()}
-        ${plan ? ladderHtml() : ''}
+        ${plan && !plan.goal.lands ? ladderHtml() : ''}
         <details class="op-panel op-more op-intro"><summary>Deck intro (rule zero) and links</summary>
           <dl>
             <dt>Commander</dt><dd>${(intro.commanders || []).map(n => cardName(n)).join(' + ') || 'none'}</dd>
@@ -405,6 +407,7 @@ export function renderOptimize(body, ctx) {
 
   /** A plan with no swaps: "meets the goal" only when it does; else what is missing. */
   function noSwapsText(p) {
+    if (p.goal.lands && p.cards >= 90) return 'We found no better lands for this deck by these estimates.';
     const ab = (p.after || {}).bracket || {}, low = ((p.after || {}).rings || []).filter(r => r.word === 'Low');
     if (p.cards != null && p.cards < 90) return `This list has ${p.cards} of 100 cards: finish it first, then plan again.`;
     if (ab.bracket === p.goal.bracket && !low.length) return 'This list already meets the goal by these estimates. Try another style, bracket or budget above.';
@@ -432,7 +435,7 @@ export function renderOptimize(body, ctx) {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
     const p = plan, cost = p.cost || {}, pr = p.prices || {};
-    const goalName = `${esc(p.style ? p.style.label : '')} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
+    const goalName = `${esc(p.style ? p.style.label : '')}${p.goal.lands ? ' · Lands only' : ''} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
     const before = p.before || {}, after = p.after || {};
     const n = (p.adds || []).length;
     const ringRows = RING_IDS.map(id => {
@@ -540,6 +543,7 @@ export function renderOptimize(body, ctx) {
     if (more) more.onchange = () => more.value && setGoal({ style: more.value });
     body.querySelectorAll('[data-bracket]').forEach(b => b.onclick = () => setGoal({ bracket: Number(b.dataset.bracket) }));
     body.querySelectorAll('[data-budget]').forEach(b => b.onclick = () => setGoal({ budget: b.dataset.budget ? Number(b.dataset.budget) : null }));
+    body.querySelector('#opLands').onchange = e => setGoal({ lands: e.target.checked });
     const bi = body.querySelector('#opBudget');
     if (bi) bi.onchange = () => { const v = Number(bi.value); if (v > 0 && v <= 10000) setGoal({ budget: Math.round(v) }); };
     body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => saveKept([...new Set([].concat(allKept()[keepKey()] || [], b.dataset.keep))]));
@@ -632,7 +636,7 @@ export function renderOptimize(body, ctx) {
     const r0 = ed.ok() ? ed.result : await ed.check();
     if (!r0 || !r0.ok) { toast(ed.whyNot('Fix the problems in the list first (left side): a card that isn\u2019t recognised would be left out of the new version.'), 'warn', 7000); return; }
     const g = p.goal || {};
-    const suggested = `${ctx.name()} - ${(p.style ? p.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'} B${landsAt(p)}${budgetApplied(p) ? ' under ' + g.budget + ' USD' : ''}`;   // 0.3.3: no budget claim without prices
+    const suggested = `${ctx.name()} - ${(p.style ? p.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'}${g.lands ? ' lands' : ''} B${landsAt(p)}${budgetApplied(p) ? ' under ' + g.budget + ' USD' : ''}`;   // 0.3.3: no budget claim without prices
     let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'A new deck in your Deck Library. Your current list stays as it is.' : 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library (R23 shell2: no folder in the phone app)
     if (!name) return;
     name = String(name).replace(/[\\/:*?"<>|]/g, '').trim();
