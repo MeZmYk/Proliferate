@@ -3,7 +3,7 @@
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
 import { splitOf, setSplit, splitEven, canAttack, aimLabel } from './split.js';
-import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, PHASES } from './util.js';
+import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
@@ -501,7 +501,8 @@ export function createDecider(ctx) {
       // question that merely names the command zone (Hellkite Courser: put a commander from there onto the battlefield) is yours
       if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
-        ctx.metrics.autoAnswered++; choose(yes.id, false); ctx.toast('Commander sent to the command zone'); return true;
+        ctx.metrics.autoAnswered++; choose(yes.id, false);
+        ctx.tell(commanderHomeText(d.card?.name, d.why, (ctx.player(ctx.me)?.commanders || []).find(c => c.id === d.card?.id))); return true;   // fb-0193
       }
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
       // the question is about, else its source; an old answer saved without a card name only applies when there is neither

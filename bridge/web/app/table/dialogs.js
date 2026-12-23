@@ -1261,7 +1261,7 @@ export function createDialogs(ctx) {
     const p = String(d.prompt || '');
     const where = ((/\?\s*(It is [^.]+\.)/.exec(p) || [])[1] || '').trim();
     const ifNot = String(d.ifNot || (/No:\s*(.+)$/.exec(p) || [])[1] || '').trim();
-    return { card: c, ifNot, title: `Put ${c.name || 'your commander'} into the command zone?`, prompt: where || cleanForge(p) };
+    return { card: c, ifNot, title: `Put ${c.name || 'your commander'} into the command zone?`, prompt: (d.why && where ? `It ${d.why}. ` : '') + (where || cleanForge(p)) };   // fb-0193: why
   }
   function commanderAsk(d, f, a) {
     if (a.card && a.card.name) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.card)); row.append(t); f.body.append(row); }

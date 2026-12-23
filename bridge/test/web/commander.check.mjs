@@ -24,4 +24,13 @@ export default async ({ eq, page }) => {
     [E + 'comes back to the battlefield by a triggered ability' + T, 'Exile', 1, BACK],
     [G + 'may come back if under their control leaves the battlefield.', 'Graveyard', 1, BACK],
   ]) eq(ifNot, commanderWarning({ important: !!important, from }, ifNot), want);
+
+  // fb-0193: said when the setting "send my commander home" answers the question
+  const { commanderHomeText } = await page('table/util.js'), K = 'Kilo, Apogee Mind';
+  for (const [why, cm, want] of [
+    ['was countered by Counterspell', { tax: 2 }, `${K} was countered by Counterspell and went back to your command zone. Casting it again costs 2 mana more`],
+    ['died', { tax: 4 }, `${K} died and went back to your command zone. Casting it again costs 4 mana more`],
+    [undefined, { tax: 2, taxLife: 2 }, `${K} went back to your command zone. Casting it again costs 2 life more`],
+    [undefined, { tax: 0 }, `${K} went back to your command zone`], [undefined, undefined, `${K} went back to your command zone`],
+  ]) eq('home: ' + want, commanderHomeText(K, why, cm), want);
 };

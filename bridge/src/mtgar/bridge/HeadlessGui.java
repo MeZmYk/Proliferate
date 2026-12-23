@@ -1677,6 +1677,8 @@ public final class HeadlessGui implements InvocationHandler {
             String how = c.isOnAdventure() ? " on an adventure" : c.isForetold() ? " (foretold)" : c.isPlotted() ? " (plotted)" : "";
             extra.addProperty("commanderMove", true);
             extra.addProperty("from", z.name());
+            String why = CommanderTrack.whyGone(c);
+            if (why != null) extra.addProperty("why", why);   // fb-0193
             extra.add("card", ViewJson.card(c, me()));
             // 0.3.3 (channel review: an opponent's Grave Betrayal or Necroskitter returns it under THEIR control, and the question
             // said it "comes back": No gave them your commander): then nothing here is a reason to keep it; the setting sends it

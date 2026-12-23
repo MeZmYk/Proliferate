@@ -89,10 +89,36 @@ final class CommanderTrack {
             if (game == null || e.card() == null) return;
             restoring = false;
             ZoneType left = e.from() == null ? null : e.from().zoneType();
-            for (Player p : game.getRegisteredPlayers()) for (Card c : p.getCommanders()) if (c.getId() == e.card().getId()) look(game, c, false, left);
+            for (Player p : game.getRegisteredPlayers()) for (Card c : p.getCommanders()) if (c.getId() == e.card().getId()) {
+                look(game, c, false, left);
+                gone(game, c, left, e.to() == null ? null : e.to().zoneType());
+            }
         } catch (RuntimeException ex) {
             // the next view looks again
         }
+    }
+
+    private final Map<Integer, String> gone = new java.util.concurrent.ConcurrentHashMap<>();   // fb-0193: the commander's card id -> why it left
+
+    /** fb-0193 (a countered commander was "Commander sent to the command zone", and he didn't know why): what put it into the graveyard or exile. */
+    private void gone(Game game, Card c, ZoneType from, ZoneType to) {
+        if (from == to || to != ZoneType.Graveyard && to != ZoneType.Exile) return;
+        gone.remove(c.getId());
+        forge.game.spellability.SpellAbility by = game.getStack().isResolving() ? game.getStack().getResolvingAbility() : null;
+        String name = by == null || by.getHostCard() == null || by.getHostCard().isFaceDown() || by.getHostCard().getId() == c.getId() ? "" : by.getHostCard().getName();
+        boolean other = by != null && by.getHostCard() != null && by.getHostCard().getId() != c.getId(), counters = false;
+        for (forge.game.spellability.SpellAbility x = by; x != null; x = x.getSubAbility()) counters |= x.getApi() == forge.game.ability.ApiType.Counter;
+        String what = from == ZoneType.Stack ? !other ? null : to == ZoneType.Graveyard || counters ? "was countered" : "was exiled"
+                : from != ZoneType.Battlefield ? null : to == ZoneType.Exile ? "was exiled" : c.isCreature() ? "died" : "left the battlefield";
+        if (what == null) return;
+        String joined = what.equals("died") ? " to " : what.startsWith("was ") ? " by " : " because of ";
+        gone.put(c.getId(), what + (name.isEmpty() ? "" : joined + name));
+    }
+
+    /** "was countered by Counterspell", "was exiled by Swords to Plowshares", "died to Murder", "died"; null when it can't be told. */
+    static String whyGone(Card c) {
+        CommanderTrack t = c == null || c.getGame() == null ? null : BY_GAME.get(c.getGame());
+        return t == null ? null : t.gone.get(c.getId());
     }
 
     /** A commander is really cast: look at once, before it is countered or resolves. */
