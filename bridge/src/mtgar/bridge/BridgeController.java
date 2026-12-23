@@ -1436,6 +1436,7 @@ public class BridgeController extends PlayerControllerHuman {
         if (!hasActions && decider.stops.holding() && !game.getStack().isEmpty())
             for (Playable p : playable) if (p.sa().isManaAbility()) { hasActions = true; break; }
         String elsewhere = otherZoneStop(game, playable);
+        if (elsewhere != null) hasActions = true;   // fb-0100: also when the only thing to do is a mana outlet (Ashnod's Altar)
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, elsewhere,
                 idleOnMyTurn(game, playable), couldPay, canAnswerTop(game, playable), heldFor(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
         // fb-0197: asked with something on the stack only to say what you could play (a repeating combo passes it: CycleRepeat)
@@ -2597,6 +2598,8 @@ public class BridgeController extends PlayerControllerHuman {
         if (last != null) return last;
         String win = emptiesBeforeOwnWin(game, playable);
         if (win != null) return win;
+        String round = sacrificeBeforeOwnReturn(game, playable);
+        if (round != null) return round;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myMain2 = game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN2;
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
@@ -2857,6 +2860,64 @@ public class BridgeController extends PlayerControllerHuman {
             // no stop
         }
         return null;
+    }
+
+    /**
+     * fb-0100 (Karmic Guide, Sister Hospitaller, Zulaport Cutthroat and a sacrifice outlet: the Guide's trigger resolved by itself, so
+     * she was never in the graveyard when Sister's trigger looked for a creature): your own trigger is about to return a creature card
+     * whose own "when this enters" trigger could return the creature this one comes from, that creature is still on the battlefield,
+     * and you can sacrifice it for free now. Asked only for such a pair: once it is sacrificed, or with any other card coming back
+     * (a Viscera Seer beside Karmic Guide for a Grizzly Bears), the trigger resolves as always.
+     */
+    private String sacrificeBeforeOwnReturn(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            if (top == null || top.getActivatingPlayer() != player || !top.isTrigger()) return null;
+            Card host = top.getHostCard();
+            if (host == null || !host.isCreature() || host.isToken() || !host.isInZone(ZoneType.Battlefield) || host.getController() != player) return null;
+            Card back = null;
+            for (SpellAbility s = top; s != null && back == null; s = s.getSubAbility())
+                if (returnsFromGraveyard(s) && s.getTargets() != null)
+                    for (Card c : s.getTargets().getTargetCards()) if (c.isInZone(ZoneType.Graveyard) && returnsWhenEntering(c, host)) { back = c; break; }
+            if (back == null) return null;
+            for (Playable p : playable)
+                if (p.affordable() && freeOutletFor(p.sa(), host))
+                    return "Your " + host.getName() + " can still be sacrificed to " + nameOf(p.sa().getHostCard()) + " before " + back.getName() + " comes back: then " + back.getName() + " can return it";
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    private static boolean returnsFromGraveyard(SpellAbility s) {
+        return s.getApi() == forge.game.ability.ApiType.ChangeZone && s.getParamOrDefault("Origin", "").contains("Graveyard") && "Battlefield".equals(s.getParam("Destination"));
+    }
+
+    /** Has this card a "when this enters" trigger that may return `other` from the graveyard? */
+    private boolean returnsWhenEntering(Card c, Card other) {
+        for (forge.game.trigger.Trigger t : c.getTriggers()) {
+            if (t.getMode() != forge.game.trigger.TriggerType.ChangesZone || !"Battlefield".equals(t.getParam("Destination")) || !t.getParamOrDefault("ValidCard", "").contains("Self")) continue;
+            for (SpellAbility s = t.ensureAbility(); s != null; s = s.getSubAbility()) {
+                String what = s.getParamOrDefault("ValidTgts", s.getParamOrDefault("ChangeType", ""));
+                if (returnsFromGraveyard(s) && !what.isEmpty() && other.isValid(what.split(","), player, c, s)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** An ability that costs one sacrifice (and at most {T}), which may be this creature: no mana, no life, nothing else. */
+    private boolean freeOutletFor(SpellAbility sa, Card creature) {
+        if (sa.isSpell() || sa.isLandAbility() || sa.getPayCosts() == null) return false;
+        sa.setActivatingPlayer(player);
+        boolean takes = false;
+        for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts()) {
+            if (c instanceof forge.game.cost.CostTap) continue;
+            if (!(c instanceof forge.game.cost.CostSacrifice) || c.payCostFromSource() || takes || !"1".equals(c.getAmount())
+                    || !creature.isValid(c.getType().split(";"), player, sa.getHostCard(), sa) || !creature.canBeSacrificedBy(sa, false)) return false;
+            takes = true;
+        }
+        return takes && forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false);
     }
 
     /** How many cards this part of a spell can take from your library (Demonic Consultation, Tainted Pact: all of them). */

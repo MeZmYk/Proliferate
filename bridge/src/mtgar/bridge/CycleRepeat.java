@@ -66,11 +66,12 @@ final class CycleRepeat {
     /** labels: the answer's options as compared (optSig); raw: as shown (summaries, "Pay 2 life"). */
     /** about (H-11): the cards each chosen trigger brings back (null = none said). */
     /** moment (fb-0197): what a priority was asked over (see moment()), null with an empty stack; held: Hold stopped there. */
+    /** alone (fb-0100): the one thing on the stack, a trigger of yours, or -1 (see alone()). */
     /** tokens (G-16): which of the chosen cards were tokens; split: for "amounts", what each named option got (else null). */
     private record Step(String q, String a, JsonObject reply, List<Integer> ids, List<String> labels, List<String> raw, List<Boolean> tokens, List<JsonElement> split, List<JsonElement> about,
-                        boolean act, int tick, int life, int board, int cards, String moment, boolean held) {
+                        boolean act, int tick, int life, int board, int cards, String moment, boolean held, int alone) {
         Step(String q, String a, boolean act, int tick, int life) {
-            this(q, a, new JsonObject(), List.of(), List.of(), List.of(), List.of(), null, List.of(), act, tick, life, 0, 0, null, false);
+            this(q, a, new JsonObject(), List.of(), List.of(), List.of(), List.of(), null, List.of(), act, tick, life, 0, 0, null, false, -1);
         }
     }
 
@@ -88,6 +89,7 @@ final class CycleRepeat {
         LibraryGuard library = new LibraryGuard();   // 0.3.3 (E-2)
         long lastProgress;
         final List<String> passed = new ArrayList<>();   // the same as CycleRepeat.passed, for the round running now
+        int alone = -1;   // what waited alone at the start of the round running now (see alone())
         boolean armed;   // Hold was set for the next answer (it was given at Hold's stop)
     }
 
@@ -151,7 +153,9 @@ final class CycleRepeat {
         int cards = LibraryGuard.size(me);
         if (p.pos == 0) p.library.round(cards); else p.library.seen(cards);
         if (p.pos == 0 ? !LibraryGuard.room(cards, p.library.cost()) : p.library.lastCard(cards)) { end(LibraryGuard.stopped(cards, p.library.cost())); return null; }
-        if (p.pos == 0 && LibraryGuard.beneath(game) > 0) { end(LibraryGuard.BENEATH); return null; }   // none waited at the offer (and none may at the next one, see decorate)
+        int alone = alone(game, me);
+        if (p.pos == 0 && LibraryGuard.beneath(game) > 0 && !newTrigger(p.alone, alone)) { end(LibraryGuard.BENEATH); return null; }   // none waited at the offer (and none may at the next one, see decorate)
+        if (p.pos == 0) p.alone = alone;
         String lifePay = lifePayment(want.raw);   // 0.3.3 (review): the shown label ("Pay 2 life"), not the blanked one
         if (lifePay != null && me != null && me.getLife() <= Integer.parseInt(lifePay)) { end("Paying " + lifePay + " life now could cost your last life"); return null; }
         if (OrderLife.lethal(q)) { end("The wrong order could kill a player now, so this one is yours"); return null; }   // 0.3.3 (J-23)
@@ -200,6 +204,20 @@ final class CycleRepeat {
         return top == null ? null : top + "|" + java.util.Collections.frequency(passed, top);
     }
 
+    /**
+     * fb-0100 (Karmic Guide, Sister Hospitaller and a Viscera Seer: every round is played under the trigger that brings the other one
+     * back, so it was never offered a repeat: "other spells or abilities are waiting"): the id of the only thing on the stack when it is
+     * a trigger of yours, else -1. A round may begin under it when it is another one than at the last round's start (newTrigger): that
+     * one was used up, so nothing piles up behind the repeat.
+     */
+    private static int alone(Game game, Player me) {
+        if (me == null || game.getStack().size() != 1 || game.getStack().isResolving()) return -1;
+        var only = game.getStack().peek();
+        return only.isTrigger() && me.equals(only.getActivatingPlayer()) ? only.getId() : -1;
+    }
+
+    private static boolean newTrigger(int before, int now) { return before >= 0 && now >= 0 && before != now; }
+
     private static int passId(JsonObject q) {
         if (q.has("options")) for (JsonElement e : q.getAsJsonArray("options")) if ("pass".equals(str(e.getAsJsonObject(), "button"))) return e.getAsJsonObject().get("id").getAsInt();
         return -1;
@@ -218,7 +236,7 @@ final class CycleRepeat {
         if (r == null || !r.has("choose")) return q;
         int cards = LibraryGuard.size(decider.player());
         if (!LibraryGuard.room(cards, libraryCost(cards))) { heldBack = true; return q; }   // 0.3.3 (E-2): too few cards for a repeat
-        if (LibraryGuard.beneath(game) > 0) return q;   // (maybe at another question of the round)
+        if (LibraryGuard.beneath(game) > 0 && !newTrigger(first.alone, alone(game, decider.player()))) return q;   // (maybe at another question of the round)
         heldBack = false;
         JsonObject offer = new JsonObject();
         offer.addProperty("source", sourceOf(cycle));
@@ -239,7 +257,7 @@ final class CycleRepeat {
         if (game == null || q == null || reply == null) return;
         JsonObject c = reply.has("cycle") && reply.get("cycle").isJsonObject() ? reply.getAsJsonObject("cycle") : null;
         if (c != null && c.has("decline")) declined = true;
-        Step s = stepOf(kind, q, reply, me, permanents(game), "priority".equals(kind) ? moment(game, passed) : null);
+        Step s = stepOf(kind, q, reply, me, permanents(game), "priority".equals(kind) ? moment(game, passed) : null, alone(game, me));
         if (s != null && q.has("reminder") && s.moment != null && s.ids.size() == 1 && reply.getAsJsonArray("choose").get(0).getAsInt() == passId(q)) {
             passed.add(top(game));   // fb-0197: a reminder passed is no part of the round
             return;
@@ -258,6 +276,7 @@ final class CycleRepeat {
         p.cap = capFor(p.growth);   // 0.3.3 (A135)
         p.limit = Math.max(1, Math.min(p.cap, intOf(c.get("n"), 10)));
         p.source = sourceOf(p.cycle);
+        p.alone = s.alone;
         p.lifeCost = lifeCost();
         p.library.atLeast(libraryCost);
         p.library.round(LibraryGuard.size(me));   // this answer began a round
@@ -466,7 +485,7 @@ final class CycleRepeat {
     }
 
     // ---------------------------------------------------------------- steps
-    private Step stepOf(String kind, JsonObject q, JsonObject reply, Player me, int board, String moment) {
+    private Step stepOf(String kind, JsonObject q, JsonObject reply, Player me, int board, String moment, int alone) {
         String qs = questionSig(kind, q);
         if (qs == null) return null;
         JsonObject r = reply.deepCopy();
@@ -515,7 +534,7 @@ final class CycleRepeat {
         }
         // 0.3.3 (review): a typed number (5, then 6, then 7) is compared exactly, never blanked to "#"
         String a = answerSig(labels, r) + (split == null ? "" : " " + split);
-        return new Step(qs, a, r, ids, labels, raw, tokens, split, about, act, resolvedTick, me == null ? 0 : me.getLife(), board, LibraryGuard.size(me), moment, q.has("held"));
+        return new Step(qs, a, r, ids, labels, raw, tokens, split, about, act, resolvedTick, me == null ? 0 : me.getLife(), board, LibraryGuard.size(me), moment, q.has("held"), alone);
     }
 
     private static JsonObject option(JsonArray opts, int id) {
@@ -533,7 +552,7 @@ final class CycleRepeat {
 
     /** Tests: this answer to one question, repeated on another question of the same kind (null: it would stop and ask). */
     static JsonObject repeated(String kind, JsonObject q, JsonObject reply, JsonObject next) {
-        Step s = new CycleRepeat(null).stepOf(kind, q, reply, null, 0, null);
+        Step s = new CycleRepeat(null).stepOf(kind, q, reply, null, 0, null, -1);
         return s == null ? null : replay(s, next);
     }
 

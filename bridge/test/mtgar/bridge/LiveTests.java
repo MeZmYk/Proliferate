@@ -199,6 +199,10 @@ public class LiveTests {
         run("oracleOrders", only, ThassasOracleTests::oracleOrders);
         run("targetPriceStops", only, TargetPriceTests::targetPriceStops);   // fb-0101
         run("targetPricePaid", only, TargetPriceTests::targetPricePaid);
+        run("returnLoopStop", only, ReturnLoopTests::returnLoopStop);   // fb-0100
+        run("returnLoopRepeat", only, ReturnLoopTests::returnLoopRepeat);
+        run("returnLoopPass", only, ReturnLoopTests::returnLoopPass);
+        if (!only.isEmpty()) run("returnLoopHold", only, ReturnLoopTests::returnLoopHold);   // a measurement: only when named
         run("kiloTakenBack", only, CommanderHomeTests::kiloTakenBack);
         run("kiloWhy", only, CommanderHomeTests::kiloWhy);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
