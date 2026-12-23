@@ -2233,6 +2233,15 @@ public class AiController {
                 return assembly; // a catalogued combo whose other cards are all in play or in hand: put it together
             }
         }
+        if (!flatMc && game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player)
+                && game.getPhaseHandler().getPhase().isMain() && SmartAi.on(player, SmartAi.COMBOS)) {
+            // Proliferate (smarter AI, idea by RageOfAbyss): a combo of the list whose cards are all there, without rollouts
+            final SpellAbility finish = ComboAssembly.finish(player, saList, this::assemblyApproved);
+            final SpellAbility piece = finish != null ? finish : ComboAssembly.next(player, saList, this::assemblyApproved);
+            if (piece != null) {
+                return piece;
+            }
+        }
         if (flatMc && game.getStack().isEmpty()) {
             // Stiflenought: the Dreadnought is cast as soon as its Stifle can be paid for as well, without rollouts
             final SpellAbility sureStifle = StifleCombo.sureCast(player, saList);

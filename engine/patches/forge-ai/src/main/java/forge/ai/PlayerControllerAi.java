@@ -904,7 +904,7 @@ public class PlayerControllerAi extends PlayerController {
         if (isBasicLandDeckVariant()) {
             return true; // Momir Basic / MoJhoSto: the deck is all basic lands and the avatar does the work, there is nothing to mulligan for
         }
-        if (brains.useSmartMulligan()) {
+        if (brains.useSmartMulligan() || SmartAi.on(player, SmartAi.HANDS)) {
             try {
                 return OpeningHand.keep(player, player.getCardsIn(ZoneType.Hand), cardsToReturn,
                         firstPlayer == player, brains.deckPlan(player), brains.getIntProperty(AiProps.MULLIGAN_THRESHOLD));
@@ -917,7 +917,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
-        if (brains.useSmartMulligan()) {
+        if (brains.useSmartMulligan() || SmartAi.on(player, SmartAi.HANDS)) {
             try {
                 return CardCollection.getView(OpeningHand.toBottom(player, hand, cardsToReturn,
                         player.getGame().getStartingPlayer() == player,

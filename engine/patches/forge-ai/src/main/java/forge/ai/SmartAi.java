@@ -45,6 +45,11 @@ public final class SmartAi {
     /** "Creatures can't attack you unless their controller pays" comes before other spells when a big attack threatens. */
     public static final String TAX = "tax";
 
+    /** Opening hands judged by the deck, also without Strong AI. */
+    public static final String HANDS = "hands";
+    /** The combos of the list are put together in its own main phases, also without Strong AI. */
+    public static final String COMBOS = "combos";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {
