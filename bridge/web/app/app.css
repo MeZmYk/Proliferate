@@ -588,6 +588,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .lc.stacks .lc-card:hover, .lc.stacks .lc-card:focus-within { z-index: 2; }
 .lc-card .card-img:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
 .lc.stacks .lc-n { top: 1.5%; }
+.lc.stacks .card-img .frame { inset: 0; padding-top: 5px; border-top: 1px solid var(--line-2, var(--line)); }   /* no picture (yet): the name fits the strip that shows */
+.lc.stacks .card-img .frame .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preview .card-img { box-shadow: 0 30px 70px -14px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.1); }
 
 /* sample hand */
