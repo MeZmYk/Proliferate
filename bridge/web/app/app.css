@@ -1483,5 +1483,8 @@ html:has(.start-bar #startErr:not(:empty)) .back-hint { display: none; }
 #appNotices .notice { align-items: flex-start; }
 #appNotices .an-words { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
 #appNotices .btn { flex: none; }
+#appNotices .an-update { flex-wrap: wrap; align-items: center; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+#appNotices .an-update .an-words { flex: 1 1 240px; }
+#appNotices .an-update b { font-size: 15px; }
 html.in-game #appNotices { display: none; }
 html.phone #appNotices { padding: 10px 14px 0; }

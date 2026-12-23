@@ -51,6 +51,7 @@ final class AppUpdate {
     private AppUpdate() {}
 
     static final long DAY_MS = 24L * 3600 * 1000;
+    static final long APP_CHECK_MS = 6L * 3600 * 1000;   // a new app version is looked for more often than new cards, and while the app stays open
     static final long MAX_ZIP = 2L << 30;   // 2 GB
     static final String USER_AGENT = "proliferate-updater";
     static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
@@ -1042,7 +1043,10 @@ final class AppUpdate {
             try {
                 Thread.sleep(wait * 1000);
                 checkCards(false);
-                if (Release.config().configured() && dueForCheck() && !Release.storeBuild()) check(true);
+                while (Release.config().configured() && !Release.storeBuild()) {
+                    if (dueForCheck()) check(true);
+                    Thread.sleep(3600_000);
+                }
             } catch (Throwable e) {
                 System.out.println("[update] background check stopped: " + e);
             }
@@ -1055,7 +1059,7 @@ final class AppUpdate {
     static boolean dueForCheck() {
         if (state.equals("downloading")) return false;
         try {
-            return lastCheck == null || System.currentTimeMillis() - Instant.parse(lastCheck).toEpochMilli() >= DAY_MS;
+            return lastCheck == null || System.currentTimeMillis() - Instant.parse(lastCheck).toEpochMilli() >= APP_CHECK_MS;
         } catch (RuntimeException e) {
             return true;
         }
