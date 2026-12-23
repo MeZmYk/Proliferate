@@ -89,10 +89,11 @@ html[data-text-size] .tw-actions > .tw-prompt > .tw-why { flex-shrink: 0; max-wi
 :root.high-contrast .dtile-name, :root.high-contrast .dtile-sub { color: #fff; }
 
 /* the table: solid boxes, bright text, outlined controls (classes from table/table.css; nothing there is changed).
-   0.3.3 (hunt): not .tw-dock: that see-through layer lies over the stack, and solid it hid every spell on it */
-:root.high-contrast :is(.tw-rail, .tw-log, .tw-dlg, .tw-modal, .tw-menu, .tw-over-box, .tw-toast, .tw-otab, .tw-prompt, .tw-drawer, .tw-stack, .tw-sitem, .tw-viewer-box, .tw-reveal-box, .tw-ticker) {
+   0.3.3 (hunt): not .tw-dock: that see-through layer lies over the stack, and solid it hid every spell on it.
+   fb-0096: nor .tw-modal, the dimmed layer behind every question: solid, it blacked out the whole board, also after "View battlefield" */
+:root.high-contrast :is(.tw-rail, .tw-log, .tw-dlg, .tw-menu, .tw-over-box, .tw-toast, .tw-otab, .tw-prompt, .tw-drawer, .tw-stack, .tw-sitem, .tw-viewer-box, .tw-reveal-box, .tw-ticker) {
   background-color: #05080f !important; border-color: var(--line-strong) !important; backdrop-filter: none !important; color: #fff; }
-:root.high-contrast :is(.tw-dlg, .tw-modal, .tw-over-box, .tw-menu, .tw-otab, .tw-sitem) { border: 1px solid var(--line-strong) !important; }
+:root.high-contrast :is(.tw-dlg, .tw-over-box, .tw-menu, .tw-otab, .tw-sitem) { border: 1px solid var(--line-strong) !important; }
 :root.high-contrast :is(.tw-btnrow button, .tw-primary-btn, .tw-actions button, .tw-opt) { border: 1px solid #fff !important; }
 :root.high-contrast .tw-log * { color: inherit; }
 :root.high-contrast .tw-log { color: #fff; }
