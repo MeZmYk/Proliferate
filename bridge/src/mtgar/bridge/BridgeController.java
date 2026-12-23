@@ -135,6 +135,8 @@ public class BridgeController extends PlayerControllerHuman {
      */
     @Override
     public byte chooseColor(String message, SpellAbility sa, forge.card.ColorSet colors) {
+        Byte split = splitting(sa) ? splitMana.poll() : null;   // 0.3.4 (fb-0178): Forge offers only the colours the cost still needs
+        if (split != null) return split;
         byte c = colors == null ? 0 : ChainPay.auraColor(player, sa, colors.getColor());   // 0.3.3 (A-87)
         if (c == 0 && colors != null) c = ChainPay.colorHint(player, colors.getColor());
         // 0.3.3 (row CO-24: Clara Oswald's and The Prismatic Piper's colour was asked with no hint): the colours the deck lacks
@@ -152,6 +154,11 @@ public class BridgeController extends PlayerControllerHuman {
     /** 0.3.3 (A-87): Market Festival's "two mana in any combination of colors" while our Auto taps the land: the plan answers. */
     @Override
     public java.util.Map<Byte, Integer> specifyManaCombo(SpellAbility sa, forge.card.ColorSet colors, int amount, boolean different) {
+        if (splitting(sa) && splitMana.size() == amount) {   // 0.3.4 (fb-0178): asked before she was used
+            java.util.Map<Byte, Integer> asked = new java.util.LinkedHashMap<>();
+            for (Byte c; (c = splitMana.poll()) != null; ) asked.merge(c, 1, Integer::sum);
+            return asked;
+        }
         java.util.Map<Byte, Integer> plan = different || colors == null ? null : ChainPay.auraCombo(player, sa, colors.getColor(), amount);
         return plan != null ? plan : super.specifyManaCombo(sa, colors, amount, different);
     }
@@ -619,6 +626,41 @@ public class BridgeController extends PlayerControllerHuman {
         if (!go || got[0] == null) return false;
         colourPicked = got[0].getColorMask();
         colourFor = ma.getHostCard();
+        return true;
+    }
+
+    // 0.3.4 (fb-0178): the mana, one entry each, that the source clicked in a payment is to make "in any combination of" colours
+    private final java.util.Deque<Byte> splitMana = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private volatile Card splitFor = null;
+
+    void forgetSplit() { splitFor = null; splitMana.clear(); }
+
+    private boolean splitting(SpellAbility sa) { return splitFor != null && sa != null && sa.isManaAbility() && sa.getHostCard() == splitFor; }
+
+    /**
+     * 0.3.4 (fb-0178: paying with Vivi Ornitier never asked how much blue and how much red; Forge took the first colour the cost
+     * needed, once each turn and for good): asks before she is used, with a Cancel, but only when it matters (PayHelp.split).
+     * False: cancelled, don't activate it.
+     */
+    boolean splitFirst(SpellAbility ma, forge.gamemodes.match.input.InputPayMana pay) {
+        forgetSplit();
+        PayHelp.Split s = PayHelp.split(ma, pay);
+        if (s == null) return true;
+        java.util.Map<Byte, Integer> made = s.plan();
+        if (made == null) {
+            java.util.Map<Object, Integer> most = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<Byte, Integer> e : s.most().entrySet()) most.put(forge.card.MagicColor.Color.fromByte(e.getKey()), e.getValue());
+            java.util.Map<Byte, Integer> got = new java.util.LinkedHashMap<>();
+            boolean go = castBack.ask("Doesn't use " + ma.getHostCard().getName() + ".", () -> withSource(ma, () -> {
+                java.util.Map<Object, Integer> r = getGui().assignGenericAmount(forge.game.card.CardView.get(ma.getHostCard()), most, s.amount(), false, "mana");
+                if (r != null) for (java.util.Map.Entry<Object, Integer> e : r.entrySet()) if (e.getKey() instanceof forge.card.MagicColor.Color c) got.put(c.getColorMask(), e.getValue());
+                return null;
+            }));
+            if (!go) return false;
+            made = got;
+        }
+        for (java.util.Map.Entry<Byte, Integer> e : made.entrySet()) for (int i = 0; i < e.getValue(); i++) splitMana.add(e.getKey());
+        splitFor = ma.getHostCard();
         return true;
     }
 

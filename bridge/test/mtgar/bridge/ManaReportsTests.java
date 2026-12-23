@@ -8,14 +8,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * 0.3.4, player reports about paying: fb-0176 (convoke spells "forced", Peri Brown).
+ * 0.3.4, player reports about paying: fb-0176 (convoke spells "forced", Peri Brown) and fb-0178 (Vivi Ornitier's blue and red).
  * Each entry of TESTS: name, "always" or "named" (runs only when named).
  */
 final class ManaReportsTests {
     private ManaReportsTests() {}
 
     static final String[][] TESTS = {
-        {"convokeOffered", "always"}, {"convokeCast", "always"}, {"convokeTheirTurn", "always"},
+        {"convokeOffered", "always"}, {"convokeCast", "always"}, {"convokeTheirTurn", "always"}, {"viviSplit", "always"}, {"viviNoQuestion", "always"}, {"viviCancel", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -23,6 +23,9 @@ final class ManaReportsTests {
             case "convokeOffered" -> offered();
             case "convokeCast" -> cast();
             case "convokeTheirTurn" -> theirTurn();
+            case "viviSplit" -> split();
+            case "viviNoQuestion" -> noQuestion();
+            case "viviCancel" -> cancel();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -220,5 +223,77 @@ final class ManaReportsTests {
                 board(true, "p0hand=Venser, Shaper Savant", "p0battlefield=" + PERI + String.join(";", fish, giant, giant, giant)));
         System.out.println("  Venser with one blue creature: " + you.says);
         LiveTests.check(!you.cast, "not castable with one blue creature: " + you.says);
+    }
+
+    // ------------------------------------------------------------------ fb-0178
+
+    /** Vivi with this power, and these lands. */
+    private static String vivi(int power, String lands) { return "p0battlefield=Vivi Ornitier|Counters:P1P1=" + power + (lands.isEmpty() ? "" : ";" + lands); }
+
+    private static int max(JsonObject d, String colour) {
+        for (JsonElement e : d.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").toLowerCase().contains(colour)) return e.getAsJsonObject().get("max").getAsInt();
+        return -1;
+    }
+
+    /** Several splits work and leave something different: you are asked, only the splits that can pay are offered, and yours is made. */
+    private static void split() throws Exception {
+        Object[][] rows = {   // spell, power, lands, blue, red, the most blue / red offered, what floats after it, why
+            { "Opt", 2, "", 1, 1, 2, 1, "{\"R\":1}", "{U}: the second mana floats, blue or red" },
+            { "Opt", 2, "", 2, 0, 2, 1, "{\"U\":1}", "the same, both blue" },
+            { "Lightning Bolt", 3, "", 2, 1, 2, 3, "{\"U\":2}", "{R}: two float" },
+            { "Slaying Fire", 3, "", 0, 3, 2, 3, "{}", "adamant: it counts the red mana spent" },
+            { "Crackling Drake", 2, "Island;Island;Mountain;Mountain", 0, 2, 2, 2, "{}", "{U}{U}{R}{R}: which lands stay untapped" },
+        };
+        List<String> bad = new ArrayList<>();
+        for (Object[] r : rows) {
+            Seat you = new Seat((String) r[0], true, "Opponent", "Vivi", List.of());
+            you.anyway = true;
+            you.answers.add(Map.of("blue", (Integer) r[3], "red", (Integer) r[4]));
+            // (the Island in hand: with nothing left to do you wouldn't be asked again before the mana is gone)
+            go(you, board(false, "p0hand=" + r[0] + ";Island", vivi((Integer) r[1], (String) r[2])));
+            String got = you.divides.size() + " questions" + (you.divides.isEmpty() ? "" : ", most blue " + max(you.divides.get(0), "blue") + ", most red " + max(you.divides.get(0), "red")) + ", floating " + you.pool();
+            boolean ok = got.equals("1 questions, most blue " + r[5] + ", most red " + r[6] + ", floating " + r[7]);
+            if (r[0].equals("Slaying Fire")) { int life = BoardsQaTests.player(you.lastState, "Opponent").get("life").getAsInt(); ok &= life == 25; got += ", their life " + life; }   // 4 and Vivi's 1
+            if (!((String) r[2]).isEmpty()) { int left = LiveTests.untappedLands(asDecision(you.after), "You"); ok &= left == 2; got += ", lands untapped " + left; }
+            System.out.println("  " + (ok ? "ok   " : "WRONG") + ": " + r[0] + " with power " + r[1] + " (" + r[8] + "): " + got);
+            if (!ok) bad.add(r[0] + " (" + r[8] + "): " + got);
+        }
+        LiveTests.check(bad.isEmpty(), bad.size() + " wrong: " + String.join(" / ", bad));
+    }
+
+    private static JsonObject asDecision(JsonObject state) { JsonObject d = new JsonObject(); d.add("state", state == null ? new JsonObject() : state); return d; }
+
+    /** One split works, or it makes no difference: no question, and the spell is paid. */
+    private static void noQuestion() throws Exception {
+        Object[][] rows = {   // spell, power, lands, what floats, why
+            { "Expressive Iteration", 2, "", "{}", "{U}{R}: one blue, one red" },
+            { "Divination", 3, "", "{}", "{2}{U}: everything is spent either way" },
+            { "Divination", 2, "Island", "{}", "the Island pays the rest; two red would only make it harder" },
+            { "Crackling Drake", 2, "Island;Mountain", "{}", "{U}{U}{R}{R}: the lands make one of each" },
+            { "Mind Stone", 2, "", "{}", "{2}" },
+        };
+        List<String> bad = new ArrayList<>();
+        for (Object[] r : rows) {
+            Seat you = new Seat((String) r[0], true, null, "Vivi", List.of());
+            you.anyway = true;
+            go(you, board(false, "p0hand=" + r[0], vivi((Integer) r[1], (String) r[2])));
+            String got = you.divides.size() + " questions, floating " + you.pool();
+            boolean ok = got.equals("0 questions, floating " + r[3]) && you.firsts == 1;
+            System.out.println("  " + (ok ? "ok   " : "WRONG") + ": " + r[0] + " with power " + r[1] + " (" + r[4] + "): " + got);
+            if (!ok) bad.add(r[0] + " (" + r[4] + "): " + got);
+        }
+        LiveTests.check(bad.isEmpty(), bad.size() + " wrong: " + String.join(" / ", bad));
+    }
+
+    /** Cancel at the question: Vivi isn't used (once each turn!), the cast stays open, and she can be clicked again. */
+    private static void cancel() throws Exception {
+        Seat you = new Seat("Opt", true, null, "Vivi", List.of());
+        you.anyway = true;
+        you.answers.add(null);
+        you.answers.add(Map.of("blue", 1, "red", 1));
+        go(you, board(false, "p0hand=Opt", vivi(2, "")));
+        System.out.println("  questions " + you.divides.size() + ", clicks on Vivi " + you.firsts + ", floating " + you.pool());
+        LiveTests.check(you.divides.size() == 2 && you.firsts == 2, "asked again after Cancel: " + you.divides.size() + " questions, " + you.firsts + " clicks");
+        LiveTests.check(you.pool().equals("{\"R\":1}"), "then paid as chosen: " + you.pool());
     }
 }

@@ -208,6 +208,8 @@ Three decision kinds take a different answer:
   blocker has lethal; the prompt says which rule applies. A wrong split gets an `error` and the same question.
 - `divide`: divide an amount among chosen targets (Rolling Thunder X=3 among Raging Goblin and Opponent). Options
   carry `"min"` and `"max"` per target; reply `{"amounts":{...}}` adding up to `total`.
+  Also the colours of a mana source clicked in a payment (0.3.4, Vivi Ornitier: options Blue and Red), asked before it is used:
+  then there is a `castBack` Cancel option too (`{"choose":[id]}`), which leaves the source alone.
 - `confirm`: yes/no questions, including play or draw (`Play` / `Draw`).
 - `mulligan` (`Keep` / `Mulligan`), `mulliganBottom` (choose cards to put on the bottom).
 - `number`: pick a number. Short ranges are options (`"0"`, `"1"`, ...); open-ended ones (X costs:

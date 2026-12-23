@@ -958,14 +958,17 @@ public final class HeadlessGui implements InvocationHandler {
             o.add(labelOf(list.get(i), null), extra);
         }
         String prompt = labelOf(source, null) + ": divide " + amount + " " + label + (atLeastOne ? " (at least 1 each)" : "");
-        Decider.Amounts answer = decider.askAmounts("divide", prompt, o, amount, List.of(), a -> {
-            for (int i = 0; i < a.length; i++) {
+        // 0.3.4 (fb-0178): asked before a mana source is used: Cancel leaves it alone
+        int back = controller.castBack.beforeUse() ? o.add("Cancel", controller.castBack.option(null)) : -1;
+        Decider.Amounts answer = decider.askAmounts("divide", prompt, o, amount, back < 0 ? List.of() : List.of(back), a -> {
+            for (int i = 0; i < list.size(); i++) {
                 if (a[i] > max[i]) return labelOf(list.get(i), null) + " can get at most " + max[i];
                 if (atLeastOne && a[i] < 1) return labelOf(list.get(i), null) + " must get at least 1";
             }
             return null;
         });
         Map<Object, Integer> result = new LinkedHashMap<>();
+        if (answer != null && answer.amounts() == null) { controller.castBack.request(); return result; }
         if (answer == null) {     // conceded: any valid split so Forge can finish
             int left = amount;
             for (int i = 0; i < list.size(); i++) {
@@ -2609,9 +2612,10 @@ public final class HeadlessGui implements InvocationHandler {
         BridgeController asked = payer.getController() instanceof BridgeController bc ? bc : controller;
         BridgeController.Picked outer = asked.picked();   // this tap may be for the {1} of a source whose colour is picked already
         try {
-            return !asked.askColourFirst(ab, pay) || pay.selectAbility(ab);
+            return !asked.askColourFirst(ab, pay) || !asked.splitFirst(ab, pay) || pay.selectAbility(ab);
         } finally {
             flushUiThread();
+            asked.forgetSplit();
             asked.picked(outer);
         }
     }
