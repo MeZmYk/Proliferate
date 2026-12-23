@@ -120,13 +120,14 @@ final class CardReportTests {
             JsonObject st = m.getAsJsonObject("state");
             int t = st.get("turn").getAsInt();
             JsonObject me = BoardsQaTests.player(st, "You");
-            if (me == null || t < 1) return;
+            if (me == null || t < 1 || "CLEANUP".equals(ScriptPolicy.str(st, "phase"))) return;   // (between two turns: already the new turn's number, not yet untapped)
             if (t != last[0]) { last[0] = t; if (t % 2 == 1) before.addAll(now); }   // your turns: what was there before can attack
             for (var e : me.getAsJsonArray("battlefield")) {
                 JsonObject c = e.getAsJsonObject();
                 if (!ScriptPolicy.str(c, "name").startsWith("Scute Swarm")) continue;
                 int id = c.get("id").getAsInt();
                 now.add(id);
+                if (!c.has("token")) before.add(id);   // the board starts with it: never sick
                 boolean isNew = !before.contains(id);
                 if (t > 1 && c.has("summoningSick") != isNew) wrong.add("turn " + t + " " + ScriptPolicy.str(st, "phase") + " " + ScriptPolicy.str(m, "type") + " " + ScriptPolicy.str(m, "event") + ": #" + id + (isNew ? " new" : " old") + " sick " + c.has("summoningSick"));
             }
@@ -156,6 +157,57 @@ final class CardReportTests {
         check(now.size() == 8, "a land on turns 1, 3 and 5: 1, 2, 4, 8 Scute Swarms: " + now.size());
         check(attack.containsKey(3) && attack.containsKey(5), "attackers were asked on turns 3 and 5: " + attack);
         check(wrong.isEmpty(), "only the new ones are summoning sick: " + wrong);
+    }
+
+    /**
+     * fb-0207, second look (about 280 triggers): 120 Scute Swarms, a land on each of your turns: 120 older tokens and 240 new ones when
+     * attackers are asked. Every state the table draws marks exactly the new ones, and exactly the older ones may attack.
+     */
+    static void scuteSwarmMany() throws Exception {
+        List<String> wrong = new ArrayList<>(), asked = new ArrayList<>();
+        TreeSet<Integer> before = new TreeSet<>(), now = new TreeSet<>();
+        int[] last = { 0 }, states = { 0 };
+        java.util.function.Consumer<JsonObject> look = m -> {
+            JsonObject st = m.getAsJsonObject("state"), me = BoardsQaTests.player(st, "You");
+            int t = st.get("turn").getAsInt();
+            if (me == null || t < 1 || "CLEANUP".equals(ScriptPolicy.str(st, "phase"))) return;   // (between two turns: already the new turn's number, not yet untapped)
+            if (t != last[0]) { last[0] = t; if (t % 2 == 1) before.addAll(now); }
+            states[0]++;
+            int marked = 0, all = 0;
+            for (var e : me.getAsJsonArray("battlefield")) {
+                JsonObject c = e.getAsJsonObject();
+                if (!ScriptPolicy.str(c, "name").startsWith("Scute Swarm")) continue;
+                int id = c.get("id").getAsInt();
+                now.add(id); all++;
+                if (!c.has("token")) before.add(id);   // the board starts with these: never sick
+                if (c.has("summoningSick")) marked++;
+                if (t > 1 && c.has("summoningSick") == before.contains(id) && wrong.size() < 5) wrong.add("turn " + t + " " + ScriptPolicy.str(st, "phase") + ": #" + id + " sick " + c.has("summoningSick"));
+            }
+            if (is(m, "attack")) asked.add("turn " + t + ": " + all + " there, " + marked + " new");
+        };
+        Bot you = new Bot(d -> {
+            int t = turn(d);
+            if (is(d, "attack")) {
+                TreeSet<Integer> can = new TreeSet<>();
+                for (var o : d.getAsJsonArray("options")) can.add(o.getAsJsonObject().getAsJsonObject("card").get("id").getAsInt());
+                if (t > 1 && !can.equals(before)) wrong.add("turn " + t + ": " + can.size() + " can attack, " + before.size() + " were there before");
+                return null;
+            }
+            if (t > 1 && is(d, "priority") && asked.size() > 1) return concede();
+            if (is(d, "priority") && stackEmpty(d) && opt(d, "Play Forest") >= 0) return pick(d, opt(d, "Play Forest"));
+            return null;
+        }) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {
+                if (m.has("state")) look.accept(m);
+                return super.onMessage(m);
+            }
+        };
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + many("Forest", 3), "p0battlefield=" + many("Scute Swarm", 120) + ";" + many("Forest", 7), "p1life=20", "p1hand=", "p1battlefield="), 600,
+                new S("You", you), new S("Bob", null));
+        System.out.println("  " + states[0] + " states, " + asked + " wrong " + wrong);
+        check(asked.contains("turn 3: 480 there, 240 new"), "240 older and 240 new ones when attackers are asked: " + asked);
+        check(wrong.isEmpty(), "only the new ones are summoning sick, and exactly the older ones can attack: " + wrong);
     }
 
     // ------------------------------------------------------------------ fb-0200

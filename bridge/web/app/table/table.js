@@ -551,7 +551,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const k = e._pileKey; if (!k) return;
     const all = [...e.parentElement.children].filter(x => x._pileKey === k).reduce((n, x) => n + 1 + ctx.pileMembers(Number(x.dataset.cid)).length, 0);   // (while you aim, one pile can stand as two)
     if (all > SPREAD_MAX) { expanded.delete(k); toast('Too many to spread out. They are all the same: click the pile to use one of them.'); return; }
-    expanded.has(k) ? expanded.delete(k) : expanded.add(k);
+    const row = [...e.parentElement.children], stacked = row.some(x => x._pileKey === k && ctx.pileMembers(Number(x.dataset.cid)).length);
+    if (!stacked) expanded.delete(k);
+    else {   // fb-0207: the older and the new tokens spread out together ran off both ends of the screen: the other pile stacks itself again
+      const open = row.filter(x => x._pileKey && x._pileKey !== k && expanded.has(x._pileKey));
+      if (all + open.length > SPREAD_MAX) open.forEach(x => expanded.delete(x._pileKey));
+      expanded.add(k);
+    }
     render(); decide.render();
   }
 
@@ -2382,13 +2388,27 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return list.map((it, i) => [rank(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   }
   const SPREAD_MAX = 24;                 // fb-0190: more identical cards than this never lie side by side: nothing in the row could be clicked
+  /** fb-0207: which opened piles really lie spread out: at most SPREAD_MAX cards in one row, all its opened piles together (the biggest stacks itself again first). */
+  function spreadKeys(bf, keyOf) {
+    const rows = new Map();                // row -> Map(pile key -> its size)
+    if (expanded.size) for (const c of bf) {
+      const k = keyOf(c);
+      if (!k || !expanded.has(k)) continue;
+      const r = rowOf(c), m = rows.get(r) || new Map();
+      rows.set(r, m.set(k, (m.get(k) || 0) + 1));
+    }
+    const out = new Set();
+    for (const m of rows.values()) {
+      let total = 0;
+      for (const [k, n] of [...m].sort((a, b) => a[1] - b[1])) if ((total += n) <= SPREAD_MAX) out.add(k);
+    }
+    return out;
+  }
   function placeBattlefield(field, p, paying) {
     const bf = p.battlefield || [];
     const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
     const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
-    const sizes = new Map();
-    if (expanded.size) for (const c of bf) { const k = keyOf(c); if (k) sizes.set(k, (sizes.get(k) || 0) + 1); }
-    const isSpread = k => expanded.has(k) && sizes.get(k) <= SPREAD_MAX;
+    const spread = spreadKeys(bf, keyOf), isSpread = k => spread.has(k);
     const ids = new Set(bf.map(c => c.id));
     const tucked = new Map();              // host id -> attached cards
     const rows = { cre: [], pw: [], oth: [], land: [] };
