@@ -1952,6 +1952,12 @@ public class BridgeController extends PlayerControllerHuman {
     /** 0.3.3 (row PC-21): the name of the open card choice's cancel button ("Back"), or null for Forge's own. */
     volatile String cancelLabel;
 
+    /** fb-0168: "discard cards equal to the difference" with fewer cards than that works out below zero: nothing to discard, no question. */
+    @Override
+    public CardCollectionView chooseCardsToDiscardFrom(Player p, SpellAbility sa, forge.game.card.CardCollection valid, int min, int max, CardCollectionView visibleToChooser) {
+        return max <= 0 ? forge.game.card.CardCollection.EMPTY : super.chooseCardsToDiscardFrom(p, sa, valid, Math.max(0, min), max, visibleToChooser);
+    }
+
     /** Choose exactly n of these cards to discard; null when the player pressed Back. */
     private CardCollectionView discardOrBack(SpellAbility sa, CardCollectionView from, int n) {
         forge.gamemodes.match.input.InputSelectCardsFromList inp = new forge.gamemodes.match.input.InputSelectCardsFromList(this, n, n, from, sa);
