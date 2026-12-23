@@ -157,8 +157,10 @@ export function renderOptimize(body, ctx) {
   if (cmdKey() !== lastGoalFor) lastGoal = { style: null, bracket: null, budget: lastGoal.budget };   // R14 lab: the budget is the player's, style and bracket are the deck's
   // fb-0066, fb-0074: the cards kept in this commander's decks, remembered on this computer (the newest 40 commanders)
   const allKept = () => { const v = readJson('stackwise.labKeep', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
-  const goal = { ...lastGoal, keep: [].concat(allKept()[cmdKey()] || []) };
-  const saveKept = names => { const { [cmdKey()]: _, ...rest } = allKept(); writeJson('stackwise.labKeep', Object.fromEntries([...Object.entries(rest), ...(names.length ? [[cmdKey(), names]] : [])].slice(-40))); setGoal({ keep: names }); };
+  // the commanders the list itself names count too (ed.commanders holds only picked ones); a deck without one goes by its name
+  const keepKey = () => { const c = (ed.result && ed.result.commanders) || ed.commanders || []; return c.length ? JSON.stringify([...c].sort()) : 'deck:' + ctx.name(); };
+  const goal = { ...lastGoal, keep: [].concat(allKept()[keepKey()] || []) };
+  const saveKept = names => { const { [keepKey()]: _, ...rest } = allKept(); writeJson('stackwise.labKeep', Object.fromEntries([...Object.entries(rest), ...(names.length ? [[keepKey(), names]] : [])].slice(-40))); setGoal({ keep: names }); };
   if (!document.getElementById(STYLE_ID)) {
     const st = document.createElement('style');
     st.id = STYLE_ID;
@@ -226,7 +228,7 @@ export function renderOptimize(body, ctx) {
 
   async function loadPlan(my = seq) {
     planBusy = true; planErr = null;
-    goal.keep = [].concat(allKept()[cmdKey()] || []);   // another commander picked under the list has its own
+    goal.keep = [].concat(allKept()[keepKey()] || []);   // another commander picked under the list has its own
     const key = testKey();
     draw();
     let r;
