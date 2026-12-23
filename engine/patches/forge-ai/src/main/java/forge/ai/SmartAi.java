@@ -23,6 +23,12 @@ public final class SmartAi {
     /** Exiling or bouncing everything: not while the AI has the best board and survives the next attacks (as for destroying). */
     public static final String WIPE = "wipe";
 
+    /** Fewer creatures stay home as blockers when several opponents share the table. */
+    public static final String PUSH = "push";
+
+    /** Which spell is worth a counterspell; pickier on Hard and Hardest. */
+    public static final String COUNTER = "counter";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {

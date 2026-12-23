@@ -45,6 +45,7 @@ import forge.game.zone.ZoneType;
  *   aiVoteOwn         F-64  Council's Judgment, Trap the Trespassers: an AI doesn't vote for its own creature
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
  *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
+ *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -67,7 +68,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -84,6 +85,7 @@ final class AiChoiceTests {
             case "aiWipeAnyRival" -> wipeAnyRival();
             case "aiExileWipeAhead" -> exileWipeAhead();
             case "aiAttackWhom" -> attackWhom();
+            case "aiCounterWhat" -> counterWhat();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -292,6 +294,37 @@ final class AiChoiceTests {
         f.check(b.has("ATTACK Opponent -> Fourth"), "You and Third are walled up: the open Fourth is attacked");
         Seat c = board(4, 3, null, "p1battlefield=" + maws(4), "p0battlefield=Wastes", "p2battlefield=Grizzly Bears", "p3battlefield=" + many("Hill Giant", 5));
         f.check(c.has("ATTACK Opponent -> Fourth"), "Dreadmaws beat everything: the strongest rival is attacked, not the weakest");
+        f.done();
+    }
+
+    /** Casts the card once, at the creature of that name. */
+    private static Function<JsonObject, JsonObject> castAt(String card, String at) {
+        Function<JsonObject, JsonObject> once = castOnce(card);
+        return d -> is(d, "target") && opt(d, at) >= 0 ? pick(d, opt(d, at)) : once.apply(d);
+    }
+
+    /** Whether the AI's Counterspell answers this card; `level` null = Default. */
+    private static boolean counters(String level, int players, Function<JsonObject, JsonObject> brain, String card, String lands, String... more) throws Exception {
+        List<String> b = new ArrayList<>(List.of("p0hand=" + card, "p0battlefield=" + lands, "p1hand=Counterspell"));
+        b.addAll(List.of(more));
+        style = level == null ? null : new AiStyles.Setup(java.util.Map.of("Opponent", level), 0, true);
+        try { return !board(players, 2, brain, b.toArray(new String[0])).cast("Opponent", "Counterspell").isEmpty(); }
+        finally { style = null; }
+    }
+
+    private static void counterWhat() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=Island;Island", green = many("Forest", 6), black = many("Swamp", 3), white = many("Plains", 4);
+        f.check(!counters(null, 2, castOnce("Trained Armodon"), "Trained Armodon", green, isles), "a plain 3/3 for three goes by");
+        f.check(counters(null, 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "a Colossal Dreadmaw is countered");
+        f.check(counters("Hard", 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "Hard counters the Dreadmaw too");
+        f.check(!counters("Hardest", 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "Hardest waits for more than a Dreadmaw");
+        String maw = isles + ";" + maws(2);
+        f.check(counters("Hardest", 2, castOnce("Wrath of God"), "Wrath of God", white, maw), "Hardest counters Wrath of God when it has two Dreadmaws");
+        f.check(!counters("Hardest", 2, castOnce("Wrath of God"), "Wrath of God", white + ";" + maws(1), isles), "but not when it has no creatures");
+        String third = "p2battlefield=Serra Angel";
+        f.check(counters(null, 3, castAt("Murder", "Colossal Dreadmaw"), "Murder", black, isles + ";" + maws(1), third), "Murder on its Dreadmaw is countered");
+        f.check(!counters(null, 3, castAt("Murder", "Serra Angel"), "Murder", black, isles + ";" + maws(1), third), "Murder on somebody else's Serra Angel is not");
         f.done();
     }
 

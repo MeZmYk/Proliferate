@@ -85,6 +85,15 @@ public class AiDuel {
         System.exit(0);
     }
 
+    /** -Dduel.style=Hard: that AI style for all four seats. */
+    static AiStyles.Setup setup() {
+        String style = System.getProperty("duel.style", "");
+        if (style.isEmpty()) return AiStyles.Setup.NONE;
+        Map<String, String> all = new HashMap<>();
+        for (String n : NAMES) all.put(n, style);
+        return new AiStyles.Setup(all, 0, true);
+    }
+
     static long freeMb() {
         return ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20;
     }
@@ -110,7 +119,7 @@ public class AiDuel {
                 Deck d = forge.deck.io.DeckSerializer.fromFile(LiveGame.precon(decks.get(i)));
                 s.add(LiveGame.Seat.ai(NAMES[i], d));
             }
-            JsonObject r = LiveGame.play(null, s, 50_000L + t, null, GameType.Commander, maxRounds * 4, maxSeconds);
+            JsonObject r = LiveGame.play(null, s, 50_000L + t, null, GameType.Commander, maxRounds * 4, maxSeconds, Shortcuts.Options.OFF, setup());
             o.add("winner", r.get("winner"));
             o.add("turns", r.get("turns"));
             if (r.has("timedOut")) o.addProperty("timedOut", true);
