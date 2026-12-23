@@ -165,7 +165,7 @@ export function updateNotice(chip, version, now, manual) {
   if (!chip || !version || !/^app:/.test(chip.key) || !(chip.actions || []).some(a => !a.dim)) return null;
   const ready = /:ready$/.test(chip.key);
   return { id: chip.key, kind: chip.kind === 'warn' ? 'warn' : 'info', title: chip.kind === 'warn' ? chip.line : ready ? `Proliferate ${version} is ready to install` : `Proliferate ${version} is out`,
-    text: `${now ? `You have ${now}. ` : ''}${chip.kind === 'warn' ? chip.tip : ready ? 'It restarts in about a minute. Your decks, results and settings stay.' : `The update is free and keeps your decks, results and settings.${manual ? ' It opens the download page.' : ''}`}`,
+    text: `${now ? `You have ${now}. ` : ''}${chip.kind === 'warn' ? chip.tip : ready ? 'Restarting takes about a minute. Your decks, results and settings stay.' : `The update is free and keeps your decks, results and settings.${manual ? ' It opens the download page.' : ''}`}`,
     actions: chip.actions };
 }
 function drawNotices() {
@@ -297,7 +297,7 @@ function render(st) {
   if (gameMounted() || document.documentElement.classList.contains('in-game')) sawGame = true;   // R15 shell-polish: see firstRunQuiet()
   const done = seen();
   const items = [];
-  const later = key => ({ label: 'Later', dim: true, run: () => { dismiss(key); poll(); } });
+  const later = key => ({ label: 'Later', dim: true, run: () => { dismiss(key); if (appNotice && appNotice.id === key) { appNotice = null; drawNotices(); } poll(); } });
   const ok = key => ({ label: 'OK', run: () => { dismiss(key); poll(); } });
   const app = st.app || {}, cards = st.cards || {};
 
@@ -439,10 +439,10 @@ export function mountAppUpdates(el) {
       <div class="set-row"><div class="lbl"><b>Version</b><span>Proliferate ${esc(st.version)} · ${esc(st.channel)} channel${st.packaged ? '' : ' · running from the project'}</span></div></div>
       <div class="set-row"><div class="lbl"><b>Updates</b><span>${esc(state)}${app.lastCheck ? ` <span class="dim">Last checked ${esc(day(app.lastCheck))}.</span>` : ''}${room}
         ${notSetUp && st.notConfiguredReason ? `<br><span class="dim small">${esc(st.notConfiguredReason)}</span>` : ''}
-        ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet.${st.releasesPage ? '' : ' Proliferate keeps looking a few times a day.'}</span>` : ''}</span></div>
+        ${app.state === 'notAvailable' ? `<br><span class="dim small">Nothing has been released for everyone yet.${st.releasesPage ? '' : ' Proliferate keeps looking once a day.'}</span>` : ''}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${btn.join('')}</div></div>
       ${pct !== null ? `<div style="padding:0 0 12px"><div class="progress" role="progressbar" aria-label="Download progress"><div class="fill" style="width:${pct}%"></div></div><div class="small dim" style="margin-top:6px">${pct}%</div></div>` : ''}
-      ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: how often is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks a few times a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
+      ${st.releasesPage && !st.store && !st.manual ? /* R17 finish: how often is said here only (the line above repeated it) */ `<p class="small dim">Releases page: <code>${esc(st.releasesPage)}</code>. Proliferate checks once a day; downloads are verified (SHA-256 + signature) before anything is installed, and the previous version is kept.</p>` : ''}`;
     const $ = s => el.querySelector(s);
     if ($('#auResultOk')) $('#auResultOk').onclick = () => { dismiss(res.key); refresh(); };
     if ($('#auCheck')) $('#auCheck').onclick = async () => { await post('/api/update/check', { what: 'app' }); toast('Checking for a new version…'); setTimeout(refresh, 1200); setTimeout(refresh, 4000); };
