@@ -53,7 +53,7 @@ final class AiStyleTests {
     private static final String[] STYLES = { "Default", "Hard", "Hardest" };
     private static final String[] AIS = { "Ashling", "Borin", "Cora" };
 
-    private static Object field(Object o, String name) throws Exception {
+    static Object field(Object o, String name) throws Exception {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);

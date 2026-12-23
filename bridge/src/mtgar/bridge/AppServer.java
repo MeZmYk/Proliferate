@@ -1237,7 +1237,8 @@ public final class AppServer {
             int startingLife = req.has("startingLife") && !req.get("startingLife").isJsonNull() ? req.get("startingLife").getAsInt() : 0;
             if (startingLife < 0 || startingLife > 999) return error("starting life must be between 1 and 999");
             boolean aiMulligans = !req.has("aiMulligans") || req.get("aiMulligans").isJsonNull() || req.get("aiMulligans").getAsBoolean();
-            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules);
+            boolean spreadAttacks = req.has("spreadAttacks") && req.get("spreadAttacks").isJsonPrimitive() && req.get("spreadAttacks").getAsBoolean();   // 0.3.4 (fb-0119, fb-0186)
+            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules, spreadAttacks);
             long t0 = System.currentTimeMillis();
             java.util.Set<String> taken = new java.util.HashSet<>();   // 2026-12-18 QA M2: no precon twice at one table
             if (!practice) for (int i = 1; i < specs.size(); i++) {   // 0.3.3: P-6 for a rival's saved copy of a precon too
@@ -1269,7 +1270,7 @@ public final class AppServer {
             long t2 = System.currentTimeMillis();
             GameSession s = new GameSession(names, decks, fspec.isNew() ? fspec.baseType() : commander ? GameType.Commander : GameType.Constructed, seed, strongAi, aiThink);
             s.fspec = fspec;              // R10 formats
-            s.setup = setup;              // R10 value pack: AI styles, starting life, AI mulligans
+            s.setup = setup;              // R10 value pack: AI styles, starting life, AI mulligans; 0.3.4: spread attacks
             s.specs = specs;              // 0.3.3: a rematch reads saved decks again
             s.humanSpec = specs.get(0);   // R10: which deck the win-loss record is filed under
             s.practice = practice;        // R10 goldfish: practice games are never recorded; Reset starts the next game at once
