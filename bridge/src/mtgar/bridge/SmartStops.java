@@ -74,6 +74,7 @@ public final class SmartStops {
     private boolean stopBeforeMyTurn = true;          // end step of the player before you
     private boolean stopOnEveryOpponentSpell = false; // "full control" for opponents' spells
     private boolean endTurnInterrupts = true;
+    static final String HOLDING = "You're holding priority";
     private boolean hold = false;                     // hold priority (one stop, then it clears)
     private int holdTurn = -1;                        // 0.3.3 (A82): the turn Hold was armed in (-1: at the next look)
     private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
@@ -438,7 +439,7 @@ public final class SmartStops {
 
         if (hold) {
             hold = false;
-            return Verdict.stop("You're holding priority");
+            return Verdict.stop(HOLDING);
         }
 
         // "Resolve all": pass until the stack is empty (still stops if something targets you, when it can matter)

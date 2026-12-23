@@ -62,6 +62,22 @@ export default async ({ eq, page, root }) => {
     const u = table(false); u.ctx.settings.stops.theirStops = ['UPKEEP']; u.press.step();
     eq('a step unticked: the usual words', u.toasts, ["No longer stopping at Upkeep on opponents' turns"]);
     eq('the pass itself still goes out', (() => { const t = table(false); t.press['End turn'](); return t.sent.at(-1)?.choose; })(), [7]);
+    // fb-0173: Hold was grey while you cast (targets, payment); fb-0105, fb-0163: with automatic payment on, a land couldn't be tapped by hand while holding
+    const k = table(true), hold = k.ctx.root.at['.tw-hold'];
+    for (const kind of ['priority', 'target', 'choose', 'number', 'payMana']) {
+      const d = { type: 'decision', seq: 90, min: 1, max: 1, kind, prompt: 'x', options: [{ id: 7, label: 'Pass', button: 'pass' }] };
+      k.ctx.decision = d; try { k.decide.render(); } catch { /* the stand-in has no dialog to draw in: the button is set before that */ }
+      eq(`Hold can be pressed at a ${kind} question`, hold.disabled, false);
+    }
+    k.ctx.decision = null; k.decide.render();
+    eq('... not while nothing is asked', hold.disabled, true);
+    const land = (o = {}) => { const t = table(true); t.ctx.settings.autoPay = o.auto ?? true;
+      t.ctx.decision = { type: 'decision', seq: 91, min: 1, max: 1, kind: 'priority', prompt: 'x', held: o.held, options: [{ id: 7, label: 'Pass', button: 'pass' }, { id: 8, label: 'Tap for mana: Mountain', mana: true, card: { id: 5, name: 'Mountain' } }] };
+      t.decide.render(); if (o.press) t.decide.toggleHold(); t.toasts.length = 0; t.decide.onCardClick(5, {}); return [t.sent.at(-1)?.choose?.[0] ?? null, t.toasts.some(x => /press Hold/.test(x))]; };
+    eq('a land clicked, automatic payment on: says how', land(), [null, true]);
+    eq('... with Hold on: tapped', land({ press: true }), [8, false]);
+    eq("... at Hold's stop: tapped", land({ held: true }), [8, false]);
+    eq('... automatic payment off: tapped, as before', land({ auto: false }), [8, false]);
     const s = read('views/settings.js');
     eq("the setting is called that, under Stops, and says what needs it", [/<h2 id="h-stops">Stops<\/h2>/.test(s), /'Smart stops', '[^']*Off: [^']*End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing/.test(s)], [true, true]);
   } finally {

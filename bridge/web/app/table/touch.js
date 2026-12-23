@@ -74,7 +74,7 @@ export function createTouch(ctx, { root, signal }) {
     : e.closest('.tw-stack') ? 'stack' : e.closest('.tw-field, .tw-opp, .tw-myfield') ? 'field' : 'other';
   const optsFor = (d, id) => !d || d.kind !== 'priority' ? [] : d.options.filter(o => o.card && (o.card.id === id || ctx.pileMembers(id).includes(o.card.id)));
   /** The options a lifted card offers (mana abilities only when auto-pay is off, as the desktop click). */
-  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.settings.autoPay ? o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana') : o; };   // outlet: fb-0151 (decide.js)
+  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) ? o : o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana'); };   // outlet: fb-0151 (decide.js)
 
   /**
    * table.js activate(): a tap on a table card. Returns true when the touch model took it (lifted the card, played the
@@ -95,7 +95,7 @@ export function createTouch(ctx, { root, signal }) {
     if (zone === 'field' && d) {
       const c = ctx.findCard(id);
       // a mana source tapped by hand (auto-pay off) and its untap (Forge's undo of that tap): one tap, as on the desktop
-      if (!real.some(o => !o.mana && o.kindOf !== 'mana') && all.some(o => o.mana || o.kindOf === 'mana') && !ctx.settings.autoPay) return false;
+      if (!real.some(o => !o.mana && o.kindOf !== 'mana') && all.some(o => o.mana || o.kindOf === 'mana') && ctx.decide.handMana(d)) return false;
       if (c?.tapped && d.undo?.can && d.undo.label === `Tap ${c.name} for mana`) return false;
     }
     open(e, id);
