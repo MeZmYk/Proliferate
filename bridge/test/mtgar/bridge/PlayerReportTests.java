@@ -126,7 +126,7 @@ final class PlayerReportTests {
     }
 
     /** Decisions the AIs did not have to think through (forge.ai.RepeatedTriggers, not public). */
-    private static long saved() throws Exception {
+    static long saved() throws Exception {
         var f = Class.forName("forge.ai.RepeatedTriggers").getDeclaredField("SAVED");
         f.setAccessible(true);
         return ((java.util.concurrent.atomic.AtomicLong) f.get(null)).get();
