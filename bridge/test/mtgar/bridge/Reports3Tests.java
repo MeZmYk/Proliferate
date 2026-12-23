@@ -444,5 +444,15 @@ final class Reports3Tests {
             LiveTests.check(ScriptPolicy.str(after, "text").contains("Omniscience"), "the new list has Omniscience");
             LiveTests.check(OptimizerTests.cards(ScriptPolicy.str(after, "text")) == size, "the deck keeps its size " + size);
         }
+        // two extra-turn cards where the bracket allows one: the one the player keeps stays, the other goes
+        forge.deck.Deck turns = dinosaurs("Lifecrafter's Bestiary", "Time Warp");
+        swap(turns, "Savage Stomp", "Temporal Manipulation");
+        String[] two = { "Time Warp", "Temporal Manipulation" };
+        for (int i = 0; i < 2; i++) {
+            JsonObject p = OptimizerPlan.plan(turns, OptimizerTests.data(), null, 2, null, List.of(two[i]));
+            System.out.println("  kept " + two[i] + ": " + two[1 - i] + " is cut: " + cutWhy(p, two[1 - i]));
+            LiveTests.check(cutWhy(p, two[i]) == null, two[i] + " stays: " + p.get("cuts"));
+            LiveTests.check(cutWhy(p, two[1 - i]) != null, "the other extra-turn card goes: " + p.get("cuts"));
+        }
     }
 }

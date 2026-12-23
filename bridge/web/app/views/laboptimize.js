@@ -228,6 +228,11 @@ export function renderOptimize(body, ctx) {
 
   async function loadPlan(my = seq) {
     planBusy = true; planErr = null;
+    if (!ed.fresh()) {   // whose kept cards: known once the list is checked (Optimize opened straight from a link, or a new commander)
+      draw();
+      await ed.check().catch(() => null);
+      if (!alive || my !== seq) return;
+    }
     goal.keep = [].concat(allKept()[keepKey()] || []);   // another commander picked under the list has its own
     const key = testKey();
     draw();
@@ -266,7 +271,7 @@ export function renderOptimize(body, ctx) {
   let focusKey = null;
   const keyOf = el => {
     const q = v => String(v).replace(/["\\]/g, '\\$&');   // (window.CSS is shadowed by this module's CSS text)
-    for (const a of ['data-ring', 'data-style', 'data-bracket', 'data-budget', 'data-close', 'data-unkeep']) if (el.hasAttribute(a)) return `[${a}="${q(el.getAttribute(a))}"]`;
+    for (const a of ['data-ring', 'data-style', 'data-bracket', 'data-budget', 'data-close', 'data-keep', 'data-unkeep']) if (el.hasAttribute(a)) return `[${a}="${q(el.getAttribute(a))}"]`;
     return el.id ? `[id="${q(el.id)}"]` : null;
   };
   function draw() {
@@ -335,7 +340,7 @@ export function renderOptimize(body, ctx) {
       </div>`;
     wire(intro);
     if (focusKey && (!document.activeElement || document.activeElement === document.body)) {
-      const el = body.querySelector(focusKey) || (focusKey.startsWith('[data-ring') ? body.querySelector('[data-close]') : null);
+      const el = body.querySelector(focusKey) || body.querySelector(focusKey.replace('[data-keep=', '[data-unkeep=')) || (focusKey.startsWith('[data-ring') ? body.querySelector('[data-close]') : null);
       if (el) el.focus({ preventScroll: true });
     }
   }
@@ -537,8 +542,8 @@ export function renderOptimize(body, ctx) {
     body.querySelectorAll('[data-budget]').forEach(b => b.onclick = () => setGoal({ budget: b.dataset.budget ? Number(b.dataset.budget) : null }));
     const bi = body.querySelector('#opBudget');
     if (bi) bi.onchange = () => { const v = Number(bi.value); if (v > 0 && v <= 10000) setGoal({ budget: Math.round(v) }); };
-    body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => saveKept([...new Set([...goal.keep, b.dataset.keep])]));
-    body.querySelectorAll('[data-unkeep]').forEach(b => b.onclick = () => saveKept(goal.keep.filter(n => n !== b.dataset.unkeep)));
+    body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => saveKept([...new Set([].concat(allKept()[keepKey()] || [], b.dataset.keep))]));
+    body.querySelectorAll('[data-unkeep]').forEach(b => b.onclick = () => saveKept([].concat(allKept()[keepKey()] || []).filter(n => n !== b.dataset.unkeep)));
     const pb = body.querySelector('#opPrices');
     if (pb) pb.onclick = loadPrices;
     const pv = body.querySelector('#opPreview');

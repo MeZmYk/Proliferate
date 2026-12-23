@@ -516,6 +516,7 @@ final class OptimizerPlan {
             for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.deckInfo.containsKey(e.getAsString()) && !c.cut.contains(e.getAsString())) extra.add(e.getAsString());
             int keep = 1;
             for (JsonElement e : b.getAsJsonArray("extraTurns")) if (c.commanders.contains(e.getAsString())) keep = 0;   // the commander is the one
+            extra.sort(java.util.Comparator.comparing(n -> !named(c.keep, n)));   // fb-0066: the one that stays is the one the player keeps
             for (int i = keep; i < extra.size(); i++) bracketCut(c, extra.get(i), "a second extra-turn card: " + tn + " allows one (more reads as planning to take several extra turns)");
         }
     }
