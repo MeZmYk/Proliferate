@@ -78,6 +78,8 @@
 .tw-turn-who { font-size: 14px; }
 .tw-turn-num { color: var(--t-dim); font-size: 11px; }
 .tw-av { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--t-bg2); border: 2px solid var(--t-line); font-weight: 700; font-size: 12px; flex: none; position: relative; }
+.tw-av svg.rv-pic { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }   /* fb-0153: an AI opponent's picture */
+.tw-av img.rv-pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .tw-turn-av.tw-me-av { border-color: var(--t-accent); color: var(--t-accent); }
 .tw-rail { flex: 1; display: flex; gap: 2px; list-style: none; margin: 0; padding: 0; min-width: 0; justify-content: center; }
 .tw-rail li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px 3px; border-radius: 7px; cursor: pointer; color: var(--t-dim); white-space: nowrap; min-width: 0; transition: background var(--t-fast), color var(--t-fast); }

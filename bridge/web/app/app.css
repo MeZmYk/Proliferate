@@ -449,6 +449,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .opp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .opp-head .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #0b0f1c; }
 .opp-head b { flex: 1; }
+/* fb-0153: an AI opponent's picture; the round one is the button that changes it */
+button.avatar { padding: 0; border: 0; font-family: inherit; cursor: pointer; position: relative; }
+button.avatar:hover, button.avatar:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+.rv-pic { display: block; }
+svg.rv-pic { width: 66%; height: 66%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+img.rv-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.rv-pick { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.rv-pick > button { width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; color: #0b0f1c; font: 800 20px var(--font); cursor: pointer; }
+.rv-pick > button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
+.rv-pick > button:hover, .rv-pick > button:focus-visible { box-shadow: 0 0 0 3px var(--accent); }
 .opp-rename { padding: 4px; margin: -4px 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer; vertical-align: middle; line-height: 0; }
 .opp-rename:hover, .opp-rename:focus-visible { color: var(--ink); }
 .start-bar {

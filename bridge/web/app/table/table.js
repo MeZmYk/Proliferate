@@ -19,6 +19,7 @@ import { createDecider, capFirst } from './decide.js';
 import { createSfx } from './sfx.js';   // R6 audio: sounds + commander entrance (hooks marked "R6 audio")
 import { marksHtml, setMarks, dayNightHtml, MARKED_COUNTERS } from './marks.js';   // R10: player status markers
 import { createCaptions } from './captions.js';   // fb-0177
+import { picNamed, picHtml } from '../common/rivalpics.js';   // fb-0153
 import { parseGameLog, mergeGameLog, claimWatch } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
@@ -115,6 +116,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // R10 online: a friend's table (ws://host:7780/r/CODE or wss://relay/g/CODE) plays a game that runs on the host, so
   // this computer's own /api/game/status knows nothing about it, and only the host starts a rematch
   const isRemote = remote ?? /\/(r|g)\/[A-Za-z0-9]+\/?$/.test(String(ws || ''));
+  const faceOf = name => (!isRemote && picHtml(picNamed(name))) || esc(initials(name));   // fb-0153: an AI opponent's picture (a friend's table has its own AIs)
   const canSaveLog = !isRemote && !document.documentElement.classList.contains('android');   // 2026-12-17: Save log
   const abort = new AbortController();
   const signal = abort.signal;
@@ -1733,7 +1735,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const active = s.activePlayer, mine = active === ctx.me;
     $('.tw-turn-who').textContent = !active ? 'Game starting…' : mine && !ctx.watching ? 'Your turn' : `${active}'s turn`;   // R18 watch: "Your AI's turn"
     $('.tw-turn-num').textContent = s.turn ? `Turn ${s.turn}` : '';
-    const av = $('.tw-turn-av'); av.textContent = active ? initials(mine ? 'You' : active) : ''; av.classList.toggle('tw-me-av', mine);
+    const av = $('.tw-turn-av'); { const w = active ? (mine ? 'You' : active) : ''; if (av._who !== w) { av._who = w; av.innerHTML = w && (mine ? esc(initials(w)) : faceOf(w)); } } av.classList.toggle('tw-me-av', mine);
     root.classList.toggle('tw-myturn', mine);
     setMarks($('.tw-daynight'), dayNightHtml(s));   // R10: day / night (game-wide)
     const rail = $('.tw-rail');
@@ -2052,7 +2054,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         t = el('div', 'tw-otab');
         t.dataset.name = p.name;
         t.setAttribute('role', 'tab'); t.tabIndex = 0;
-        t.innerHTML = `<span class="tw-av tw-otab-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></span>`
+        t.innerHTML = `<span class="tw-av tw-otab-av" data-anchor="${esc(p.name)}"><span>${faceOf(p.name)}</span></span>`
           + `<span class="tw-otab-cmd"></span>`
           + `<span class="tw-otab-id"><b>${esc(p.name)}</b><small class="tw-otab-sub"></small></span>`
           + `<span class="tw-marks tw-marks-sm tw-otab-marks" hidden></span>`
@@ -2207,7 +2209,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         panel.dataset.name = p.name;
         panel.dataset.player = p.name;
         panel.innerHTML = `<div class="tw-opp-head">
-            <div class="tw-av tw-opp-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></div>
+            <div class="tw-av tw-opp-av" data-anchor="${esc(p.name)}"><span>${faceOf(p.name)}</span></div>
             <div class="tw-opp-id"><b class="tw-opp-name">${esc(p.name)}</b><small class="tw-opp-status"></small></div>
             <div class="tw-life" title="Life"><span class="tw-life-n">${fmtNum(p.life)}</span></div>
             <div class="tw-marks tw-opp-marks" hidden></div>
@@ -4424,7 +4426,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.classList.add('tw-gameover'); root.classList.remove('tw-myturn', 'tw-out-me');
     $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
     $('.tw-turn-who').textContent = 'Game over';
-    $('.tw-turn-av').textContent = ''; $('.tw-turn-av').classList.remove('tw-me-av');
+    $('.tw-turn-av').textContent = $('.tw-turn-av')._who = ''; $('.tw-turn-av').classList.remove('tw-me-av');
     $('.tw-b-concede').disabled = true;
     const over = $('.tw-over');
     { const aw = $('.tw-away'); aw.hidden = true; clearTimeout(aw._t); }   // 0.3.3 (hunt): it lay over the finished game (View board)
