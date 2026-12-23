@@ -131,6 +131,19 @@ export function apartWords(cards) {
   });
 }
 
+/**
+ * fb-0198 (Signal the Clans with one creature chosen: no card at all): the server's "allOrNothing" of a search that does nothing
+ * with fewer cards than it wants: {guide: how to choose, warn: what is missing with the cards chosen so far, '' = enough}.
+ */
+export function allOrNothing(d, chosen) {
+  const a = d.allOrNothing;
+  if (!(a?.need > 1)) return null;
+  if (a.oneByOne) return { guide: `You need all ${a.need}, one after another`, warn: `If you stop before you have ${a.need}, nothing happens` };
+  const names = new Set(chosen.map(o => o.card?.name ?? o.label)).size, short = chosen.length < a.need;
+  return { guide: `Choose ${a.need} at once${a.differentNames ? ', with different names' : ''}`,
+    warn: short ? `With fewer than ${a.need} nothing happens` : a.differentNames && names < a.need ? `Without ${a.need} different names nothing happens` : '' };
+}
+
 /** Tab in an order window: OK comes right after the last row. Reset is before it on the screen, and Enter there clears every number (J-34). */
 export function okAfterRows(list) {
   const rows = list.filter(x => x.classList.contains('tw-oitem')), ok = list.find(x => x.classList.contains('tw-primary'));
@@ -957,8 +970,10 @@ export function createDialogs(ctx) {
       if (modeRun.chosen.length) g.insertAdjacentHTML('beforeend', ` <span class="tw-dim">Already chosen:</span> ${modeRun.chosen.map(l => `<span class="tw-chip tw-chip-ok">${icon('check')} ${esc(l)}</span>`).join(' ')}`);
       if (prefix && !sourceCard(d)) g.insertAdjacentHTML('afterbegin', `<span class="tw-dim">${esc(prefix.replace(/\s*[:\-–]\s+$/, ''))}</span> `);
       if (g.innerHTML) f.body.append(g);
+    } else if (d.allOrNothing?.need > 1) {   // fb-0198
+      f.body.append(el('div', 'tw-guide', `<b>${esc(allOrNothing(d, []).guide)}</b>${d.allOrNothing.oneByOne ? '' : ' <span class="tw-guide-n"></span>'}`));
     } else if (d.max > 1 && d.max < 99) {
-      f.body.append(el('div', 'tw-guide', `<b>${d.min === d.max ? `Choose ${d.max}` : d.min ? `Choose ${d.min} to ${d.max}` : `Choose up to ${d.max}`}</b> <span class="tw-guide-n"></span>`));
+      f.body.append(el('div', 'tw-guide', `<b>${d.min === d.max ? `Choose ${d.max}` : d.min ? `Choose ${d.min} to ${d.max}` : `Choose up to ${d.max}`}${isCards ? ', all at once' : ''}</b> <span class="tw-guide-n"></span>`));   // fb-0198: + at once
     } else if (d.kind === 'convoke') {   // R15 table-prompts: it said "Choose one … then OK" next to a "Done" button
       f.body.append(el('div', 'tw-guide', (ctx.touchText || String)('<b>Tap a creature to help pay</b> <span class="tw-dim">— one at a time: click it, then confirm (double-click taps at once) · Done: pay the rest with mana</span>')));   // R30b (M11)
     } else if (single && !instant) {
@@ -976,6 +991,9 @@ export function createDialogs(ctx) {
     const submit = () => { const sel = ids(); if (okWaits(d, sel.length, goal())) return; remember(sel); ctx.choose(sel); };
     const ok = button('OK', 'tw-primary', submit);
     const nameOf = o => o.card ? o.card.name : rowText(o);
+    // fb-0198: what too few cards do, in words right beside OK
+    const few = d.allOrNothing?.need > 1 ? el('span', 'tw-few') : null;
+    if (few) few.setAttribute('aria-live', 'polite');
     const forgeOk = [];          // R14 table: Forge's own OK / Done buttons (see below)
     const refresh = () => {
       for (const u of units) {
@@ -995,6 +1013,7 @@ export function createDialogs(ctx) {
         : single && sel[0].rep.card ? `${isLegendRule(d) ? 'Keep' : 'OK'}: ${shortName(nameOf(sel[0].rep))}`
         : single ? 'OK'
         : `OK (${n}${d.max > 1 && d.max < 99 ? '/' + d.max : ''})`;
+      if (few) { const w = allOrNothing(d, units.flatMap(u => u.members.slice(0, count.get(u.key)))).warn; few.innerHTML = w ? `${icon('warn')} ${esc(w)}` : ''; few.hidden = !w; }
       if (guideN) guideN.textContent = `${n} of ${d.max} chosen`;
       for (const b of forgeOk) b.classList.toggle('tw-primary', n === 0 && !targetList);   // R15 table-prompts
       if (forgeOk.length) ok.hidden = n === 0;   // Forge's Done already means "none": one button, not two
@@ -1053,7 +1072,7 @@ export function createDialogs(ctx) {
         if (instant) { remember([o.id]); return ctx.choose([o.id]); }
         setCount(u, count.get(u.key) ? 0 : 1);
       };
-      t.ondblclick = () => { if (instant) return; setCount(u, Math.max(1, count.get(u.key))); submit(); };
+      t.ondblclick = () => { if (instant) return; setCount(u, Math.max(1, count.get(u.key))); if (few && !few.hidden && !d.allOrNothing.oneByOne) return; submit(); };   // fb-0198: a double-click on the first of three never sends that one alone
       list.append(t);
     }
     f.body.append(list);
@@ -1119,6 +1138,7 @@ export function createDialogs(ctx) {
       if (o.button === 'ok' && !instant) { forgeOk.push(b); if (/^ok$/i.test(String(o.label).trim()) && items.length) b.textContent = d.kind === 'convoke' ? 'Done: pay the rest with mana' : 'Done'; }
       f.right.append(b);
     }
+    if (few) f.right.append(few);
     if (!instant) { f.right.append(ok); refresh(); }
     if (d.kind === 'choose' && /\bmode/i.test(d.prompt || '')) noCancelNote(d, f);
   }

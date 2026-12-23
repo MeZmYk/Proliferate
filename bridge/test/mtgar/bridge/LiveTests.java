@@ -182,6 +182,7 @@ public class LiveTests {
         run("firebendNotice", only, PlayerReportTests::firebendNotice);
         run("stackKeywords", only, PlayerReportTests::stackKeywords);
         run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
+        run("clansAllThree", only, TableWishesTests::clansAllThree);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);

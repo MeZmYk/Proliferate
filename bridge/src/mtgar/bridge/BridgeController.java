@@ -1128,10 +1128,26 @@ public class BridgeController extends PlayerControllerHuman {
     @Override
     public Card chooseSingleCardForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa, forge.game.card.CardCollection fetchList,
                                               forge.game.player.DelayedReveal delayedReveal, String selectPrompt, boolean isOptional, Player chooser) {
-        if (!gone()) return super.chooseSingleCardForZoneChange(destination, origin, sa, fetchList, delayedReveal, selectPrompt, isOptional, chooser);
+        if (!gone()) return searching(sa, true, () -> super.chooseSingleCardForZoneChange(destination, origin, sa, fetchList, delayedReveal, selectPrompt, isOptional, chooser));
         decider.checkGone();
         if (!isOptional) for (Card c : fetchList) if (c.getOwner() != null && !c.getOwner().hasLost()) return c;
         return null;
+    }
+
+    /** fb-0198: what the open search says about choosing too few (ChoiceWords.allOrNothing), for HeadlessGui; null outside such a search. */
+    volatile JsonObject allOrNothing;
+
+    @Override
+    public List<Card> chooseCardsForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa, forge.game.card.CardCollection fetchList,
+                                               int min, int max, forge.game.player.DelayedReveal delayedReveal, String selectPrompt, Player chooser) {
+        // "Select up to 3 cards" is Forge's sentence for every such search; here fewer is no use
+        String ask = selectPrompt != null && ChoiceWords.allOrNothing(sa, false) != null ? selectPrompt.replace("Select up to ", "Select ") : selectPrompt;
+        return searching(sa, false, () -> super.chooseCardsForZoneChange(destination, origin, sa, fetchList, min, max, delayedReveal, ask, chooser));
+    }
+
+    private <T> T searching(SpellAbility sa, boolean oneByOne, java.util.function.Supplier<T> ask) {
+        allOrNothing = ChoiceWords.allOrNothing(sa, oneByOne);
+        try { return ask.get(); } finally { allOrNothing = null; }
     }
 
     @Override

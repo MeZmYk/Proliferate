@@ -1,5 +1,5 @@
 // A stand-in for the browser, just enough to open a question of the page's real dialogs.js and cards.js in plain Node and look
-// at it. For tokenmark.check.mjs.  Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// at it. For tokenmark.check.mjs and pickall.check.mjs.  Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 /** Just enough of a page element: each question of querySelector gets one element of its own. */
 class Box {
   constructor() { Object.assign(this, { kids: [], at: {}, dataset: {}, style: {}, cls: new Set(), text: '', hidden: false, value: '' }); const s = this.cls;

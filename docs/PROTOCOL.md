@@ -346,6 +346,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   more than mana: "{2}{B}, Pay 8 life"; `cost` is its mana part) and `"noTarget":true` with `noTargetText` (casting it can't work now).
   A `retarget` question with a new target chosen has options with `"keepRest":true` ("Done: keep Hill Giant"). Priority
   options may carry `"grantedBy"` (the card that allows this payment). A `payMana` with `"assist":true` helps another player's spell.
+  A search that does nothing when fewer cards are chosen than it wants carries `"allOrNothing":{"need":3}` with `"differentNames":true`
+  (Signal the Clans) and `"oneByOne":true` (exactly two, asked one after another: Burning-Rune Demon); fewer is still a valid answer.
   A `target` question carries `"mustTarget"` (a sentence; the prompt has it too) while an opponent's Flagbearer has to be chosen;
   its options are then only the Flagbearers.
 - **Stack items as targets (Counterspell):** options that are items on the stack carry `"stackId"` (the item's `id` in

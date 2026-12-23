@@ -277,6 +277,43 @@ final class ChoiceWords {
                 + (m.find() ? "named " + m.group(1) : "with the same name") + ".";
     }
 
+    /**
+     * fb-0198: a search that does nothing at all when fewer cards are chosen than it wants, as a field of its question:
+     * {"allOrNothing":{"need":3,"differentNames":true}} (Signal the Clans: chosen at once) or {"need":2,"oneByOne":true}
+     * (Burning-Rune Demon, "exactly two": asked one after another). Null when fewer is a real choice (Gifts Ungiven "up to
+     * four"), when the found cards go anywhere by themselves, or when the card's own steps don't say it.
+     */
+    static com.google.gson.JsonObject allOrNothing(SpellAbility sa, boolean oneByOne) {
+        try {
+            if (sa == null || sa.getApi() != ApiType.ChangeZone || !sa.hasParam("ChangeNum")) return null;
+            int need = forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("ChangeNum"), sa);
+            if (need < 2) return null;
+            boolean names = sa.hasParam("DifferentNames");
+            if (!sa.hasParam("Exactly")) {
+                // the cards stay where they are, and every step after it asks for the full number of them
+                if (!sa.hasParam("RememberChanged") || !sa.getParamOrDefault("Origin", "").equals(sa.getParam("Destination"))) return null;
+                boolean asks = false;
+                for (SpellAbility s = sa.getSubAbility(); s != null; s = s.getSubAbility()) {
+                    if (s.getApi() == ApiType.Shuffle || s.getApi() == ApiType.Cleanup) continue;
+                    String of = s.hasParam("ConditionCheckSVar") ? s.getSVar(s.getParam("ConditionCheckSVar")) : "";
+                    if (!of.equals("Remembered$DifferentCardNames") && !of.equals("Remembered$Amount")) return null;
+                    if (!s.getParamOrDefault("ConditionSVarCompare", "").matches("(?:EQ|GE)" + need)) return null;
+                    names |= of.endsWith("DifferentCardNames");
+                    asks = true;
+                }
+                if (!asks) return null;
+            }
+            com.google.gson.JsonObject all = new com.google.gson.JsonObject(), j = new com.google.gson.JsonObject();
+            all.addProperty("need", need);
+            if (names) all.addProperty("differentNames", true);
+            if (oneByOne) all.addProperty("oneByOne", true);
+            j.add("allOrNothing", all);
+            return j;
+        } catch (RuntimeException e) {
+            return null;   // only words
+        }
+    }
+
     /** F-18: "the caster of this spell don't control" (Volcanic Offering cast at you): the caster's name, or "you". */
     static String caster(String ask, String caster, boolean me) {
         return ask == null ? null : ask.replace("the caster of this spell don't control", me ? "you don't control" : caster + " doesn't control");

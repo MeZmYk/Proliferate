@@ -761,6 +761,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-tile-lab { font-size: 11.5px; color: var(--t-dim); text-align: center; line-height: 1.25; }
 .tw-tile-apart { color: var(--t-ink); font-weight: 600; max-width: calc(var(--cw) + 16px); overflow-wrap: anywhere; }   /* fb-0191 */
 .tw-tile .tw-st-token { font-size: 12px; }
+.tw-few { display: inline-flex; align-items: center; gap: 5px; color: var(--t-warn); font-weight: 650; font-size: 13px; }   /* fb-0198: beside OK */
+.tw-few[hidden] { display: none; }
+.tw-few .tw-ic { width: 16px; height: 16px; flex: none; }
 .tw-tile-text { padding: 14px; font-weight: 600; }
 .tw-tile .tw-card { pointer-events: auto; }
 .tw-optlist { display: flex; flex-direction: column; gap: 6px; }
