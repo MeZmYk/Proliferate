@@ -50,6 +50,8 @@ import forge.game.zone.ZoneType;
  *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
  *   aiOverload       Cyclonic Rift: overloaded against a big board, not spent on one small creature the turn before it could be
  *   aiFetchTaxSteal  fetches the land colour its hand needs, two steals take two things, Ghostly Prison before more creatures, a rescue saves all
+ *   aiBlinkMore      blinks that repeat, that search in between or keep the creature away, and what other permanents add to a blink
+ *   aiRampFirst      mana rocks and cost reducers before creatures early on, and not the first cards discarded
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -72,7 +74,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -94,6 +96,8 @@ final class AiChoiceTests {
             case "aiBlink" -> blink();
             case "aiOverload" -> overload();
             case "aiFetchTaxSteal" -> fetchTaxSteal();
+            case "aiBlinkMore" -> blinkMore();
+            case "aiRampFirst" -> rampFirst();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -388,8 +392,6 @@ final class AiChoiceTests {
         String deck = "p1library=" + many("Island;Swamp;Mountain;Plains", 6);
         Seat a = board(2, 3, null, "p1hand=Hill Giant", "p1battlefield=Forest;Forest;Forest;Evolving Wilds", deck);
         f.check(a.on("Opponent", "Mountain") >= 1 && a.on("Opponent", "Island") == 0, "Evolving Wilds with a red card in hand: a Mountain: " + a.log);
-        Seat a2 = board(2, 3, null, "p1hand=Hill Giant", "p1battlefield=Command Tower;Forest;Karplusan Forest;Evolving Wilds", deck);
-        f.check(true, "with red already there (for the record): Mountains " + a2.on("Opponent", "Mountain") + ", Islands " + a2.on("Opponent", "Island"));
         Seat b = board(2, 2, null, "p1hand=Agent of Treachery", "p1battlefield=Panharmonicon;" + many("Island", 7), "p0battlefield=Forest;Colossal Dreadmaw;Serra Angel;Hill Giant");
         f.check(b.on("Opponent", "Colossal Dreadmaw") + b.on("Opponent", "Serra Angel") + b.on("Opponent", "Hill Giant") >= 2, "Agent of Treachery with Panharmonicon takes two creatures: " + b.cast("Opponent", "Agent of Treachery"));
         Seat c = board(2, 2, null, "p1life=20", "p1hand=Ghostly Prison;Hill Giant", "p1battlefield=Plains;Plains;Plains;Mountain", "p0battlefield=Forest;" + many("Hill Giant", 5));
@@ -400,6 +402,37 @@ final class AiChoiceTests {
         f.check(e.cast("Opponent", "Ephemerate").isEmpty(), "Ephemerate can't save from Day of Judgment, it is kept: " + e.cast("Opponent", "Ephemerate"));
         Seat g = board(2, 1, castAt("Doom Blade", "Colossal Dreadmaw"), "p1hand=Ephemerate", "p1battlefield=Plains;" + maws(1), "p0hand=Doom Blade", "p0battlefield=Swamp;Swamp");
         f.check(g.on("Opponent", "Colossal Dreadmaw") == 1, "it does save the Dreadmaw from Doom Blade");
+        f.done();
+    }
+
+    private static void blinkMore() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=" + many("Island", 6);
+        Seat a = board(2, 3, null, "p1hand=", isles + ";Voyager Staff;Mulldrifter");
+        f.check(!a.cast("Opponent", "Voyager Staff").isEmpty() && a.has("-> [Mulldrifter"), "Voyager Staff on Mulldrifter: " + a.log);
+        Seat b = board(2, 3, null, "p1hand=Deadeye Navigator", isles + ";Island;Island;Grizzly Bears;Mulldrifter");
+        f.check(b.log.stream().filter(l -> l.contains("Mulldrifter") && l.startsWith("CAST")).count() >= 1, "Deadeye Navigator pairs with Mulldrifter and blinks it: " + b.log);
+        Seat c = board(2, 3, null, "p1hand=", "p1battlefield=" + many("Wastes", 7) + ";Eldrazi Displacer;Mulldrifter");
+        f.check(!c.cast("Opponent", "Eldrazi Displacer").isEmpty(), "Eldrazi Displacer blinks Mulldrifter: " + c.log);
+        Seat d = board(2, 3, null, "p1hand=", isles + ";Mulldrifter;Storm Crow|Id:900;Sword of Hearth and Home|AttachedTo:900");
+        f.check(d.has("Sword of Hearth and Home") && d.has("-> [Mulldrifter"), "Sword of Hearth and Home blinks Mulldrifter: " + d.log);
+        Seat e = board(2, 3, null, "p1life=10", "p1hand=Lumbering Battlement", "p1battlefield=" + many("Plains", 5) + ";Serra Angel;Hill Giant", "p0battlefield=Forest;" + maws(2));
+        f.check(e.on("Opponent", "Serra Angel") == 1 && e.on("Opponent", "Hill Giant") == 1, "Lumbering Battlement leaves the blockers in play at 10 life: " + e.log);
+        Seat g = board(2, 3, null, "p1hand=Cloudshift", "p1battlefield=Plains;Preston, the Vanisher;Serra Angel");
+        f.check(!g.cast("Opponent", "Cloudshift").isEmpty(), "Cloudshift on Serra Angel with Preston, who copies it: " + g.log);
+        Seat h = board(2, 3, null, "p1hand=", isles + ";Conjurer's Closet;Conjurer's Closet;Mulldrifter;Cloudkin Seer");
+        f.check(h.has("-> [Mulldrifter") && h.has("-> [Cloudkin Seer"), "two Closets blink two different creatures: " + h.log);
+        f.done();
+    }
+
+    private static void rampFirst() throws Exception {
+        Findings f = new Findings();
+        for (String rock : new String[] { "Arcane Signet", "Mind Stone" }) {
+            Seat a = board(2, 2, null, "p1life=40", "p0life=40", "p1hand=" + rock + ";Grizzly Bears;Hill Giant", "p1battlefield=Forest;Mountain", "p1library=" + many("Wastes", 12));
+            f.check(a.cast("Opponent", rock).stream().anyMatch(l -> l.contains("turn 2 ")), rock + " before Grizzly Bears on turn two: " + a.log);
+        }
+        Seat b = board(2, 2, null, "p1life=40", "p0life=40", "p1hand=Emerald Medallion;Grizzly Bears;Hill Giant", "p1battlefield=Forest;Mountain");
+        f.check(b.cast("Opponent", "Emerald Medallion").stream().anyMatch(l -> l.contains("turn 2 ")), "Emerald Medallion before Grizzly Bears: " + b.log);
         f.done();
     }
 

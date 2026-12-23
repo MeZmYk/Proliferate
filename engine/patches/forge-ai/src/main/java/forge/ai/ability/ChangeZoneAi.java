@@ -1074,8 +1074,8 @@ public class ChangeZoneAi extends SpellAbilityAi {
             // if it's blink or bounce, try to save my about to die stuff
             final boolean blink = (destination.equals(ZoneType.Exile) && (subApi == ApiType.DelayedTrigger
                     || "DelayedBlink".equals(sa.getParam("AILogic")) || (subApi == ApiType.ChangeZone && subAffected.equals("Remembered"))));
-            final boolean smartBlink = blink && SmartAi.on(ai, SmartAi.BLINK) && SmartBlink.isBlink(sa);
-            if ((destination.equals(ZoneType.Hand) || blink) && (sa.getMinTargets() <= 1 || smartBlink)) {
+            final boolean smartBlink = SmartAi.on(ai, SmartAi.BLINK) && SmartBlink.isBlink(sa);
+            if ((destination.equals(ZoneType.Hand) || blink || smartBlink) && (sa.getMinTargets() <= 1 || smartBlink)) {
                 // save my about to die stuff
                 Card tobounce = canBouncePermanent(ai, sa, list);
                 if (tobounce != null && smartBlink && !SmartBlink.saves(sa, tobounce)) {
@@ -1721,6 +1721,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 if (!sa.hasParam("Mandatory") && origin.contains(ZoneType.Battlefield) && sa.hasParam("ChangeNum")) {
                     // exclude tokens, they won't come back, and enchanted stuff, since auras will go away
                     fetchList = prefilterOwnListForBounceAnyNum(fetchList, decider);
+                    if (ZoneType.Exile.equals(destination) && "UntilHostLeavesPlay".equals(sa.getParam("Duration")) && SmartAi.on(decider, SmartAi.BLINK)) {
+                        fetchList = SmartBlink.toKeepAway(decider, fetchList);
+                    }
                     if (fetchList.isEmpty()) {
                         return null;
                     }

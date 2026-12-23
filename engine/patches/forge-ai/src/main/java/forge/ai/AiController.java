@@ -191,6 +191,8 @@ public class AiController {
     }
 
     private StormSolver stormSolver;
+    /** Proliferate (smarter AI): the turn, and how many abilities blinked in it (SmartBlink). */
+    final int[] blinks = new int[2];
 
     /** Whether Flat Monte Carlo is switched on for this player. */
     public boolean flatMonteCarloActive() {
@@ -1116,7 +1118,8 @@ public class AiController {
             Sentry.setExtra("SA", sa.toString());
 
             final Boolean overload = SmartOverload.decide(player, sa);
-            boolean canPlay = overload != null ? overload : SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa).willingToPlay();
+            final Boolean smart = overload != null ? overload : SmartBlink.decideSelf(player, sa);
+            boolean canPlay = smart != null ? smart : SpellApiToAi.Converter.get(sa).canPlayWithSubs(player, sa).willingToPlay();
 
             // remove added extra
             Sentry.removeExtra("Card");
@@ -1316,6 +1319,9 @@ public class AiController {
             // and no deck throws away its win card while something else will do
             final CardCollection safe = deckPlan(player).commander.withoutProtected(player,
                     combos.withoutProtected(validCards));
+            if (SmartAi.on(player, SmartAi.TAX) && SmartAi.bigAttackThreatens(player)) {
+                safe.removeIf(SmartAi::taxesAttacks); // Proliferate (smarter AI): Ghostly Prison is not what to throw away now
+            }
             if (safe.size() >= min && safe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, safe, sa);
             }
