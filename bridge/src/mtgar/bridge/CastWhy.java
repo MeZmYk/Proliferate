@@ -259,7 +259,7 @@ final class CastWhy {
     static boolean targetable(SpellAbility sa) {
         forge.game.cost.Cost cost = sa.getPayCosts();   // "one or more counters": none there, no use (Simic Manipulator is its own target at X = 0)
         if (cost != null && cost.hasManaCost() && cost.getCostMana().getXMin() > 0 && sa.getActivatingPlayer() != null && !enoughForX(sa, sa.getActivatingPlayer(), 1)) return false;
-        if (ComputerUtilAbility.isFullyTargetable(sa)) return true;
+        if (ComputerUtilAbility.isFullyTargetable(sa) || laterTargetable(sa)) return true;
         if (sa.isDisturb() && disturbTargetable(sa)) return true;
         // 0.3.3 (hunt batch 1 #7): either the kicked / gifted version or the plain one has its targets
         if (Boolean.TRUE.equals(flagBranchTargetable(sa, true)) || Boolean.TRUE.equals(flagBranchTargetable(sa, false))) return true;
@@ -270,6 +270,62 @@ final class CastWhy {
             }
         } catch (RuntimeException e) {
             // Forge's answer stands
+        }
+        return false;
+    }
+
+    /** The parts of a script that say whom or what a part may target. */
+    private static final List<String> AIMS = List.of("ValidTgts", "TargetsWithDefinedController", "TargetsWithRelatedProperty", "TargetsWithSharedCardType");
+
+    /** Does this part's target depend on what a part before it targets ("artifact card in that player's graveyard")? */
+    private static boolean aimsByEarlier(SpellAbility s) {
+        if (!s.usesTargeting() || s.getParent() == null) return false;
+        for (String k : AIMS) if (s.hasParam(k) && (k.equals("TargetsWithRelatedProperty") || s.getParam(k).contains("Target"))) return true;   // Targeted..., ParentTarget...
+        return false;
+    }
+
+    /**
+     * fb-0195, fb-0205 (Goblin Welder was never offered; Mutiny, Searing Blaze, The Fall of Kroog, Keeper of the Dead and others
+     * neither): Forge's test asks for each target alone, with the ones before it not chosen yet, so "a card in THAT player's
+     * graveyard" found nothing. For those: is there a first target with which the later parts have theirs too? The targets are
+     * tried on the ability itself, and what it had is put back.
+     */
+    private static boolean laterTargetable(SpellAbility sa) {
+        try {
+            boolean depends = false, perPlayer = true;
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                if (!aimsByEarlier(s)) continue;
+                depends = true;
+                // only the first target's controller matters: one card of each player is enough to look at (a thousand Treasures)
+                if (!"ParentTargetedController".equals(s.getParam("TargetsWithDefinedController")) || s.hasParam("TargetUnique") || s.getParam("ValidTgts").contains("Target")) perPlayer = false;
+            }
+            return depends && targetsFrom(sa, perPlayer);
+        } catch (RuntimeException e) {
+            return false;   // Forge's answer stands
+        }
+    }
+
+    private static boolean targetsFrom(SpellAbility s, boolean perPlayer) {
+        while (s != null && !s.usesTargeting()) s = s.getSubAbility();
+        if (s == null) return true;
+        SpellAbility next = s.getSubAbility();
+        int need = s.getMinTargets();
+        if (s.getTargetRestrictions().getNumCandidates(s) < need) return false;
+        if (need <= 0 && targetsFrom(next, perPlayer)) return true;
+        boolean later = false;
+        for (SpellAbility n = next; n != null; n = n.getSubAbility()) later |= aimsByEarlier(n);
+        if (!later) return need > 0 && targetsFrom(next, perPlayer);
+        forge.game.spellability.TargetChoices was = s.getTargets();
+        java.util.Set<Player> seen = new java.util.HashSet<>();
+        try {
+            for (forge.game.GameEntity e : s.getTargetRestrictions().getAllCandidates(s)) {
+                if (perPlayer && e instanceof Card c && !seen.add(c.getController())) continue;
+                s.resetTargets();
+                s.getTargets().add(e);
+                if (targetsFrom(next, perPlayer)) return true;
+            }
+        } finally {
+            s.setTargets(was);
         }
         return false;
     }
@@ -443,7 +499,7 @@ final class CastWhy {
             if (sa == null || sa.getApi() != forge.game.ability.ApiType.Charm || sa.hasParam("MinCharmNum") || sa.hasParam("Optional")) return false;
             for (forge.game.spellability.AbilitySub m : forge.game.ability.effects.CharmEffect.makePossibleOptions(sa)) {
                 if (m.getActivatingPlayer() == null && sa.getActivatingPlayer() != null) m.setActivatingPlayer(sa.getActivatingPlayer());
-                if (ComputerUtilAbility.isFullyTargetable(m)) return false;
+                if (ComputerUtilAbility.isFullyTargetable(m) || laterTargetable(m)) return false;
             }
             return true;
         } catch (RuntimeException e) {

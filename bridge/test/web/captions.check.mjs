@@ -19,6 +19,7 @@ export default async ({ eq, page, root }) => {
     ['Life: You 40 > 38', 'You lose 2 life (40 \u2192 38)'],
     ['Moved: Grizzly Bears was put into Graveyard from Battlefield', 'Grizzly Bears dies'],
     ['Turn: Turn 3 (Ashling)', "Turn 3: Ashling's turn"], ['Turn: Turn 4 (You)', 'Turn 4: your turn'],
+    ["Resolved: Ashling's villainous choice (Davros, Dalek Creator): Ashling discards 1 card.", "Ashling's villainous choice (Davros, Dalek Creator): Ashling discards 1 card"],   // fb-0200
     ['Phase: Ashling Draw step', null], ['Mana: Forest - {T}: Add {G}.', null], ['Resolved: Sol Ring', null], ['Damage: Grizzly Bears deals 2 combat damage to You.', null], ['Info: something the engine notes', null],
   ]) { said.length = 0; table(line); eq(`says: ${line}`, said, [want]); }
 

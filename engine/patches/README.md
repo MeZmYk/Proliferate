@@ -439,11 +439,14 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-core/.../card/CardDb.java` (after 0.3.3, fb-0098): a card's second name (`FlavorName`) that is in no loaded set file is
   skipped when the names are indexed. One missing or damaged set file threw `NoSuchElementException` there and no card loaded at all.
   Android's forge-core needs it too (its build patches forge-game only). Test: `LiveTests missingSetFile` (PlayerReportTests.java).
+- `forge-game/.../ability/effects/VillainousChoiceEffect.java` (new here, for 0.3.4, fb-0200): the game log says what each player chose for a
+  villainous choice, with the names in it ("Ann's villainous choice (Davros, Dalek Creator): Ann discards 1 card."). Nothing said it before.
+  Plain Java. Tests: `LiveTests villainousLog villainousWords`.
 - `forge-game/.../GameLogEntry.java` (new here, for 0.3.4, fb-0069): each entry of the game log also keeps the clock time it was written
   (`at`); Forge's own constructors stay. The saved log prints it (AppServer.logText). Test: `LiveTests rowsLogTimes`.
 
 - **Smarter AI** (forge-ai, for 0.3.4). Every change has a switch in `SmartAi.java`. On in the app are all but those in `OFF`, which didn't win
-  games against the old AI (whom to attack: 46 % of 150). `AiDuel` turns them on and off to play old against new: `tools/ai-duel.py`. Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
+  games against the old AI (whom to attack: 46 % of 150; trades by share of the starting life: 47 % of 195). `AiDuel` turns them on and off to play old against new: `tools/ai-duel.py`. Tests: `LiveTests ai...` (AiChoiceTests.java). Ideas marked (R) are RageOfAbyss's,
   written anew here: by what a card does, without card names. New files: `SmartAi`, `SmartTiming` (Pact spells, borrowed creatures),
   `SmartBlink` (R: exile and return, played at all and only for a gain; soulbond partner), `SmartOverload` (R), `SmartLand` (R: the
   colour the hand is short of). Copies of Forge's files with our changes marked "smarter AI": `AiBlockController` (gang blocks that

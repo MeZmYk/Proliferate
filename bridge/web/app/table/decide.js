@@ -979,8 +979,8 @@ export function createDecider(ctx) {
       case 'priority': {
         // fb-0151: Krark-Clan Ironworks, Ashnod's Altar ("outlet"): sacrificing is a move of its own, not only a way to pay
         const real = handMana(d) ? opts : opts.filter(o => !o.mana || o.outlet);
-        // R15 live-practice: with "Pay mana automatically" on, clicking a land or a Treasure at priority did nothing at all
-        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap this by hand, press Hold (H) first, or turn off "Pay mana automatically" in Settings (S).'); return; }
+        // R15 live-practice: unless Auto-pay is "Let me pick each time" (the name in the table settings, fb-0204), clicking a land or a Treasure at priority did nothing at all
+        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap this by hand, press Hold (H) first, or set Auto-pay to "Let me pick each time" in the table settings (S).'); return; }
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
         // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the

@@ -18,7 +18,7 @@ public final class SmartAi {
     public static final String TARGET = "target";
     /** Blocking: search faults that left attackers out. */
     public static final String BLOCK_FIX = "blockfix";
-    /** Blocking: worthwhile trades judged by the starting life. */
+    /** Blocking: worthwhile trades judged by the starting life. Off: with it the AI won 47 % of 195 games against the old one (0.3.4, fb-0155). */
     public static final String BLOCK_TRADE = "blocktrade";
 
     /** Exiling or bouncing everything: not while the AI has the best board and survives the next attacks (as for destroying). */
@@ -58,7 +58,7 @@ public final class SmartAi {
     public static final String PLAN = "plan";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
-    private static final java.util.Set<String> OFF = java.util.Set.of(TARGET);
+    private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 
     private SmartAi() { }
 
