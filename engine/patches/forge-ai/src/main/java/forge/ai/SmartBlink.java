@@ -145,12 +145,12 @@ public final class SmartBlink {
         if (isBlink(sa)) {
             return true; // the target choice decides
         }
-        if (!sa.isSpell() || !host.isPermanent()) {
-            return false;
-        }
-        boolean blinks = host.getTriggers().stream().anyMatch(t -> isBlink(t.ensureAbility()));
-        blinks |= host.getSpellAbilities().stream().anyMatch(a -> a != sa && !a.isSpell() && isBlink(a));
-        return blinks && ai.getCreaturesInPlay().anyMatch(c -> c != host && gain(ai, c) > 0);
+        return sa.isSpell() && host.isPermanent() && blinks(host) && ai.getCreaturesInPlay().anyMatch(c -> c != host && gain(ai, c) > 0);
+    }
+
+    /** Whether the card blinks at all, by a spell, an ability or a trigger. */
+    static boolean blinks(final Card c) {
+        return c.getTriggers().stream().anyMatch(t -> isBlink(t.ensureAbility())) || c.getSpellAbilities().stream().anyMatch(SmartBlink::isBlink);
     }
 
     private static boolean comesBackLater(final SpellAbility sa) {

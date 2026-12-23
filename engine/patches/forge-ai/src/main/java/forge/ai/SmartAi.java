@@ -98,6 +98,11 @@ public final class SmartAi {
                 || ai.getCardsIn(forge.game.zone.ZoneType.Command).anyMatch(h -> h.isCommander() && h.getCMC() > mana));
     }
 
+    /** Whether the AI may play this card although its script says "not for the AI" (for the note about a deck's cards it never casts). */
+    public static boolean playsAnyway(final forge.game.card.Card c) {
+        return !OFF.contains(BLINK) && SmartBlink.blinks(c);
+    }
+
     public static boolean on(final Player ai, final String piece) {
         final BiPredicate<Player, String> t = test;
         return t == null ? !OFF.contains(piece) : t.test(ai, piece);

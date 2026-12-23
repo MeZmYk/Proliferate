@@ -1114,15 +1114,21 @@ public final class TesterServer {
      * opponent with this list). Their scripts say AI:RemoveDeck:All, and Forge's standard AI drops every such spell and
      * ability from its choices (engine/forge/forge-ai AiController.java, the saList.removeIf near line 2151); a commander
      * is still cast. Strong AI
-     * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once.
+     * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once. 0.3.4: without the
+     * ones it plays after all (SmartAi.playsAnyway: Flicker, Conjurer's Closet).
      */
     static JsonArray aiSkips(forge.deck.Deck d) {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         if (d != null && d.has(forge.deck.DeckSection.Main))
-            for (forge.item.PaperCard pc : d.getMain().toFlatList()) if (pc.getRules().getAiHints().getRemAIDecks() && !pc.getRules().getType().isBasicLand()) names.add(pc.getName());
+            for (forge.item.PaperCard pc : d.getMain().toFlatList()) if (pc.getRules().getAiHints().getRemAIDecks() && !pc.getRules().getType().isBasicLand() && !playsAnyway(pc)) names.add(pc.getName());
         JsonArray a = new JsonArray();
         names.forEach(a::add);
         return a;
+    }
+
+    private static boolean playsAnyway(forge.item.PaperCard pc) {
+        try { return forge.ai.SmartAi.playsAnyway(forge.game.card.Card.getCardForUi(pc)); }
+        catch (RuntimeException e) { return false; }   // only a note
     }
 
     static DeckImport.Result parsePasted(JsonObject req, boolean commander) {

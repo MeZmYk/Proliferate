@@ -88,6 +88,7 @@ final class AiChoiceTests {
         { "aiGift", "always" },
         { "aiProliferate", "always" },
         { "aiShieldWaits", "always" }, { "aiTeamPumpWaits", "always" }, { "aiLifeForCards", "always" }, { "aiTwoGames", "always" },
+        { "aiSkipsNote", "always" },
         { "aiMoveCounter", "always" }, { "aiDiceAmount", "always" },
     };
 
@@ -127,6 +128,7 @@ final class AiChoiceTests {
             case "aiTeamPumpWaits" -> teamPumpWaits();
             case "aiLifeForCards" -> lifeForCards();
             case "aiTwoGames" -> twoGames();
+            case "aiSkipsNote" -> skipsNote();
             case "aiMoveCounter" -> moveCounter();
             case "aiDiceAmount" -> diceAmount();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -318,6 +320,16 @@ final class AiChoiceTests {
 
     private static final String WRATH = "p1hand=Wrath of God", PLAINS = "p1battlefield=" + many("Plains", 4);
     private static String maws(int n) { return many("Colossal Dreadmaw", n); }
+
+    /** 0.3.4: "the AI never casts these cards" doesn't name cards it plays now (Flicker, a spell; Conjurer's Closet, a trigger). */
+    private static void skipsNote() {
+        forge.deck.Deck d = new forge.deck.Deck("skips");
+        for (String n : List.of("Flicker", "Displace", "Conjurer's Closet", "Beast Within", "Toxic Deluge", "Sol Ring"))
+            d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard(n));
+        String got = TesterServer.aiSkips(d).toString();
+        System.out.println("  never cast: " + got);
+        LiveTests.check(got.equals("[\"Beast Within\",\"Toxic Deluge\"]"), "only what it really never casts: " + got);
+    }
 
     /** Whom an AI attacks: what the attack does there counts, not only who has the biggest board. */
     private static void attackWhom() throws Exception {
