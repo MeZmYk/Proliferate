@@ -3,8 +3,8 @@
 // chosen precons or random ones), and opens the table to watch it from behind the AI's seat (table/watch.js). The test
 // form itself (views/labtest.js) is untouched: this only reads its deck and opponent choices.
 import { startGame } from '../common/game.js';
+import { rivalNames } from '../common/store.js';   // the same rival names as Play setup
 
-const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];   // the same rival names as Play setup
 
 /** 2026-12-18 owner: what to say when the list has no commander in a Commander-style format (null otherwise). */
 export function noCommanderText(r, format) {
@@ -38,7 +38,7 @@ export function bindWatchButton(btn, ctx, opts, err, going = { on: false }) {
     const body = {
       format: ctx.format(), watch: true, strongAi: !!o.strongAi,
       you: { name: 'Your AI', deck: picked || ed.payload(ctx.name()) },
-      opponents: Array.from({ length: n }, (_, i) => ({ name: AI_NAMES[i], deck: (o.opps || [])[i] || 'random' })),
+      opponents: Array.from({ length: n }, (_, i) => ({ name: rivalNames()[i], deck: (o.opps || [])[i] || 'random' })),
     };
     if (o.houseRules) body.houseRules = true;   // 2026-12-17: Test vs AI's "House rules: allow banned cards" switch
     const label = btn.innerHTML;
