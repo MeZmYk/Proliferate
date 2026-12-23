@@ -414,6 +414,7 @@ public class LiveTests {
         // 0.3.3 (EndgameTests.java): finite trigger piles finish, endless loops are draws, records and end screen say how it ended
         for (String[] t : EndgameTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> EndgameTests.run(t[0]));
         for (String[] t : Reports3Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports3Tests.run(t[0]));   // 0.3.3: player reports fb-0066 to fb-0068
+        for (String[] t : ManaReportsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> ManaReportsTests.run(t[0]));   // 0.3.4: player reports fb-0176, fb-0178
         for (String[] t : TokenBatchTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> TokenBatchTests.run(t[0]));   // 0.3.3: many tokens at once (GitHub issue 6)
         for (String[] t : Reports4Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports4Tests.run(t[0]));   // 0.3.3: player reports fb-0078, fb-0079
         for (String[] t : OwnStealTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> OwnStealTests.run(t[0]));   // 0.3.3: Simic Manipulator with only your own creatures

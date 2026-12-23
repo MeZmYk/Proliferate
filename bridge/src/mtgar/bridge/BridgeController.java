@@ -1603,7 +1603,7 @@ public class BridgeController extends PlayerControllerHuman {
                     player.runWithController(() -> avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
                             new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
                 }
-                if (CastWhy.realPlay(sa, player, p.affordable(), avail[0])) return new SmartStops.Idle(false, false);
+                if (CastWhy.realPlay(sa, player, p.affordable(), avail[0]) || p.affordable() && p.chain() == ChainPay.Verdict.YES) return new SmartStops.Idle(false, false);
                 // 0.3.3 (payment audit #8: Urza with Ornithopters, Nykthos): when our exact check can't tell, never end the turn
                 // (or when convoke, improvise, delve, emerge or assist granted only on the stack could pay it: Chief Engineer)
                 if (!p.affordable() && !sa.isLandAbility() && (p.chain() == ChainPay.Verdict.UNKNOWN || helpOnStack(p, avail[0]))) return new SmartStops.Idle(false, false);
@@ -2658,6 +2658,11 @@ public class BridgeController extends PlayerControllerHuman {
                         affordable = false;
                         chain = ChainPay.Verdict.NO;
                     }
+                    // 0.3.4 (fb-0176: Peri Brown's convoke): creatures or artifacts that help pay, looked at exactly
+                    if (!affordable && ChainPay.paidWithHelp(board, sa, player, 0)) {
+                        affordable = true;
+                        chain = ChainPay.Verdict.YES;
+                    }
                     // CO-4: a tax that has to be paid in life
                     int taxLife = affordable ? StackCost.taxInLife(sa, player) : 0;
                     if (taxLife > 0 && !player.canPayLife(taxLife, false, sa)) { affordable = false; chain = ChainPay.Verdict.NO; }
@@ -2690,13 +2695,15 @@ public class BridgeController extends PlayerControllerHuman {
                     } else if (affordable && xCost) {
                         if (xAvail[0] < 0) xAvail[0] = Math.max(0, ComputerUtilMana.getAvailableManaEstimate(player, true));
                         if (!CastWhy.realPlay(sa, player, true, xAvail[0])) {
-                            affordable = false;
+                            // 0.3.4 (fb-0176): X = 1 with creatures helping (Stonecoil Serpent with Peri Brown)
+                            affordable = CastWhy.enoughForX(sa, player, 1) && ChainPay.paidWithHelp(board, sa, player, 1);
+                            if (affordable) chain = ChainPay.Verdict.YES;
                             // 0.3.3 (ST-3b, CA-20: Secure the Wastes with one Plains, Valki tapped out: asked because X = 0 can be
                             // paid): surely not only when X = 0 surely does nothing and not even X = 1 can be paid. Else it stays
                             // open: you are stopped for a threat and your turn doesn't end by itself (CastWhy.atZero)
                             // (only an X you choose: the planar die's X counts your rolls)
                             String x = sa.getSVar("X").isEmpty() ? card.getSVar("X") : sa.getSVar("X");
-                            if (x.startsWith("Count$xPaid")) {
+                            if (!affordable && x.startsWith("Count$xPaid")) {
                                 boolean zero = CastBack.payableAt(player, sa, 0, board) != Boolean.FALSE, one = CastWhy.enoughForX(sa, player, 1) && CastBack.payableAt(player, sa, 1, board) != Boolean.FALSE;
                                 boolean nothing = !one && (!zero || CastWhy.atZero(sa) == CastWhy.AtZero.NOTHING);   // with X = 1 it stays open anyway
                                 chain = nothing ? ChainPay.Verdict.NO : ChainPay.Verdict.UNKNOWN;

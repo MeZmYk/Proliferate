@@ -908,10 +908,10 @@ final class RowsAffordTests {
             you = ends(b[0] + ": not payable", "p0hand=" + b[1], "p0battlefield=" + b[3], "p1battlefield=" + (b.length > 4 ? b[5] : "Mountain"));
             c.is(!you.asked("T1 MAIN1") && !you.asked("T1 MAIN2") && you.told("\"idle\":true,\"turn\":1,"), b[1] + " can't be paid even with " + b[0] + ": the turn ends by itself and says so: " + you.asks);
         }
-        // the card's words agree with the turn that stays open: six walls may convoke for {6}, five surely can't
+        // the card's words agree with the turn that stays open: six walls convoke for {6} (0.3.4, fb-0176: castable, not "might not be enough mana"), five surely can't
         for (int walls : new int[] { 6, 5 }) {
             String s = cast("Steel Hellkite", "p0hand=Steel Hellkite", "p0battlefield=Chief Engineer|Tapped;" + BoardsQaTests.many("Wall of Wood", walls));
-            c.is(s.startsWith(walls == 6 ? "maybe: Might not be enough mana" : "no: Not enough mana"), "Steel Hellkite with Chief Engineer and " + walls + " walls says: " + s);
+            c.is(s.startsWith(walls == 6 ? "yes" : "no: Not enough mana"), "Steel Hellkite with Chief Engineer and " + walls + " walls says: " + s);
         }
         // Peri Brown: "The first historic spell you cast each turn has convoke": after Ornithopter, Steel Hellkite has none
         for (boolean first : new boolean[] { false, true }) {
