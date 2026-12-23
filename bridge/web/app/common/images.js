@@ -141,7 +141,17 @@ function printing(card) {
   };
 }
 
+/** fb-0099: the paper card an Alchemy version ("A-Moon-Circuit Hacker", number "A-67") was made from, or null (as in table/images.js). */
+const paperCard = c => /^A-\S/.test(c.name || '') && !c.scriptToken ? { ...c, name: c.name.slice(2), collectorNumber: String(c.collectorNumber || '').replace(/^A-?/i, '') } : null;
+
 async function resolve(c, version, t) {
+  const u = await resolveExact(c, version, t);
+  if (u || t.transient) return u;
+  const paper = paperCard(c);   // only when the name as it stands has none
+  return paper ? resolveExact(paper, version, t) : null;
+}
+
+async function resolveExact(c, version, t) {
   if (c.scriptToken) return resolveToken(c, version, t);
   // 1. the local image cache (full card images only), one origin, one try
   if (version === 'normal' && c.set && (picDead < 6 || picOk)) {

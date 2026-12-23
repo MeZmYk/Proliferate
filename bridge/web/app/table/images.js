@@ -154,7 +154,20 @@ function scryPrinting(set, num) {
   return /^\d+[a-z]?$/i.test(rest) ? [pre, rest] : [s, n];
 }
 
+/**
+ * fb-0099: Alchemy's version of a card ("A-Moon-Circuit Hacker", number "A-67") has no picture anywhere: the paper card it was
+ * made from, same set and number (null for every other name).
+ */
+export const paperCard = c => /^A-\S/.test(c.name || '') && !isScriptToken(c) ? { ...c, name: c.name.slice(2), collectorNumber: String(c.collectorNumber || '').replace(/^A-?/i, '') } : null;
+
 async function resolve(c, t) {
+  const url = await resolveExact(c, t);
+  if (url || t.transient) return url;
+  const paper = paperCard(c);   // only when the name as it stands has none
+  return paper ? resolveExact(paper, t) : null;
+}
+
+async function resolveExact(c, t) {
   if (isKeyed(c)) {   // never looked up by name: that would be another card
     const url = `${picBase}?token=${encodeURIComponent(c.imageKey)}`;
     return (picDead < 6 || picOk) && await probe(url) ? url : null;
