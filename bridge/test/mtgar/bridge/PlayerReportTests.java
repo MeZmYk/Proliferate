@@ -1,6 +1,14 @@
 // mtg-ar bridge tests. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
 package mtgar.bridge;
 
+import static mtgar.bridge.BoardsQaTests.Bot;
+import static mtgar.bridge.BoardsQaTests.concede;
+import static mtgar.bridge.BoardsQaTests.is;
+import static mtgar.bridge.BoardsQaTests.many;
+import static mtgar.bridge.BoardsQaTests.number;
+import static mtgar.bridge.BoardsQaTests.opt;
+import static mtgar.bridge.BoardsQaTests.pick;
+import static mtgar.bridge.BoardsQaTests.turn;
 import static mtgar.bridge.LiveTests.check;
 
 import com.google.gson.JsonObject;
@@ -10,6 +18,8 @@ import forge.card.CardRules;
 import forge.item.PaperCard;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -19,6 +29,8 @@ import java.util.TreeMap;
  *                      name is printed only in one set; without that set's file every other card must still load
  *   sacOutletOffered   fb-0151: Krark-Clan Ironworks could not be used by hand with automatic mana payment on (the table hides
  *                      mana abilities then): the server marks the ones that sacrifice another permanent ("outlet")
+ *   discardBelowZero   fb-0168: the scheme Your Nightmares Are Delicious with two cards in hand asked to discard -3 cards, and no
+ *                      answer was accepted. Also Breakthrough with an X bigger than the hand
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -60,6 +72,51 @@ final class PlayerReportTests {
             Files.deleteIfExists(spider);
             Files.deleteIfExists(sets);
         }
+    }
+
+    static void discardBelowZero() throws Exception {
+        for (int hand : new int[] { 2, 7 }) {   // two cards: nothing to discard; seven: two
+            List<String> asked = new ArrayList<>();
+            boolean[] set = { false };
+            Bot[] me = { null };
+            me[0] = new Bot(d -> {
+                if (!set[0] && is(d, "priority")) {   // the game thread waits for this answer: the scheme goes on top of the AI's scheme deck
+                    set[0] = true;
+                    forge.game.player.Player ai = Decider.forChannel(me[0].server).game().getPlayers().get(1);
+                    forge.game.card.Card scheme = forge.game.card.Card.fromPaperCard(forge.StaticData.instance().getVariantCards().getCard("Your Nightmares Are Delicious"), ai);
+                    ai.getZone(forge.game.zone.ZoneType.SchemeDeck).add(scheme, 0);
+                }
+                if (is(d, "select") && ScriptPolicy.str(d, "prompt").toLowerCase().contains("discard")) {
+                    asked.add(d.get("min").getAsInt() + "-" + d.get("max").getAsInt());
+                    return d.get("max").getAsInt() < 0 ? concede() : pick(d, 0, 1);
+                }
+                return turn(d) >= 3 && is(d, "priority") ? concede() : null;
+            });
+            QueueChannel[] pair = QueueChannel.pair();
+            LiveTests.runClient(pair[1], me[0]);
+            me[0].server = pair[0];
+            JsonObject r = LiveGame.play(LiveTests.decksDir(), List.of(new LiveGame.Seat("You", "mono-green.dck", pair[0]), new LiveGame.Seat("Archenemy", "mono-red.dck", null)), 42,
+                    BigNumberTests.board("p0life=40", "p0hand=" + many("Giant Growth", hand), "p0battlefield=Forest;Grizzly Bears", "p1life=40", "p1hand=", "p1battlefield="),
+                    forge.game.GameType.Constructed, 0, 60, Shortcuts.Options.OFF, AiStyles.Setup.NONE, new Formats.Spec("constructed", "archenemy", 1, "random", "random"));
+            JsonObject end = me[0].gameOver == null ? me[0].lastState : me[0].gameOver.getAsJsonObject("state");
+            System.out.println("  " + hand + " in hand: asked " + asked + ", last turn " + end.get("turn"));
+            check(set[0] && !r.has("timedOut"), hand + " cards: the game goes on: " + r);
+            check(asked.equals(hand == 2 ? List.of() : List.of("2-2")), hand + " cards in hand: asked " + asked);
+            check(end.get("turn").getAsInt() >= 3, hand + " cards: past the archenemy's turn, turn " + end.get("turn"));
+        }
+        // Breakthrough for X = 6: four cards drawn, six to keep: nothing to discard
+        List<String> asked = new ArrayList<>();
+        boolean[] cast = { false };
+        Bot you = new Bot(d -> {
+            if (is(d, "number")) return number(d, 6);
+            if (is(d, "select") && ScriptPolicy.str(d, "prompt").toLowerCase().contains("discard")) { asked.add(d.get("min").getAsInt() + "-" + d.get("max").getAsInt()); return concede(); }
+            if (!is(d, "priority")) return null;
+            if (!cast[0] && opt(d, "Cast Breakthrough") >= 0) { cast[0] = true; return pick(d, opt(d, "Cast Breakthrough")); }
+            return turn(d) >= 2 ? concede() : null;
+        });
+        JsonObject r = BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Breakthrough", "p0battlefield=" + many("Island", 7), "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        check(cast[0] && asked.isEmpty() && !r.has("timedOut"), "Breakthrough for six: cast " + cast[0] + ", asked " + asked + ", " + r);
     }
 
     static void sacOutletOffered() throws Exception {
