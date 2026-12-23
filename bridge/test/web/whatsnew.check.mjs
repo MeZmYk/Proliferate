@@ -33,6 +33,9 @@ export default async ({ eq, page, root }) => {
     eq('0.3.3: short points', points.filter(p => p.length > 190), []);
     eq('0.3.3: saved decks for AI rivals is there', /AI rivals your own saved decks/.test(points.join()), true);
     if (fs.readFileSync(path.join(root, 'version.txt'), 'utf8').trim() === '0.3.3') eq('0.3.3: every point is proven and the marks are gone', notes.match(/<!--.{0,60}/g) || [], []);
+    // every version's notes need "In short": without it the panel shows the download and install lines to people who just updated
+    const now = fs.readFileSync(path.join(root, 'version.txt'), 'utf8').trim(), list = inShort(fs.readFileSync(path.join(root, `docs/release-notes/${now}.md`), 'utf8')).split('\n').filter(Boolean);
+    eq('this version: "In short" has 3 to 8 short points', [list.length >= 3 && list.length <= 8, list.filter(p => !p.startsWith('- ') || p.length > 190)], [true, []]);
   } finally { for (const k in had) delete globalThis[k]; }
 };
 /** The whole way from the start of the app to the panel, with a made-up page, server and clock. */
