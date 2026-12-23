@@ -112,10 +112,16 @@ final class AiChoiceTests {
             case "aiComboFirst" -> comboFirst();
             case "aiOpeningHands" -> openingHands();
             case "aiKeepsAttackTax" -> keepsAttackTax();
-            case "aiBlockEverywhere" -> blockEverywhere();
+            case "aiBlockEverywhere" -> {   // the trade is off in the app
+                forge.ai.SmartAi.test = (p, piece) -> true;
+                try { blockEverywhere(); } finally { forge.ai.SmartAi.test = null; }
+            }
             case "aiReanimatorStart" -> reanimatorStart();
             case "aiBlockTogether" -> blockTogether();
-            case "aiBlockTrade40" -> blockTrade40();
+            case "aiBlockTrade40" -> {   // off in the app too
+                forge.ai.SmartAi.test = (p, piece) -> true;
+                try { blockTrade40(); } finally { forge.ai.SmartAi.test = null; }
+            }
             case "aiMustPickRival" -> mustPickRival();
             case "aiKeepOne" -> keepOne();
             case "aiKeepOneTeam" -> keepOneTeam();
