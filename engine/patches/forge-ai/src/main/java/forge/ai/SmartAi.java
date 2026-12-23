@@ -1,0 +1,25 @@
+package forge.ai;
+
+import java.util.function.BiPredicate;
+
+import forge.game.player.Player;
+
+/**
+ * Proliferate (smarter AI): each improvement to the AI's play asks here whether it is on for this seat. In the app all of
+ * them are on. The test that plays the old AI against the new one (bridge/test AiDuel) sets {@link #test}, so both can sit
+ * at one table; nothing else may set it.
+ */
+public final class SmartAi {
+    /** (seat, piece) -> on? null = every piece is on, for everybody. */
+    public static volatile BiPredicate<Player, String> test;
+
+    /** Whom to attack. */
+    public static final String TARGET = "target";
+
+    private SmartAi() { }
+
+    public static boolean on(final Player ai, final String piece) {
+        final BiPredicate<Player, String> t = test;
+        return t == null || t.test(ai, piece);
+    }
+}
