@@ -442,7 +442,7 @@ export function createDecider(ctx) {
     if (ctx.isOut && ctx.isOut()) { politeAnswer(d); return true; }
     // R30 (m11): on a phone, an opponent's end step with an empty stack and nothing you can play is not worth a stop
     if (ctx.phone?.active && d.kind === 'priority' && ctx.state && ctx.state.activePlayer !== ctx.me && ctx.state.phase === 'END_OF_TURN'
-      && !(ctx.state.stack || []).length && !pending.hold && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
+      && !(ctx.state.stack || []).length && !pending.hold && !d.held && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
       const pass = passOption(d);
       if (pass) { ctx.metrics.autoAnswered++; choose(pass.id, false); return true; }
     }
@@ -796,7 +796,9 @@ export function createDecider(ctx) {
     } else if (!passing && et.dataset.stopTxt != null) {
       et.textContent = et.dataset.stopTxt; et.title = et.dataset.stopTitle || ''; delete et.dataset.stopTxt; delete et.dataset.stopTitle;
     }
-    els.hold.disabled = !(d && ['priority', 'attack', 'block'].includes(d.kind)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
+    // fb-0173 (Dualcaster Mage in answer to your own Molten Duplication: Hold was grey once the spell was being cast): also while
+    // you choose targets, modes or pay: the spell isn't on the stack yet, so the stop comes right after it
+    els.hold.disabled = !(d && canHold(d)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     // 0.3.3 (combos audit #6): also when the same opponent trigger stopped you again (a drain loop: one item at a time)
     els.resolveAll.hidden = !(d && d.kind === 'priority' && ((st?.stack?.length || 0) >= 2 || (d.repeatStop >= 2 && st?.stack?.length)));
@@ -905,7 +907,8 @@ export function createDecider(ctx) {
     if (label === 'End turn') els.endTurn.style.visibility = 'hidden';   // R15 table-polish (N6): one "End turn" button, not two (E still works)
     const why = capFirst(d.stop || '');
     const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
-    setPrompt(why, `${can}Space: ${label}`);
+    const byHand = ctx.settings.autoPay && handMana(d) && d.options.some(o => o.mana) ? `${ctx.phone?.active ? 'Tap' : 'Click'} a land to tap it for mana. ` : '';
+    setPrompt(why, `${can}${byHand}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here
   }
@@ -972,9 +975,9 @@ export function createDecider(ctx) {
     switch (d.kind) {
       case 'priority': {
         // fb-0151: Krark-Clan Ironworks, Ashnod's Altar ("outlet"): sacrificing is a move of its own, not only a way to pay
-        const real = ctx.settings.autoPay ? opts.filter(o => !o.mana || o.outlet) : opts;
+        const real = handMana(d) ? opts : opts.filter(o => !o.mana || o.outlet);
         // R15 live-practice: with "Pay mana automatically" on, clicking a land or a Treasure at priority did nothing at all
-        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap sources by hand, turn off "Pay mana automatically" in Settings (S).'); return; }
+        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap this by hand, press Hold (H) first, or turn off "Pay mana automatically" in Settings (S).'); return; }
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
         // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the
@@ -2515,6 +2518,12 @@ export function createDecider(ctx) {
     choose(passOption(d).id);
     if (!stopsOff('Resolve all resolves only the top item')) ctx.toast('Resolving the whole stack');
   }
+  const canHold = d => ['priority', 'attack', 'block', 'payMana', 'target', 'choose', 'number', 'select', 'confirm', 'convoke'].includes(d.kind) && !!ctx.state?.phase;
+  /**
+   * fb-0105, fb-0163: may a mana source be tapped by hand at this priority? Always with automatic payment off; with it on while
+   * Hold is on: you asked for the moment to act, and floating mana (before a bounce land returns the Mountain) is part of it.
+   */
+  const handMana = d => !ctx.settings.autoPay || !!pending.hold || !!d?.held;
   function toggleHold() {
     if (ctx.isOut && ctx.isOut()) return;
     if (!pending.hold && !pending.stopNext && stopsOff('Hold does nothing', true)) return;   // not armed: its banner would promise a stop, so only these words answer the press
@@ -2530,6 +2539,7 @@ export function createDecider(ctx) {
     }
     pending.hold = !pending.hold;
     showHold();
+    if (ctx.decision?.kind === 'priority') render();   // the mana sources can be tapped now (handMana), or no longer
     if (!pending.hold) ctx.toast('Hold off');   // 0.3.3 (hunt): turning it on is said by the banner; a notice said it twice
   }
   /** Hold armed: the button stays lit and a small banner says so until it is used or switched off (QA #28). */
@@ -2622,5 +2632,6 @@ export function createDecider(ctx) {
     /** R14 table: a skipped "up to one" slot shows as "none" in the Chosen chips. */
     noteSkipped() { if (targetSession) targetSession.names.push('(none)'); },
     get holdOn() { return !!pending.hold; },
+    handMana,
   };
 }

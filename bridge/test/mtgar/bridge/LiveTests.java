@@ -155,6 +155,8 @@ public class LiveTests {
         run("decksOldGames", only, Decks033Tests::oldGames);
         run("missingSetFile", only, PlayerReportTests::missingSetFile);   // reports after 0.3.3 (PlayerReportTests)
         run("sacOutletOffered", only, PlayerReportTests::sacOutletOffered);
+        run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
+        run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
