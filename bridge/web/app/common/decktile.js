@@ -248,6 +248,7 @@ function openMenu(el, btn, d, recent = null) {
     </div>` : `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
       <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} See the cards</button>
+      <button type="button" role="menuitem" data-m="paste">${icon('import', 'sm')} Paste a new list…</button>
       <button type="button" role="menuitem" data-m="share">${icon('external', 'sm')} Share deck</button>
       <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>
       <button type="button" role="menuitem" data-m="delete" class="danger">${icon('trash', 'sm')} Delete… <kbd>Del</kbd></button>
@@ -264,6 +265,7 @@ function openMenu(el, btn, d, recent = null) {
     closeMenu(m === 'open' || m === 'cards' ? false : true);
     if (m === 'open' || m === 'cards') import('../views/home.js').then(x => x.openInLab(d, m === 'cards' ? 'cards' : ''));   // fb-0136: + the deck as pictures
     else if (recent) recentRun(el, d, recent, m);
+    else if (m === 'paste') import('./pastelist.js').then(x => x.pasteNewList(d.file));   // fb-0045
     else if (m === 'share') import('./share.js').then(x => x.shareDeckFile(d.file, name));   // R21 connect
     else if (m === 'rename') renameDeckFlow(d.file);
     else del(el, d);

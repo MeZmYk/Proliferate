@@ -252,6 +252,10 @@ public final class AppServer {
             return openDeckFolder();
         } else if (path.equals("/api/deck/rename") && method.equals("POST")) {
             return renameDeck(body(ex));
+        } else if (path.equals("/api/deck/compare") && method.equals("POST")) {   // fb-0045: see DeckUpdate
+            return DeckUpdate.compare(myDecks, body(ex));
+        } else if (path.equals("/api/deck/update") && method.equals("POST")) {
+            return updateDeck(body(ex));
         } else if (path.equals("/api/deck/delete") && method.equals("POST")) {
             return deleteDeck(body(ex));
         } else if (path.equals("/api/deck/restore") && method.equals("POST")) {
@@ -686,6 +690,13 @@ public final class AppServer {
         return out;
     }
 
+    /** fb-0045: a new list over a saved deck; the old version stays as a copy, which starts without games. */
+    synchronized JsonObject updateDeck(JsonObject req) throws IOException {
+        JsonObject out = DeckUpdate.update(myDecks, req);
+        if (out.has("copy")) setAside(str(out, "copy"), newestTrash(str(out, "copy")));
+        return out;
+    }
+
     /**
      * A deck name as saveDeck/renameDeck write it: letters (any language, R14 shell: accented names stay as typed),
      * digits, space and _ . , ( ) ' & + - ; emoji are dropped; no ".."; max 80; Windows' reserved device names
@@ -709,7 +720,7 @@ public final class AppServer {
     private static final String TRASH = ".trash";
 
     /** A plain file name directly inside dir, or null (folders, "..", drive letters, a leading dot are refused). */
-    private static File plainFileIn(File dir, String name) throws IOException {
+    static File plainFileIn(File dir, String name) throws IOException {
         if (name == null || name.isBlank() || name.startsWith(".") || name.contains("/") || name.contains("\\")
                 || name.contains(":") || name.contains("\0") || name.contains("..")) return null;
         File f = new File(dir, name);
@@ -717,7 +728,7 @@ public final class AppServer {
         return parent != null && parent.equals(dir.getCanonicalFile()) ? f : null;
     }
 
-    private static boolean isDeckName(String n) {
+    static boolean isDeckName(String n) {
         return n.matches("(?i).+\\.(txt|dck|dec)$") && !n.equalsIgnoreCase("README.txt");
     }
 

@@ -107,7 +107,7 @@ export async function render(view, params) {
     </div>
     <div class="lab">
       <section class="panel left" aria-label="Deck list">
-        <div class="panel-title"><h3>Deck list</h3><span class="dim tiny">Checks as you type</span></div>
+        <div class="panel-title"><h3>Deck list</h3><span class="dim tiny">Checks as you type</span><button class="btn sm" id="pasteNew" title="Changed this deck on another site? Paste the new list over the saved one" hidden>${icon('import', 'sm')} Paste a new list</button></div>
         <div id="legalIn" hidden></div><!-- fb-0024 -->
         <div id="editor"></div>
       </section>
@@ -131,7 +131,7 @@ export async function render(view, params) {
     $('#deckName').insertAdjacentHTML('afterend', '<h1 class="ttitle">Test a deck against the AI</h1>');
   }
   // QA R2-16: the breadcrumb follows the file (after "Save as" too)
-  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
+  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; $('#pasteNew').hidden = !draft.file; $('#pasteNew').previousElementSibling.hidden = !!draft.file; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
   drawCrumb();
 
   // 2026-12-18 owner: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
@@ -269,6 +269,15 @@ export async function render(view, params) {
       if (ed.result && ed.fresh()) setDeckMeta(file, cmdMeta({ cards: deckCount(ed.result), colors: identityOf(ed.result).join('') }, ed.result));
     }
   }
+  $('#pasteNew').onclick = async () => {   // fb-0045
+    if (!sameList(ed.text(), draft.base)) { toast('This list has changes that are not saved. Save them first, then paste the new list.', '', 7000); return; }
+    const text = await (await import('../common/pastelist.js')).pasteNewList(draft.file);
+    if (text == null || !alive) return;
+    Object.assign(draft, { text, base: text, commanders: [] }, goOn());
+    ed.setText(text, []);
+    ed.check();
+    persist();
+  };
   $('#share').onclick = () => Promise.all([import('../common/share.js'), markedList()]).then(([x, c]) => x.shareDeck($('#deckName').value.trim() || draft.name, c.text));   // R21 connect; 0.3.3: with the picked commander
   $('#play').onclick = async () => {
     // 2026-12-18 QA (m6): an empty Lab opened Play with "Choose a deck"

@@ -168,6 +168,12 @@ public class LiveTests {
         run("formatCheckCards", only, FormatCheckTests::cards);           // fb-0024: Standard, Pioneer, Modern, Pauper, Legacy (FormatCheckTests)
         run("formatCheckCounts", only, FormatCheckTests::counts);
         run("formatCheckAnyCards", only, FormatCheckTests::anyCards);
+        run("pasteListCompare", only, PasteListTests::compare);   // fb-0045, fb-0150 (PasteListTests)
+        run("pasteListUpdate", only, PasteListTests::update);
+        run("pasteListRefused", only, PasteListTests::refused);
+        run("pasteListLink", only, PasteListTests::link);
+        run("importLeftOut", only, PasteListTests::leftOut);
+        run("importSideboardBlock", only, PasteListTests::sideboardBlock);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);

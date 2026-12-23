@@ -701,6 +701,7 @@ public final class TesterServer {
             r.notes().forEach(notes::add);
             out.add("notes", notes);
         }
+        if (r.leftOut() != null) out.addProperty("leftOut", r.leftOut());   // fb-0150
         out.addProperty("legality", r.legality());
         forge.deck.Deck d = r.parsed();
         out.addProperty("cards", d.getAllCardsInASinglePool().countAll());

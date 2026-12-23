@@ -3,6 +3,7 @@ import { api, decks } from '../common/api.js';
 import { saveDraft, loadDraft, keepList, dropKept, newLine } from '../common/store.js';
 import { esc, icon, toast, deckTitle, isDeckFile, dialog, confirmDialog, errorNotice } from '../common/ui.js';   // R14 final: + confirmDialog
 import { saveDeckFlow, deckMeta, fillDeckMeta, cleanDeckName } from '../common/decksave.js';   // R15 screens-firstrun: + cleanDeckName
+import { onlyLink, LINK_HELP } from '../common/pastelist.js';
 import { deckTile, newDeckTile, keepTiles, tileBracket, tileRecord, ensureExtras } from '../common/decktile.js';   // 0.3.2: + sort keys
 import { openInLab, mayReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
@@ -156,7 +157,7 @@ async function importSteps(pre, opened) {
   const r = await dialog({
     title: 'Import a deck list',
     wide: true,
-    body: `<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Set codes, categories and foil markers are fine; anything unclear is pointed out in the Deck Lab.</p>
+    body: `${pre && pre.why ? errorNotice(pre.why) : ''}<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Set codes, categories and foil markers are fine; anything unclear is pointed out in the Deck Lab.</p>
       <div class="row" style="margin:6px 0 12px">
         <label class="field" style="flex:1">Deck name<input type="text" name="name" value="" placeholder="Leave empty to name it after its commander" autocomplete="off"></label>
         <label class="field">Format<select name="format"><option value="commander">Commander</option><option value="constructed">Constructed</option></select></label>
@@ -180,6 +181,10 @@ async function importSteps(pre, opened) {
   if (!r || !r.value) return;
   const chosen = r.dialog.querySelector('[name=format]').value;
   if (!r.dialog.querySelector('[name=text]').value.trim()) { toast('Nothing pasted.', 'bad'); return; }   // 0.3.3 (hunt): before the question about the Lab's draft
+  if (onlyLink(r.dialog.querySelector('[name=text]').value)) {   // fb-0045: a link was saved as a deck without cards
+    opened(null);
+    return importFlow({ text: '', name: r.dialog.querySelector('[name=name]').value, format: chosen, why: LINK_HELP });
+  }
   const d = r.dialog, at = location.hash;
   const typed = d.querySelector('[name=name]').value.trim();
   const format = chosen;
