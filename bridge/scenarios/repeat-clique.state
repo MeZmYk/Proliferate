@@ -1,0 +1,14 @@
+# fb-0197: Knacksaw Clique taps for three mana (Enduring Vitality, Badgermole Cub, Kinnan) and untaps for two: each round Bob exiles his top
+# card, which you may play this turn, and one mana stays. One of those cards is an instant: "Mana is floating: you can still play ...".
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=20
+p0hand=
+p0battlefield=Knacksaw Clique;Enduring Vitality;Badgermole Cub;Kinnan, Bonder Prodigy;Island;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=20
+p1hand=
+p1battlefield=Plains
+p1library=Plains;Hill Giant;Plains;Plains;Hill Giant;Healing Salve;Plains;Plains;Hill Giant;Giant Growth;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains

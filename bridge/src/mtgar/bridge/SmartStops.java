@@ -140,6 +140,9 @@ public final class SmartStops {
     /** 0.3.3 (undo audit #3, H2): a held cast was cancelled: arm Hold again for the recast. */
     public synchronized void rearmHold() { hold = true; holdTurn = -1; }
 
+    /** fb-0196: a combo's repeat ended before the stop it had set Hold for (CycleRepeat). */
+    synchronized void dropHold() { hold = false; }
+
     /** Read settings sent by the client: {"enabled":true,"myStops":["MAIN1"],"hold":true,"endTurn":true,...}. */
     public synchronized void apply(JsonObject s, Game game) {
         if (s.has("enabled")) enabled = s.get("enabled").getAsBoolean();

@@ -161,6 +161,9 @@ public class LiveTests {
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
         run("sproutSwarm", only, RepeatsTests::sproutSwarm);   // fb-0131, fb-0138
+        run("statueRepeat", only, RepeatsTests::statueRepeat);   // fb-0196
+        run("drakeRepeat", only, RepeatsTests::drakeRepeat);   // fb-0196
+        run("repeatReminder", only, RepeatsTests::repeatReminder);   // fb-0197
         run("squirrelTriggers", only, RepeatsTests::squirrelTriggers);   // fb-0183
         if (!only.isEmpty()) run("squirrelMeasure", only, RepeatsTests::squirrelMeasure);   // fb-0183, measurements: only when named
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);

@@ -497,6 +497,8 @@ with `"running":false` and a `reason` if it ended early. The table's Stop (as fo
   same and neither has `lifeNotSure`. Without `"lifeOrder":"lethal"` neither field is there.
 - `priority`: `repeatStop` (2 or more): how often the same opponent trigger has stopped you in a row (a drain loop), so a client can
   offer "Resolve all".
+- `priority`: `reminder` (`true`, else absent): asked with something on the stack only to say what you could play now ("Mana is floating: you
+  can still play Opt from exile", "You may play ..."). A combo's running repeat passes these (0.3.4, fb-0197). Clients may ignore it.
 
 **Since 2026-12-10 (Round 10, table pack):**
 - **Player status markers (`PlayerStatus.java`):** every player in `state.players` has `status`, an object with only the
