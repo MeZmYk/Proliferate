@@ -2162,7 +2162,8 @@ public class AiController {
             final Card h = spellAbility.getHostCard();
             // Proliferate: the commander is cast even when its script says AI:RemoveDeck:All (Winter, Ghoulcaller Gisa)
             return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc
-                    && !ComputerUtilAbility.isCommanderCastFromCommandZone(spellAbility)) || ComboAssembly.deadOnArrival(player, spellAbility)
+                    && !ComputerUtilAbility.isCommanderCastFromCommandZone(spellAbility)
+                    && !(SmartAi.on(player, SmartAi.BLINK) && SmartBlink.mayPlay(player, spellAbility))) || ComboAssembly.deadOnArrival(player, spellAbility)
                     || (flatMc && LoopRunner.held(player, spellAbility))
                     || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
                     || (flatMc && FlatMonteCarloPicker.needlessTrick(player, spellAbility))

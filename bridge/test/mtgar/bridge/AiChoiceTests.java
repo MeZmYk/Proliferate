@@ -47,6 +47,7 @@ import forge.game.zone.ZoneType;
  *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
  *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
  *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
+ *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -69,7 +70,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -88,6 +89,7 @@ final class AiChoiceTests {
             case "aiAttackWhom" -> attackWhom();
             case "aiCounterWhat" -> counterWhat();
             case "aiPactAndHaste" -> pactAndHaste();
+            case "aiBlink" -> blink();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -341,6 +343,23 @@ final class AiChoiceTests {
             Seat c = board(2, 3, null, "p1hand=" + card, "p1battlefield=" + many("Swamp", 3), "p1graveyard=Griselbrand");
             f.check(c.has("CAST Opponent " + card) && c.has("ATTACK Opponent -> You: [Griselbrand"), card + " in its own turn: Griselbrand attacks");
         }
+        f.done();
+    }
+
+    private static void blink() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=" + many("Island", 6), plains = "p1battlefield=" + many("Plains", 3);
+        Seat a = board(2, 4, null, "p1hand=Ghostly Flicker", isles + ";Mulldrifter;Cloudkin Seer;Grizzly Bears");
+        List<String> cast = a.cast("Opponent", "Ghostly Flicker");
+        f.check(cast.size() == 1 && cast.get(0).contains("Mulldrifter") && cast.get(0).contains("Cloudkin Seer"), "Ghostly Flicker on the two that draw cards: " + cast);
+        Seat b = board(2, 4, null, "p1hand=Displace;Flicker of Fate", isles + ";Plains;Grizzly Bears;Hill Giant");
+        f.check(b.cast("Opponent", "Displace").isEmpty() && b.cast("Opponent", "Flicker of Fate").isEmpty(), "nothing to gain from Bears and a Giant: both are kept");
+        Seat c = board(2, 4, null, "p1hand=Conjurer's Closet", isles + ";Mulldrifter");
+        f.check(!c.cast("Opponent", "Conjurer's Closet").isEmpty() && c.has("CAST Opponent Conjurer's Closet") && c.has("-> [Mulldrifter"), "Conjurer's Closet is cast and blinks Mulldrifter");
+        Seat d = board(2, 4, null, "p1hand=Flicker", plains + ";Skyclave Apparition", "p0battlefield=Forest");
+        f.check(d.cast("Opponent", "Flicker").isEmpty(), "Skyclave Apparition with nothing to exile: Flicker is kept");
+        Seat e = board(2, 4, null, "p1hand=Flicker", plains + ";Skyclave Apparition", "p0battlefield=Forest;Hill Giant");
+        f.check(!e.cast("Opponent", "Flicker").isEmpty() && e.on("You", "Hill Giant") == 0, "with a Hill Giant to exile it is cast, and the Giant is gone");
         f.done();
     }
 

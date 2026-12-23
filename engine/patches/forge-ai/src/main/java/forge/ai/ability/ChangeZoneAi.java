@@ -1071,9 +1071,18 @@ public class ChangeZoneAi extends SpellAbilityAi {
             // if it's blink or bounce, try to save my about to die stuff
             final boolean blink = (destination.equals(ZoneType.Exile) && (subApi == ApiType.DelayedTrigger
                     || "DelayedBlink".equals(sa.getParam("AILogic")) || (subApi == ApiType.ChangeZone && subAffected.equals("Remembered"))));
-            if ((destination.equals(ZoneType.Hand) || blink) && sa.getMinTargets() <= 1) {
+            final boolean smartBlink = blink && SmartAi.on(ai, SmartAi.BLINK) && SmartBlink.isBlink(sa);
+            if ((destination.equals(ZoneType.Hand) || blink) && (sa.getMinTargets() <= 1 || smartBlink)) {
                 // save my about to die stuff
                 Card tobounce = canBouncePermanent(ai, sa, list);
+                if (tobounce != null && smartBlink && sa.getMaxTargets() > 1) {
+                    sa.getTargets().add(tobounce);
+                    if (SmartBlink.choose(ai, sa, list)) {
+                        rememberBouncedThisTurn(ai, tobounce);
+                        return true;
+                    }
+                    tobounce = null;
+                }
                 if (tobounce != null) {
                     if ("BounceOnce".equals(sa.getParam("AILogic")) && isBouncedThisTurn(ai, tobounce)) {
                         return false;
@@ -1095,7 +1104,13 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 }
                 // blink logic: get my own permanents back or blink permanents with ETB effects
                 // 0.3.3 (F-66): not a land for its "when this enters" (Azorius Chancery only returns another land)
-                if (blink) {
+                final boolean theirs = smartBlink && list.anyMatch(c -> !c.isToken() && c.getOwner().equals(ai) && c.getController().isOpponentOf(ai));
+                if (smartBlink && !theirs) {
+                    if ((immediately || sa.getParent() != null || sa.isTrigger() || !game.getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2))
+                            && SmartBlink.choose(ai, sa, list)) {
+                        return true;
+                    }
+                } else if (blink) {
                     CardCollection blinkTargets = CardLists.filter(list, c -> !c.isToken() && c.getOwner().equals(ai) && (c.getController().isOpponentOf(ai) || (!c.isLand() && c.hasETBTrigger(false))));
                     if (!blinkTargets.isEmpty()) {
                         CardCollection opponentBlinkTargets = CardLists.filterControlledBy(blinkTargets, ai.getOpponents());

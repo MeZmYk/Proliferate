@@ -32,6 +32,9 @@ public final class SmartAi {
     /** No Pact it can't pay for, and a creature that is only back for this turn comes in time to attack. */
     public static final String TIMING = "timing";
 
+    /** Cards that exile a permanent and bring it back: played at all, and only for what gains something. */
+    public static final String BLINK = "blink";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {
