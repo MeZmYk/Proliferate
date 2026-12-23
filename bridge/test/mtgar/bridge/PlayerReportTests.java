@@ -37,6 +37,7 @@ import java.util.TreeMap;
  *                      mana before Rakdos Carnarium's trigger returned it
  *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
  *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
+ *   firebendNotice     fb-0184 / GitHub 15: firebending mana with nothing to spend it on is said once; with a use, the game stops
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -227,6 +228,30 @@ final class PlayerReportTests {
         s.addProperty("hold", true);
         r.add("smartStops", s);
         return r;
+    }
+
+    static void firebendNotice() throws Exception {
+        for (String name : new String[] { "Fire Lord Azula", "Azula, Cunning Usurper", "Azula, On the Hunt", "Azula, Ruthless Firebender", "Fire Lord Zuko" }) for (String hand : new String[] { "Lightning Bolt;Lightning Bolt", "Divination" }) {
+            List<String> stops = new ArrayList<>(), told = new ArrayList<>();
+            Bot you = new Bot(d -> {
+                if (turn(d) >= 2) return is(d, "priority") ? concede() : null;
+                if (is(d, "attack") && opt(d, name) >= 0) return pick(d, opt(d, name));
+                if (is(d, "priority") && ScriptPolicy.str(d, "stop").contains("mana floating")) stops.add(ScriptPolicy.str(d, "stop"));
+                return opt(d, "Cancel") >= 0 && is(d, "select") ? pick(d, opt(d, "Cancel")) : null;   // (Ruthless Firebender may discard one card: two Bolts, so one is left)
+            }) {
+                @Override
+                public synchronized JsonObject onMessage(JsonObject msg) {
+                    if (ScriptPolicy.str(msg, "text").startsWith("Firebending gave you")) told.add(ScriptPolicy.str(msg, "text"));
+                    return super.onMessage(msg);
+                }
+            };
+            you.smartStops = true;
+            BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + hand, "p0battlefield=" + name, "p1life=40", "p1battlefield="), 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+            System.out.println("  " + name + ", " + hand + ": stops " + stops + ", told " + told);
+            // her Clue is something to spend it on: a stop either way
+            boolean use = hand.startsWith("Lightning Bolt") || name.equals("Azula, On the Hunt");
+            check(stops.size() == (use ? 1 : 0) && told.size() == (use ? 0 : 1), name + " with " + hand + ": a stop when the mana is useful, else one notice: " + stops + " " + told);
+        }
     }
 
     static void holdFloatsMana() throws Exception {
