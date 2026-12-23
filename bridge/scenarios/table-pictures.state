@@ -1,0 +1,14 @@
+# Player reports of Dec 22-23 on one board: a Tarmogoyf token without a picture (fb-0123), an Alchemy version of a card (fb-0099),
+# two triggers of Felidar Guardian that ask for targets (fb-0097), Flesh Duplicate's copy question titled "Sacrifice" (fb-0180).
+turn=1
+activeplayer=p0
+activephase=MAIN1
+removesummoningsickness=true
+p0life=40
+p0hand=Felidar Guardian;Flesh Duplicate
+p0battlefield=Forest|Id:801;Tarmogoyf Nest|AttachedTo:801;Panharmonicon;Soul Warden;Impact Tremors;A-Moon-Circuit Hacker;Island;Island;Island;Plains;Plains;Plains;Forest;Forest;Forest
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p1life=40
+p1hand=
+p1battlefield=Hill Giant;Ornithopter
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

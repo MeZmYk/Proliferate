@@ -55,9 +55,17 @@ export default async ({ eq, root }) => {
   const scute = x => ({ id: Math.random(), name: 'Scute Swarm', types: ['Creature'], power: 1, toughness: 1, tapped: false, ...x }), swarm = [scute(), ...many(3, scute, { token: true }), ...many(4, scute, { token: true, ...sick })];
   eq('Scute Swarm on your turn: the new copies are a pile of their own, the others are not marked', board(swarm, { row: 'cre' }), ['Scute Swarm', 'Scute Swarm x3', 'Scute Swarm x4 sick']);
   eq('... on another turn: one pile, not marked', board(swarm, { row: 'cre', turn: 'Bob' }), ['Scute Swarm', 'Scute Swarm x7']);
+  // fb-0207, second look: hundreds of them, and both piles spread out by a click on their numbers (they ran off both ends of the screen)
+  const swarms = (older, newer) => [scute(), ...many(older, scute, { token: true }), ...many(newer, scute, { token: true, ...sick })], keys = [scute({ token: true }), scute({ token: true, ...sick })].map(c => pileKey(c, false, true, true));
+  eq('300 older and 300 new ones: two piles, whatever was spread out before', [[], keys].map(open => board(swarms(300, 300), { row: 'cre', open })), Array(2).fill(['Scute Swarm', 'Scute Swarm x300', 'Scute Swarm x300 sick']));
+  eq('20 older and 24 new ones, both opened: the new ones are a pile again', board(swarms(20, 24), { row: 'cre', open: keys }), [...Array(21).fill('Scute Swarm'), 'Scute Swarm x24 sick']);
+  eq('10 and 10: both', board(swarms(10, 10), { row: 'cre', open: keys }).length, 21);
   const key = pileKey(treasure(), false, true, true);
   const click = (...sizes) => { const open = new Set(), said = []; const row = { children: sizes.map((n, i) => ({ _pileKey: key, dataset: { cid: i }, n })) }; row.children.forEach(e => { e.parentElement = row; });
     new Function('ctx', 'expanded', 'SPREAD_MAX', 'toast', 'render', 'decide', `${cut('  function togglePile(e)', '\n  }\n')}\nreturn togglePile;`)({ pileMembers: i => Array(sizes[i] - 1) }, open, 24, t => said.push(t), () => {}, { render() {} })(row.children[0]); return [open.size, said.length]; };
   eq('a click on the number: spreads five, says why not for a hundred, also when they stand as two piles', [click(5), click(100), click(20, 80)], [[1, 0], [0, 1], [0, 1]]);
+  const open2 = (n, m) => { const open = new Set(['old']), row = { children: [...Array.from({ length: n }, (_, i) => ({ _pileKey: 'old', dataset: { cid: i } })), { _pileKey: 'new', dataset: { cid: n } }] }; row.children.forEach(e => { e.parentElement = row; });
+    const toggle = new Function('ctx', 'expanded', 'SPREAD_MAX', 'toast', 'render', 'decide', `${cut('  function togglePile(e)', '\n  }\n')}\nreturn togglePile;`)({ pileMembers: i => i === n ? Array(m - 1) : [] }, open, 24, () => {}, () => {}, { render() {} }); toggle(row.children[n]); return [...open]; };
+  eq('a click on the new pile: the opened older one stacks itself when both together are too many', [open2(20, 20), open2(5, 5)], [['new'], ['old', 'new']]);
   eq('spread out by a click: a few lie side by side; a pile that grew past 24 stacks itself again', [board(many(5, treasure), { open: [key] }).length, board(infinite, { open: [key] }).includes('Treasure x60')], [5, true]);
 };

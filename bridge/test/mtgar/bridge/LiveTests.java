@@ -173,8 +173,10 @@ public class LiveTests {
         run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
         run("laterTarget", only, CardReportTests::laterTarget);
         run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
+        run("scuteSwarmMany", only, CardReportTests::scuteSwarmMany);   // fb-0207, hundreds of them
         run("villainousLog", only, CardReportTests::villainousLog);   // fb-0200
         run("villainousWords", only, CardReportTests::villainousWords);
+        run("arcaneDenial", only, CardReportTests::arcaneDenial);   // fb-0169
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);
@@ -195,6 +197,11 @@ public class LiveTests {
         run("legendWhichToken", only, TableWishesTests::legendWhichToken);   // clarity on the table (TableWishesTests)
         run("clansAllThree", only, TableWishesTests::clansAllThree);
         run("ygraPileFields", only, TableWishesTests::ygraPileFields);
+        run("nestTokenPrinting", only, CardPictureTests::nestTokenPrinting);   // pictures and plain words (CardPictureTests)
+        run("orderSaysTargets", only, CardPictureTests::orderSaysTargets);
+        run("lastAsksFirst", only, CardPictureTests::lastAsksFirst);
+        run("duplicateQuestion", only, CardPictureTests::duplicateQuestion);
+        run("randomDecksPaper", only, CardPictureTests::randomDecksPaper);
         run("oracleAnswer", only, ThassasOracleTests::oracleAnswer);
         run("oracleOrders", only, ThassasOracleTests::oracleOrders);
         run("targetPriceStops", only, TargetPriceTests::targetPriceStops);   // fb-0101
@@ -308,6 +315,7 @@ public class LiveTests {
         run("houseRulesRivalPrecons", only, HouseRulesTests::rivalPrecons);
         run("houseRulesRecords", only, HouseRulesTests::records);
         run("houseRulesGame", only, HouseRulesTests::game);
+        run("openingHands", only, RematchDeckTests::openingHands);   // PP, Discord Dec 23
         run("rematchRivalFile", only, RematchDeckTests::rivalFile);   // 0.3.3: Rematch reads a rival's saved deck again
         run("rivalCopyOfPrecon", only, RematchDeckTests::copyOfPrecon);
         run("onlineOffPublicBuild", only, HouseRulesTests::onlineOff);

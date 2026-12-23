@@ -40,16 +40,17 @@ final class AiStyles {
     /**
      * Game-start options for LiveGame.play: an AI personality per seat name (missing = Forge's default choice),
      * the starting life for every player (0 = the format's own: 40 Commander, 20 Constructed) and whether the AI
-     * may mulligan. NONE = everything as before.
+     * may mulligan. NONE = everything as before. spreadAttacks (0.3.4) = "AI attacks: Spread around": the AIs choose whom to
+     * attack by what the attack does (SmartAi.TARGET); it matters from three players on.
      */
-    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans, boolean houseRules) {
+    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans, boolean houseRules, boolean spreadAttacks) {
         static final Setup NONE = new Setup(Map.of(), 0, true);
 
         /** Without house rules (2026-12-17: houseRules = "Allow banned cards" for this game, see HouseRules). */
-        Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) { this(styles, startingLife, aiMulligans, false); }
+        Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) { this(styles, startingLife, aiMulligans, false, false); }
 
         /** The same setup with the house rule on or off. */
-        Setup withHouseRules(boolean on) { return new Setup(styles, startingLife, aiMulligans, on); }
+        Setup withHouseRules(boolean on) { return new Setup(styles, startingLife, aiMulligans, on, spreadAttacks); }
 
         Setup {
             Map<String, String> clean = new LinkedHashMap<>();

@@ -8,13 +8,14 @@ import forge.game.player.Player;
  * Proliferate (smarter AI): each improvement to the AI's play asks here whether it is on for this seat. In the app all of
  * them are on but those in {@link #OFF}. The test that plays the old AI against the new one (bridge/test AiDuel) sets
  * {@link #test}, so both can sit at one table; so do AiPlanTests (each board with the old and the new AI)
- * and the check of a piece that is off. Nothing else may set it.
+ * and the check of a piece that is off. Nothing else may set it. One game can have a piece of OFF turned on for its AI seats
+ * ({@link #turnOn}): Play setup's "AI attacks: Spread around" does that with {@link #TARGET}.
  */
 public final class SmartAi {
     /** (seat, piece) -> on? null = every piece is on but those in OFF, for everybody. */
     public static volatile BiPredicate<Player, String> test;
 
-    /** Whom to attack. Off: with it the AI won 46 % of 150 games against the old one, where 50 % is even (0.3.4). */
+    /** Whom to attack. Off: with it the AI won 46 % of 150 games against the old one, where 50 % is even (0.3.4). A choice in Play setup. */
     public static final String TARGET = "target";
     /** Blocking: search faults that left attackers out. */
     public static final String BLOCK_FIX = "blockfix";
@@ -60,7 +61,18 @@ public final class SmartAi {
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 
+    /**
+     * Pieces of OFF that are on in one game, by its rules object: each match has its own, and the AI's look-ahead copies and
+     * subgames of that game share it. Held weakly, so it goes with the game.
+     */
+    private static final java.util.Map<forge.game.GameRules, java.util.Set<String>> ON_IN_GAME = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     private SmartAi() { }
+
+    /** Turns a piece on for the AI seats of this game only (before it starts). */
+    public static void turnOn(final forge.game.Game game, final String piece) {
+        ON_IN_GAME.computeIfAbsent(game.getRules(), r -> java.util.concurrent.ConcurrentHashMap.newKeySet()).add(piece);
+    }
 
     /** One rival has four attackers or more, or half the AI's life in power (at least 6). */
     static boolean bigAttackThreatens(final Player ai) {
@@ -134,6 +146,9 @@ public final class SmartAi {
 
     public static boolean on(final Player ai, final String piece) {
         final BiPredicate<Player, String> t = test;
-        return t == null ? !OFF.contains(piece) : t.test(ai, piece);
+        if (t != null) {
+            return t.test(ai, piece);
+        }
+        return !OFF.contains(piece) || ON_IN_GAME.getOrDefault(ai.getGame().getRules(), java.util.Set.of()).contains(piece);
     }
 }

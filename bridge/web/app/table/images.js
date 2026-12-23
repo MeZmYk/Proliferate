@@ -43,8 +43,9 @@ export function setGameServer(wsUrl) {
 // Round 8: a token made from a token script has no card printing ("tokenSet"/"tokenNumber"/"imageKey" instead of
 // set/collectorNumber, see ViewJson.addLooks). Its picture comes ONLY from token art that matches it (name, colours, P/T,
 // rules text) or the plain frame with the engine's own name/type/text: never from a card looked up by name or number.
-// (A token that is a copy of a real card keeps that card's printing and is looked up like the card.)
-export const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || /^t:/.test(c.imageKey || ''));
+// (A token that is a copy of a real card keeps that card's printing and is looked up like the card; fb-0123: also when Forge
+// gives it a token picture's key: Tarmogoyf Nest's Tarmogoyf is "set":"FRA" with "t:tarmogoyf|M3C|22".)
+export const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || !c.set && /^t:/.test(c.imageKey || ''));
 // 0.3.3 (F-31): an emblem or an effect such as The Monarch as a choice: Forge's own picture by its key, else the frame with its name
 export const isKeyed = c => !!c && !!c.imageKey && (c.imageKind === 'emblem' || c.imageKind === 'effect');
 const keyOf = c => isKeyed(c) ? `key|${c.imageKey}` : isScriptToken(c)
@@ -154,7 +155,20 @@ function scryPrinting(set, num) {
   return /^\d+[a-z]?$/i.test(rest) ? [pre, rest] : [s, n];
 }
 
+/**
+ * fb-0099: Alchemy's version of a card ("A-Moon-Circuit Hacker", number "A-67") has no picture anywhere: the paper card it was
+ * made from, same set and number (null for every other name).
+ */
+export const paperCard = c => /^A-\S/.test(c.name || '') && !isScriptToken(c) ? { ...c, name: c.name.slice(2), collectorNumber: String(c.collectorNumber || '').replace(/^A-?/i, '') } : null;
+
 async function resolve(c, t) {
+  const url = await resolveExact(c, t);
+  if (url || t.transient) return url;
+  const paper = paperCard(c);   // only when the name as it stands has none
+  return paper ? resolveExact(paper, t) : null;
+}
+
+async function resolveExact(c, t) {
   if (isKeyed(c)) {   // never looked up by name: that would be another card
     const url = `${picBase}?token=${encodeURIComponent(c.imageKey)}`;
     return (picDead < 6 || picOk) && await probe(url) ? url : null;
@@ -172,8 +186,10 @@ async function resolve(c, t) {
     const [ss, sn] = scryPrinting(c.set, c.collectorNumber);
     const j = await scryJson(`/cards/${encodeURIComponent(ss)}/${encodeURIComponent(sn)}`, t);
     if (j && (j.lang || 'en') === 'en') { const u = imageOf(j, c.name); if (u) return u; }
-    if (c.token) return null;
-  } else if (c.token) return null;
+  }
+  // fb-0123 (a Tarmogoyf token): a token with a card's own printing is a copy of that card, so its name finds the card;
+  // any other token is never looked up by a card's name
+  if (c.token && !c.set) return null;
   // 3. Scryfall's default printing for the name (always English)
   const j = await scryJson(`/cards/named?exact=${encodeURIComponent(c.name)}`, t);
   return imageOf(j, c.name);
