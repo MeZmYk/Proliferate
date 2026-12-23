@@ -452,3 +452,8 @@ run don't have the script patches, so those tests put the patched script in plac
   `ability/TapAiBase` (the attacker of the player whose turn it is). Changed in files already here: `AiAttackController` (whom to attack,
   by what the attack does), `ChangeZoneAllAi` and `DestroyAllAi` (no wipe while safely ahead), `ComputerUtilAbility` (R: attack taxes under
   pressure and mana rocks early), `PlayerControllerAi` and `AiController` (R: combos of the list without Strong AI; the deck-aware opening hands were on already, `AiProps.FLAT_MC_MULLIGAN`).
+
+- `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
+  big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
+  asks once per player what the stack threatens, not again for every creature. No trigger is dropped. Tests: `LiveTests sameTriggers
+  squirrelTriggers`; `squirrelMeasure` prints times.
