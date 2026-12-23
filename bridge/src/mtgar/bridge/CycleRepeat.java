@@ -25,8 +25,9 @@ import forge.game.player.Player;
  *    and the answer (the chosen options' labels, ids blanked, or the reply itself for a number). The list ends with the
  *    step, an opponent's spell or ability, or 400 answers.
  * 2. Detect. After each answer: the shortest L (1..40) for which the last 3L answers are the same L answers three times,
- *    with at least one of your own activated abilities in it (casting the same spell three times is no combo), and
- *    something resolving in each round. A repeating question with no activation is LoopRepeat's (not offered here).
+ *    with at least one of your own activated abilities in it, or a spell cast from the very same card each round (Sprout
+ *    Swarm bought back; three Lightning Bolts are three cards and no combo), and something resolving in each round. A
+ *    repeating question with neither is LoopRepeat's (not offered here).
  * 3. Offer. When the next question is the first of the cycle, it carries "cycleOffer" ({source, steps, rounds, cap,
  *    answer, summary}). The reply {"choose":[answer], "cycle":{"n":N}} starts it (the player types N); {"cycle":{"decline":
  *    true}} stops offering until the step ends.
@@ -261,7 +262,7 @@ final class CycleRepeat {
             }
             if (!same) continue;
             boolean act = false;
-            for (int i = n - len; i < n; i++) if (steps.get(i).act) act = true;
+            for (int i = n - len; i < n; i++) if (steps.get(i).act || recast(i, len)) act = true;
             // 0.3.3 (A138: Spike Feeder's combo with three or more creatures was never offered): no activation in these answers
             // (LoopRepeat's), but a round can end in the same order given three times or more, so a longer round may still fit
             if (!act) continue;
@@ -272,6 +273,18 @@ final class CycleRepeat {
             if (resolved) return len;
         }
         return 0;
+    }
+
+    /** fb-0131, fb-0138 (Sprout Swarm with buyback, all convoked, was never offered): this answer casts the card it cast in the rounds before, so it came back. */
+    private boolean recast(int i, int len) {
+        Step s = steps.get(i);
+        if (!castsCard(s)) return false;
+        for (int r = 1; r < ROUNDS; r++) if (!s.ids.equals(steps.get(i - r * len).ids)) return false;
+        return true;
+    }
+
+    private static boolean castsCard(Step s) {
+        return s.q.startsWith("priority|") && s.ids.size() == 1 && s.ids.get(0) >= 0 && s.raw.get(0).startsWith("Cast ");
     }
 
     private int roundsSoFar() {
@@ -534,7 +547,8 @@ final class CycleRepeat {
      */
     static String optSig(JsonObject o) {
         if (o.has("player") && !o.has("button") && o.get("player").isJsonPrimitive()) return "player:" + o.get("player").getAsString();
-        return norm(str(o, "label"));
+        // a creature already tapped for convoke stays in the list, and a second click on it takes it back: never the same answer
+        return norm(str(o, "label")) + (o.has("selected") ? " (selected)" : "");
     }
 
     /**
@@ -562,10 +576,11 @@ final class CycleRepeat {
         return null;
     }
 
-    /** The card the combo is named after: the first activated ability's card (Kiki-Jiki, Isochron Scepter), else a mana source's. */
+    /** The card the combo is named after: the first activated ability's card (Kiki-Jiki, Isochron Scepter), else the spell's when nothing is activated, else a mana source's. */
     private String sourceOf(List<Step> cycle) {
         String mana = null;
-        for (Step s : cycle) if (s.act && !s.raw.isEmpty()) {
+        boolean active = cycle.stream().anyMatch(s -> s.act);
+        for (Step s : cycle) if (!s.raw.isEmpty() && (s.act || !active && castsCard(s))) {
             String l = s.raw.get(0);
             boolean tap = l.startsWith("Tap for mana: ");
             l = l.replaceFirst("^(Activate|Cast|Play|Tap for mana:) ", "");

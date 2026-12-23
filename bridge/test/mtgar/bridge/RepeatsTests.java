@@ -159,4 +159,75 @@ final class RepeatsTests {
         theirs(50, "");
         theirs(25, ";Impact Tremors;Soul Warden");
     }
+
+    // ------------------------------------------------------------------ fb-0131, fb-0138: Sprout Swarm
+
+    /** What the offer was, how many Saprolings are out at the end, your life, how often the spell was cast by hand. */
+    static final class Swarm { JsonObject offer; int saprolings, life, byHand; final List<String> prompts = new ArrayList<>(); final List<String> ends = new ArrayList<>(); }
+
+    /** Casts this spell again and again by hand (bought back, convoked), at most `most` times, and takes the first repeat offered, for n rounds. */
+    private static Swarm swarm(String spell, int most, int n, String hand, String battlefield, int life) throws Exception {
+        Swarm s = new Swarm();
+        boolean[] over = { false };
+        Bot you = new Bot(d -> {
+            if (over[0]) return null;
+            String prompt = ScriptPolicy.str(d, "prompt");
+            if (s.prompts.size() < 12) s.prompts.add(ScriptPolicy.str(d, "kind") + ": " + prompt.replace("\n", " / "));
+            if (d.has("cycleOffer") && s.offer != null || is(d, "priority") && BoardsQaTests.stackEmpty(d) && (s.byHand >= most && s.offer == null || opt(d, "Cast " + spell) < 0)) { over[0] = true; return concede(); }
+            if (d.has("cycleOffer")) {
+                s.offer = d;
+                JsonObject r = new JsonObject(), c = new JsonObject();
+                r.addProperty("seq", d.get("seq").getAsInt());
+                r.add("choose", d.getAsJsonObject("cycleOffer").get("answer"));
+                c.addProperty("n", n);
+                r.add("cycle", c);
+                return r;
+            }
+            if (is(d, "priority")) {
+                if (!BoardsQaTests.stackEmpty(d)) return null;
+                if (s.offer != null) { over[0] = true; return concede(); }   // the repeat has ended
+                s.byHand++;
+                return pick(d, opt(d, "Cast " + spell));
+            }
+            if (is(d, "target") && opt(d, "Bob") >= 0) return pick(d, opt(d, "Bob"));
+            if (opt(d, "Buyback") >= 0) return pick(d, opt(d, "Buyback"));
+            if (is(d, "convoke")) {   // one creature per question, then OK
+                for (var e : d.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").startsWith("Saproling") && !e.getAsJsonObject().has("selected")
+                        && ScriptPolicy.str(d, "prompt").contains("Remaining mana cost is {")) return pick(d, e.getAsJsonObject().get("id").getAsInt());
+                return pick(d, opt(d, "OK"));
+            }
+            return null;
+        });
+        you.smartStops = true;
+        BoardsQaTests.play(BigNumberTests.board("p0life=" + life, "p0hand=" + hand, "p0battlefield=" + battlefield, "p1life=40", "p1battlefield="), 120,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", null));
+        for (var c : BoardsQaTests.player(you.lastState, "You").getAsJsonArray("battlefield")) if (ScriptPolicy.str(c.getAsJsonObject(), "name").startsWith("Saproling")) s.saprolings++;
+        s.life = BoardsQaTests.player(you.lastState, "You").get("life").getAsInt();
+        for (JsonObject m : you.kept) if ("loop".equals(ScriptPolicy.str(m, "type")) && m.has("reason")) s.ends.add(m.get("done") + ": " + ScriptPolicy.str(m, "reason"));
+        System.out.println("  " + spell + ": " + s.byHand + " by hand, offer " + (s.offer == null ? null : s.offer.get("cycleOffer")) + ", " + s.saprolings + " Saprolings, life " + s.life + ", " + s.ends + "\n    " + s.prompts);
+        return s;
+    }
+
+    /**
+     * A combo of one spell that comes back to your hand (Sprout Swarm bought back, paid by convoke, untapped by Intruder Alarm) has no
+     * activated ability in it and got no offer. The same card cast three times is one now; three different cards of one name are not.
+     */
+    static void sproutSwarm() throws Exception {
+        String six = many("T:g_1_1_saproling", 6);
+        Swarm s = swarm("Sprout Swarm", 6, 20, "Sprout Swarm", "Intruder Alarm;" + six, 20);
+        check(s.offer != null && s.byHand == 3, "offered after three rounds by hand: " + s.byHand + " " + (s.offer == null ? null : s.offer.get("cycleOffer")));
+        JsonObject o = s.offer.getAsJsonObject("cycleOffer");
+        check("Sprout Swarm".equals(ScriptPolicy.str(o, "source")), "named after the spell: " + o);
+        check(o.get("cap").getAsInt() == 200, "it adds a creature a round: at most 200: " + o);
+        check(s.saprolings == 6 + 3 + 20 && s.ends.toString().contains("Repeated 20 times"), "3 rounds by hand and 20 repeated: " + s.saprolings + " " + s.ends);
+        // Eidolon of the Great Revel: 2 damage for each cast: it stops before the last life
+        Swarm e = swarm("Sprout Swarm", 6, 100, "Sprout Swarm", "Intruder Alarm;Eidolon of the Great Revel;" + six, 20);
+        check(e.offer != null && e.life > 0 && e.life <= 2 && e.ends.toString().contains("could cost your last life"), "stops with life left: " + e.life + " " + e.ends);
+        // no Intruder Alarm: once the creatures are tapped the repeat ends by itself
+        Swarm t = swarm("Sprout Swarm", 6, 100, "Sprout Swarm", many("T:g_1_1_saproling", 22), 20);
+        check(t.offer != null && t.saprolings < 22 + 12 && !t.ends.isEmpty(), "out of creatures: it stops: " + t.saprolings + " " + t.ends);
+        // five Lightning Bolts are five cards, no combo
+        Swarm b = swarm("Lightning Bolt", 5, 5, many("Lightning Bolt", 5), many("Mountain", 5), 20);
+        check(b.offer == null && b.byHand == 5, "the same spell from different cards is never offered: " + b.byHand);
+    }
 }

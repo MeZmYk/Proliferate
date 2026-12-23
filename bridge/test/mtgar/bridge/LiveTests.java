@@ -160,6 +160,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("sameTriggersBig", only, PlayerReportTests::sameTriggersBig);   // the player's 390, a measurement: only when named
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
+        run("sproutSwarm", only, RepeatsTests::sproutSwarm);   // fb-0131, fb-0138
         run("squirrelTriggers", only, RepeatsTests::squirrelTriggers);   // fb-0183
         if (!only.isEmpty()) run("squirrelMeasure", only, RepeatsTests::squirrelMeasure);   // fb-0183, measurements: only when named
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
