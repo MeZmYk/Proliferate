@@ -566,6 +566,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
+        if (SmartAi.on(ai, SmartAi.FETCH)) {
+            list = SmartLand.thatHelpMost(ai, list);
+        }
 
         // what types can I go get?
         for (final String name : MagicColor.Constant.BASIC_LANDS) {
@@ -1071,9 +1074,22 @@ public class ChangeZoneAi extends SpellAbilityAi {
             // if it's blink or bounce, try to save my about to die stuff
             final boolean blink = (destination.equals(ZoneType.Exile) && (subApi == ApiType.DelayedTrigger
                     || "DelayedBlink".equals(sa.getParam("AILogic")) || (subApi == ApiType.ChangeZone && subAffected.equals("Remembered"))));
-            if ((destination.equals(ZoneType.Hand) || blink) && sa.getMinTargets() <= 1) {
+            final boolean smartBlink = SmartAi.on(ai, SmartAi.BLINK) && SmartBlink.isBlink(sa);
+            if ((destination.equals(ZoneType.Hand) || blink || smartBlink) && (sa.getMinTargets() <= 1 || smartBlink)) {
                 // save my about to die stuff
                 Card tobounce = canBouncePermanent(ai, sa, list);
+                if (tobounce != null && smartBlink && !SmartBlink.saves(sa, tobounce)) {
+                    tobounce = null;
+                }
+                if (tobounce != null && smartBlink && sa.getMaxTargets() > 1) {
+                    sa.getTargets().add(tobounce);
+                    SmartBlink.addThreatened(ai, sa, list);
+                    if (SmartBlink.choose(ai, sa, list)) {
+                        rememberBouncedThisTurn(ai, tobounce);
+                        return true;
+                    }
+                    tobounce = null;
+                }
                 if (tobounce != null) {
                     if ("BounceOnce".equals(sa.getParam("AILogic")) && isBouncedThisTurn(ai, tobounce)) {
                         return false;
@@ -1095,7 +1111,13 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 }
                 // blink logic: get my own permanents back or blink permanents with ETB effects
                 // 0.3.3 (F-66): not a land for its "when this enters" (Azorius Chancery only returns another land)
-                if (blink) {
+                final boolean theirs = smartBlink && list.anyMatch(c -> !c.isToken() && c.getOwner().equals(ai) && c.getController().isOpponentOf(ai));
+                if (smartBlink && !theirs) {
+                    if ((immediately || sa.getParent() != null || sa.isTrigger() || !game.getPhaseHandler().getPhase().isBefore(PhaseType.MAIN2))
+                            && SmartBlink.choose(ai, sa, list)) {
+                        return true;
+                    }
+                } else if (blink) {
                     CardCollection blinkTargets = CardLists.filter(list, c -> !c.isToken() && c.getOwner().equals(ai) && (c.getController().isOpponentOf(ai) || (!c.isLand() && c.hasETBTrigger(false))));
                     if (!blinkTargets.isEmpty()) {
                         CardCollection opponentBlinkTargets = CardLists.filterControlledBy(blinkTargets, ai.getOpponents());
@@ -1699,6 +1721,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
                 if (!sa.hasParam("Mandatory") && origin.contains(ZoneType.Battlefield) && sa.hasParam("ChangeNum")) {
                     // exclude tokens, they won't come back, and enchanted stuff, since auras will go away
                     fetchList = prefilterOwnListForBounceAnyNum(fetchList, decider);
+                    if (ZoneType.Exile.equals(destination) && "UntilHostLeavesPlay".equals(sa.getParam("Duration")) && SmartAi.on(decider, SmartAi.BLINK)) {
+                        fetchList = SmartBlink.toKeepAway(decider, fetchList);
+                    }
                     if (fetchList.isEmpty()) {
                         return null;
                     }

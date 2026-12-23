@@ -169,11 +169,15 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                     }
                 }
                 if ((ComputerUtilCard.evaluateCreatureList(computerType) + creatureEvalThreshold) >= ComputerUtilCard
-                        .evaluateCreatureList(oppType)) {
+                        .evaluateCreatureList(oppType)
+                        || (SmartAi.on(ai, SmartAi.WIPE) && DestroyAllAi.leadsSafely(ai, ai.getOpponents(),
+                                new CardCollection(computerType), new CardCollection(oppType), ComputerUtilCard::evaluateCreatureList))) {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
                 }
             } else if ((ComputerUtilCard.evaluatePermanentList(computerType) + nonCreatureEvalThreshold) >= ComputerUtilCard
-                    .evaluatePermanentList(oppType)) {
+                    .evaluatePermanentList(oppType)
+                    || (SmartAi.on(ai, SmartAi.WIPE) && DestroyAllAi.leadsSafely(ai, ai.getOpponents(),
+                            new CardCollection(computerType), new CardCollection(oppType), ComputerUtilCard::evaluatePermanentList))) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
             if (game.getPhaseHandler().is(PhaseType.MAIN1, ai) && !aiLogic.equals("Main1")) {

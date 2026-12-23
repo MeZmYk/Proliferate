@@ -14,6 +14,8 @@ version (see `LICENSE`). It comes with no warranty.
 - **The original bridge between Forge and a web table** (`bridge/`, files marked "mtg-ar bridge"): Copyright (C) 2026
   Tyler Domingue, GPL-3.0-or-later, used and extended with permission. His notices in those files stay as they are.
 - **Rules engine and AI:** the Forge project and its contributors (GPL-3.0).
+- **Ideas and findings for smarter AI opponents:** RageOfAbyss, from their own GPL-3.0 work on Proliferate's AI (blink cards,
+  blocking, overload, land search, attack taxes and more).
 - Bundled libraries and their licences: `tools/release/THIRD-PARTY-NOTICES.txt`.
 
 ## Additional term (GNU GPL version 3, section 7(b))

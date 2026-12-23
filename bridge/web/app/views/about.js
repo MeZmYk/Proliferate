@@ -75,7 +75,7 @@ export function render(view) {
     <section class="panel">
       <h2>${icon('star')} Credits</h2>
       <p><b>Original Proliferate by Smiles.</b> <span class="dim">Copyright © 2026 Smiles. Free software under the GNU GPL v3 or later; copies and changed versions must keep this line (see NOTICE.md in the source).</span></p>
-      <p class="dim">Rules engine and AI by the Forge project and its contributors. Card images from Scryfall. Interface, icons and logo drawn for Proliferate. Fonts are your system's own.</p>
+      <p class="dim">Rules engine and AI by the Forge project and its contributors. Many ideas for smarter AI opponents by RageOfAbyss. Card images from Scryfall. Interface, icons and logo drawn for Proliferate. Fonts are your system's own.</p>
       <p class="dim">Original music and sound effects made for this app: the tracks <i>Clash of Banners</i> (games), <i>Gathering Light</i> (menus) and <i>Last Stand</i> (low life), and every game and interface sound, are made for Proliferate by the app's own scripts (tools/audio): the music is composed and synthesised from scratch, and the sound effects are built from public-domain (CC0) recordings by Kenney, Freesound contributors and VSCO 2 CE.</p>
       <div class="divider"></div>
       <h3>Legal</h3>

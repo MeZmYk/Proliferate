@@ -44,6 +44,19 @@ import forge.game.zone.ZoneType;
  * 0.3.3 (docs/checklist-0.3.3/F-small-items.md): what an AI chooses on small boards. Each fix also has the case where the play is right.
  *   aiVoteOwn         F-64  Council's Judgment, Trap the Trespassers: an AI doesn't vote for its own creature
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
+ *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
+ *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
+ *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
+ *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
+ *   aiOverload       Cyclonic Rift: overloaded against a big board, not spent on one small creature the turn before it could be
+ *   aiFetchTaxSteal  fetches the land colour its hand needs, two steals take two things, Ghostly Prison before more creatures, a rescue saves all
+ *   aiBlinkMore      blinks that repeat, that search in between or keep the creature away, and what other permanents add to a blink
+ *   aiRampFirst      mana rocks and cost reducers before creatures early on, and not the first cards discarded
+ *   aiTapAttacker    Icy Manipulator in your turn: your best attacker before it attacks
+ *   aiComboFirst     the second half of a combo of the list comes before a bigger creature
+ *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
+ *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
+ *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
  *   aiMustPickRival   F-66  Flickerwisp takes a rival's permanent, not the AI's own
  *   aiKeepOne         F-67  Promise of Loyalty and its kind: not when the AI loses the most
  *   aiKeepOneTeam     F-67  the same in a Team battle, and Parallel Evolution: the teammate's cards count
@@ -63,7 +76,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -78,6 +91,19 @@ final class AiChoiceTests {
         switch (name) {
             case "aiVoteOwn" -> voteOwn();
             case "aiWipeAnyRival" -> wipeAnyRival();
+            case "aiExileWipeAhead" -> exileWipeAhead();
+            case "aiAttackWhom" -> attackWhom();
+            case "aiCounterWhat" -> counterWhat();
+            case "aiPactAndHaste" -> pactAndHaste();
+            case "aiBlink" -> blink();
+            case "aiOverload" -> overload();
+            case "aiFetchTaxSteal" -> fetchTaxSteal();
+            case "aiBlinkMore" -> blinkMore();
+            case "aiRampFirst" -> rampFirst();
+            case "aiTapAttacker" -> tapAttacker();
+            case "aiComboFirst" -> comboFirst();
+            case "aiBlockTogether" -> blockTogether();
+            case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
             case "aiKeepOne" -> keepOne();
             case "aiKeepOneTeam" -> keepOneTeam();
@@ -149,6 +175,7 @@ final class AiChoiceTests {
                 log.add("CAST " + c.si().getActivatingPlayer().getName() + " " + c.sa().getHostCard() + " -> " + c.targetDescription() + (x == null ? "" : " X=" + x + " paid with " + top.getPayingMana().size() + " mana")
                         + " @ " + when + " of " + (p == null ? "?" : p.getName()));
             } else if (e instanceof GameEventRandomLog r) for (String l : r.message().split("\r?\n")) log.add("RANDOM " + l);
+            else if (e instanceof forge.game.event.GameEventAttackersDeclared a) a.attackersMap().asMap().forEach((who, with) -> { if (!with.isEmpty()) log.add("ATTACK " + a.player() + " -> " + who + ": " + with + " @ " + when); });
             else if (e instanceof GameEventAddLog a && a.message().contains("failed to target")) log.add("FAILED " + a.message());
         }
 
@@ -272,6 +299,199 @@ final class AiChoiceTests {
 
     private static final String WRATH = "p1hand=Wrath of God", PLAINS = "p1battlefield=" + many("Plains", 4);
     private static String maws(int n) { return many("Colossal Dreadmaw", n); }
+
+    /** Whom an AI attacks: what the attack does there counts, not only who has the biggest board. */
+    private static void attackWhom() throws Exception {
+        Findings f = new Findings();
+        String own = "p1battlefield=" + many("Hill Giant", 3), wall = "battlefield=" + maws(3);
+        Seat a = board(4, 3, null, own, "p0" + wall, "p2" + wall, "p3life=3", "p3battlefield=Wastes");
+        f.check(a.has("ATTACK Opponent -> Fourth"), "Fourth has 3 life and no creatures: finished off");
+        Seat b = board(4, 3, null, own, "p0" + wall, "p2" + wall, "p3battlefield=Wastes");
+        f.check(b.has("ATTACK Opponent -> Fourth"), "You and Third are walled up: the open Fourth is attacked");
+        Seat c = board(4, 3, null, "p1battlefield=" + maws(4), "p0battlefield=Wastes", "p2battlefield=Grizzly Bears", "p3battlefield=" + many("Hill Giant", 5));
+        f.check(c.has("ATTACK Opponent -> Fourth"), "Dreadmaws beat everything: the strongest rival is attacked, not the weakest");
+        f.done();
+    }
+
+    /** Casts the card once, at the creature of that name. */
+    private static Function<JsonObject, JsonObject> castAt(String card, String at) {
+        Function<JsonObject, JsonObject> once = castOnce(card);
+        return d -> is(d, "target") && opt(d, at) >= 0 ? pick(d, opt(d, at)) : once.apply(d);
+    }
+
+    /** Whether the AI's Counterspell answers this card; `level` null = Default. */
+    private static boolean counters(String level, int players, Function<JsonObject, JsonObject> brain, String card, String lands, String... more) throws Exception {
+        List<String> b = new ArrayList<>(List.of("p0hand=" + card, "p0battlefield=" + lands, "p1hand=Counterspell"));
+        b.addAll(List.of(more));
+        style = level == null ? null : new AiStyles.Setup(java.util.Map.of("Opponent", level), 0, true);
+        try { return !board(players, 2, brain, b.toArray(new String[0])).cast("Opponent", "Counterspell").isEmpty(); }
+        finally { style = null; }
+    }
+
+    private static void counterWhat() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=Island;Island", green = many("Forest", 6), black = many("Swamp", 3), white = many("Plains", 4);
+        f.check(!counters(null, 2, castOnce("Trained Armodon"), "Trained Armodon", green, isles), "a plain 3/3 for three goes by");
+        f.check(counters(null, 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "a Colossal Dreadmaw is countered");
+        f.check(counters("Hard", 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "Hard counters the Dreadmaw too");
+        f.check(!counters("Hardest", 2, castOnce("Colossal Dreadmaw"), "Colossal Dreadmaw", green, isles), "Hardest waits for more than a Dreadmaw");
+        String maw = isles + ";" + maws(2);
+        f.check(counters("Hardest", 2, castOnce("Wrath of God"), "Wrath of God", white, maw), "Hardest counters Wrath of God when it has two Dreadmaws");
+        f.check(!counters("Hardest", 2, castOnce("Wrath of God"), "Wrath of God", white + ";" + maws(1), isles), "but not when it has no creatures");
+        String third = "p2battlefield=Serra Angel";
+        f.check(counters(null, 3, castAt("Murder", "Colossal Dreadmaw"), "Murder", black, isles + ";" + maws(1), third), "Murder on its Dreadmaw is countered");
+        f.check(!counters(null, 3, castAt("Murder", "Serra Angel"), "Murder", black, isles + ";" + maws(1), third), "Murder on somebody else's Serra Angel is not");
+        f.done();
+    }
+
+    private static void pactAndHaste() throws Exception {
+        Findings f = new Findings();
+        String pact = "p1hand=Pact of Negation", green = "p0battlefield=" + many("Forest", 6), maw = "p0hand=Colossal Dreadmaw";
+        Seat a = board(2, 4, castOnce("Colossal Dreadmaw"), pact, "p1battlefield=Island;" + many("Mountain", 5), green, maw);
+        f.check(a.cast("Opponent", "Pact").isEmpty(), "six lands but only one Island: no Pact of Negation");
+        Seat b = board(2, 4, castOnce("Colossal Dreadmaw"), pact, "p1battlefield=Island;Island;" + many("Mountain", 4), green, maw);
+        f.check(!b.cast("Opponent", "Pact").isEmpty(), "two Islands and four Mountains: Pact of Negation is cast");
+        for (String card : new String[] { "Shallow Grave", "Goryo's Vengeance" }) {
+            Seat c = board(2, 3, null, "p1hand=" + card, "p1battlefield=" + many("Swamp", 3), "p1graveyard=Griselbrand");
+            f.check(c.has("CAST Opponent " + card) && c.has("ATTACK Opponent -> You: [Griselbrand"), card + " in its own turn: Griselbrand attacks");
+        }
+        f.done();
+    }
+
+    private static void blink() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=" + many("Island", 6), plains = "p1battlefield=" + many("Plains", 3);
+        Seat a = board(2, 4, null, "p1hand=Ghostly Flicker", isles + ";Mulldrifter;Cloudkin Seer;Grizzly Bears");
+        List<String> cast = a.cast("Opponent", "Ghostly Flicker");
+        f.check(cast.size() == 1 && cast.get(0).contains("Mulldrifter") && cast.get(0).contains("Cloudkin Seer"), "Ghostly Flicker on the two that draw cards: " + cast);
+        Seat b = board(2, 4, null, "p1hand=Displace;Flicker of Fate", isles + ";Plains;Grizzly Bears;Hill Giant");
+        f.check(b.cast("Opponent", "Displace").isEmpty() && b.cast("Opponent", "Flicker of Fate").isEmpty(), "nothing to gain from Bears and a Giant: both are kept");
+        Seat c = board(2, 4, null, "p1hand=Conjurer's Closet", isles + ";Mulldrifter");
+        f.check(!c.cast("Opponent", "Conjurer's Closet").isEmpty() && c.has("CAST Opponent Conjurer's Closet") && c.has("-> [Mulldrifter"), "Conjurer's Closet is cast and blinks Mulldrifter");
+        Seat d = board(2, 4, null, "p1hand=Flicker", plains + ";Skyclave Apparition", "p0battlefield=Forest");
+        f.check(d.cast("Opponent", "Flicker").isEmpty(), "Skyclave Apparition with nothing to exile: Flicker is kept");
+        Seat e = board(2, 4, null, "p1hand=Flicker", plains + ";Skyclave Apparition", "p0battlefield=Forest;Hill Giant");
+        f.check(!e.cast("Opponent", "Flicker").isEmpty() && e.on("You", "Hill Giant") == 0, "with a Hill Giant to exile it is cast, and the Giant is gone");
+        f.done();
+    }
+
+    private static void overload() throws Exception {
+        Findings f = new Findings();
+        String rift = "Cyclonic Rift", isles = "p1battlefield=" + many("Island", 8), big = "p0battlefield=Forest;Sol Ring;" + maws(3);
+        Seat a = board(2, 3, null, "p1life=30", "p1hand=" + rift, isles, big);
+        f.check(a.cast("Opponent", rift).size() == 1 && a.on("You", "Colossal Dreadmaw") == 0, "eight Islands and three Dreadmaws against it: overloaded: " + a.cast("Opponent", rift));
+        Seat b = board(2, 3, attackAll(), "p1life=16", "p1hand=" + rift, isles, big);
+        f.check(b.on("You", "Colossal Dreadmaw") == 0 && b.life("Opponent") > 0, "three Dreadmaws attack for the win at 16 life: overloaded, and it lives: " + b.cast("Opponent", rift));
+        Seat c = board(2, 3, null, "p1life=30", "p1hand=" + rift, isles, "p0battlefield=Forest;Grizzly Bears");
+        f.check(c.cast("Opponent", rift).stream().noneMatch(l -> l.contains("turn 2")) || c.on("You", "Grizzly Bears") == 1, "one Bear isn't worth seven mana: " + c.cast("Opponent", rift));
+        Seat d = board(2, 3, null, "p1life=20", "p1hand=Winds of Abandon", "p1battlefield=" + many("Plains", 6) + ";Grizzly Bears", "p0battlefield=Forest;" + maws(3));
+        f.check(d.on("You", "Colossal Dreadmaw") == 0 && d.on("Opponent", "Grizzly Bears") == 1, "Winds of Abandon with six Plains: all three Dreadmaws: " + d.cast("Opponent", "Winds of Abandon"));
+        Seat e = board(2, 3, null, "p1life=20", "p1hand=Damn", "p1battlefield=" + many("Plains", 6) + ";" + maws(3), "p0battlefield=Forest;Grizzly Bears;Hill Giant");
+        f.check(e.on("Opponent", "Colossal Dreadmaw") == 3, "Damn isn't overloaded over its own three Dreadmaws: " + e.cast("Opponent", "Damn"));
+        f.done();
+    }
+
+    private static void fetchTaxSteal() throws Exception {
+        Findings f = new Findings();
+        String deck = "p1library=" + many("Island;Swamp;Mountain;Plains", 6);
+        Seat a = board(2, 3, null, "p1hand=Hill Giant", "p1battlefield=Forest;Forest;Forest;Evolving Wilds", deck);
+        f.check(a.on("Opponent", "Mountain") >= 1 && a.on("Opponent", "Island") == 0, "Evolving Wilds with a red card in hand: a Mountain: " + a.log);
+        Seat b = board(2, 2, null, "p1hand=Agent of Treachery", "p1battlefield=Panharmonicon;" + many("Island", 7), "p0battlefield=Forest;Colossal Dreadmaw;Serra Angel;Hill Giant");
+        f.check(b.on("Opponent", "Colossal Dreadmaw") + b.on("Opponent", "Serra Angel") + b.on("Opponent", "Hill Giant") >= 2, "Agent of Treachery with Panharmonicon takes two creatures: " + b.cast("Opponent", "Agent of Treachery"));
+        Seat c = board(2, 2, null, "p1life=20", "p1hand=Ghostly Prison;Hill Giant", "p1battlefield=Plains;Plains;Plains;Mountain", "p0battlefield=Forest;" + many("Hill Giant", 5));
+        f.check(!c.cast("Opponent", "Ghostly Prison").isEmpty() && c.cast("Opponent", "Hill Giant").isEmpty(), "five Hill Giants against it: Ghostly Prison before its own Hill Giant: " + c.log);
+        Seat d = board(2, 2, castOnce("Day of Judgment"), "p1hand=Eerie Interlude", "p1battlefield=Plains;Plains;Plains;" + maws(3), "p0hand=Day of Judgment", "p0battlefield=" + many("Plains", 4));
+        f.check(d.on("Opponent", "Colossal Dreadmaw") == 3, "Eerie Interlude in answer to Day of Judgment saves all three Dreadmaws: " + d.cast("Opponent", "Eerie Interlude"));
+        Seat e = board(2, 1, castOnce("Day of Judgment"), "p1hand=Ephemerate", "p1battlefield=Plains;" + maws(1), "p0hand=Day of Judgment", "p0battlefield=" + many("Plains", 4));
+        f.check(e.cast("Opponent", "Ephemerate").isEmpty(), "Ephemerate can't save from Day of Judgment, it is kept: " + e.cast("Opponent", "Ephemerate"));
+        Seat g = board(2, 1, castAt("Doom Blade", "Colossal Dreadmaw"), "p1hand=Ephemerate", "p1battlefield=Plains;" + maws(1), "p0hand=Doom Blade", "p0battlefield=Swamp;Swamp");
+        f.check(g.on("Opponent", "Colossal Dreadmaw") == 1, "it does save the Dreadmaw from Doom Blade");
+        f.done();
+    }
+
+    private static void blinkMore() throws Exception {
+        Findings f = new Findings();
+        String isles = "p1battlefield=" + many("Island", 6);
+        Seat a = board(2, 3, null, "p1hand=", isles + ";Voyager Staff;Mulldrifter");
+        f.check(!a.cast("Opponent", "Voyager Staff").isEmpty() && a.has("-> [Mulldrifter"), "Voyager Staff on Mulldrifter: " + a.log);
+        Seat b = board(2, 3, null, "p1hand=Deadeye Navigator", isles + ";Island;Island;Grizzly Bears;Mulldrifter");
+        f.check(b.log.stream().filter(l -> l.contains("Mulldrifter") && l.startsWith("CAST")).count() >= 1, "Deadeye Navigator pairs with Mulldrifter and blinks it: " + b.log);
+        Seat c = board(2, 3, null, "p1hand=", "p1battlefield=" + many("Wastes", 7) + ";Eldrazi Displacer;Mulldrifter");
+        f.check(!c.cast("Opponent", "Eldrazi Displacer").isEmpty(), "Eldrazi Displacer blinks Mulldrifter: " + c.log);
+        Seat d = board(2, 3, null, "p1hand=", isles + ";Mulldrifter;Storm Crow|Id:900;Sword of Hearth and Home|AttachedTo:900");
+        f.check(d.has("Sword of Hearth and Home") && d.has("-> [Mulldrifter"), "Sword of Hearth and Home blinks Mulldrifter: " + d.log);
+        Seat e = board(2, 3, null, "p1life=10", "p1hand=Lumbering Battlement", "p1battlefield=" + many("Plains", 5) + ";Serra Angel;Hill Giant", "p0battlefield=Forest;" + maws(2));
+        f.check(e.on("Opponent", "Serra Angel") == 1 && e.on("Opponent", "Hill Giant") == 1, "Lumbering Battlement leaves the blockers in play at 10 life: " + e.log);
+        Seat g = board(2, 3, null, "p1hand=Cloudshift", "p1battlefield=Plains;Preston, the Vanisher;Serra Angel");
+        f.check(!g.cast("Opponent", "Cloudshift").isEmpty(), "Cloudshift on Serra Angel with Preston, who copies it: " + g.log);
+        Seat h = board(2, 3, null, "p1hand=", isles + ";Conjurer's Closet;Conjurer's Closet;Mulldrifter;Cloudkin Seer");
+        f.check(h.has("-> [Mulldrifter") && h.has("-> [Cloudkin Seer"), "two Closets blink two different creatures: " + h.log);
+        f.done();
+    }
+
+    private static void rampFirst() throws Exception {
+        Findings f = new Findings();
+        for (String rock : new String[] { "Arcane Signet", "Mind Stone" }) {
+            Seat a = board(2, 2, null, "p1life=40", "p0life=40", "p1hand=" + rock + ";Grizzly Bears;Hill Giant", "p1battlefield=Forest;Mountain", "p1library=" + many("Wastes", 12));
+            f.check(a.cast("Opponent", rock).stream().anyMatch(l -> l.contains("turn 2 ")), rock + " before Grizzly Bears on turn two: " + a.log);
+        }
+        Seat b = board(2, 2, null, "p1life=40", "p0life=40", "p1hand=Emerald Medallion;Grizzly Bears;Hill Giant", "p1battlefield=Forest;Mountain");
+        f.check(b.cast("Opponent", "Emerald Medallion").stream().anyMatch(l -> l.contains("turn 2 ")), "Emerald Medallion before Grizzly Bears: " + b.log);
+        f.done();
+    }
+
+    private static void tapAttacker() throws Exception {
+        Findings f = new Findings();
+        String icy = "Icy Manipulator";
+        Seat a = board(2, 2, null, "p1life=20", "p1battlefield=Icy Manipulator;Wastes", "p0battlefield=Forest;Colossal Dreadmaw;Grizzly Bears");
+        f.check(a.cast("Opponent", icy).stream().anyMatch(l -> l.contains("Dreadmaw") && l.contains("turn 1 ")), "Icy Manipulator taps the Dreadmaw before it attacks: " + a.cast("Opponent", icy));
+        Seat b = board(3, 2, null, "p1life=20", "p1battlefield=Icy Manipulator;Wastes", "p0battlefield=Forest;Colossal Dreadmaw;Grizzly Bears", "p2battlefield=Forest;Darksteel Colossus;Serra Angel");
+        f.check(b.cast("Opponent", icy).stream().filter(l -> l.contains("turn 1 ")).allMatch(l -> l.contains("Dreadmaw")) && b.has("-> [Colossal Dreadmaw"),
+                "and not the third player's Darksteel Colossus, whose turn it isn't: " + b.cast("Opponent", icy));
+        f.done();
+    }
+
+    private static void comboFirst() throws Exception {
+        Findings f = new Findings();
+        Seat a = board(2, 2, null, "p1life=30", "p1hand=Colossal Dreadmaw;Sanguine Bond", "p1battlefield=Exquisite Blood;" + many("Swamp", 4) + ";Forest;Forest", "p0battlefield=Forest;Grizzly Bears");
+        List<String> bond = a.cast("Opponent", "Sanguine Bond");
+        f.check(!bond.isEmpty() && a.cast("Opponent", "Colossal Dreadmaw").isEmpty(), "Sanguine Bond to its Exquisite Blood before a Dreadmaw: " + a.log);
+        f.done();
+    }
+
+    private static void blockTogether() throws Exception {
+        Findings f = new Findings();
+        Seat a = board(2, 2, attackAll(), "p1life=14", "p1battlefield=Grizzly Bears;Grizzly Bears", "p0battlefield=Serra Angel;Hill Giant");
+        f.check(a.on("You", "Hill Giant") == 0 && a.on("Opponent", "Grizzly Bears") >= 1, "both Bears block the Hill Giant beside a Serra Angel nobody can block");
+        // two Bears could kill the Fire Elemental, but both would die: no. Three of them kill the Mastodon and lose one.
+        Seat b = board(2, 2, attackAll(), "p1life=20", "p1battlefield=" + many("Grizzly Bears", 3), "p0battlefield=Fire Elemental;Siege Mastodon");
+        f.check(b.on("You", "Siege Mastodon") == 0 && b.on("Opponent", "Grizzly Bears") >= 2, "three Bears block the Siege Mastodon beside a Fire Elemental not worth blocking");
+        f.done();
+    }
+
+    private static void blockTrade40() throws Exception {
+        Findings f = new Findings();
+        style = new AiStyles.Setup(java.util.Map.of(), 40, true);
+        try {
+            Seat a = board(2, 2, attackAll(), "p1life=40", "p1battlefield=Typhoid Rats", "p0battlefield=Rumbling Baloth;Wall of Wood;Wall of Wood");   // more creatures than it has: no trade by chance
+            f.check(a.on("You", "Rumbling Baloth") == 0, "Typhoid Rats trade with a Rumbling Baloth");
+            Seat b = board(2, 2, attackAll(), "p1life=40", "p1battlefield=Serra Angel", "p0battlefield=Colossal Dreadmaw");
+            f.check(b.on("Opponent", "Serra Angel") == 1, "a Serra Angel doesn't throw itself in front of a Dreadmaw");
+        } finally { style = null; }
+        f.done();
+    }
+
+    /** Exiling everything follows the same rule as destroying it: not while the AI has the best board. */
+    private static void exileWipeAhead() throws Exception {
+        Findings f = new Findings();
+        final String judge = "Final Judgment", hand = "p1hand=" + judge, own = "p1battlefield=" + many("Plains", 6) + ";" + maws(4), life = "p1life=40";
+        final String giants = "battlefield=" + many("Hill Giant", 4);
+        Seat a = board(4, 3, null, hand, own, life, "p0" + giants, "p2" + giants, "p3" + giants);
+        f.check(a.cast("Opponent", judge).isEmpty(), "kept while its four Dreadmaws beat each rival's four Hill Giants");
+        Seat b = board(4, 3, null, hand, own, life, "p0" + giants, "p2battlefield=" + maws(6), "p3" + giants);
+        f.check(!b.cast("Opponent", judge).isEmpty(), "cast when one rival is far ahead with six Dreadmaws");
+        f.done();
+    }
 
     private static void wipeAnyRival() throws Exception {
         Findings f = new Findings();

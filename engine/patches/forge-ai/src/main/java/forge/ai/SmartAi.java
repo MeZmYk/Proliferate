@@ -1,0 +1,102 @@
+package forge.ai;
+
+import java.util.function.BiPredicate;
+
+import forge.game.player.Player;
+
+/**
+ * Proliferate (smarter AI): each improvement to the AI's play asks here whether it is on for this seat. In the app all of
+ * them are on. The test that plays the old AI against the new one (bridge/test AiDuel) sets {@link #test}, so both can sit
+ * at one table; nothing else may set it.
+ */
+public final class SmartAi {
+    /** (seat, piece) -> on? null = every piece is on, for everybody. */
+    public static volatile BiPredicate<Player, String> test;
+
+    /** Whom to attack. */
+    public static final String TARGET = "target";
+    /** Blocking: search faults that left attackers out. */
+    public static final String BLOCK_FIX = "blockfix";
+    /** Blocking: worthwhile trades judged by the starting life. */
+    public static final String BLOCK_TRADE = "blocktrade";
+
+    /** Exiling or bouncing everything: not while the AI has the best board and survives the next attacks (as for destroying). */
+    public static final String WIPE = "wipe";
+
+
+    /** Which spell is worth a counterspell; pickier on Hard and Hardest. */
+    public static final String COUNTER = "counter";
+
+    /** No Pact it can't pay for, and a creature that is only back for this turn comes in time to attack. */
+    public static final String TIMING = "timing";
+
+    /** Cards that exile a permanent and bring it back: played at all, and only for what gains something. */
+    public static final String BLINK = "blink";
+
+    /** Overload on removal spells (Cyclonic Rift): judged by what each side loses. */
+    public static final String OVERLOAD = "overload";
+
+    /** Which land to fetch: the colour the hand is short of. */
+    public static final String FETCH = "fetch";
+    /** A second steal takes something else than the first. */
+    public static final String STEAL = "steal";
+    /** "Creatures can't attack you unless their controller pays" comes before other spells when a big attack threatens. */
+    public static final String TAX = "tax";
+
+    /** Opening hands judged by the deck, also without Strong AI. */
+    public static final String HANDS = "hands";
+    /** The combos of the list are put together in its own main phases, also without Strong AI. */
+    public static final String COMBOS = "combos";
+
+    /** What to tap in a rival's turn: that rival's best attacker against the AI. */
+    public static final String TAP = "tap";
+    /** Mana rocks first while they still lead to bigger spells. */
+    public static final String RAMP = "ramp";
+
+    private SmartAi() { }
+
+    /** One rival has four attackers or more, or half the AI's life in power (at least 6). */
+    static boolean bigAttackThreatens(final Player ai) {
+        for (final Player rival : ai.getOpponents()) {
+            int attackers = 0, damage = 0;
+            for (final forge.game.card.Card c : rival.getCreaturesInPlay()) {
+                if (c.getNetCombatDamage() > 0 && ComputerUtilCombat.canAttackNextTurn(c, ai)) {
+                    attackers++;
+                    damage += c.getNetCombatDamage();
+                }
+            }
+            if (attackers >= 4 || damage >= Math.max(6, ai.getLife() / 2)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** "Creatures can't attack you unless their controller pays ..." */
+    static boolean taxesAttacks(final forge.game.card.Card c) {
+        for (final forge.game.staticability.StaticAbility s : c.getStaticAbilities()) {
+            if (s.getMode().contains(forge.game.staticability.StaticAbilityMode.CantAttackUnless) && s.hasParam("Cost")
+                    && s.getParamOrDefault("Target", "").startsWith("You")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A mana rock of three or less that leads to a card in hand or a commander it can't pay for yet; not under pressure. */
+    static boolean rampsNow(final Player ai, final forge.game.card.Card c) {
+        if (c.isLand() || c.isCreature() || c.getCMC() > 3 || !on(ai, RAMP)
+                || c.getManaAbilities().stream().noneMatch(m -> m.getPayCosts().hasTapCost() && !m.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class))) {
+            return false;
+        }
+        final int mana = (int) ai.getCardsIn(forge.game.zone.ZoneType.Battlefield).stream().filter(p -> !p.getManaAbilities().isEmpty()).count();
+        return mana < 6 && !bigAttackThreatens(ai)
+                && (ai.getCardsIn(forge.game.zone.ZoneType.Hand).anyMatch(h -> !h.isLand() && h.getCMC() > mana)
+                || ai.getCardsIn(forge.game.zone.ZoneType.Command).anyMatch(h -> h.isCommander() && h.getCMC() > mana));
+    }
+
+    public static boolean on(final Player ai, final String piece) {
+        final BiPredicate<Player, String> t = test;
+        return t == null || t.test(ai, piece);
+    }
+}
