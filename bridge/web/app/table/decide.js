@@ -2,6 +2,7 @@
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
+import { splitOf, setSplit, splitEven } from './split.js';
 import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
@@ -1769,6 +1770,7 @@ export function createDecider(ctx) {
   // can be attacked; the server marks why a creature must attack ("mustWhy") and where that is satisfied ("mustBest").
   // Must-attack creatures are pre-assigned when the question opens, and "All → X" sends them to a legal player.
   let atkSeq = null;                      // R18 attack: the attack question the must-attack creatures were pre-assigned for
+  let splitCard = null;                   // fb-0152: the token stack clicked last in this attack: its numbers per target show in the dock
   let fullCue = null;                     // R18 attack: {e, at} of the last "this stack is all in" hint
   const stackOf = id => [id, ...ctx.pileMembers(id)];
   const isMinus = ev => !!ev?.target?.closest?.('.tw-stackn-minus');
@@ -1817,6 +1819,33 @@ export function createDecider(ctx) {
       if (cb && cb.offsetHeight) b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
     }
   }
+  /** fb-0152 / fb-0161: "43 of 80 attack", and a number to type for each player or planeswalker (split.js moves the creatures). */
+  function renderSplit(d, ids, defs, defShort, must) {
+    if (splitCard == null) return;
+    const members = stackOf(splitCard).filter(id => ids.has(id));
+    if (members.length < 3) return;
+    const by = splitOf(atk, members, d.options), total = [...by.values()].reduce((a, n) => a + n, 0);
+    const box = el('div', 'tw-loop-offer tw-split');
+    const again = x => { render(); const f = x && els.optrow?.querySelector(`[data-split="${CSS.escape(x)}"]`); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } };
+    box.append(el('span', 'tw-loop-what', `<b>${esc(ctx.findCard(splitCard)?.name || 'This stack')}</b>: ${total} of ${members.length} attack`));
+    for (const x of defs) {
+      if (!d.options.some(o => o.defender === x && members.includes(o.card.id))) continue;
+      const n = by.get(x) || 0, row = el('label', 'tw-split-to', `<span>${esc(defShort(x))}</span>`);
+      const f = el('input', 'tw-cycle-n');
+      f.type = 'text'; f.inputMode = 'numeric'; f.value = String(n); f.dataset.split = x; f.setAttribute('aria-label', `How many attack ${x}`);
+      f.onfocus = () => f.select();
+      f.oninput = () => { if (/^\d+$/.test(f.value.trim())) { setSplit(atk, members, d.options, x, f.value, must); again(x); } };
+      for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) f.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); f.blur(); } });
+      row.append(f); box.append(row);
+    }
+    const foes = defs.filter(x => ctx.player(x));
+    if (foes.length > 1) {
+      const b = el('button', 'tw-btn', 'Split evenly'); b.title = `All ${members.length}, spread over ${foes.join(', ')}`;
+      b.onclick = e => { e.stopPropagation(); splitEven(atk, members, d.options, foes, must); render(); };
+      box.append(b);
+    }
+    (els.optrow || els.dyn).append(box);
+  }
   /** Clicked a stack that is already all in: nothing wraps; a small shake, and the hint once in a while. */
   function stackFull(e, n, what) {
     ctx.anim.shake(e, 0.25);
@@ -1831,7 +1860,7 @@ export function createDecider(ctx) {
     const ids = new Set(d.options.map(o => o.card.id));
     const mustSet = mustCards(d);
     if (atkSeq !== d.seq) {                // R18 attack: must-attack creatures start assigned (the Attack button counts them)
-      atkSeq = d.seq;
+      atkSeq = d.seq; splitCard = null;
       for (const id of mustSet) if (!atk.has(id)) { const o = bestOpt(d, id, defender); if (o && (!o.mustAttack || o.mustBest !== false)) atk.set(id, o.id); }
     }
     for (const id of ids) { const e = cardEl(id); if (e && !atk.has(id)) mark(e, 'tw-choosable'); }
@@ -1908,6 +1937,7 @@ export function createDecider(ctx) {
       c.onmouseleave = () => mustIds.forEach(id => cardEl(id)?.classList.remove('tw-snap'));
     }
     stackBadges(ids, atk, 'atk');
+    renderSplit(d, ids, defs, defShort, mustSet);
     const refused = (/Last try was invalid:\s*([\s\S]+)$/i.exec(d.prompt || '') || [])[1];
     // summary chips: "3 attackers → Bob"
     const by = new Map();
@@ -1975,6 +2005,7 @@ export function createDecider(ctx) {
     // R18 attack: a must-attack creature goes where its requirement is met (goaded by the aimed player: to another player)
     const pick = id => bestOpt(d, id, defender) || d.options.find(o => o.card.id === id && o.defender === defender) || d.options.find(o => o.card.id === id);
     const say = (id, o) => { if (o.defender !== defender && o.mustAttack) ctx.toast(elsewhereNote(d, id, defender, o.defender)); };
+    splitCard = candidates.length > 2 ? cardId : null;
     if (candidates.length > 1) {           // R18 attack: a stack: one more per click, never wraps to none; − takes one back
       const must = mustCards(d);
       const inAtk = [...atk.keys()].filter(id => candidates.includes(id));   // in the order they were added
