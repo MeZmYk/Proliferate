@@ -416,6 +416,7 @@ public class LiveTests {
         for (String[] t : Reports3Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports3Tests.run(t[0]));   // 0.3.3: player reports fb-0066 to fb-0068
         for (String[] t : TokenBatchTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> TokenBatchTests.run(t[0]));   // 0.3.3: many tokens at once (GitHub issue 6)
         for (String[] t : Reports4Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports4Tests.run(t[0]));   // 0.3.3: player reports fb-0078, fb-0079
+        for (String[] t : LabPicksTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LabPicksTests.run(t[0]));   // 0.3.4: player reports fb-0182, fb-0124, fb-0106
         for (String[] t : OwnStealTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> OwnStealTests.run(t[0]));   // 0.3.3: Simic Manipulator with only your own creatures
         for (String[] t : StopsSacrificeTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsSacrificeTests.run(t[0]));
         for (String[] t : StopsSelfCountTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> StopsSelfCountTests.run(t[0]));

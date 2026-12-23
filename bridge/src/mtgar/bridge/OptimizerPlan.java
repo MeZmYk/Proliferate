@@ -90,6 +90,11 @@ final class OptimizerPlan {
         };
     }
 
+    /** 0.3.4 (fb-0182): can this candidate be suggested for that ring's job? A card that needs more copies of itself draws or finds nothing alone. */
+    private static boolean doesJob(OptimizerPool.Cand x, String ring) {
+        return fills(x.info(), ring) && fitsCost(x.info(), ring) && !(ring.equals("draw") && Optimizer.countsItself(x.card().getRules()));
+    }
+
     /** The goal's working state. */
     private static final class Ctx {
         Deck deck;
@@ -827,7 +832,7 @@ final class OptimizerPlan {
      * Scryfall popularity rank in the top 2,000 when that data is loaded.
      */
     static boolean realTutor(Ctx c, OptimizerPool.Cand x) {
-        if (!x.info().role().equals(RealCurve.TUTOR)) return false;
+        if (!x.info().role().equals(RealCurve.TUTOR) || Optimizer.countsItself(x.card().getRules())) return false;
         // a search that puts the card into the graveyard (Entomb, Buried Alive) only tutors for a deck that plays from there
         if (TO_GRAVEYARD.matcher(Optimizer.oracle(x.card().getRules())).find()) {
             int rec = 0;
@@ -895,7 +900,7 @@ final class OptimizerPlan {
                 for (OptimizerPool.Cand x : sorted) {
                     // R15 lab-advice: + evidence (2% of the commander's sample decks, its text or a combo): no Dawn's Truce /
                     // Courageous Resolve "protection" that no deck with this commander plays, just to fill a ring
-                    if (!fills(x.info(), r) || x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02) || !fitsCost(x.info(), r)) continue;
+                    if (!doesJob(x, r) || x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02)) continue;
                     if (!onPlan(c, x) && best == null) { best = x; continue; }   // remember the best, but prefer an on-plan one of the next few
                     if (onPlan(c, x)) { if (best == null || score(c, x) > score(c, best) - 0.08) best = x; break; }
                 }
@@ -951,9 +956,9 @@ final class OptimizerPlan {
             }
             for (OptimizerPool.Cand x : sorted) {
                 if (x.info().land() || !allowed(c, x, false)) continue;
-                if (ring != null ? fills(x.info(), ring) && fitsCost(x.info(), ring) && onPlan(c, x) : onPlan(c, x)) { best = x; break; }
+                if (ring != null ? doesJob(x, ring) && onPlan(c, x) : onPlan(c, x)) { best = x; break; }
             }
-            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && (ring == null || fills(x.info(), ring) && fitsCost(x.info(), ring))) { best = x; break; }
+            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && (ring == null || doesJob(x, ring))) { best = x; break; }
             if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false)) { best = x; break; }
             if (best == null) break;
             // 0.3.3 (optimize audit): "fits your plan" only for a card that is on plan, "replaces a ..." only for one that does that job
@@ -1127,7 +1132,7 @@ final class OptimizerPlan {
                     }
                     String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
                     for (OptimizerPool.Cand x : sorted) {
-                        if (x.info().land() || !allowed(d, x, false) || ring != null && (!fills(x.info(), ring) || !fitsCost(x.info(), ring))) continue;
+                        if (x.info().land() || !allowed(d, x, false) || ring != null && !doesJob(x, ring)) continue;
                         JsonObject a = addCard(d, x, "a replacement that keeps Bracket " + t + (ring != null ? " and your " + RING_LABEL.get(ring).toLowerCase(Locale.ROOT) : ""), true);
                         items.add(a);
                         if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
