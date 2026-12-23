@@ -1324,8 +1324,17 @@ public class AiController {
             // and no deck throws away its win card while something else will do
             final CardCollection safe = new CardCollection(deckPlan(player).commander.withoutProtected(player,
                     combos.withoutProtected(validCards))); // a copy: without combos it is validCards itself
-            if (SmartAi.on(player, SmartAi.TAX) && SmartAi.bigAttackThreatens(player)) {
-                safe.removeIf(SmartAi::taxesAttacks); // Proliferate (smarter AI): Ghostly Prison is not what to throw away now
+            if (SmartAi.on(player, SmartAi.TAX) && SmartAi.bigAttackThreatens(player)
+                    && safe.removeIf(SmartAi::taxesAttacks) // Proliferate (smarter AI): Ghostly Prison is not what to throw away now
+                    && safe.size() < min) {
+                // too few others: all of those, and only the rest from what it would keep (two Prisons and a Bear: one Prison stays)
+                final CardCollection kept = new CardCollection(validCards);
+                kept.removeAll(safe);
+                final CardCollection rest = chooseCardsToDiscard(min - safe.size(), max - safe.size(), kept, sa);
+                if (rest != null) {
+                    safe.addAll(rest);
+                    return safe;
+                }
             }
             if (safe.size() >= min && safe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, safe, sa);
