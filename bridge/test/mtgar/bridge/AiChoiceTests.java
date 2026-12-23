@@ -46,6 +46,7 @@ import forge.game.zone.ZoneType;
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
  *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
  *   aiCounterWhat           a counterspell is kept for what matters, and Hard and Hardest wait for more
+ *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -68,7 +69,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -86,6 +87,7 @@ final class AiChoiceTests {
             case "aiExileWipeAhead" -> exileWipeAhead();
             case "aiAttackWhom" -> attackWhom();
             case "aiCounterWhat" -> counterWhat();
+            case "aiPactAndHaste" -> pactAndHaste();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -325,6 +327,20 @@ final class AiChoiceTests {
         String third = "p2battlefield=Serra Angel";
         f.check(counters(null, 3, castAt("Murder", "Colossal Dreadmaw"), "Murder", black, isles + ";" + maws(1), third), "Murder on its Dreadmaw is countered");
         f.check(!counters(null, 3, castAt("Murder", "Serra Angel"), "Murder", black, isles + ";" + maws(1), third), "Murder on somebody else's Serra Angel is not");
+        f.done();
+    }
+
+    private static void pactAndHaste() throws Exception {
+        Findings f = new Findings();
+        String pact = "p1hand=Pact of Negation", green = "p0battlefield=" + many("Forest", 6), maw = "p0hand=Colossal Dreadmaw";
+        Seat a = board(2, 4, castOnce("Colossal Dreadmaw"), pact, "p1battlefield=Island;" + many("Mountain", 5), green, maw);
+        f.check(a.cast("Opponent", "Pact").isEmpty(), "six lands but only one Island: no Pact of Negation");
+        Seat b = board(2, 4, castOnce("Colossal Dreadmaw"), pact, "p1battlefield=Island;Island;" + many("Mountain", 4), green, maw);
+        f.check(!b.cast("Opponent", "Pact").isEmpty(), "two Islands and four Mountains: Pact of Negation is cast");
+        for (String card : new String[] { "Shallow Grave", "Goryo's Vengeance" }) {
+            Seat c = board(2, 3, null, "p1hand=" + card, "p1battlefield=" + many("Swamp", 3), "p1graveyard=Griselbrand");
+            f.check(c.has("CAST Opponent " + card) && c.has("ATTACK Opponent -> You: [Griselbrand"), card + " in its own turn: Griselbrand attacks");
+        }
         f.done();
     }
 

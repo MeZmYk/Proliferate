@@ -1077,6 +1077,9 @@ public class AiController {
         if (DredgeLine.mustWait(player, deckPlan(player).combos, sa)) {
             return AiPlayDecision.AnotherTime; // Breakthrough without the Diamond and a dredger only empties the hand
         }
+        if (SmartTiming.mustWait(player, sa)) {
+            return AiPlayDecision.AnotherTime;
+        }
         if (!checkAiSpecificRestrictions(sa)) {
             return AiPlayDecision.CantPlayAi;
         }

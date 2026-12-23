@@ -29,6 +29,9 @@ public final class SmartAi {
     /** Which spell is worth a counterspell; pickier on Hard and Hardest. */
     public static final String COUNTER = "counter";
 
+    /** No Pact it can't pay for, and a creature that is only back for this turn comes in time to attack. */
+    public static final String TIMING = "timing";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {

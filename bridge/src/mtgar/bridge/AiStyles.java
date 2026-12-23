@@ -32,8 +32,8 @@ final class AiStyles {
         KNOWN.put("Default", "Balanced: Forge's usual AI.");
         KNOWN.put("Cautious", "Careful: trades and counters less, holds back tricks, rarely attacks into open mana.");
         KNOWN.put("Reckless", "Aggressive: attacks into trades, counters cheap spells, takes risks.");
-        KNOWN.put("Hard", "Like Default, but starts defending itself a little earlier when its life is low. A style, not a stronger AI: for that, pick Strong.");
-        KNOWN.put("Hardest", "Like Hard, a little more careful still. A style, not a stronger AI: for that, pick Strong.");
+        KNOWN.put("Hard", "Like Default, but starts defending itself a little earlier when its life is low, and saves its counterspells for bigger spells. A style, not a stronger AI: for that, pick Strong.");
+        KNOWN.put("Hardest", "Like Hard, a little more careful still, and pickier with counterspells. A style, not a stronger AI: for that, pick Strong.");
         KNOWN.put("Experimental", "Forge's test profile: unusual choices, sometimes brilliant, sometimes odd.");
     }
 
