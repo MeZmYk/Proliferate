@@ -44,6 +44,9 @@ import forge.game.zone.ZoneType;
  * 0.3.3 (docs/checklist-0.3.3/F-small-items.md): what an AI chooses on small boards. Each fix also has the case where the play is right.
  *   aiVoteOwn         F-64  Council's Judgment, Trap the Trespassers: an AI doesn't vote for its own creature
  *   aiWipeAnyRival    F-65  a wipe is cast for any rival's board, not only the first rival's
+ *   aiAttackWhom            an open rival at 3 life is finished off, and an open rival is attacked when the strongest is walled up
+ *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
+ *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
  *   aiMustPickRival   F-66  Flickerwisp takes a rival's permanent, not the AI's own
  *   aiKeepOne         F-67  Promise of Loyalty and its kind: not when the AI loses the most
@@ -64,7 +67,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -80,6 +83,9 @@ final class AiChoiceTests {
             case "aiVoteOwn" -> voteOwn();
             case "aiWipeAnyRival" -> wipeAnyRival();
             case "aiExileWipeAhead" -> exileWipeAhead();
+            case "aiAttackWhom" -> attackWhom();
+            case "aiBlockTogether" -> blockTogether();
+            case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
             case "aiKeepOne" -> keepOne();
             case "aiKeepOneTeam" -> keepOneTeam();
@@ -151,6 +157,7 @@ final class AiChoiceTests {
                 log.add("CAST " + c.si().getActivatingPlayer().getName() + " " + c.sa().getHostCard() + " -> " + c.targetDescription() + (x == null ? "" : " X=" + x + " paid with " + top.getPayingMana().size() + " mana")
                         + " @ " + when + " of " + (p == null ? "?" : p.getName()));
             } else if (e instanceof GameEventRandomLog r) for (String l : r.message().split("\r?\n")) log.add("RANDOM " + l);
+            else if (e instanceof forge.game.event.GameEventAttackersDeclared a) a.attackersMap().asMap().forEach((who, with) -> { if (!with.isEmpty()) log.add("ATTACK " + a.player() + " -> " + who + ": " + with + " @ " + when); });
             else if (e instanceof GameEventAddLog a && a.message().contains("failed to target")) log.add("FAILED " + a.message());
         }
 
@@ -274,6 +281,38 @@ final class AiChoiceTests {
 
     private static final String WRATH = "p1hand=Wrath of God", PLAINS = "p1battlefield=" + many("Plains", 4);
     private static String maws(int n) { return many("Colossal Dreadmaw", n); }
+
+    /** Whom an AI attacks: what the attack does there counts, not only who has the biggest board. */
+    private static void attackWhom() throws Exception {
+        Findings f = new Findings();
+        String own = "p1battlefield=" + many("Hill Giant", 3), wall = "battlefield=" + maws(3);
+        Seat a = board(4, 3, null, own, "p0" + wall, "p2" + wall, "p3life=3", "p3battlefield=Wastes");
+        f.check(a.has("ATTACK Opponent -> Fourth"), "Fourth has 3 life and no creatures: finished off");
+        Seat b = board(4, 3, null, own, "p0" + wall, "p2" + wall, "p3battlefield=Wastes");
+        f.check(b.has("ATTACK Opponent -> Fourth"), "You and Third are walled up: the open Fourth is attacked");
+        Seat c = board(4, 3, null, "p1battlefield=" + maws(4), "p0battlefield=Wastes", "p2battlefield=Grizzly Bears", "p3battlefield=" + many("Hill Giant", 5));
+        f.check(c.has("ATTACK Opponent -> Fourth"), "Dreadmaws beat everything: the strongest rival is attacked, not the weakest");
+        f.done();
+    }
+
+    private static void blockTogether() throws Exception {
+        Findings f = new Findings();
+        Seat a = board(2, 2, attackAll(), "p1life=14", "p1battlefield=Grizzly Bears;Grizzly Bears", "p0battlefield=Serra Angel;Hill Giant");
+        f.check(a.on("You", "Hill Giant") == 0 && a.on("Opponent", "Grizzly Bears") >= 1, "both Bears block the Hill Giant beside a Serra Angel nobody can block");
+        f.done();
+    }
+
+    private static void blockTrade40() throws Exception {
+        Findings f = new Findings();
+        style = new AiStyles.Setup(java.util.Map.of(), 40, true);
+        try {
+            Seat a = board(2, 2, attackAll(), "p1life=40", "p1battlefield=Typhoid Rats", "p0battlefield=Rumbling Baloth;Wall of Wood;Wall of Wood");   // more creatures than it has: no trade by chance
+            f.check(a.on("You", "Rumbling Baloth") == 0, "Typhoid Rats trade with a Rumbling Baloth");
+            Seat b = board(2, 2, attackAll(), "p1life=40", "p1battlefield=Serra Angel", "p0battlefield=Colossal Dreadmaw");
+            f.check(b.on("Opponent", "Serra Angel") == 1, "a Serra Angel doesn't throw itself in front of a Dreadmaw");
+        } finally { style = null; }
+        f.done();
+    }
 
     /** Exiling everything follows the same rule as destroying it: not while the AI has the best board. */
     private static void exileWipeAhead() throws Exception {
