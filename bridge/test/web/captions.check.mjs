@@ -14,7 +14,7 @@ export default async ({ eq, page, root }) => {
     ['Stack: Ashling activated Prodigal Sorcerer targeting You', 'Ashling activates Prodigal Sorcerer targeting You'],
     ['Stack: Ashling triggered Soul Warden', 'Soul Warden triggers'],
     ['Land: Brannoc played Forest', 'Brannoc plays Forest'],
-    ['Combat: Ashling assigned Grizzly Bears to attack You', 'Ashling attacks You with Grizzly Bears'],
+    ['Combat: Ashling assigned Grizzly Bears to attack You', 'Ashling attacks you with Grizzly Bears'],
     ['Combat: You assigned Hill Giant to block Grizzly Bears', 'You block Grizzly Bears with Hill Giant'],
     ['Life: You 40 > 38', 'You lose 2 life (40 \u2192 38)'],
     ['Moved: Grizzly Bears was put into Graveyard from Battlefield', 'Grizzly Bears dies'],

@@ -14,7 +14,7 @@ export function captionOf(p) {
 }
 export function captionWords(c) {
   if (c.k !== 'attack') return c.t + (c.n > 1 ? ` \u00d7${c.n}` : '');
-  return `${c.who} ${c.who === 'You' ? 'attack' : 'attacks'} ${c.def} with ${c.cards.length > 3 ? `${c.cards.length} creatures` : c.cards.length > 1 ? `${c.cards.slice(0, -1).join(', ')} and ${c.cards[c.cards.length - 1]}` : c.cards[0]}`;
+  return `${c.who} ${c.who === 'You' ? 'attack' : 'attacks'} ${c.def === 'You' ? 'you' : c.def} with ${c.cards.length > 3 ? `${c.cards.length} creatures` : c.cards.length > 1 ? `${c.cards.slice(0, -1).join(', ')} and ${c.cards[c.cards.length - 1]}` : c.cards[0]}`;
 }
 /** How long a line stays, by its length (about 20 letters a second, after a second to notice it). */
 export const captionTime = text => Math.max(1600, Math.min(3600, 1000 + 50 * text.length));
