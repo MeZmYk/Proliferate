@@ -2815,6 +2815,18 @@ public class BridgeController extends PlayerControllerHuman {
 
     private String combatManaAsked = "";   // turn + pool already asked about in this combat (no second stop for the same mana)
 
+    private String firebendTold = "";   // the same for the notice below
+
+    /** fb-0184 (GitHub 15: "Azula's firebending fails to trigger"): with nothing to spend it on, the mana came and went without a word. */
+    private void tellFirebending(Game game, String key) {
+        if (key.equals(firebendTold) || !game.getStack().isEmpty()) return;
+        int n = 0;
+        for (forge.game.mana.Mana m : player.getManaPool()) if (m.getSourceCard() != null && m.getSourceCard().hasKeyword(Keyword.FIREBENDING)) n++;
+        if (n == 0) return;
+        firebendTold = key;
+        decider.note("notice", "Firebending gave you " + n + " red mana until combat ends. You have nothing to spend it on right now.");
+    }
+
     private String combatManaStop(Game game, List<Playable> playable) {
         try {
             forge.game.phase.PhaseType ph = game.getPhaseHandler().getPhase();
@@ -2836,6 +2848,7 @@ public class BridgeController extends PlayerControllerHuman {
                 // 0.3.3 (PC-10g: "use it before combat ends" was the only stop for it, and didn't say so)
                 return "You have mana floating until combat ends: use it now, you may not be asked again (" + nameOf(sa.getHostCard()) + ")";
             }
+            tellFirebending(game, key.toString());
         } catch (RuntimeException e) {
             // no stop
         }

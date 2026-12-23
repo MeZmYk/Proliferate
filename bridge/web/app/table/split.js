@@ -40,6 +40,9 @@ export function setSplit(atk, members, options, x, n, must = new Set()) {
 /** May any of the stack attack x? A creature that must attack goes where that is satisfied (goaded: another player). */
 export const canAttack = (options, members, x) => options.some(o => o.defender === x && members.includes(o.card.id) && (!o.mustAttack || o.mustBest !== false));
 
+/** fb-0179: the words on the button each opponent wears while you attack with two or more of them at the table. */
+export const aimLabel = (aimed, n, any) => n ? `${n} attacking here${aimed ? '' : ' \u00b7 add more'}` : aimed ? 'Attacking here' : any ? 'Attack here too' : 'Attack here';
+
 /** The whole stack, spread as evenly as it goes over these defenders. */
 export function splitEven(atk, members, options, defs, must = new Set()) {
   for (const id of members) atk.delete(id);

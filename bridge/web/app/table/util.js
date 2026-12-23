@@ -152,6 +152,7 @@ export const DEFAULTS = {
     yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)
   },
+  midCaptions: false,     // fb-0177: "Show each action in the middle of the table" (captions.js)
   landsApart: false,      // fb-0121: "Show each of my lands on its own" (no piles for them)
   autoPay: true,
   autoPayPreview: true,   // R10: show which sources auto-pay will tap and wait for Space (off = pay at once)

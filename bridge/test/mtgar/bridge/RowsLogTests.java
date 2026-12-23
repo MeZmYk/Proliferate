@@ -18,7 +18,7 @@ final class RowsLogTests {
     static final String[][] TESTS = {
         {"rowsLogWording", "always"}, {"rowsLogMessages", "always"}, {"rowsLogNotices", "always"}, {"rowsLogRecords", "always"},
         {"rowsLogDeckFiles", "always"}, {"rowsLogSpells", "always"}, {"rowsLogFizzles", "always"}, {"rowsLogDamage", "always"},
-        {"rowsLogTeam", "always"}, {"rowsLogArchenemy", "always"}, {"rowsLogArchenemyLeft", "always"}, {"rowsLogSaved", "always"}, {"rowsLogDeckLists", "always"}, {"rowsLogSecretCasts", "always"}, {"rowsLogTaken", "always"}, {"rowsLogOffer", "always"},
+        {"rowsLogTeam", "always"}, {"rowsLogArchenemy", "always"}, {"rowsLogArchenemyLeft", "always"}, {"rowsLogSaved", "always"}, {"rowsLogTimes", "always"}, {"rowsLogDeckLists", "always"}, {"rowsLogSecretCasts", "always"}, {"rowsLogTaken", "always"}, {"rowsLogOffer", "always"},
         {"rowsLogTeamCombat", "always"}, {"rowsLogLongStep", "always"}, {"rowsLogControlled", "always"}, {"rowsLogNames", "always"}, {"rowsLogAiGames", "named"}, {"rowsLogReplay", "named"},
     };
 
@@ -36,6 +36,7 @@ final class RowsLogTests {
             case "rowsLogArchenemy" -> archenemy();
             case "rowsLogArchenemyLeft" -> archenemyLeft();
             case "rowsLogSaved" -> saved();
+            case "rowsLogTimes" -> times();
             case "rowsLogDeckLists" -> deckLists();
             case "rowsLogSecretCasts" -> secretCasts();
             case "rowsLogTaken" -> taken();
@@ -537,6 +538,38 @@ final class RowsLogTests {
         check(!all.contains("a draw") && all.contains("- Bob on turn 6: Conceded"), "no draw anywhere, and Bob stays listed as conceded: " + all);
     }
 
+    /** fb-0069: the file the Save log button gives has the clock time on every line of the play-by-play, and is otherwise the same. */
+    static void times() throws Exception {
+        long before = System.currentTimeMillis() / 1000 * 1000;
+        String[] text = new String[2];
+        Probe p = new Probe(new Seat(3, "Cast Lightning Bolt > Bob"), g -> g.getPhaseHandler().getTurn() >= 3, g -> {
+            Thread.sleep(2100);   // (lines written later than the ones before)
+            text[0] = savedLog(g, List.of("You", "Bob"), "playing", null, null, 0);
+        });
+        play(board(2, "p1life=9", "p0hand=Lightning Bolt", "p0battlefield=Mountain;Command Tower"), null, p, LiveTests.connect(new Seat(9)));
+        p.done();
+        check(text[0].contains("PLAY-BY-PLAY (") && !text[0].contains("] Land:") && !text[0].contains("this computer's clock"), "without times: as before");
+        String plain = savedLog(p.game, List.of("You", "Bob"), "playing", null, null, 0), timed = savedLog(p.game, List.of("You", "Bob"), "playing", null, null, -1);
+        long after = System.currentTimeMillis();
+        List<String> a = plain.substring(plain.indexOf("PLAY-BY-PLAY (")).lines().skip(1).toList(), b = timed.substring(timed.indexOf("PLAY-BY-PLAY (")).lines().skip(1).toList();
+        b.stream().limit(12).forEach(l -> System.out.println("  " + l));
+        check(b.stream().map(l -> l.replaceFirst("^\\[\\d\\d:\\d\\d:\\d\\d\\] ", "")).toList().equals(a), "the same lines in the same order");
+        java.util.regex.Pattern clock = java.util.regex.Pattern.compile("^\\[(\\d\\d:\\d\\d:\\d\\d)\\] ");
+        List<java.time.LocalTime> seen = new ArrayList<>();
+        for (String l : b) {
+            if (l.isEmpty() || l.equals("-- Combat --")) continue;
+            java.util.regex.Matcher m = clock.matcher(l);
+            check(m.find(), "a time on: " + l);
+            seen.add(java.time.LocalTime.parse(m.group(1)));
+        }
+        java.util.function.LongFunction<java.time.LocalTime> local = ms -> java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0);
+        java.time.LocalTime from = local.apply(before), to = local.apply(after);
+        check(seen.size() > 5 && b.stream().anyMatch(l -> l.contains("--- Turn 3 (")) && b.stream().anyMatch(l -> l.contains("Lightning Bolt")), "the whole game is in it: " + seen.size());
+        if (from.isAfter(to)) return;   // over midnight
+        for (int i = 0; i < seen.size(); i++) check(!seen.get(i).isBefore(i == 0 ? from : seen.get(i - 1)) && !seen.get(i).isAfter(to), "when it was written, not when it was saved: " + seen);
+        check(java.time.Duration.between(seen.get(0), seen.get(seen.size() - 1)).toMillis() >= 2000, "the two seconds between the lines: " + seen);
+    }
+
     /** The saved log's result line for a session with this status and result. */
     private static String resultLine(forge.game.Game g, String status, JsonObject result) throws Exception {
         String all = savedLog(g, List.of("You", "Bob"), status, result, null, 0);
@@ -547,6 +580,7 @@ final class RowsLogTests {
      * AppServer.gameLogText for a session of these players (GameSession is private: by reflection). Each one's deck is "<name>
      * deck" with a commander and a card of its own (DECK). kind: "watch" = Forge's AI plays every seat, else the names of the
      * friends at the table; null = you against AIs. seat > 0: only the DECK LISTS part, as the player in that seat gets it.
+     * seat -1: the file with clock times (?times=1).
      */
     static String savedLog(forge.game.Game g, List<String> names, String status, JsonObject result, String kind, int seat) throws Exception {
         Path root = Files.createTempDirectory("rows-log-saved");
@@ -574,6 +608,7 @@ final class RowsLogTests {
                 field.setAccessible(true);
                 field.set(s, f[1]);
             }
+            if (seat < 0) return (String) method("logText").invoke(app, s, g, true);
             return (String) (seat > 0 ? method("deckLists").invoke(app, s, g, deckNames, seat) : text.invoke(app, s, g));
         } finally {
             try (var w = Files.walk(root)) { w.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }

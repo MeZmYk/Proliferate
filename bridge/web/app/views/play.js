@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, get, post } from '../common/api.js';
 import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, keepList, startsOver, rivalNames, renameRival } from '../common/store.js';
-import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, promptDialog, dialog } from '../common/ui.js';
+import { EMBLEMS, rivalPic, setRivalPic, picHtml, shrink } from '../common/rivalpics.js';   // fb-0153
+import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, promptDialog, dialog, glyph } from '../common/ui.js';
 import { deckMeta, fillDeckMeta, belongsTo, keepPlayBox } from '../common/decksave.js';
 import { deckTile, keepTiles, tileBracket } from '../common/decktile.js';
 import { makePicker } from '../common/picker.js';
@@ -355,6 +356,32 @@ export async function render(view, params = {}) {
     drawOpps(); summary(); varUi.redraw();
     view.querySelectorAll('[data-rename]')[i]?.focus();
   }
+  /** fb-0153: the round picture beside a rival's name: the letter, an emblem, or a picture from this PC. */
+  function pickPic(i) {
+    const now = rivalPic(i), own = now && !Object.keys(EMBLEMS).includes(now), letter = esc([...AI_NAMES[i]][0].toUpperCase());
+    const b = (v, label, html) => `<button type="button" data-v="${v}" style="background:${AVATAR[i]}" aria-pressed="${v === now}" title="${label}" aria-label="${label}">${html}</button>`;
+    dialog({
+      title: `A picture for ${AI_NAMES[i]}`,
+      body: `<div class="rv-pick">${b('', 'The first letter', letter)}${Object.keys(EMBLEMS).map(k => b(k, k, picHtml(k))).join('')}${own ? b(now, 'Your picture', picHtml(now)) : ''}</div>
+        <label class="btn sm">${icon('import', 'sm')} Choose a picture of your own…<input type="file" accept="image/*" hidden></label>
+        <p class="small dim" style="margin-top:10px">Your own picture stays on this device. Nobody else sees it.</p>`,
+      buttons: [{ label: 'Close', value: false, kind: 'primary' }],
+      onOpen: d => {
+        const use = v => {
+          setRivalPic(i, v); d.close();
+          if (!alive) return;
+          const a = view.querySelectorAll('[data-pic]')[i];
+          if (a) { a.innerHTML = picHtml(v) || letter; a.focus(); }
+        };
+        d.querySelectorAll('.rv-pick > button').forEach(x => x.onclick = () => use(x.dataset.v));
+        d.querySelector('[type=file]').onchange = async e => {
+          const f = e.target.files[0]; e.target.value = '';
+          if (!f) return;
+          try { use(await shrink(f)); } catch { toast('That file could not be read as a picture. Try a JPG or PNG.', 'bad'); }
+        };
+      },
+    });
+  }
   let varUi = { redraw() {} };   // R10 formats: the variant options (mounted below)
   function drawOpps() {
     const box = $('#opps');
@@ -363,7 +390,7 @@ export async function render(view, params = {}) {
     for (let i = 0; i < st.oppCount; i++) {
       const o = st.opps[i];
       const el = h(`<div class="opp">
-          <div class="opp-head"><span class="avatar" style="background:${AVATAR[i]}">${esc([...AI_NAMES[i]][0].toUpperCase())}</span><b class="nowrap">${esc(AI_NAMES[i])} <button type="button" class="opp-rename" data-rename title="Rename" aria-label="Rename ${esc(AI_NAMES[i])}">${icon('pencil', 'sm')}</button> <span class="dim small">· AI</span></b>
+          <div class="opp-head"><button type="button" class="avatar" data-pic style="background:${AVATAR[i]}" title="Change the picture" aria-label="Change ${esc(AI_NAMES[i])}'s picture">${picHtml(rivalPic(i)) || esc([...AI_NAMES[i]][0].toUpperCase())}</button><b class="nowrap">${esc(AI_NAMES[i])} <button type="button" class="opp-rename" data-rename title="Rename" aria-label="Rename ${esc(AI_NAMES[i])}">${glyph('pencil', 'sm')}</button> <span class="dim small">· AI</span></b>
             <div class="seg" role="group" aria-label="${esc(AI_NAMES[i])}'s deck">
               <button type="button" data-m="random" title="A random precon">Random</button><button type="button" data-m="precon" title="Pick a precon">Precon</button><button type="button" data-m="mine" title="Pick one of your saved decks">My decks</button><button type="button" data-m="paste" title="Paste a list">Paste</button></div></div>
           <div class="opp-sub"><select data-style class="opp-style-sel" aria-label="${esc(AI_NAMES[i])}'s personality">${styles.map(x => `<option value="${esc(x.id)}" ${x.id === st.styles[i] ? 'selected' : ''} title="${esc(x.about || '')}">${esc(x.name || x.id)}</option>`).join('')}</select>
@@ -377,6 +404,7 @@ export async function render(view, params = {}) {
       box.appendChild(el);
       // 0.2.4 import audit: one line under the picked precon naming the cards Forge's AI never plays (AI:RemoveDeck:All)
       el.querySelector('[data-rename]').onclick = () => renameOpp(i);
+      el.querySelector('[data-pic]').onclick = () => pickPic(i);
       const skipNote = document.createElement('div');
       skipNote.className = 'small dim ai-skips';
       skipNote.dataset.o = 'precon';   // shown with the precon picker only (setMode)
