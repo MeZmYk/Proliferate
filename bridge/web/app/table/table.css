@@ -1191,6 +1191,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-split .tw-split-to { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .tw-split .tw-split-to span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-loop-offer.tw-split .tw-cycle-n { width: 44px; text-align: center; }
+/* fb-0137: one answer for all identical triggers, in the question's own window too */
+.tw-dlg > .tw-same-dlg { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 16px; border-top: 1px dashed var(--t-target); font-size: 13px; }
+.tw-same-dlg .tw-loop-what { min-width: 0; }
 /* 0.3.3: the combo repeat's "Times" box */
 .tw-loop-offer .tw-cycle-n { width: 64px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--tw-line, #555); background: var(--tw-bg2, #111); color: inherit; font: inherit; font-size: 12px; }
 .tw-loop-offer .tw-loop-go { border-color: var(--t-target); font-weight: 600; }

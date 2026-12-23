@@ -216,16 +216,19 @@ public class Decider {
     public final SmartStops stops = new SmartStops();
     /** R26 loops: "This looks like a loop. Keep repeating?" (see LoopRepeat). */
     final LoopRepeat loop = new LoopRepeat(this);
+    /** fb-0137: one answer for all identical triggers waiting on the stack. */
+    final SameAnswer same = new SameAnswer(this);
     /** 0.3.3 (combos audit #2): combos the player drives (Kiki-Jiki, Food Chain...): "Repeat N times" (see CycleRepeat). */
     final CycleRepeat cycle = new CycleRepeat(this);
     /** R26 loops: stop a repeating loop at its next question (the table's Stop; tests). Any thread. */
-    public void stopLoop() { loop.requestStop(); cycle.requestStop(); }
+    public void stopLoop() { loop.requestStop(); cycle.requestStop(); same.requestStop("You stopped it"); }
 
     /** 0.3.3 (endgame audit #5): the memory warning pauses a repeating loop or combo: the next question goes to the player. */
     public void stopLoopForMemory() {
         String why = "The board is getting too big for memory: answer yourself (a much bigger board ends the game as a draw)";
         loop.requestStop(why);
         cycle.requestStop(why);
+        same.requestStop(why);
     }
     /** 0.3.3 (A33): while an order of replacement effects is asked: less of it is better for the player who orders (ChoiceWords.lessIsBetter), and the counters are harmful ones. */
     volatile boolean orderLessIsBetter = false, orderHarmfulCounters = false;
@@ -377,11 +380,17 @@ public class Decider {
             }
         }
         // R26 loops (LoopRepeat): a loop the player chose to repeat is answered here, with no round trip
-        if (stops.takeLoopStop()) { loop.requestStop(); cycle.requestStop(); }
+        if (stops.takeLoopStop()) stopLoop();
         JsonObject auto = null;
         boolean byCycle = false;
         try {
-            auto = loop.autoReply(kind, question, game, player);
+            auto = same.autoReply(kind, question, game, player);
+        } catch (RuntimeException e) {
+            same.requestStop("Stopped: " + e);   // only a convenience: the player is asked instead
+        }
+        boolean bySame = auto != null;
+        try {
+            if (auto == null) auto = loop.autoReply(kind, question, game, player);
         } catch (RuntimeException e) {
             loop.abort("Stopped: " + e);   // only a convenience: the player is asked instead
         }
@@ -404,7 +413,8 @@ public class Decider {
                 if (!"order".equals(kind)) choicesAsked++;   // the player chose to repeat it: their loop, never the watchdog's draw
                 return auto;
             }
-            if (byCycle) cycle.abort("The combo's answer was refused (" + err + ")");
+            if (bySame) same.requestStop("The answer was refused (" + err + ")");
+            else if (byCycle) cycle.abort("The combo's answer was refused (" + err + ")");
             else loop.abort("The loop's answer was refused (" + err + ")");   // never a bad answer for the player: ask them
         }
         if ("order".equals(kind)) {
@@ -420,6 +430,11 @@ public class Decider {
         if (!"order".equals(kind)) choicesAsked++;
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
+        } catch (RuntimeException e) {
+            // only a hint
+        }
+        try {
+            question = same.decorate(kind, question, game);   // fb-0137: "sameOffer"
         } catch (RuntimeException e) {
             // only a hint
         }
@@ -545,6 +560,7 @@ public class Decider {
     private void answered(String kind, JsonObject question, JsonObject reply) {
         try {
             loop.answered(kind, question, reply, game, player);   // R26 loops
+            same.answered(kind, question, reply, game, player);   // fb-0137
             cycle.answered(kind, question, reply, game, player);   // 0.3.3: combos the player drives
         } catch (RuntimeException e) {
             System.err.println("[decider] loop bookkeeping failed: " + e);   // only a convenience: never break the answer
@@ -1238,6 +1254,7 @@ public class Decider {
         try {
             loop.onEvent(event, game, player);   // R26 loops: resolutions counted; a running loop stops on an opponent's spell / game end
             cycle.onEvent(event, game, player);   // 0.3.3: the same for a repeating combo
+            same.onEvent(game);
         } catch (RuntimeException e) {
             // only a convenience
         }
@@ -1449,7 +1466,7 @@ public class Decider {
         if (game != null && game.getAction().isEnteringTogether()) { batchHeld = true; return Long.MAX_VALUE; }
         if (batchHeld) return 0;
         // 0.3.3 (G-17: 300 rounds of Kiki-Jiki took over a minute): the combo repeat too, it built the whole board 12 times a second
-        long usual = loop.running() || cycle.running() ? Math.max(COALESCE_MS, LOOP_COALESCE_MS) : COALESCE_MS;
+        long usual = loop.running() || cycle.running() || same.running() ? Math.max(COALESCE_MS, LOOP_COALESCE_MS) : COALESCE_MS;
         return COALESCE_MS <= 0 ? usual : Math.max(usual, Math.min(MAX_REST_MS, lastViewMs * VIEW_REST));
     }
     /** Guards pending, logSent, lastStateAt and the order of everything this seat sends. Never held while waiting. */

@@ -160,6 +160,11 @@ public class LiveTests {
         if (!only.isEmpty()) run("sameTriggersBig", only, PlayerReportTests::sameTriggersBig);   // the player's 390, a measurement: only when named
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
+        run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
+        run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
+        run("sameStop", only, SameAnswerTests::sameStop);
+        run("sameFewCards", only, SameAnswerTests::sameFewCards);
+        run("sameOwnTax", only, SameAnswerTests::sameOwnTax);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);

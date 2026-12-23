@@ -1,0 +1,11 @@
+# fb-0137, a yes/no this time: Consecrated Sphinx ("you may draw two cards") and an opponent who draws six cards.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Prosperity
+p0battlefield=Consecrated Sphinx;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p0library=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+p1life=20
+p1battlefield=Mountain
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

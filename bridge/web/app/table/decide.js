@@ -872,6 +872,7 @@ export function createDecider(ctx) {
         primary('Answer above', null, { quiet: true });
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
+    if (d.sameOffer) renderSameOffer(d);   // fb-0137: many identical triggers wait
     if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
     else if (d.cycleOffer) renderCycleOffer(d);   // 0.3.3: combos the player drives
     ctx.arrows.follow(30);
@@ -1502,6 +1503,7 @@ export function createDecider(ctx) {
     const n = Number(m.done) || 0;
     const tgt = m.target ? `, targeting ${who(m.target)}` : '';
     const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
+    if (m.same) return `${firstWord(m.source)}: ${n} of ${m.limit} answered…`;
     if (m.combo) return `${firstWord(m.source)} combo: round ${n}${lim}…`;
     return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
   }
@@ -1562,6 +1564,28 @@ export function createDecider(ctx) {
     add('times', go, 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} this many times, then ask again`);
     add('Keep choosing', () => { loopHide = offerKey(d); render(); }, 'tw-loop-no', 'Answer each one yourself (not asked again for this loop)');
     (els.optrow || els.dyn).append(box);
+  }
+  /** fb-0137 (300 clicks on "Don't pay"): the server counts the identical triggers on the stack ("sameOffer": source, count, the
+   *  answers that may go to all of them): one click answers every one (SameAnswer.java), with the loop's counter and Stop. */
+  function sameRow(d, cls) {
+    const so = d.sameOffer, n = Number(so.count) || 0;
+    const box = el('div', cls);
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(so.source))}</b>: ${n} of these are waiting. One answer for all?`));
+    box.title = 'Answers every one that is on the stack now. Anything else is still asked, and Stop is in the dock while it runs.';
+    for (const id of so.options || []) {
+      const o = d.options.find(x => x.id === id); if (!o) continue;
+      const b = el('button', 'tw-btn tw-same-all', `${esc(shortLabel(o.label || ''))} (all ${n})`);
+      b.onclick = e => { e.stopPropagation(); if (ctx.decision === d) reply({ choose: [id], same: true }); };
+      box.append(b);
+    }
+    return box;
+  }
+  function renderSameOffer(d) {
+    if (ctx.isOut && ctx.isOut()) return;
+    (els.optrow || els.dyn).append(sameRow(d, 'tw-loop-offer tw-same-offer'));
+    // the question's own window covers the dock: the same row above its buttons
+    const foot = ctx.dialogs.current === d ? root.querySelector('.tw-modal .tw-dlg > footer') : null;
+    if (foot && !foot.parentElement.querySelector('.tw-same-dlg')) foot.before(sameRow(d, 'tw-same-dlg'));
   }
   function renderLoopPick(d) {
     const lo = d.loopOffer, order = loopPick.order;

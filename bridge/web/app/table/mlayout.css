@@ -88,6 +88,8 @@
 .tw-table.tw-m-land .tw-loop-offer:not(.tw-cycle-offer) > .tw-btn:not(.tw-loop-go) { padding: 2px 3px; font-size: 12px; overflow-wrap: normal; }
 /* fb-0152: the split numbers keep their players' names, on its side too */
 .tw-table.tw-m .tw-optrow .tw-loop-offer.tw-split:not(.tw-cycle-offer):not(:has(.tw-loop-order)) { display: flex; flex-wrap: wrap; }
+/* fb-0137: one answer for all: a line of words and whole buttons, on its side too */
+.tw-table.tw-m .tw-optrow .tw-loop-offer.tw-same-offer:not(.tw-cycle-offer):not(:has(.tw-loop-order)) { display: flex; flex-wrap: wrap; }
 /* a button is a flex box (no "..." there): a long label wraps to a second line inside the button instead of running out */
 .tw-table.tw-m .tw-loop-offer .tw-btn, .tw-table.tw-m .tw-actions > .tw-dyn > .tw-btn { white-space: normal; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
 
