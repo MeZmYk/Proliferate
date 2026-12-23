@@ -127,6 +127,10 @@ export function renameRival(i, raw) {
   return '';
 }
 
+/** fb-0153: their pictures (common/rivalpics.js), one per seat. */
+export const savedPics = () => { const v = read('stackwise.aiPics', []); return Array.isArray(v) ? v : []; };
+export const savePics = v => write('stackwise.aiPics', v);
+
 export const sessionCount = () => read('stackwise.sessions', 0);
 export const bannerDismissed = () => read('stackwise.bannerDismissed', false);
 export const dismissBanner = () => write('stackwise.bannerDismissed', true);

@@ -794,20 +794,31 @@ public final class ViewJson {
      * lines, "Land: Ashling made {U}" and "Mana: Command Tower - {T}: Add one mana ..."): the colour picked and the mana
      * ability right after it are one line, "Mana: Command Tower made {U} (Ashling)".
      */
-    static List<String> logLines(Game game, List<GameLogEntry> all, int from) {
+    static List<String> logLines(Game game, List<GameLogEntry> all, int from) { return logLines(game, all, from, null); }
+
+    /** times (or null) gets, for each line given back, the clock time its entry was written (fb-0069). */
+    static List<String> logLines(Game game, List<GameLogEntry> all, int from, List<Long> times) {
         List<String> raw = new java.util.ArrayList<>();
+        List<Integer> at = new java.util.ArrayList<>();
         for (int i = from; i < all.size(); i++) raw.add(LogWords.rawLine(game, all.get(i)));   // 0.3.3 (D76)
         List<String> out = new java.util.ArrayList<>();
-        for (String s : mergeMana(raw)) {   // one text pipeline
-            String line = Decider.cleanLog(s);
-            if (line != null && !line.isBlank()) out.add(line);   // 0.3.3 (D16): not the entries that say nothing
+        List<String> merged = mergeMana(raw, at);   // one text pipeline
+        for (int i = 0; i < merged.size(); i++) {
+            String line = Decider.cleanLog(merged.get(i));
+            if (line == null || line.isBlank()) continue;   // 0.3.3 (D16): not the entries that say nothing
+            out.add(line);
+            if (times != null) times.add(all.get(from + at.get(i)).at());
         }
         return out;
     }
 
-    static List<String> mergeMana(List<String> raw) {
+    static List<String> mergeMana(List<String> raw) { return mergeMana(raw, new java.util.ArrayList<>()); }
+
+    /** at gets, for each line given back, the place in raw it came from. */
+    private static List<String> mergeMana(List<String> raw, List<Integer> at) {
         List<String> out = new java.util.ArrayList<>();
         for (int i = 0; i < raw.size(); i++) {
+            at.add(i);
             java.util.regex.Matcher m = MADE.matcher(raw.get(i));
             if (m.matches()) {
                 int j = i + 1;
