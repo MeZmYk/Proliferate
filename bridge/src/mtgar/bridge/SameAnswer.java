@@ -28,7 +28,7 @@ final class SameAnswer {
     static final int MORE = 2;   // this one and two more: three clicks become one
 
     private final Decider decider;
-    private Set<Integer> ids = Set.of();   // the triggers still to answer
+    private volatile Set<Integer> ids = Set.of();   // the triggers still to answer (requestStop looks from other threads)
     private String source, words, label;
     private int total, done;
     private long lastProgress;

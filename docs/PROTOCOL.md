@@ -379,6 +379,13 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   **4002** (reason = the words) means the bridge cannot send this game to this client at all (a message could not be
   encoded); do not reconnect after it either.
 
+**One answer for many identical triggers** (fb-0137): a `confirm`, or a `payMana` with `"optional":true`, asked while a trigger
+resolves with two or more others like it on the stack (same player, card name and text) also carries
+`"sameOffer":{"source":"Mind's Eye","count":6,"options":[1]}`. `options` are the answers that may go to all of them (a payment can
+only be turned down for all). Reply with one of those and `"same":true`: `{"seq":n,"choose":[1],"same":true}`. The server then answers the
+others itself and sends `{"type":"loop","same":true,"running":true,"source":...,"mode":"count","done":n,"limit":count}`, the last one
+with `"running":false` and a `reason` if it ended early. The table's Stop (as for a repeating loop) ends it. A client may ignore all of this.
+
 **Since 2026-12-10 (QA round 3):**
 - **`{"type":"resend"}` (client -> bridge, WebSocket):** "I have seen nothing for a while; send my open decision
   again." The bridge re-sends the decision that is waiting for this seat's answer, unchanged (same `seq`, same
