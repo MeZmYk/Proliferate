@@ -4494,7 +4494,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // the game) nor in the phone app (no download folder there).
   async function downloadGameLog() {
     try {
-      const r = await fetch('/api/game/log', { cache: 'no-store' });
+      const r = await fetch('/api/game/log?times=1', { cache: 'no-store' });   // fb-0069: the clock time on each line
       if (!r.ok) { toast(r.status === 404 ? 'There is no game to save yet.' : 'Could not save the game log.', 'bad'); return; }
       const blob = await r.blob();
       const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'Proliferate game.txt';
