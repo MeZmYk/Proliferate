@@ -380,6 +380,7 @@ final class StackCost {
             forge.game.spellability.TargetChoices was = s.getTargets();
             try {
                 for (forge.game.GameObject o : all) {
+                    if (s.getApi() == forge.game.ability.ApiType.Attach && o.equals(s.getHostCard().getEntityAttachedTo())) continue;   // it is there already: nothing to wait for
                     boolean may = counts;
                     for (StaticAbility st : cheaper)
                         may = may || o.isValid(st.getParam("ValidTarget").split(","), st.getHostCard().getController(), st.getHostCard(), s);

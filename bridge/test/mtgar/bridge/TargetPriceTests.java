@@ -34,6 +34,7 @@ final class TargetPriceTests {
             { "Vulshok Morningstar", "", cloud + ";" + bears + ";Vulshok Morningstar", "Mountain", "yes" },
             { "Vulshok Morningstar", "", bears + ";Vulshok Morningstar;" + tapped, "Mountain", "no" },
             { "Vulshok Morningstar", "", bears + ";Vulshok Morningstar;" + tapped, cloud, "no" },   // theirs: no target, no discount
+            { "Vulshok Morningstar", "", cloud + "|Id:900;" + bears + ";Vulshok Morningstar|AttachedTo:900;" + tapped, "Mountain", "no" },   // it is on Cloud already
             { "Loxodon Warhammer", "", cloud + ";Loxodon Warhammer;" + tapped, "Mountain", "no" },   // {1} is left
             { "Loxodon Warhammer", "", cloud + ";Loxodon Warhammer;Mountain", "Mountain", "yes" },
             { "Belt of Giant Strength", "", "Worldspine Wurm|SummonSick;Belt of Giant Strength;" + tapped, "Mountain", "yes" },
