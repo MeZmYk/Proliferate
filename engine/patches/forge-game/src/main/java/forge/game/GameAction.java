@@ -1082,6 +1082,33 @@ public class GameAction {
         return holdCheckingStaticAbilities;
     }
 
+    /**
+     * Proliferate (fb-0170: "3 min 57 s for one step" with a Sliver deck): what a spell can be given while it is on the stack
+     * without another way to cast it. GameActionUtil.getAlternativeCosts asks hasStaticAbilityAffectingZone(Stack) only to look
+     * for such ways (blitz, flashback, emerge), by applying every static ability of the game twice, for each card that could be
+     * cast, each time an AI chooses. The First Sliver's cascade made it do that for nothing. A keyword that is not in this list is
+     * looked at in full, as before (PlayerReportTests.stackKeywords proves the list).
+     */
+    public static final Set<String> NO_NEW_CAST = Set.of("Cascade", "Convoke", "Affinity", "Replicate", "Demonstrate", "Lifelink", "Improvise", "Storm",
+            "Casualty", "Undaunted", "Split second", "Flash", "Conspire", "Rebound", "Deathtouch", "Delve", "Ripple");
+
+    private static boolean givesNoNewCast(final StaticAbility stAb) {
+        if (!stAb.hasParam("AddKeyword")) {
+            return false;
+        }
+        for (final String param : stAb.getMapParams().keySet()) {
+            if (!param.equals("AddKeyword") && (param.startsWith("Add") || param.startsWith("Gain") || param.startsWith("Set") || param.startsWith("MayPlay"))) {
+                return false;
+            }
+        }
+        for (final String keyword : stAb.getParam("AddKeyword").split(" & ")) {
+            if (!NO_NEW_CAST.contains(keyword.trim().split(":")[0])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // This doesn't check layers or if the ability gets removed by other effects
     public boolean hasStaticAbilityAffectingZone(ZoneType zone, StaticAbilityLayer layer) {
         for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
@@ -1091,6 +1118,9 @@ public class GameAction {
                 }
                 if (layer != null && !stAb.getLayers().contains(layer)) {
                     continue;
+                }
+                if (zone == ZoneType.Stack && layer == StaticAbilityLayer.ABILITIES && givesNoNewCast(stAb)) {
+                    continue; // Proliferate (fb-0170)
                 }
                 if (ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(zone)) {
                     return true;

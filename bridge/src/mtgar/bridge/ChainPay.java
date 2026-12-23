@@ -307,13 +307,16 @@ final class ChainPay {
         }
     }
 
-    static Board board(Player player) {
+    static Board board(Player player) { return board(player, null); }
+
+    /** The same without the mana of this card (fb-0178: what is left once Vivi Ornitier made hers). */
+    static Board board(Player player, Card except) {
         Board b = new Board(player);
         try {
             for (Mana m : player.getManaPool()) b.pool.add(new Unit(m.isColorless() ? COLORLESS : (m.getColor() & 0xFF), m.isSnow(), null, m, m.getSourceCard()));
             Map<Card, List<Opt>> tapped = new java.util.LinkedHashMap<>();
             for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
-                if (c.getManaAbilities().isEmpty()) continue;
+                if (c == except || c.getManaAbilities().isEmpty()) continue;
                 List<Opt> opts = new ArrayList<>();
                 List<Extra> extras = auraAdds(c);
                 for (SpellAbility ma : c.getManaAbilities()) {
@@ -947,6 +950,49 @@ final class ChainPay {
             if (s.capped) return Result.UNKNOWN;
         }
         return new Result(Verdict.NO, List.of());
+    }
+
+    /**
+     * 0.3.4 (fb-0176: with Peri Brown's convoke, creatures enough and too few lands, the card only said "Might not be enough
+     * mana"): can this spell, not cast yet, be paid with X = x when creatures (convoke) or artifacts (improvise) help? The
+     * keyword may be its own or one it gets on the stack. Each such permanent is one more way to use that card: its own mana or
+     * one mana of its colours (improvise: generic only), never both, so true is a real payment. Only for a cost that is all mana.
+     */
+    static boolean paidWithHelp(Board[] board, SpellAbility sa, Player player, int x) {
+        try {
+            Card host = sa.getHostCard();
+            if (!ENABLED || host == null || !sa.isSpell() || host.isInZone(ZoneType.Stack) || sa.isEmerge() || sa.isOffering() || sa.isHarmonize()
+                    || sa.getPayCosts() == null || (sa.getMaxWaterbend() != null && sa.getMaxWaterbend() > 0)) return false;
+            boolean convoke = host.hasKeyword(Keyword.CONVOKE), improvise = host.hasKeyword(Keyword.IMPROVISE);
+            for (String g : StackCost.grantsOnStack(sa, player)) {
+                convoke |= g.startsWith("Convoke\u0000");
+                improvise |= g.startsWith("Improvise\u0000");
+            }
+            if (!convoke && !improvise) return false;
+            for (CostPart part : sa.getPayCosts().getCostParts()) if (!(part instanceof CostPartMana)) return false;
+            if (!CastQuestions.withEachMode(sa, player).isEmpty()) return false;   // Spree: a mode's price comes on top
+            // the whole cost: Forge's test would already take off the creatures it would tap, by its own guess
+            ManaCostBeingPaid[] cost = { null };
+            player.runWithController(() -> cost[0] = StackCost.cost(sa, player, x), new forge.ai.PlayerControllerAi(player.getGame(), player, player.getOriginalLobbyPlayer()) {
+                @Override
+                public Map<Card, ManaCostShard> chooseCardsForConvokeOrImprovise(SpellAbility s, forge.card.mana.ManaCost mana, forge.game.card.CardCollectionView untapped,
+                                                                                 boolean artifacts, boolean creatures, Integer most) {
+                    return new HashMap<>();
+                }
+            });
+            if (board[0] == null) board[0] = board(player);
+            Board more = without(board[0], null);
+            for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
+                boolean creature = convoke && c.isCreature();
+                if (!creature && !(improvise && c.isArtifact()) || !forge.game.card.CardPredicates.CAN_TAP.test(c)) continue;
+                List<Opt> ways = new ArrayList<>(more.byCard.getOrDefault(c, List.of()));
+                ways.add(new Opt(c, null, List.of(), List.of(new Unit(creature ? c.getColor().getColor() : 0, false, null, null, c)), 0));
+                more.byCard.put(c, ways);
+            }
+            return check(more, sa, player, cost[0]).verdict() == Verdict.YES;
+        } catch (RuntimeException e) {
+            return false;   // only a hint
+        }
     }
 
     /** 0.3.3 (hunt batch 1 #10): something is there to convoke, improvise, delve or emerge with. */

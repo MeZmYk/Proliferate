@@ -242,7 +242,9 @@ export function createPhone(ctx, { root, signal }) {
       if (!k.classList.contains('tw-tapped')) untapped += m;
     }
     const many = on() && total > 1;
-    const stack = many && !openLands.has(field) && !landsNeeded(land, paying);
+    // fb-0121: "Show each of my lands on its own" keeps your own row open, as while you pay
+    const apart = ctx.settings.landsApart && !field.classList.contains('tw-oppfield');
+    const stack = many && !apart && !openLands.has(field) && !landsNeeded(land, paying);
     land.classList.toggle('tw-p2-lstack', stack);
     land.classList.toggle('tw-p2-lopen', many && !stack);
     if (many) {

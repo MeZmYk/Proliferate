@@ -16,4 +16,13 @@ export default async ({ eq, root }) => {
   ctx.settings.landsApart = true;
   eq('lands apart: mine have no pile, a rival\'s do', [pileKey(cavern('Elf'), false, true), pileKey(cavern('Elf'), true, true), pileKey(cavern('Elf'), false, false) === pileKey(cavern('Elf', { id: 2 }), false, false)], [null, null, true]);
   eq('lands apart: mana rocks still share one', typeof pileKey({ id: 3, name: 'Sol Ring', types: ['Artifact'] }, false, true), 'string');
+  // the phone folds a whole land row into one stack ("Lands 14"): not mine with that setting on
+  const ph = fs.readFileSync(path.join(root, 'bridge/web/app/table/phone.js'), 'utf8').replace(/\r\n/g, '\n'), at = ph.indexOf('  function landStack(');
+  const landStack = new Function('on', 'openLands', 'landsNeeded', 'ctx', `${ph.slice(at, ph.indexOf('\n  }\n', at) + 4)}\nreturn landStack;`)(() => true, new Set(), () => false, { ...ctx, pileMembers: () => [] });
+  const names = (...n) => { const s = new Set(n); return { contains: x => s.has(x), toggle: (x, v) => v ? s.add(x) : s.delete(x) }; };
+  const row = () => ({ children: [1, 2, 3].map(cid => ({ dataset: { cid }, classList: names() })), dataset: {}, classList: names() });
+  const folds = () => [landStack({ classList: names() }, row(), false), landStack({ classList: names('tw-oppfield') }, row(), false)];
+  eq('a phone: lands apart keeps my row open, a rival\'s stays one stack', folds(), [false, true]);
+  ctx.settings.landsApart = false;
+  eq('a phone: off, both are one stack', folds(), [true, true]);
 };

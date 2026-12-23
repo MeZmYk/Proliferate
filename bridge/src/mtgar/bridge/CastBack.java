@@ -110,6 +110,9 @@ final class CastBack {
         }
     }
 
+    /** Is the question of ask() open now (its Cancel only means "don't use this ability")? */
+    boolean beforeUse() { return soft; }
+
     /** May a question about this spell / ability offer the back option? (the cast itself, not a trigger or another card) */
     boolean offers(SpellAbility sa) {
         if (cast == null || pending) return false;

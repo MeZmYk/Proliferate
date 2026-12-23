@@ -78,6 +78,8 @@
 .tw-turn-who { font-size: 14px; }
 .tw-turn-num { color: var(--t-dim); font-size: 11px; }
 .tw-av { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--t-bg2); border: 2px solid var(--t-line); font-weight: 700; font-size: 12px; flex: none; position: relative; }
+.tw-av svg.rv-pic { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }   /* fb-0153: an AI opponent's picture */
+.tw-av img.rv-pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .tw-turn-av.tw-me-av { border-color: var(--t-accent); color: var(--t-accent); }
 .tw-rail { flex: 1; display: flex; gap: 2px; list-style: none; margin: 0; padding: 0; min-width: 0; justify-content: center; }
 .tw-rail li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px 3px; border-radius: 7px; cursor: pointer; color: var(--t-dim); white-space: nowrap; min-width: 0; transition: background var(--t-fast), color var(--t-fast); }
@@ -383,6 +385,16 @@
 .tw-opps[data-n="2"] .tw-oppfield { --cw: clamp(44px, 4.6vw, 90px); }
 .tw-opp.tw-defender { border-color: var(--t-attack); box-shadow: 0 0 0 2px var(--t-attack), 0 0 30px color-mix(in srgb, var(--t-attack) 30%, transparent); cursor: pointer; }
 .tw-opp.tw-defender::before { content: "Attacking here"; position: absolute; top: -9px; right: 12px; padding: 0 8px; border-radius: 9px; background: var(--t-attack); color: #fff; font-size: 10.5px; font-weight: 700; z-index: 2; }
+/* fb-0179: where the next attackers go, on each opponent (decide.js renderAim): at the box's top edge, over no card */
+.tw-aim-b { position: absolute; top: -10px; right: 12px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; height: 21px; max-width: calc(100% - 24px); padding: 0 10px; border-radius: 11px;
+  border: 1px solid var(--t-target); background: var(--t-bg1); color: var(--t-ink); font-size: 11.5px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.tw-aim-b > span { overflow: hidden; text-overflow: ellipsis; }
+.tw-aim-b > .tw-ic { flex: none; width: 12px; height: 12px; color: var(--t-attack); }
+.tw-aim-b:hover { background: var(--t-bg2); border-color: var(--t-attack); }
+.tw-aim-b.tw-aim-on { border-color: var(--t-attack); background: var(--t-attack); color: #fff; }
+.tw-aim-b.tw-aim-on > .tw-ic { color: inherit; }
+.tw-otab > .tw-aim-b { right: 16px; max-width: calc(100% - 22px); }
+.tw-opp.tw-defender:has(> .tw-aim-b)::before { content: none; }
 .tw-opp.tw-targetable { cursor: pointer; border-color: color-mix(in srgb, var(--t-target) 60%, var(--t-line)); }
 .tw-opp.tw-targetable .tw-opp-av, .tw-me-chip.tw-targetable .tw-me-av, [data-anchor].tw-choosable { border-color: var(--t-target); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-target) 30%, transparent), 0 0 16px var(--t-target); }
 [data-anchor].tw-choosable::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2px dashed var(--t-target); animation: tw-spin 8s linear infinite; }
@@ -1335,6 +1347,19 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-ticker.tw-tk-new .tw-tk-in { animation: tw-tk-in var(--t-med) var(--t-ease); }
 .tw-ticker.tw-tk-out { opacity: 0; }
 @keyframes tw-tk-in { from { opacity: .2; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* fb-0177: "Show each action in the middle of the table" (captions.js). The strip between the boards is its own: your board starts
+   below it, so the line never lies over a card, and it never takes a click. */
+.tw-midcap { display: none; }
+.tw-table.tw-midcaps { --midcap-h: 28px; }
+.tw-table.tw-m.tw-midcaps { --midcap-h: 22px; }
+.tw-table.tw-midcaps .tw-mid { margin-top: var(--midcap-h); }
+.tw-table.tw-midcaps .tw-midcap { display: flex; position: absolute; left: 0; right: 0; top: calc(0px - var(--midcap-h) - 2px); height: var(--midcap-h); justify-content: center; align-items: center; pointer-events: none; z-index: 5; }
+.tw-midcap > span { max-width: min(820px, 96%); padding: 2px 16px; border-radius: 99px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; font-size: 15px; font-weight: 600; line-height: 1.4;
+  color: var(--t-ink); background: rgba(12, 18, 32, .95); border: 1px solid color-mix(in srgb, var(--t-accent) 45%, var(--t-line)); opacity: 0; transition: opacity var(--t-med) var(--t-ease); }
+.tw-midcap.tw-on > span { opacity: 1; }
+.tw-midcap.tw-still > span { transition: none; }
+.tw-table.tw-m .tw-midcap > span { font-size: 12.5px; padding: 1px 12px; }
+
 /* the card being cast / the permanent whose ability it is, while its caption shows */
 .tw-card.tw-cap-glow > .tw-face { box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-accent) 80%, transparent), 0 0 18px 3px color-mix(in srgb, var(--t-accent) 45%, transparent); animation: tw-capglow 1.8s ease-in-out infinite; }
 @keyframes tw-capglow { 50% { box-shadow: 0 0 0 2px var(--t-accent), 0 0 26px 6px color-mix(in srgb, var(--t-accent) 55%, transparent); } }

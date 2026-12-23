@@ -135,6 +135,8 @@ public class BridgeController extends PlayerControllerHuman {
      */
     @Override
     public byte chooseColor(String message, SpellAbility sa, forge.card.ColorSet colors) {
+        Byte split = splitting(sa) ? splitMana.poll() : null;   // 0.3.4 (fb-0178): Forge offers only the colours the cost still needs
+        if (split != null) return split;
         byte c = colors == null ? 0 : ChainPay.auraColor(player, sa, colors.getColor());   // 0.3.3 (A-87)
         if (c == 0 && colors != null) c = ChainPay.colorHint(player, colors.getColor());
         // 0.3.3 (row CO-24: Clara Oswald's and The Prismatic Piper's colour was asked with no hint): the colours the deck lacks
@@ -152,6 +154,11 @@ public class BridgeController extends PlayerControllerHuman {
     /** 0.3.3 (A-87): Market Festival's "two mana in any combination of colors" while our Auto taps the land: the plan answers. */
     @Override
     public java.util.Map<Byte, Integer> specifyManaCombo(SpellAbility sa, forge.card.ColorSet colors, int amount, boolean different) {
+        if (splitting(sa) && splitMana.size() == amount) {   // 0.3.4 (fb-0178): asked before she was used
+            java.util.Map<Byte, Integer> asked = new java.util.LinkedHashMap<>();
+            for (Byte c; (c = splitMana.poll()) != null; ) asked.merge(c, 1, Integer::sum);
+            return asked;
+        }
         java.util.Map<Byte, Integer> plan = different || colors == null ? null : ChainPay.auraCombo(player, sa, colors.getColor(), amount);
         return plan != null ? plan : super.specifyManaCombo(sa, colors, amount, different);
     }
@@ -619,6 +626,41 @@ public class BridgeController extends PlayerControllerHuman {
         if (!go || got[0] == null) return false;
         colourPicked = got[0].getColorMask();
         colourFor = ma.getHostCard();
+        return true;
+    }
+
+    // 0.3.4 (fb-0178): the mana, one entry each, that the source clicked in a payment is to make "in any combination of" colours
+    private final java.util.Deque<Byte> splitMana = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    private volatile Card splitFor = null;
+
+    void forgetSplit() { splitFor = null; splitMana.clear(); }
+
+    private boolean splitting(SpellAbility sa) { return splitFor != null && sa != null && sa.isManaAbility() && sa.getHostCard() == splitFor; }
+
+    /**
+     * 0.3.4 (fb-0178: paying with Vivi Ornitier never asked how much blue and how much red; Forge took the first colour the cost
+     * needed, once each turn and for good): asks before she is used, with a Cancel, but only when it matters (PayHelp.split).
+     * False: cancelled, don't activate it.
+     */
+    boolean splitFirst(SpellAbility ma, forge.gamemodes.match.input.InputPayMana pay) {
+        forgetSplit();
+        PayHelp.Split s = PayHelp.split(ma, pay);
+        if (s == null) return true;
+        java.util.Map<Byte, Integer> made = s.plan();
+        if (made == null) {
+            java.util.Map<Object, Integer> most = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<Byte, Integer> e : s.most().entrySet()) most.put(forge.card.MagicColor.Color.fromByte(e.getKey()), e.getValue());
+            java.util.Map<Byte, Integer> got = new java.util.LinkedHashMap<>();
+            boolean go = castBack.ask("Doesn't use " + ma.getHostCard().getName() + ".", () -> withSource(ma, () -> {
+                java.util.Map<Object, Integer> r = getGui().assignGenericAmount(forge.game.card.CardView.get(ma.getHostCard()), most, s.amount(), false, "mana");
+                if (r != null) for (java.util.Map.Entry<Object, Integer> e : r.entrySet()) if (e.getKey() instanceof forge.card.MagicColor.Color c) got.put(c.getColorMask(), e.getValue());
+                return null;
+            }));
+            if (!go) return false;
+            made = got;
+        }
+        for (java.util.Map.Entry<Byte, Integer> e : made.entrySet()) for (int i = 0; i < e.getValue(); i++) splitMana.add(e.getKey());
+        splitFor = ma.getHostCard();
         return true;
     }
 
@@ -1603,7 +1645,7 @@ public class BridgeController extends PlayerControllerHuman {
                     player.runWithController(() -> avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true),
                             new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer()));
                 }
-                if (CastWhy.realPlay(sa, player, p.affordable(), avail[0])) return new SmartStops.Idle(false, false);
+                if (CastWhy.realPlay(sa, player, p.affordable(), avail[0]) || p.affordable() && p.chain() == ChainPay.Verdict.YES) return new SmartStops.Idle(false, false);
                 // 0.3.3 (payment audit #8: Urza with Ornithopters, Nykthos): when our exact check can't tell, never end the turn
                 // (or when convoke, improvise, delve, emerge or assist granted only on the stack could pay it: Chief Engineer)
                 if (!p.affordable() && !sa.isLandAbility() && (p.chain() == ChainPay.Verdict.UNKNOWN || helpOnStack(p, avail[0]))) return new SmartStops.Idle(false, false);
@@ -2658,6 +2700,11 @@ public class BridgeController extends PlayerControllerHuman {
                         affordable = false;
                         chain = ChainPay.Verdict.NO;
                     }
+                    // 0.3.4 (fb-0176: Peri Brown's convoke): creatures or artifacts that help pay, looked at exactly
+                    if (!affordable && ChainPay.paidWithHelp(board, sa, player, 0)) {
+                        affordable = true;
+                        chain = ChainPay.Verdict.YES;
+                    }
                     // CO-4: a tax that has to be paid in life
                     int taxLife = affordable ? StackCost.taxInLife(sa, player) : 0;
                     if (taxLife > 0 && !player.canPayLife(taxLife, false, sa)) { affordable = false; chain = ChainPay.Verdict.NO; }
@@ -2690,13 +2737,15 @@ public class BridgeController extends PlayerControllerHuman {
                     } else if (affordable && xCost) {
                         if (xAvail[0] < 0) xAvail[0] = Math.max(0, ComputerUtilMana.getAvailableManaEstimate(player, true));
                         if (!CastWhy.realPlay(sa, player, true, xAvail[0])) {
-                            affordable = false;
+                            // 0.3.4 (fb-0176): X = 1 with creatures helping (Stonecoil Serpent with Peri Brown)
+                            affordable = CastWhy.enoughForX(sa, player, 1) && ChainPay.paidWithHelp(board, sa, player, 1);
+                            if (affordable) chain = ChainPay.Verdict.YES;
                             // 0.3.3 (ST-3b, CA-20: Secure the Wastes with one Plains, Valki tapped out: asked because X = 0 can be
                             // paid): surely not only when X = 0 surely does nothing and not even X = 1 can be paid. Else it stays
                             // open: you are stopped for a threat and your turn doesn't end by itself (CastWhy.atZero)
                             // (only an X you choose: the planar die's X counts your rolls)
                             String x = sa.getSVar("X").isEmpty() ? card.getSVar("X") : sa.getSVar("X");
-                            if (x.startsWith("Count$xPaid")) {
+                            if (!affordable && x.startsWith("Count$xPaid")) {
                                 boolean zero = CastBack.payableAt(player, sa, 0, board) != Boolean.FALSE, one = CastWhy.enoughForX(sa, player, 1) && CastBack.payableAt(player, sa, 1, board) != Boolean.FALSE;
                                 boolean nothing = !one && (!zero || CastWhy.atZero(sa) == CastWhy.AtZero.NOTHING);   // with X = 1 it stays open anyway
                                 chain = nothing ? ChainPay.Verdict.NO : ChainPay.Verdict.UNKNOWN;
@@ -2766,6 +2815,18 @@ public class BridgeController extends PlayerControllerHuman {
 
     private String combatManaAsked = "";   // turn + pool already asked about in this combat (no second stop for the same mana)
 
+    private String firebendTold = "";   // the same for the notice below
+
+    /** fb-0184 (GitHub 15: "Azula's firebending fails to trigger"): with nothing to spend it on, the mana came and went without a word. */
+    private void tellFirebending(Game game, String key) {
+        if (key.equals(firebendTold) || !game.getStack().isEmpty()) return;
+        int n = 0;
+        for (forge.game.mana.Mana m : player.getManaPool()) if (m.getSourceCard() != null && m.getSourceCard().hasKeyword(Keyword.FIREBENDING)) n++;
+        if (n == 0) return;
+        firebendTold = key;
+        decider.note("notice", "Firebending gave you " + n + " red mana until combat ends. You have nothing to spend it on right now.");
+    }
+
     private String combatManaStop(Game game, List<Playable> playable) {
         try {
             forge.game.phase.PhaseType ph = game.getPhaseHandler().getPhase();
@@ -2787,6 +2848,7 @@ public class BridgeController extends PlayerControllerHuman {
                 // 0.3.3 (PC-10g: "use it before combat ends" was the only stop for it, and didn't say so)
                 return "You have mana floating until combat ends: use it now, you may not be asked again (" + nameOf(sa.getHostCard()) + ")";
             }
+            tellFirebending(game, key.toString());
         } catch (RuntimeException e) {
             // no stop
         }

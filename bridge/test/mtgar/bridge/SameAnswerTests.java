@@ -21,6 +21,7 @@ final class SameAnswerTests {
         final List<JsonObject> asked = new ArrayList<>();
         final BoardsQaTests.Bot bot;
         private boolean cast;
+        boolean tapFirst;   // a land is tapped for the first payment before it is answered
         int library, hand;
 
         Seat(String card, String answer, boolean stopAfterFirst) {
@@ -30,6 +31,7 @@ final class SameAnswerTests {
                 library = me.get("librarySize").getAsInt();
                 if (!cast && is(d, "priority") && opt(d, "Cast Prosperity") >= 0) { cast = true; return pick(d, opt(d, "Cast Prosperity")); }
                 if (is(d, "number") || d.has("numeric")) return BoardsQaTests.number(d, 6);
+                if (tapFirst && asked.isEmpty() && card.equals(BoardsQaTests.sourceName(d)) && opt(d, "Island") >= 0) { tapFirst = false; return pick(d, opt(d, "Island")); }
                 if (card.equals(BoardsQaTests.sourceName(d)) && opt(d, answer) >= 0) {
                     asked.add(d);
                     JsonObject r = pick(d, opt(d, answer));
@@ -98,6 +100,20 @@ final class SameAnswerTests {
     static void sameOwnTax() throws Exception {
         Seat s = new Seat("Smothering Tithe", "Don't pay", false);
         s.play("same-tithe.state", 0);
+        s.offer();
+        check(s.asked.size() == 1, "asked once, not " + s.asked.size() + " times");
+        check(s.bot.told("\"done\":6"), "the table was told that all six are done");
+    }
+
+    /**
+     * The same tax, drawn in the other order: the third player's six triggers still wait below yours, and a land was tapped for
+     * the first one before "Don't pay". Only your six are counted, and none of them is asked again.
+     */
+    static void sameOwnTaxBelow() throws Exception {
+        Seat s = new Seat("Smothering Tithe", "Don't pay", false);
+        s.tapFirst = true;
+        s.play("same-tithe-below.state", 0);
+        check(!s.tapFirst, "a land was tapped for the first payment");
         s.offer();
         check(s.asked.size() == 1, "asked once, not " + s.asked.size() + " times");
         check(s.bot.told("\"done\":6"), "the table was told that all six are done");
