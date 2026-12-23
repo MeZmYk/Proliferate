@@ -167,6 +167,8 @@ public class LiveTests {
         run("squirrelTriggers", only, RepeatsTests::squirrelTriggers);   // fb-0183
         if (!only.isEmpty()) run("squirrelMeasure", only, RepeatsTests::squirrelMeasure);   // fb-0183, measurements: only when named
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
+        run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
+        run("laterTarget", only, CardReportTests::laterTarget);
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);
