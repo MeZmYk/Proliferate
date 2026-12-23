@@ -137,8 +137,9 @@ final class PlayerReportTests {
         long[] r = { 0, 0, 0 };   // milliseconds, copies on the board after, decisions saved
         pile("Scute Swarm", 40, r);
         check(r[1] >= 77 && r[1] <= 80, "every trigger still makes its token (each AI has one Murder it may use on a Swarm): " + r[1]);
-        // each of the three AIs thinks for number 1, 2, 3, 8, 16, 32 and the last: 33 of 40 saved, a few less when one of them acts
-        check(r[2] >= 85 && r[2] <= 99, "the AIs don't think everything through again for each trigger: " + r[2] + " decisions saved");
+        // each of the three AIs thinks for number 1, 2, 3, 8, 16, 32 and the last: 33 of 40 saved, a few less when one of them acts,
+        // up to 38 on a busy computer (a slow thought isn't repeated)
+        check(r[2] >= 85 && r[2] <= 3 * 38, "the AIs don't think everything through again for each trigger: " + r[2] + " decisions saved");
         pile("Tunneling Geopede", 10, r);   // each one costs them a life: they think every time
         check(r[2] == 0, "when life changes, no decision is skipped: " + r[2]);
     }

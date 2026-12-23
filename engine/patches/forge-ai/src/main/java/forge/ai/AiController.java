@@ -1773,7 +1773,6 @@ public class AiController {
             }
             // Proliferate (fb-0162): one more of a pile of the same trigger, and nothing has changed for this AI: the same pass
             if (repeatedTriggers.passAgain()) {
-                repeatedTriggers.decided(true);
                 return null;
             }
             final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
