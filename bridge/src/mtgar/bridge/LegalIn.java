@@ -70,9 +70,9 @@ final class LegalIn {
             many.add(name);
             said.add(name + " (" + n + ", at most " + max + ")");
         });
-        if (!many.isEmpty()) out.add(new Problem("copies", "Too many copies, sideboard included: " + String.join(", ", said) + ".", many));
-        if (!banned.isEmpty()) out.add(new Problem("banned", "Banned in " + format + ": " + String.join(", ", banned) + ".", new ArrayList<>(banned)));
-        if (!outside.isEmpty()) out.add(new Problem("legality", "Not legal in " + format + (format.equals("Pauper") ? " (never printed as a common)" : "") + ": " + String.join(", ", outside) + ".", new ArrayList<>(outside)));
+        if (!many.isEmpty()) out.add(new Problem("copies", "Too many copies, sideboard included: " + String.join("; ", said) + ".", many));
+        if (!banned.isEmpty()) out.add(new Problem("banned", "Banned in " + format + ": " + String.join("; ", banned) + ".", new ArrayList<>(banned)));
+        if (!outside.isEmpty()) out.add(new Problem("legality", "Not legal in " + format + (format.equals("Pauper") ? " (never printed as a common)" : "") + ": " + String.join("; ", outside) + ".", new ArrayList<>(outside)));
         return out;
     }
 }

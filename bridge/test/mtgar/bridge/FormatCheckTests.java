@@ -57,7 +57,7 @@ final class FormatCheckTests {
 
         broken("modern", "4 Brainstorm\n4 Force of Will\n52 Island\n", "legality", "Not legal in Modern", "Brainstorm", "Force of Will");
         broken("pioneer", "4 Lightning Bolt\n56 Mountain\n", "legality", "Not legal in Pioneer", "Lightning Bolt");
-        broken("standard", "4 Tarmogoyf\n56 Forest\n", "legality", "Not legal in Standard", "Tarmogoyf");
+        broken("standard", "4 Dark Ritual\n56 Swamp\n", "legality", "Not legal in Standard", "Dark Ritual");
         broken("pauper", "4 Tarmogoyf\n56 Forest\n", "legality", "Not legal in Pauper", "never printed as a common", "Tarmogoyf");
 
         broken("modern", "4 Mental Misstep\n56 Island\n", "banned", "Banned in Modern: Mental Misstep");
