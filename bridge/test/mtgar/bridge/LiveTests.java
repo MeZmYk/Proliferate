@@ -161,6 +161,8 @@ public class LiveTests {
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
         run("firebendNotice", only, PlayerReportTests::firebendNotice);
+        run("stackKeywords", only, PlayerReportTests::stackKeywords);
+        if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
