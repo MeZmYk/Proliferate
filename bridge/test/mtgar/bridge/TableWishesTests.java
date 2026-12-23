@@ -8,19 +8,24 @@ import static mtgar.bridge.BoardsQaTests.opt;
 import static mtgar.bridge.BoardsQaTests.pick;
 import static mtgar.bridge.BoardsQaTests.player;
 import static mtgar.bridge.BoardsQaTests.stackEmpty;
+import static mtgar.bridge.BoardsQaTests.turn;
 import static mtgar.bridge.LiveTests.check;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
- * Players' reports about clarity on the table: what the server says (the page's part is in web/tokenmark.check.mjs
- * and web/pickall.check.mjs). Registered in LiveTests.
+ * Players' reports about clarity on the table: what the server says (the page's part is in web/tokenmark.check.mjs,
+ * web/pickall.check.mjs and web/piles.check.mjs). Registered in LiveTests.
  *   legendWhichToken   fb-0191: the legend rule's question says which one you keep, and marks the token copy
  *   clansAllThree      fb-0198: Signal the Clans says that fewer than three cards with different names get you nothing; Gifts
  *                      Ungiven, which may find fewer, says nothing of the kind; Burning-Rune Demon needs exactly two
+ *   ygraPileFields     fb-0190: in what do tokens of one name differ on a board that went infinite?
  */
 final class TableWishesTests {
     private TableWishesTests() {}
@@ -93,5 +98,48 @@ final class TableWishesTests {
                 "p0library=Craw Wurm;Grizzly Bears;Hill Giant;Forest;Forest");
         d = search(demon, "Burning-Rune Demon", List.of("Craw Wurm"), me);
         check(d.has("allOrNothing") && d.getAsJsonObject("allOrNothing").get("need").getAsInt() == 2 && d.getAsJsonObject("allOrNothing").has("oneByOne"), "Burning-Rune Demon: exactly two, asked one after another: " + d.get("allOrNothing"));
+    }
+
+    /** What the tokens of each name differ in, "field: values" (not their id). */
+    private static Map<String, TreeSet<String>> differ(JsonObject state) {
+        Map<String, TreeMap<String, TreeSet<String>>> by = new TreeMap<>();
+        Map<String, Integer> n = new TreeMap<>();
+        TreeSet<String> fields = new TreeSet<>();
+        for (JsonElement e : player(state, "You").getAsJsonArray("battlefield")) fields.addAll(e.getAsJsonObject().keySet());
+        for (JsonElement e : player(state, "You").getAsJsonArray("battlefield")) {
+            JsonObject c = e.getAsJsonObject();
+            if (!c.has("token")) continue;
+            n.merge(c.get("name").getAsString(), 1, Integer::sum);
+            for (String f : fields) if (!f.equals("id")) by.computeIfAbsent(c.get("name").getAsString(), k -> new TreeMap<>()).computeIfAbsent(f, k -> new TreeSet<>()).add(String.valueOf(c.get(f)));
+        }
+        Map<String, TreeSet<String>> out = new TreeMap<>();
+        by.forEach((name, fs) -> { TreeSet<String> s = new TreeSet<>(); fs.forEach((f, v) -> { if (v.size() > 1) s.add(f + ": " + v); }); out.put(name + " x" + n.get(name), s); });
+        return out;
+    }
+
+    static void ygraPileFields() throws Exception {
+        int[] bounty = { 0 }, sac = { 0 };
+        JsonObject[] seen = { null, null };
+        List<String> asked = new ArrayList<>();
+        List<String> board = new ArrayList<>(BoardsQaTests.scenarioFile("table-ygra-piles.state"));
+        board.replaceAll(l -> l.startsWith("p0hand=") ? "p0hand=Brass's Bounty;Brass's Bounty" : l);
+        Bot you = new Bot(d -> {
+            if (!is(d, "priority")) { asked.add(ScriptPolicy.str(d, "kind") + " " + ScriptPolicy.str(d, "prompt").replace("\n", " / ")); return is(d, "attack") ? pick(d) : null; }
+            if (!stackEmpty(d) || !"MAIN1".equals(BoardsQaTests.phase(d)) || turn(d) % 2 == 0) return null;
+            int t = turn(d) == 1 ? 1 : 2;
+            if (bounty[0] < t && opt(d, "Cast Brass's Bounty") >= 0) { bounty[0]++; return pick(d, opt(d, "Cast Brass's Bounty")); }
+            if (sac[0] < t && opt(d, "Ashnod's Altar") >= 0) { sac[0]++; return pick(d, opt(d, "Ashnod's Altar")); }
+            seen[t - 1] = d.getAsJsonObject("state");
+            return t == 2 ? concede() : null;
+        });
+        BoardsQaTests.play(board, 120, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  asked: " + asked.stream().distinct().limit(12).toList());
+        for (int i = 0; i < 2; i++) if (seen[i] != null) differ(seen[i]).forEach((k, v) -> System.out.println("  " + k + " differ in " + v));
+        check(seen[0] != null && bounty[0] >= 1, "the board was played");
+        for (JsonObject s : seen) if (s != null) for (JsonElement e : player(s, "You").getAsJsonArray("battlefield")) {
+            JsonObject c = e.getAsJsonObject();
+            boolean creature = c.getAsJsonArray("types").toString().contains("Creature");
+            check(creature || !c.has("summoningSick") && !c.has("power"), c.get("name") + ": no summoning sickness or power on what is no creature");
+        }
     }
 }

@@ -549,6 +549,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function togglePile(e) {
     const k = e._pileKey; if (!k) return;
+    const all = [...e.parentElement.children].filter(x => x._pileKey === k).reduce((n, x) => n + 1 + ctx.pileMembers(Number(x.dataset.cid)).length, 0);   // (while you aim, one pile can stand as two)
+    if (all > SPREAD_MAX) { expanded.delete(k); toast('Too many to spread out. They are all the same: click the pile to use one of them.'); return; }
     expanded.has(k) ? expanded.delete(k) : expanded.add(k);
     render(); decide.render();
   }
@@ -2348,11 +2350,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
   const markSig = c => [c.classLevel || '', c.lockedDoors ? 'd' + c.lockedDoors.map(x => x?.name).join('/') : '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
-  function pileKey(c, paying, mine) {
+  const countersSig = c => JSON.stringify(Object.entries(c.counters || {}).filter(([, v]) => v).sort());   // (the same counters in another order are the same)
+  const attSig = c => (c.attachments || []).map(a => a.name).sort().join('/');   // by name: a Soldier with a Sword never hides under one with a Pacifism
+  // fb-0190: a token new this turn stands apart only while that makes a difference: it has a {T} ability, or it is its player's turn
+  // and it could attack. The Squirrels made last turn and those made this turn are one pile on everybody else's turn
+  const sickSig = (c, turn) => !!c.summoningSick && isCreature(c) && (/\{[TQ]\}/.test(c.text || '') || turn && !(c.keywords || []).some(k => /^defender$/i.test(k)));
+  /** turn: it is this card's player's turn (their creatures may attack). */
+  function pileKey(c, paying, mine, turn = true) {
     if (mine && ctx.settings.landsApart && isLand(c) && !isCreature(c)) return null;   // fb-0121: every land of mine on its own
-    if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${markSig(c)}`;   // 0.3.3: two Caverns of Souls with different types chosen
+    if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${countersSig(c)}|${attSig(c)}|${markSig(c)}`;   // 0.3.3: two Caverns of Souls with different types chosen
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others
-    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${!!c.summoningSick}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}|${markSig(c)}`;
+    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${countersSig(c)}|${attSig(c)}|${sickSig(c, turn)}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}|${markSig(c)}`;
     // Round 6: identical plain artifacts / enchantments (mana rocks too) pile up like lands
     if (!isCreature(c) && !isWalker(c) && !c.commander && c.attachedTo == null && !(c.attachments || []).length && !Object.values(c.counters || {}).some(v => v)) {
       return `P|${c.name}|${paying && isManaSource(c) ? '' : !!c.tapped}|${markSig(c)}`;
@@ -2364,8 +2372,23 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // sits with its host like any attachment, its strip marked "Yours" / "Ann's"; it used to sit in its controller's own row
   // with only a small chip on the host. attachedTo -> the controller's name for those strips.
   const attOwner = new Map();
+  /**
+   * fb-0190 ("you can't really click the one Ashnod's Altar buried in the 100s of treasures"): the cards of the artifacts' row never
+   * stand between piles of tokens. Mana rocks stay at the right end beside the lands (R14 table), the other cards at the left end,
+   * the tokens in the middle; on a phone, where the row scrolls and starts at its left end, every card comes before the tokens.
+   */
+  function orderOthers(list, phone) {
+    const rank = it => { const c = it.first || it, rock = isManaSource(c); return c.token ? (rock ? 3 : 2) : rock ? (phone ? 1 : 4) : 0; };
+    return list.map((it, i) => [rank(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  }
+  const SPREAD_MAX = 24;                 // fb-0190: more identical cards than this never lie side by side: nothing in the row could be clicked
   function placeBattlefield(field, p, paying) {
     const bf = p.battlefield || [];
+    const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
+    const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
+    const sizes = new Map();
+    if (expanded.size) for (const c of bf) { const k = keyOf(c); if (k) sizes.set(k, (sizes.get(k) || 0) + 1); }
+    const isSpread = k => expanded.has(k) && sizes.get(k) <= SPREAD_MAX;
     const ids = new Set(bf.map(c => c.id));
     const tucked = new Map();              // host id -> attached cards
     const rows = { cre: [], pw: [], oth: [], land: [] };
@@ -2390,17 +2413,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         continue;
       }
       if (c.attachedTo != null && elsewhere.has(c.attachedTo) && !isCreature(c) && !isLand(c)) continue;   // shown with its host
-      const k = pileKey(c, paying, p.name === ctx.me);
-      if (k && !expanded.has(k)) {
+      const k = keyOf(c);
+      if (k && !isSpread(k)) {
         const g = k + splitKey(c.id);
         if (groups.has(g)) { groups.get(g).push(c); continue; }
         groups.set(g, [c]);
       }
-      rows[rowOf(c)].push(k && !expanded.has(k) ? { pile: k, group: k + splitKey(c.id), first: c } : c);
+      rows[rowOf(c)].push(k && !isSpread(k) ? { pile: k, group: k + splitKey(c.id), first: c } : c);
     }
-    // mana rocks first in the mana band (next to the other artifacts), then the lands
-    const rock = it => isManaSource(it.first || it) ? 1 : 0;   // R14 table: rocks last in the left zone, beside the lands
-    rows.oth = rows.oth.map((it, i) => [it, i]).sort((a, b) => rock(a[0]) - rock(b[0]) || a[1] - b[1]).map(x => x[0]);
+    rows.oth = orderOthers(rows.oth, !!ctx.phone?.active);
     const away = phasedCards(p);
     for (const [name, list] of Object.entries(rows)) {
       const row = field.querySelector(`[data-row="${name}"]`);
@@ -2413,7 +2434,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           return e;
         }
         const e = cards.get(item);
-        setPile(e, pileKey(item, paying, p.name === ctx.me), [item], paying);
+        setPile(e, keyOf(item), [item], paying);
         tuck(e, tucked.get(item.id));
         return e;
       });
@@ -2469,8 +2490,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const untapped = members.filter(c => !c.tapped).length;
     const sig = n > 1 ? (paying && untapped < n ? `${fmtNum(untapped)}/${fmtNum(n)}` : `×${fmtNum(n)}`) : '−';   // R14 table: ×12,345
     if (b.textContent !== sig) b.textContent = sig;
-    b.title = n > 1 ? (paying ? `${untapped} of ${n} untapped` : `${n} identical: click to spread them out`) : 'Stack them again';
-    b.setAttribute('aria-label', n > 1 ? `${n} identical ${members[0].name || 'cards'}: spread them out` : 'Stack them again');
+    b.title = n > 1 ? (paying ? `${untapped} of ${n} untapped` : n > SPREAD_MAX ? `${n} identical: too many to spread out` : `${n} identical: click to spread them out`) : 'Stack them again';
+    b.setAttribute('aria-label', n > 1 ? `${n} identical ${members[0].name || 'cards'}${n > SPREAD_MAX ? '' : ': spread them out'}` : 'Stack them again');
     b.classList.toggle('tw-countb-open', n <= 1);
     e.classList.toggle('tw-pile', n > 1);
     e.classList.toggle('tw-pile2', n > 2);
