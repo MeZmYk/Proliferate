@@ -176,7 +176,7 @@ final class AiChoiceTests {
             }
             if ("decision".equals(ScriptPolicy.str(msg, "type")) && msg.has("state")) seen = msg.getAsJsonObject("state");
             java.util.function.Consumer<Game> now = ask;
-            if (now != null && game != null && "decision".equals(ScriptPolicy.str(msg, "type"))) { ask = null; now.accept(game); }   // the game thread waits for this answer
+            if (now != null && game != null && "decision".equals(ScriptPolicy.str(msg, "type")) && is(msg, "priority")) { ask = null; now.accept(game); }   // the game thread waits for this answer
             return super.onMessage(msg);
         }
 
@@ -238,7 +238,7 @@ final class AiChoiceTests {
         return you;
     }
 
-    /** Asks the engine something at the first question of the next board. */
+    /** Asks the engine something the first time you may act on the next board (the questions before that come before the board is laid out). */
     private static volatile java.util.function.Consumer<Game> ask;
 
     /** The AI styles of the next boards (two players), or null: Default. */
@@ -606,7 +606,15 @@ final class AiChoiceTests {
         final String judge = "Final Judgment", hand = "p1hand=" + judge, own = "p1battlefield=" + many("Plains", 6) + ";" + maws(4), life = "p1life=40";
         final String giants = "battlefield=" + many("Hill Giant", 4);
         Seat a = board(4, 3, null, hand, own, life, "p0" + giants, "p2" + giants, "p3" + giants);
-        f.check(a.cast("Opponent", judge).isEmpty(), "kept while its four Dreadmaws beat each rival's four Hill Giants");
+        // later its Dreadmaws are tapped from attacking, it is at 16 life and the eight Giants could kill it: then it may
+        f.check(a.cast("Opponent", judge).stream().noneMatch(l -> l.contains("@ turn 2 ")), "kept on its turn while its four Dreadmaws beat each rival's four Hill Giants");
+        Seat c = board(4, 3, null, hand, own, "p1life=200", "p0" + giants, "p2" + giants, "p3" + giants);
+        f.check(c.cast("Opponent", judge).stream().noneMatch(l -> l.contains("@ turn 2 ") || l.contains("@ turn 6 ")), "kept on its second turn too with 200 life: " + c.cast("Opponent", judge));
+        forge.ai.SmartAi.test = (p, piece) -> !piece.equals(forge.ai.SmartAi.WIPE);
+        try {
+            Seat old = board(4, 3, null, hand, own, life, "p0" + giants, "p2" + giants, "p3" + giants);
+            f.check(!old.cast("Opponent", judge).isEmpty() && old.cast("Opponent", judge).get(0).contains("@ turn 2 "), "without this rule it was cast at once: " + old.cast("Opponent", judge));
+        } finally { forge.ai.SmartAi.test = null; }
         Seat b = board(4, 3, null, hand, own, life, "p0" + giants, "p2battlefield=" + maws(6), "p3" + giants);
         f.check(!b.cast("Opponent", judge).isEmpty(), "cast when one rival is far ahead with six Dreadmaws");
         f.done();
