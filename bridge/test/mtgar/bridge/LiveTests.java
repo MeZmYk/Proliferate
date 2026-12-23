@@ -174,6 +174,7 @@ public class LiveTests {
         run("pasteListLink", only, PasteListTests::link);
         run("importLeftOut", only, PasteListTests::leftOut);
         run("importSideboardBlock", only, PasteListTests::sideboardBlock);
+        run("sameOwnTaxBelow", only, SameAnswerTests::sameOwnTaxBelow);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
