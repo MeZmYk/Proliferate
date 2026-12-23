@@ -3,8 +3,8 @@
 
 /** How many of this stack attack each defender: Map defender -> count. */
 export function splitOf(atk, members, options) {
-  const by = new Map();
-  for (const id of members) { const o = atk.has(id) && options.find(x => x.id === atk.get(id)); if (o) by.set(o.defender, (by.get(o.defender) || 0) + 1); }
+  const by = new Map(), all = new Map(options.map(o => [o.id, o]));
+  for (const id of members) { const o = atk.has(id) && all.get(atk.get(id)); if (o) by.set(o.defender, (by.get(o.defender) || 0) + 1); }
   return by;
 }
 
@@ -13,8 +13,9 @@ export function splitOf(atk, members, options) {
  * has the most. Fewer: they stay home, a creature that must attack last. must = ids that must attack. Changes atk; returns the count.
  */
 export function setSplit(atk, members, options, x, n, must = new Set()) {
-  const optTo = id => options.find(o => o.card.id === id && o.defender === x && (!o.mustAttack || o.mustBest !== false));
-  const aimed = id => atk.has(id) ? options.find(o => o.id === atk.get(id))?.defender : null;
+  const all = new Map(), toX = new Map();   // looked up once: a stack can be hundreds of tokens
+  for (const o of options) { all.set(o.id, o); if (o.defender === x && (!o.mustAttack || o.mustBest !== false) && !toX.has(o.card.id)) toX.set(o.card.id, o.id); }
+  const aimed = id => atk.has(id) ? all.get(atk.get(id))?.defender : null;
   n = Math.max(0, Math.min(members.length, Math.floor(Number(n) || 0)));
   const here = members.filter(id => aimed(id) === x);
   if (n < here.length) {
@@ -23,13 +24,15 @@ export function setSplit(atk, members, options, x, n, must = new Set()) {
     return n;
   }
   let need = n - here.length;
-  for (const id of members) { if (!need) break; const o = !atk.has(id) && optTo(id); if (o) { atk.set(id, o.id); need--; } }
-  while (need) {
-    const by = splitOf(atk, members, options); by.delete(x);
-    const most = [...by].sort((a, b) => b[1] - a[1]).map(e => e[0]);
-    let moved = false;
-    for (const from of most) { const id = members.find(m => aimed(m) === from && optTo(m)); if (id != null) { atk.set(id, optTo(id).id); need--; moved = true; break; } }
-    if (!moved) break;
+  for (const id of members) { if (!need) break; if (!atk.has(id) && toX.has(id)) { atk.set(id, toX.get(id)); need--; } }
+  const count = splitOf(atk, members, options), movable = new Map();
+  for (const id of members) { const from = aimed(id); if (from != null && from !== x && toX.has(id)) { if (!movable.has(from)) movable.set(from, []); movable.get(from).push(id); } }
+  while (need && movable.size) {
+    const from = [...movable.keys()].sort((a, b) => count.get(b) - count.get(a))[0], ids = movable.get(from);
+    const id = ids.shift();
+    atk.set(id, toX.get(id)); need--;
+    count.set(from, count.get(from) - 1);
+    if (!ids.length) movable.delete(from);
   }
   return n - need;
 }

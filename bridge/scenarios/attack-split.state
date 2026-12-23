@@ -6,7 +6,7 @@ p0life=40
 p0battlefield=T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;Plains
 p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
 p1life=40
-p1battlefield=Mountain;Teferi, Time Raveler
+p1battlefield=Mountain;Teferi, Time Raveler|Counters:LOYALTY=4
 p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
 p2life=40
 p2battlefield=Mountain
