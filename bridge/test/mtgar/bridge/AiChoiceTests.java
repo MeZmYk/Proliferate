@@ -457,6 +457,9 @@ final class AiChoiceTests {
         f.check(!g.cast("Opponent", "Cloudshift").isEmpty(), "Cloudshift on Serra Angel with Preston, who copies it: " + g.log);
         Seat h = board(2, 3, null, "p1hand=", isles + ";Conjurer's Closet;Conjurer's Closet;Mulldrifter;Cloudkin Seer");
         f.check(h.has("-> [Mulldrifter") && h.has("-> [Cloudkin Seer"), "two Closets blink two different creatures: " + h.log);
+        // the trigger goes to an empty stack: the AI looked at a stack item that wasn't there and the whole game stopped
+        Seat s = board(2, 3, null, "p1hand=Felidar Guardian", "p1battlefield=" + many("Plains", 4) + ";Saheeli Rai|Counters:LOYALTY=3");
+        f.check(!s.cast("Opponent", "Felidar Guardian").isEmpty() && s.has("-> [Saheeli Rai"), "Felidar Guardian enters next to Saheeli Rai and blinks her: " + s.log);
         f.done();
     }
 
