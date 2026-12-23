@@ -53,6 +53,7 @@ import forge.game.zone.ZoneType;
  *   aiBlinkMore      blinks that repeat, that search in between or keep the creature away, and what other permanents add to a blink
  *   aiRampFirst      mana rocks and cost reducers before creatures early on, and not the first cards discarded
  *   aiTapAttacker    Icy Manipulator in your turn: your best attacker before it attacks
+ *   aiComboFirst     the second half of a combo of the list comes before a bigger creature
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -75,7 +76,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlinkMore", "always" }, { "aiRampFirst", "always" }, { "aiTapAttacker", "always" }, { "aiComboFirst", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -100,6 +101,7 @@ final class AiChoiceTests {
             case "aiBlinkMore" -> blinkMore();
             case "aiRampFirst" -> rampFirst();
             case "aiTapAttacker" -> tapAttacker();
+            case "aiComboFirst" -> comboFirst();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -446,6 +448,14 @@ final class AiChoiceTests {
         Seat b = board(3, 2, null, "p1life=20", "p1battlefield=Icy Manipulator;Wastes", "p0battlefield=Forest;Colossal Dreadmaw;Grizzly Bears", "p2battlefield=Forest;Darksteel Colossus;Serra Angel");
         f.check(b.cast("Opponent", icy).stream().filter(l -> l.contains("turn 1 ")).allMatch(l -> l.contains("Dreadmaw")) && b.has("-> [Colossal Dreadmaw"),
                 "and not the third player's Darksteel Colossus, whose turn it isn't: " + b.cast("Opponent", icy));
+        f.done();
+    }
+
+    private static void comboFirst() throws Exception {
+        Findings f = new Findings();
+        Seat a = board(2, 2, null, "p1life=30", "p1hand=Colossal Dreadmaw;Sanguine Bond", "p1battlefield=Exquisite Blood;" + many("Swamp", 4) + ";Forest;Forest", "p0battlefield=Forest;Grizzly Bears");
+        List<String> bond = a.cast("Opponent", "Sanguine Bond");
+        f.check(!bond.isEmpty() && a.cast("Opponent", "Colossal Dreadmaw").isEmpty(), "Sanguine Bond to its Exquisite Blood before a Dreadmaw: " + a.log);
         f.done();
     }
 
