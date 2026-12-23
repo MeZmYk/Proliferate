@@ -780,8 +780,8 @@ html.phone .lab .left.m-folded > .panel-title { grid-column: 2; grid-row: 1; mar
 html.phone .lab .left.m-folded > .panel-title > h3 { display: none; }
 html.phone .lab .left.m-folded > #editor { grid-column: 1; grid-row: 1; min-width: 0; }
 html.phone .lab .left.m-folded .editor .status { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-/* m09: the five analysis tabs fit one row upright (icon over a short label) */
-html.phone.portrait .lab > .panel:not(.left) > .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; overflow: visible; padding: 2px 2px 0; }
+/* m09: the six analysis tabs fit one row upright (icon over a short label) */
+html.phone.portrait .lab > .panel:not(.left) > .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible; padding: 2px 2px 0; }
 html.phone.portrait .lab .tabs button { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 2px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; }
 html.phone.portrait .lab .tabs button .ico { width: 18px; height: 18px; }
 html.phone.portrait .lab .tabs button[aria-selected="true"]::after { left: 14%; right: 14%; }

@@ -368,7 +368,8 @@ export async function render(view, params) {
     const r = ed.result;
     if (!r || !ed.fresh()) return;
     overview.commanders = r.commanders || [];
-    const names = deckCards(r).map(c => c.name);
+    const side = (r.lines || []).filter(l => l.ok && l.name && l.section === 'sideboard').map(l => l.name);   // fb-0136: the Cards tab shows these too
+    const names = [...deckCards(r).map(c => c.name), ...side];
     const my = ++lookupSeq;
     overview.loading = true; overview.done = 0; overview.total = new Set(names).size;
     const redraw = throttle(() => {   // only the progress line moves while loading; the full view draws once at the end
@@ -446,6 +447,7 @@ export async function render(view, params) {
       onEditor.last = ed.result;
       refreshCards();
       if (tab === 'overview') renderOverview($('#tabBody'));
+      if (tab === 'cards' && !$('#tabBody .lc')) drawCards();   // fb-0136: the pictures of the list before stay until the new ones are known
       if (tab === 'hand') renderHand($('#tabBody'));
     } else if (!ed.result && onEditor.last && (!ed.text().trim() || ed.error)) {
       // 0.3.3 (lab audit): the list was cleared, or its check failed: the last deck's numbers stayed on screen
@@ -456,6 +458,7 @@ export async function render(view, params) {
       if (tab === 'cards') drawCards();
       if (tab === 'hand') renderHand($('#tabBody'));
     }
+    else if (!ed.result && tab === 'cards') drawCards();   // the first check failed, or a first list is being checked
     redrawAnalysisTab();   // R14 lab
   }
 

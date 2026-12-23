@@ -32,6 +32,7 @@ export function renderCards(body, { editor, find, loading }) {
     const c = e.target.cardShown;
     const pic = cardImage({ name: c.name, set: c.card?.set, art: c.card?.art, typeLine: c.card ? typeLine(c.card) : '' });
     pic.dataset.tapPreview = '';
+    pic.tabIndex = 0;   // the keyboard shows a card big too
     if (c.card?.set) { pic.dataset.set = c.card.set; if (c.card.art) pic.dataset.art = c.card.art; }
     e.target.prepend(pic);
   }), { rootMargin: '400px' });

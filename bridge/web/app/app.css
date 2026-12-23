@@ -585,7 +585,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .lc.stacks .lc-group { margin: 0; }
 .lc.stacks .lc-cards { display: block; }
 .lc.stacks .lc-card + .lc-card { margin-top: -120%; }   /* a card is 140% as high as wide: 20% shows, its name */
-.lc.stacks .lc-card:hover { z-index: 2; }
+.lc.stacks .lc-card:hover, .lc.stacks .lc-card:focus-within { z-index: 2; }
+.lc-card .card-img:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
 .lc.stacks .lc-n { top: 1.5%; }
 .preview .card-img { box-shadow: 0 30px 70px -14px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.1); }
 
