@@ -38,6 +38,13 @@ public final class SmartAi {
     /** Overload on removal spells (Cyclonic Rift): judged by what each side loses. */
     public static final String OVERLOAD = "overload";
 
+    /** Which land to fetch: the colour the hand is short of. */
+    public static final String FETCH = "fetch";
+    /** A second steal takes something else than the first. */
+    public static final String STEAL = "steal";
+    /** "Creatures can't attack you unless their controller pays" comes before other spells when a big attack threatens. */
+    public static final String TAX = "tax";
+
     private SmartAi() { }
 
     public static boolean on(final Player ai, final String piece) {

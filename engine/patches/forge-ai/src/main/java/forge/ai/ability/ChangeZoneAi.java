@@ -566,6 +566,9 @@ public class ChangeZoneAi extends SpellAbilityAi {
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
+        if (SmartAi.on(ai, SmartAi.FETCH)) {
+            list = SmartLand.thatHelpMost(ai, list);
+        }
 
         // what types can I go get?
         for (final String name : MagicColor.Constant.BASIC_LANDS) {
@@ -1075,8 +1078,12 @@ public class ChangeZoneAi extends SpellAbilityAi {
             if ((destination.equals(ZoneType.Hand) || blink) && (sa.getMinTargets() <= 1 || smartBlink)) {
                 // save my about to die stuff
                 Card tobounce = canBouncePermanent(ai, sa, list);
+                if (tobounce != null && smartBlink && !SmartBlink.saves(sa, tobounce)) {
+                    tobounce = null;
+                }
                 if (tobounce != null && smartBlink && sa.getMaxTargets() > 1) {
                     sa.getTargets().add(tobounce);
+                    SmartBlink.addThreatened(ai, sa, list);
                     if (SmartBlink.choose(ai, sa, list)) {
                         rememberBouncedThisTurn(ai, tobounce);
                         return true;

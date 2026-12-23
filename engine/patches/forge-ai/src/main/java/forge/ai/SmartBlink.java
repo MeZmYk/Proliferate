@@ -65,6 +65,32 @@ public final class SmartBlink {
         return blinks && ai.getCreaturesInPlay().anyMatch(c -> c != host && gain(ai, c) > 0);
     }
 
+    private static boolean comesBackLater(final SpellAbility sa) {
+        return sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.DelayedTrigger;
+    }
+
+    /** Whether leaving really saves this from the top of the stack: back at once, it is there again for a board wipe. */
+    public static boolean saves(final SpellAbility sa, final Card c) {
+        final SpellAbility top = c.getGame().getStack().peekAbility();
+        return top == null || comesBackLater(sa) || (top.usesTargeting() && top.getTargets().contains(c));
+    }
+
+    /** Everything else of the AI's that is about to go, for a spell that can take several. */
+    public static void addThreatened(final Player ai, final SpellAbility sa, final CardCollectionView legal) {
+        if (ai.getGame().getStack().isEmpty()) {
+            return;
+        }
+        final List<?> threatened = ComputerUtil.predictThreatenedObjects(ai, sa);
+        final List<Card> mine = new ArrayList<>(ComputerUtil.getSafeTargets(ai, sa, legal));
+        mine.removeIf(c -> c.getController() != ai || c.getOwner() != ai || c.isToken() || !threatened.contains(c) || !saves(sa, c));
+        mine.sort(Comparator.<Card>comparingInt(c -> c.isCreature() ? ComputerUtilCard.evaluateCreature(c) : 20 * c.getCMC()).reversed());
+        for (final Card c : mine) {
+            if (sa.canAddMoreTarget() && !sa.getTargets().contains(c) && sa.canTarget(c)) {
+                sa.getTargets().add(c);
+            }
+        }
+    }
+
     /** What the AI gets out of its own permanent leaving and coming back; below 0 = it loses. */
     static int gain(final Player ai, final Card c) {
         if (c.isToken() || c.getOwner() != ai || c.isLand() || c.isPlaneswalker() || ComputerUtilCard.wouldDieToStaticPT(c)) {

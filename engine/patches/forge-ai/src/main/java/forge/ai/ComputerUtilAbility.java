@@ -414,6 +414,34 @@ public class ComputerUtilAbility {
             return 0;
         }
 
+        /** "Creatures can't attack you unless their controller pays ..." */
+        private static boolean taxesAttacks(final Card c) {
+            for (final StaticAbility s : c.getStaticAbilities()) {
+                if (s.getMode().contains(StaticAbilityMode.CantAttackUnless) && s.hasParam("Cost")
+                        && s.getParamOrDefault("Target", "").startsWith("You")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** One rival has four attackers or more, or half the AI's life in power (at least 6). */
+        private static boolean bigAttackThreatens(final Player ai) {
+            for (final Player rival : ai.getOpponents()) {
+                int attackers = 0, damage = 0;
+                for (final Card c : rival.getCreaturesInPlay()) {
+                    if (c.getNetCombatDamage() > 0 && ComputerUtilCombat.canAttackNextTurn(c, ai)) {
+                        attackers++;
+                        damage += c.getNetCombatDamage();
+                    }
+                }
+                if (attackers >= 4 || damage >= Math.max(6, ai.getLife() / 2)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static int getSpellAbilityPriority(SpellAbility sa) {
             int p = 0;
             Card source = sa.getHostCard();
@@ -508,6 +536,11 @@ public class ComputerUtilAbility {
             } else if (sa.isManaAbility()) {
                 // keep mana abilities for paying
                 p -= 9;
+            }
+
+            // Proliferate (smarter AI): Ghostly Prison before more creatures when a big attack threatens (idea by RageOfAbyss)
+            if (sa.isSpell() && source != null && SmartAi.on(ai, SmartAi.TAX) && taxesAttacks(source) && bigAttackThreatens(ai)) {
+                p += 5;
             }
 
             // try to use mana ritual before casting spells to maximize potential mana

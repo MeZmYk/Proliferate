@@ -49,6 +49,7 @@ import forge.game.zone.ZoneType;
  *   aiPactAndHaste          no Pact of Negation it can't pay for; Shallow Grave and Goryo's Vengeance in its own turn, before combat
  *   aiBlink        fb-0139  blink cards are played, and only for what gains something (Skyclave Apparition: with something to exile)
  *   aiOverload       Cyclonic Rift: overloaded against a big board, not spent on one small creature the turn before it could be
+ *   aiFetchTaxSteal  fetches the land colour its hand needs, two steals take two things, Ghostly Prison before more creatures, a rescue saves all
  *   aiBlockTogether         two creatures still block together when another attacker can't be blocked
  *   aiBlockTrade40          with 40 starting life a small deathtouch creature trades with a big attacker
  *   aiExileWipeAhead        exiling everything is kept while the AI has the best board and is safe
@@ -71,7 +72,7 @@ final class AiChoiceTests {
     private AiChoiceTests() {}
 
     static final String[][] TESTS = {
-        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
+        { "aiVoteOwn", "always" }, { "aiWipeAnyRival", "always" }, { "aiExileWipeAhead", "always" }, { "aiAttackWhom", "always" }, { "aiCounterWhat", "always" }, { "aiPactAndHaste", "always" }, { "aiBlink", "always" }, { "aiOverload", "always" }, { "aiFetchTaxSteal", "always" }, { "aiBlockTogether", "always" }, { "aiBlockTrade40", "always" }, { "aiMustPickRival", "always" }, { "aiKeepOne", "always" },
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
@@ -92,6 +93,7 @@ final class AiChoiceTests {
             case "aiPactAndHaste" -> pactAndHaste();
             case "aiBlink" -> blink();
             case "aiOverload" -> overload();
+            case "aiFetchTaxSteal" -> fetchTaxSteal();
             case "aiBlockTogether" -> blockTogether();
             case "aiBlockTrade40" -> blockTrade40();
             case "aiMustPickRival" -> mustPickRival();
@@ -378,6 +380,26 @@ final class AiChoiceTests {
         f.check(d.on("You", "Colossal Dreadmaw") == 0 && d.on("Opponent", "Grizzly Bears") == 1, "Winds of Abandon with six Plains: all three Dreadmaws: " + d.cast("Opponent", "Winds of Abandon"));
         Seat e = board(2, 3, null, "p1life=20", "p1hand=Damn", "p1battlefield=" + many("Plains", 6) + ";" + maws(3), "p0battlefield=Forest;Grizzly Bears;Hill Giant");
         f.check(e.on("Opponent", "Colossal Dreadmaw") == 3, "Damn isn't overloaded over its own three Dreadmaws: " + e.cast("Opponent", "Damn"));
+        f.done();
+    }
+
+    private static void fetchTaxSteal() throws Exception {
+        Findings f = new Findings();
+        String deck = "p1library=" + many("Island;Swamp;Mountain;Plains", 6);
+        Seat a = board(2, 3, null, "p1hand=Hill Giant", "p1battlefield=Forest;Forest;Forest;Evolving Wilds", deck);
+        f.check(a.on("Opponent", "Mountain") >= 1 && a.on("Opponent", "Island") == 0, "Evolving Wilds with a red card in hand: a Mountain: " + a.log);
+        Seat a2 = board(2, 3, null, "p1hand=Hill Giant", "p1battlefield=Command Tower;Forest;Karplusan Forest;Evolving Wilds", deck);
+        f.check(true, "with red already there (for the record): Mountains " + a2.on("Opponent", "Mountain") + ", Islands " + a2.on("Opponent", "Island"));
+        Seat b = board(2, 2, null, "p1hand=Agent of Treachery", "p1battlefield=Panharmonicon;" + many("Island", 7), "p0battlefield=Forest;Colossal Dreadmaw;Serra Angel;Hill Giant");
+        f.check(b.on("Opponent", "Colossal Dreadmaw") + b.on("Opponent", "Serra Angel") + b.on("Opponent", "Hill Giant") >= 2, "Agent of Treachery with Panharmonicon takes two creatures: " + b.cast("Opponent", "Agent of Treachery"));
+        Seat c = board(2, 2, null, "p1life=20", "p1hand=Ghostly Prison;Hill Giant", "p1battlefield=Plains;Plains;Plains;Mountain", "p0battlefield=Forest;" + many("Hill Giant", 5));
+        f.check(!c.cast("Opponent", "Ghostly Prison").isEmpty() && c.cast("Opponent", "Hill Giant").isEmpty(), "five Hill Giants against it: Ghostly Prison before its own Hill Giant: " + c.log);
+        Seat d = board(2, 2, castOnce("Day of Judgment"), "p1hand=Eerie Interlude", "p1battlefield=Plains;Plains;Plains;" + maws(3), "p0hand=Day of Judgment", "p0battlefield=" + many("Plains", 4));
+        f.check(d.on("Opponent", "Colossal Dreadmaw") == 3, "Eerie Interlude in answer to Day of Judgment saves all three Dreadmaws: " + d.cast("Opponent", "Eerie Interlude"));
+        Seat e = board(2, 1, castOnce("Day of Judgment"), "p1hand=Ephemerate", "p1battlefield=Plains;" + maws(1), "p0hand=Day of Judgment", "p0battlefield=" + many("Plains", 4));
+        f.check(e.cast("Opponent", "Ephemerate").isEmpty(), "Ephemerate can't save from Day of Judgment, it is kept: " + e.cast("Opponent", "Ephemerate"));
+        Seat g = board(2, 1, castAt("Doom Blade", "Colossal Dreadmaw"), "p1hand=Ephemerate", "p1battlefield=Plains;" + maws(1), "p0hand=Doom Blade", "p0battlefield=Swamp;Swamp");
+        f.check(g.on("Opponent", "Colossal Dreadmaw") == 1, "it does save the Dreadmaw from Doom Blade");
         f.done();
     }
 
