@@ -31,6 +31,8 @@ import java.util.TreeMap;
  *                      mana abilities then): the server marks the ones that sacrifice another permanent ("outlet")
  *   discardBelowZero   fb-0168: the scheme Your Nightmares Are Delicious with two cards in hand asked to discard -3 cards, and no
  *                      answer was accepted. Also Breakthrough with an X bigger than the hand
+ *   sameTriggers       fb-0162: 390 Scute Swarm triggers took minutes, because every AI thought through its whole hand and board
+ *                      again for each of them
  */
 final class PlayerReportTests {
     private PlayerReportTests() {}
@@ -117,6 +119,79 @@ final class PlayerReportTests {
         JsonObject r = BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Breakthrough", "p0battlefield=" + many("Island", 7), "p1life=20", "p1battlefield="), 60,
                 new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
         check(cast[0] && asked.isEmpty() && !r.has("timedOut"), "Breakthrough for six: cast " + cast[0] + ", asked " + asked + ", " + r);
+    }
+
+    /** Decisions the AIs did not have to think through (forge.ai.RepeatedTriggers, not public). */
+    private static long saved() throws Exception {
+        var f = Class.forName("forge.ai.RepeatedTriggers").getDeclaredField("SAVED");
+        f.setAccessible(true);
+        return ((java.util.concurrent.atomic.AtomicLong) f.get(null)).get();
+    }
+
+    /** One land with n of these landfall creatures and three AIs that have cards and mana: how long the stack takes, and in which code (sampled). */
+    private static java.util.Map<String, Integer> pile(String card, int n, long[] ms) throws Exception {
+        java.util.Map<String, Integer> where = new java.util.TreeMap<>();
+        long[] t = { 0, 0 };
+        boolean[] done = { false };
+        int[] after = { 0 };
+        Bot[] me = { null };
+        long before = saved();
+        Bot you = new Bot(d -> {
+            if (!is(d, "priority")) return null;
+            int land = opt(d, "Play Forest");
+            if (land >= 0 && t[0] == 0) { t[0] = System.nanoTime(); return pick(d, land); }
+            if (t[0] != 0 && BoardsQaTests.stackEmpty(d)) { if (t[1] == 0) t[1] = System.nanoTime();
+                done[0] = true;
+                for (var c : Decider.forChannel(me[0].server).game().getPlayers().get(0).getCardsIn(forge.game.zone.ZoneType.Battlefield)) if (c.getName().equals(card)) after[0]++;
+                 return concede(); }
+            return null;
+        });
+        me[0] = you;
+        you.smartStops = true;
+        Thread sampler = new Thread(() -> {
+            while (!done[0]) {
+                try { Thread.sleep(20); } catch (InterruptedException e) { return; }
+                if (t[0] == 0) continue;
+                for (var e : Thread.getAllStackTraces().entrySet()) {
+                    boolean loop = false;
+                    String at = null;
+                    for (StackTraceElement f : e.getValue()) {
+                        String m = f.getClassName().replaceAll(".*\\.", "") + "." + f.getMethodName();
+                        if (m.equals("PhaseHandler.mainLoopStep")) loop = true;
+                        else if (m.equals("AiController.chooseSpellAbilityToPlay") || m.equals("MagicStack.resolveStack") || m.equals("PhaseHandler.checkStateBasedEffects")
+                                || m.equals("Game.stashGameState") || m.equals("Game.copyLastState") || m.equals("Game.fireEvent") && at == null || m.equals("BridgeController.chooseSpellAbilityToPlay")) at = m;
+                    }
+                    if (loop) where.merge(at == null ? "other" : at, 1, Integer::sum);
+                }
+            }
+        });
+        sampler.setDaemon(true);
+        sampler.start();
+        String foe = "Hill Giant;Grizzly Bears;Serra Angel;Mind Stone;Llanowar Elves;" + many("Plains", 3) + ";" + many("Swamp", 3) + ";" + many("Island", 2);
+        String hand = "Murder;Swords to Plowshares;Counterspell;Serra Angel;Divination";
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p0hand=Forest;Giant Growth", "p0battlefield=" + many("Forest", 6) + ";" + many(card, n),
+                "p1life=40", "p2life=40", "p3life=40", "p1hand=" + hand, "p2hand=" + hand, "p3hand=" + hand, "p1battlefield=" + foe, "p2battlefield=" + foe, "p3battlefield=" + foe,
+                "p2library=" + many("Island", 20), "p3library=" + many("Island", 20)), 600,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Ann", null), new BoardsQaTests.S("Ben", null), new BoardsQaTests.S("Cat", null));
+        done[0] = true;
+        ms[0] = (t[1] - t[0]) / 1_000_000;
+        ms[1] = after[0];
+        System.out.println("  " + n + " " + card + " triggers: " + ms[0] + " ms, " + where + ", on the board after: " + after[0] + ", decisions saved: " + (saved() - before));
+        ms[2] = saved() - before;
+        check(t[1] != 0, n + " triggers resolve");
+        return where;
+    }
+
+    static void sameTriggersBig() throws Exception { pile("Scute Swarm", 390, new long[3]); }
+
+    static void sameTriggers() throws Exception {
+        long[] r = { 0, 0, 0 };   // milliseconds, copies on the board after, decisions saved
+        pile("Scute Swarm", 40, r);
+        check(r[1] >= 77 && r[1] <= 80, "every trigger still makes its token (each AI has one Murder it may use on a Swarm): " + r[1]);
+        // each of the three AIs thinks for number 1, 2, 3, 8, 16, 32 and the last: 33 of 40 saved, a few less when one of them acts
+        check(r[2] >= 85 && r[2] <= 99, "the AIs don't think everything through again for each trigger: " + r[2] + " decisions saved");
+        pile("Tunneling Geopede", 10, r);   // each one costs them a life: they think every time
+        check(r[2] == 0, "when life changes, no decision is skipped: " + r[2]);
     }
 
     static void sacOutletOffered() throws Exception {

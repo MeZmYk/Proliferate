@@ -90,6 +90,7 @@ public class AiController {
     private final Player player;
     private final Game game;
     private final AiCardMemory memory;
+    private final RepeatedTriggers repeatedTriggers; // Proliferate (fb-0162)
     private Combat predictedCombat;
     private Combat predictedCombatNextTurn;
     private AIOption simMode;
@@ -153,6 +154,7 @@ public class AiController {
         player = computerPlayer;
         game = game0;
         memory = new AiCardMemory();
+        repeatedTriggers = new RepeatedTriggers(player, game);
         simPicker = new SpellAbilityPicker(player);
     }
 
@@ -1769,12 +1771,19 @@ public class AiController {
             if (SimAudit.ENABLED) {
                 SimAudit.checkpoint(game, player);
             }
+            // Proliferate (fb-0162): one more of a pile of the same trigger, and nothing has changed for this AI: the same pass
+            if (repeatedTriggers.passAgain()) {
+                repeatedTriggers.decided(true);
+                return null;
+            }
             final List<SpellAbility> chosen = chooseSpellAbilityToPlayImpl();
+            repeatedTriggers.decided(chosen == null);
             if (SimAudit.ENABLED) {
                 SimAudit.afterChoice(game, player, chosen);
             }
             return chosen;
         } catch (AITimeoutTracker.Expired e) {
+            repeatedTriggers.decided(true);
             return null; // out of time: pass priority
         } finally {
             AITimeoutTracker.disarm(limit);
