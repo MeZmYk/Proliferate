@@ -96,7 +96,11 @@ final class TargetPriceTests {
             });
             HuntStopsTests.go(HuntStopsTests.board(2, "activephase=MAIN2", "p0battlefield=Cloud, Planet's Champion;Grizzly Bears;Vulshok Morningstar;Mountain|Tapped"), null, forge.game.GameType.Constructed, 1, you, HuntStopsTests.bot());
             you.show("the Bears first: " + bearsFirst + ", equipped " + on[0] + "\n    " + String.join("\n    ", asked) + "\n    " + you.log);
-            if (!on[0]) bad.add("bears first " + bearsFirst + ": Cloud wasn't equipped: " + asked);
+            // (it is on Cloud: nothing is left to do, so the turn ends by itself and the board is read from the last state seen)
+            JsonObject end = new JsonObject();
+            end.add("state", you.lastState);
+            if (!equipped(end, "Vulshok Morningstar")) bad.add("bears first " + bearsFirst + ": Cloud wasn't equipped: " + asked);
+            if (on[0]) bad.add("bears first " + bearsFirst + ": the turn waits although the equipment is on Cloud: " + asked);
         }
         // with mana: Cloud is free, the Bears cost {2}; cancelling at the payment gives it back
         for (String who : new String[] { "Cloud", "Grizzly Bears", "cancel" }) {
