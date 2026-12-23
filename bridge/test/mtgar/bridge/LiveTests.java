@@ -160,6 +160,7 @@ public class LiveTests {
         run("sameStop", only, SameAnswerTests::sameStop);
         run("sameFewCards", only, SameAnswerTests::sameFewCards);
         run("sameOwnTax", only, SameAnswerTests::sameOwnTax);
+        run("sameOwnTaxBelow", only, SameAnswerTests::sameOwnTaxBelow);
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
         run("decksUnusedSaved", only, Decks033Tests::unusedSaved);
