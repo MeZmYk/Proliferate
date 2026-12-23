@@ -18,6 +18,8 @@ import java.util.List;
 /**
  * Players' reports about pictures and plain words (the page's part is in web/cardpics.check.mjs). Registered in LiveTests.
  *   nestTokenPrinting   fb-0123: a Tarmogoyf token (Tarmogoyf Nest) names the real card's printing, so the page can find its picture
+ *   orderSaysTargets    fb-0097: the order question marks the triggers that ask for a target, and the last to resolve asks first
+ *   lastAsksFirst       fb-0097: of two triggers with targets, the one that resolves last is asked first
  *   randomDecksPaper    fb-0099: random Standard Brawl and Oathbreaker decks have no Alchemy ("A-") versions
  */
 final class CardPictureTests {
@@ -44,6 +46,50 @@ final class CardPictureTests {
         check(token[0] != null && token[0].has("token"), "a Tarmogoyf token was made");
         check(str(token[0], "name").equals("Tarmogoyf"), "and it is called what the card is called");
         check(token[0].has("set") && !token[0].has("tokenSet"), "it names the real card's printing, not a token's");
+    }
+
+    static void orderSaysTargets() throws Exception {
+        boolean[] cast = { false };
+        JsonObject[] order = { null };
+        List<String> asked = new ArrayList<>();
+        Bot you = new Bot(d -> {
+            if (d.has("ordered")) { order[0] = d; return null; }
+            if (order[0] != null && is(d, "target")) asked.add(str(d.getAsJsonObject("source"), "name") + ": " + str(d, "prompt").replace("\n", " / "));
+            if (!is(d, "priority") || !stackEmpty(d)) return null;
+            if (!cast[0]) { cast[0] = true; return pick(d, opt(d, "Cast Felidar Guardian")); }
+            return concede();
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Felidar Guardian", "p0battlefield=Panharmonicon;Soul Warden;Wall of Omens;Impact Tremors;" + BoardsQaTests.many("Plains", 5), "p1life=20", "p1battlefield="), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        check(order[0] != null, "the order question came");
+        System.out.println("  order: " + order[0].get("options") + "\n  asked: " + asked);
+        int marked = 0;
+        for (JsonElement e : order[0].getAsJsonArray("options")) {
+            JsonObject o = e.getAsJsonObject();
+            boolean guardian = o.has("card") && str(o.getAsJsonObject("card"), "name").equals("Felidar Guardian");
+            check(o.has("asksTarget") == guardian, "only Felidar Guardian's triggers ask for a target: " + str(o, "label"));
+            if (guardian) marked++;
+        }
+        check(marked == 2 && asked.size() == 2, "both of its triggers ask, after the order: " + marked + " marked, " + asked.size() + " asked");
+    }
+
+    /** Which trigger's target is asked first: two different ones, put in a known order. */
+    static void lastAsksFirst() throws Exception {
+        boolean[] cast = { false };
+        String[] first = { null };
+        List<String> asked = new ArrayList<>();
+        Bot you = new Bot(d -> {
+            if (d.has("ordered")) { first[0] = "Banisher Priest"; return BoardsQaTests.orderFirst(d, first[0]); }
+            if (first[0] != null && is(d, "target")) asked.add(str(d.getAsJsonObject("source"), "name"));
+            if (!is(d, "priority") || !stackEmpty(d)) return null;
+            if (!cast[0]) { cast[0] = true; return pick(d, opt(d, "Cast Living Death")); }
+            return concede();
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Living Death", "p0graveyard=Banisher Priest;Flametongue Kavu", "p0battlefield=" + BoardsQaTests.many("Swamp", 5), "p1life=20", "p1battlefield=",
+                "p1graveyard=Grizzly Bears;Hill Giant"), 60, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  resolves first: " + first[0] + ", targets asked: " + asked);
+        check(first[0] != null, "the order question came");
+        check(asked.equals(List.of("Flametongue Kavu", "Banisher Priest")), "the one that resolves last asks for its target first: " + asked);
     }
 
     static void randomDecksPaper() {

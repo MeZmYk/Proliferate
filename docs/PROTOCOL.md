@@ -307,6 +307,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   triggers by itself; the ids alone make no difference. The field is absent when nothing known comes back: cards that are
   sacrificed, destroyed, exiled or go to a hand, a token that died, a target or search still to be chosen, a card you may
   not know (exiled face down). An option without it is not compared.
+- **`asksTarget` on trigger order items (fb-0097):** `true` when this trigger will ask you for a target as it goes on the stack, right
+  after the order is sent. The one that resolves last goes on the stack first, so its target question comes first.
 - **Reveals carry the cards:** Forge's "Looking at cards in Bob's hand" prompt is a `confirm` decision with
   `"reveal":true` and `"cards":[{card}...]` (the revealed cards, visible to you for the reveal). Its second button
   (Forge's "End Turn") is relabelled `"OK, and pass until end of turn"` with `"button":"pass"` (it is not a cancel).

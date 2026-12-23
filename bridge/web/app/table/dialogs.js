@@ -144,6 +144,20 @@ export function allOrNothing(d, chosen) {
     warn: short ? `With fewer than ${a.need} nothing happens` : a.differentNames && names < a.need ? `Without ${a.need} different names nothing happens` : '' };
 }
 
+/**
+ * fb-0097: the line in the order window about the targets (the server's "asksTarget" on a trigger), '' when none asks. By the
+ * rules they are chosen after the order, as the triggers go on the stack: the one that resolves last goes first.
+ */
+export function targetsNext(items) {
+  const n = items.filter(o => o.asksTarget).length;
+  return n > 1 ? 'You choose the targets next, one trigger at a time, starting with the one that resolves last.' : n ? 'One of these needs a target: you choose it next, after the order.' : '';
+}
+
+/** fb-0097: "1 of 3" for rows that read the same (keys: one text per row), '' for a row that is the only one of its kind. */
+export function sameRows(keys) {
+  return keys.map((k, i) => { const all = keys.filter(x => x === k).length; return all < 2 ? '' : `${keys.slice(0, i + 1).filter(x => x === k).length} of ${all}`; });
+}
+
 /** Tab in an order window: OK comes right after the last row. Reset is before it on the screen, and Enter there clears every number (J-34). */
 export function okAfterRows(list) {
   const rows = list.filter(x => x.classList.contains('tw-oitem')), ok = list.find(x => x.classList.contains('tw-primary'));
@@ -1343,6 +1357,9 @@ export function createDialogs(ctx) {
     // the server's "life" of a row ("Alice loses 3, Bob gains life"): who it hits, when the words are the same
     const lifeOf = o => String(o.life).split(', ').map(x => x.startsWith(`${ctx.me} `) ? x.replace(`${ctx.me} loses`, 'You lose').replace(`${ctx.me} gains`, 'You gain').replace(`${ctx.me} may `, 'You may ') : x).join(', ');
     if (deadly) f.body.append(el('div', 'tw-center tw-olethal', `<span class="tw-warn-text">${icon('warn')} The wrong order could kill ${d.lifeOrderYou ? 'you' : 'a player'}.</span> <span class="tw-dim">Auto is off here: the order matters. Number them.</span>`));
+    if (isTrig) { const t = targetsNext(items); if (t) f.body.append(el('div', 'tw-center tw-otargets', t)); }
+    // rows that read the same: which of them it is, and what sets their cards apart (a token, what is attached)
+    const nth = rows ? sameRows(items.map(o => `${nameOf(o)}|${ownerOf(o)}|${effectOf(o)}|${o.life || ''}`)) : items.map(() => ''), apart = apartWords(items.map(o => o.card));
     const list = el('div', 'tw-olist ' + (rows ? 'tw-olist-rows' + (n > 6 ? ' tw-olist-2col' : '') : 'tw-olist-cards'));
     const nodes = items.map((o, i) => {
       const r = el('div', 'tw-oitem');
@@ -1354,7 +1371,7 @@ export function createDialogs(ctx) {
         const th = el('div', 'tw-othumb');
         if (o.card) th.append(ctx.cards.copy(o.card));
         const eff = effectOf(o);
-        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}${o.life ? `<span class="tw-olife${/ loses? |not known| may /.test(` ${lifeOf(o)}`) ? '' : ' tw-dim'}">${esc(capFirst(lifeOf(o)))}</span>` : ''}`));
+        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}${nth[i] ? ` <small class="tw-dim tw-onth">${nth[i]}${apart[i] ? ` \u00b7 ${esc(apart[i])}` : ''}</small>` : ''}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}${o.life ? `<span class="tw-olife${/ loses? |not known| may /.test(` ${lifeOf(o)}`) ? '' : ' tw-dim'}">${esc(capFirst(lifeOf(o)))}</span>` : ''}`));
         if (i < 9) r.append(el('kbd', 'tw-okey', String(i + 1)));
         r.title = `${nameOf(o)}${eff ? ': ' + eff : ''}`;
       } else {

@@ -94,6 +94,27 @@ final class OrderAbout {
         return l.isEmpty() ? null : l.get(0);
     }
 
+    /**
+     * fb-0097 (Felidar Guardian twice: the order window didn't show the targets): will this trigger ask me for a target when it goes
+     * on the stack, right after the order is chosen? (Forge puts the last one of the order on the stack first, so it asks first.)
+     */
+    static boolean asksTarget(SpellAbility trigger, Player me) {
+        try {
+            if (!me.equals(trigger.getActivatingPlayer())) return false;
+            return targets(trigger instanceof WrappedAbility w ? w.getWrappedAbility() : trigger);
+        } catch (RuntimeException e) {
+            return false;   // only a hint
+        }
+    }
+
+    private static boolean targets(SpellAbility x) {
+        for (int depth = 0; x != null && depth < 20; x = x.getSubAbility(), depth++) {
+            if (x.usesTargeting() && !x.hasParam("TargetingPlayer") && x.getTargetRestrictions().hasCandidates(x)) return true;
+            if (x.getApi() == ApiType.Charm) for (SpellAbility mode : x.getAdditionalAbilityList("Choices")) if (targets(mode)) return true;
+        }
+        return false;
+    }
+
     /** [{id, name, under}, ...] of the cards this trigger puts onto the battlefield that the viewer may know; empty when there is none. */
     static JsonArray of(Game game, SpellAbility trigger, PlayerView viewer) {
         JsonArray out = new JsonArray();

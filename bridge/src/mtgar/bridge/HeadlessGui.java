@@ -653,6 +653,7 @@ public final class HeadlessGui implements InvocationHandler {
                 // 0.3.3 (H-11: Luminous Broodmoth with two creatures: nothing said which trigger brings back which)
                 if ("trigger".equals(kindOf)) for (SpellAbility sa : controller.ordering()) {
                     if (sa.getView() != x) continue;
+                    if (OrderAbout.asksTarget(sa, controller.getPlayer())) opt.addProperty("asksTarget", true);   // fb-0097
                     com.google.gson.JsonArray about = OrderAbout.of(game(), sa, me());
                     if (about.isEmpty()) break;
                     opt.add("about", about);
