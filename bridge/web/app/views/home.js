@@ -1,6 +1,6 @@
 // Proliferate: Home screen. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, decksSnapshot } from '../common/api.js';
-import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL } from '../common/store.js';
+import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL, rivalNames } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
 import { fillDeckMeta, deckMeta, saveDeckFlow, fileHolds, belongsTo, sameList, keepPlayBox } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
 import { textWithCommanders, pickLost } from '../common/deckeditor.js';   // 2026-12-18 QA F19
@@ -11,7 +11,6 @@ import * as nudge from '../common/supportnudge.js';   // R10: when (not) to ment
 
 const MAX_TILES = 15;   // R9: enough recent decks to fill one row on a wide window
 
-export const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];
 
 // Round 6: the mode grid. Only modes we can run, plus at most one "Coming soon".
 const MODES = [
@@ -146,7 +145,7 @@ export async function render(view) {
         you: { name: 'You', deck },
         // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
         // 0.3.3: the AI difficulty and personalities picked in Play setup count here too
-        opponents: AI_NAMES.slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
+        opponents: rivalNames().slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
         seed: null, strongAi: !!lobby.strongAi,
       });
       if (r) pushRecent(last);

@@ -107,6 +107,26 @@ export function countSession() {
   write('stackwise.sessions', n);
   return n;
 }
+// ------------------------------------------------------------------ the AI opponents' names (fb-0148 "Are we able to rename the bots?")
+export const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];
+const allDiffer = names => new Set(['you', 'your ai', ...names.map(n => n.toLowerCase())]).size === names.length + 2;
+/** The three names, each the player's own when there is one. */
+export function rivalNames() {
+  const own = read('stackwise.aiNames', []), names = AI_NAMES.map((name, i) => cleanRival(Array.isArray(own) ? own[i] : '') || name);
+  return allDiffer(names) ? names : [...AI_NAMES];
+}
+/** Letters, digits, spaces and ' . - only (the game log is read by these names), 18 at most. */
+export const cleanRival = n => typeof n !== 'string' ? '' : n.replace(/[’‘]/g, "'").replace(/[^\p{L}\p{M}\p{N} '.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim();
+/** Saves seat i's name ('' = its own again). Returns '' or why not. */
+export function renameRival(i, raw) {
+  const n = cleanRival(raw), names = rivalNames();
+  if (String(raw || '').trim() && !/[\p{L}\p{N}]/u.test(n)) return 'Use letters or numbers.';
+  names[i] = n || AI_NAMES[i];
+  if (!allDiffer(names)) return `${names[i]} is already at the table.`;
+  write('stackwise.aiNames', names.map((v, j) => v === AI_NAMES[j] ? '' : v));
+  return '';
+}
+
 export const sessionCount = () => read('stackwise.sessions', 0);
 export const bannerDismissed = () => read('stackwise.bannerDismissed', false);
 export const dismissBanner = () => write('stackwise.bannerDismissed', true);

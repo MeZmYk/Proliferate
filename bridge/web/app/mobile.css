@@ -169,6 +169,7 @@ html.touch .btn { min-height: 44px; }
 html.touch .btn.sm { min-height: 38px; padding: 7px 12px; }
 html.touch .btn.icon.sm { width: 38px; }
 html.touch .seg button { min-height: 40px; }
+html.touch .opp-rename { padding: 13px; margin: -13px -9px; }   /* the pencil beside an AI opponent's name */
 html.touch input[type="text"], html.touch input[type="search"], html.touch input[type="number"], html.touch input[type="url"],
 html.touch select, html.touch textarea { font-size: 16px; }   /* phones zoom into smaller text fields */
 /* a tap leaves :hover stuck on a finger device: no lifting, tilting or zooming tiles */

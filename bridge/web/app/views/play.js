@@ -1,15 +1,15 @@
 // Proliferate: Play setup (lobby). Your deck, format, opponents, options; validate with /api/check; start a game.
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, get, post } from '../common/api.js';
-import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, keepList, startsOver } from '../common/store.js';
-import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, dialog } from '../common/ui.js';
+import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, keepList, startsOver, rivalNames, renameRival } from '../common/store.js';
+import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, promptDialog, dialog } from '../common/ui.js';
 import { deckMeta, fillDeckMeta, belongsTo, keepPlayBox } from '../common/decksave.js';
 import { deckTile, keepTiles, tileBracket } from '../common/decktile.js';
 import { makePicker } from '../common/picker.js';
 import { savedDeckView, deckItems, goneLine, skipsLine, isGone } from '../common/saveddeck.js';
 import { makeDeckEditor } from '../common/deckeditor.js';
 import { startGame, gameState } from '../common/game.js';
-import { AI_NAMES, resumeButton } from './home.js';
+import { resumeButton } from './home.js';
 import { mountPractice } from './play-practice.js';   // R10 goldfish: Practice (goldfish) vs a dummy
 import { FORMATS, FORMAT_IDS, fullLabel, formatLife, archenemyLife, generatesDecks, mountVariantOptions, variantBody, likelyFormat } from './formats.js';   // R10 formats; 2026-12-18 final QA (P-1): + likelyFormat
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
@@ -339,6 +339,20 @@ export async function render(view, params = {}) {
   fixNote(fixSetup());
 
   // ---------------------------------------------------------------- opponents
+  let AI_NAMES = rivalNames();
+  /** fb-0148: the pencil beside a rival's name. */
+  async function renameOpp(i) {
+    for (let v = AI_NAMES[i], why = ''; ;) {
+      v = await promptDialog('Rename this opponent', 'Name', v, 'Save', why || 'Leave it empty to get the first name back.');
+      if (v == null || !alive) return;
+      why = renameRival(i, v);
+      if (!why) break;
+    }
+    oppEds.forEach((e, j) => { if (e) Object.assign(st.opps[j], oppList(j)); });
+    AI_NAMES = rivalNames();
+    drawOpps(); summary(); varUi.redraw();
+    view.querySelectorAll('[data-rename]')[i]?.focus();
+  }
   let varUi = { redraw() {} };   // R10 formats: the variant options (mounted below)
   function drawOpps() {
     const box = $('#opps');
@@ -347,10 +361,10 @@ export async function render(view, params = {}) {
     for (let i = 0; i < st.oppCount; i++) {
       const o = st.opps[i];
       const el = h(`<div class="opp">
-          <div class="opp-head"><span class="avatar" style="background:${AVATAR[i]}">${AI_NAMES[i][0]}</span><b class="nowrap">${AI_NAMES[i]} <span class="dim small">· AI</span></b>
-            <div class="seg" role="group" aria-label="${AI_NAMES[i]}'s deck">
+          <div class="opp-head"><span class="avatar" style="background:${AVATAR[i]}">${esc([...AI_NAMES[i]][0].toUpperCase())}</span><b class="nowrap">${esc(AI_NAMES[i])} <button type="button" class="opp-rename" data-rename title="Rename" aria-label="Rename ${esc(AI_NAMES[i])}">${icon('pencil', 'sm')}</button> <span class="dim small">· AI</span></b>
+            <div class="seg" role="group" aria-label="${esc(AI_NAMES[i])}'s deck">
               <button type="button" data-m="random" title="A random precon">Random</button><button type="button" data-m="precon" title="Pick a precon">Precon</button><button type="button" data-m="mine" title="Pick one of your saved decks">My decks</button><button type="button" data-m="paste" title="Paste a list">Paste</button></div></div>
-          <div class="opp-sub"><select data-style class="opp-style-sel" aria-label="${AI_NAMES[i]}'s personality">${styles.map(x => `<option value="${esc(x.id)}" ${x.id === st.styles[i] ? 'selected' : ''} title="${esc(x.about || '')}">${esc(x.name || x.id)}</option>`).join('')}</select>
+          <div class="opp-sub"><select data-style class="opp-style-sel" aria-label="${esc(AI_NAMES[i])}'s personality">${styles.map(x => `<option value="${esc(x.id)}" ${x.id === st.styles[i] ? 'selected' : ''} title="${esc(x.about || '')}">${esc(x.name || x.id)}</option>`).join('')}</select>
           <div data-o="random" class="small dim">${icon('shuffle', 'sm')} <span data-randnote>A random precon (of ${precons.length}), picked at the start.</span></div>
           </div>
           <p class="small opp-lost" role="status" style="color:var(--warn);margin:6px 0 0" hidden></p>
@@ -360,6 +374,7 @@ export async function render(view, params = {}) {
         </div>`);
       box.appendChild(el);
       // 0.2.4 import audit: one line under the picked precon naming the cards Forge's AI never plays (AI:RemoveDeck:All)
+      el.querySelector('[data-rename]').onclick = () => renameOpp(i);
       const skipNote = document.createElement('div');
       skipNote.className = 'small dim ai-skips';
       skipNote.dataset.o = 'precon';   // shown with the precon picker only (setMode)

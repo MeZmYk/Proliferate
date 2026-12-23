@@ -37,7 +37,7 @@ export default async ({ eq, root }) => {
   // Deck Lab, "Watch a game": the list is checked before the button goes off
   const lab = fs.readFileSync(path.join(root, 'bridge/web/app/views/labwatch.js'), 'utf8').replace(/\r/g, ''), cut = lab.indexOf('export function bindWatchButton');
   eq('the Deck Lab button is found', cut > 0, true);
-  const bind = new Function('startGame', 'location', 'sessionStorage', `const AI_NAMES = ['A', 'B', 'C'], noCommanderText = () => null; ${lab.slice(cut).replace('export ', '')}\nreturn bindWatchButton;`);
+  const bind = new Function('startGame', 'location', 'sessionStorage', `const rivalNames = () => ['A', 'B', 'C'], noCommanderText = () => null; ${lab.slice(cut).replace('export ', '')}\nreturn bindWatchButton;`);
   const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
   /** Two quick clicks; answers: what each check of the list says, in turn. together = both answers at once, else the second once the first start is through. */
   const labPlay = async (answers, together) => {

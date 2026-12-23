@@ -449,6 +449,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .opp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .opp-head .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #0b0f1c; }
 .opp-head b { flex: 1; }
+.opp-rename { padding: 4px; margin: -4px 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer; vertical-align: middle; line-height: 0; }
+.opp-rename:hover, .opp-rename:focus-visible { color: var(--ink); }
 .start-bar {
   position: sticky; bottom: 0; z-index: 5; margin-top: 22px;
   display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: 16px;
