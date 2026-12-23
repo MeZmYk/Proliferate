@@ -1,0 +1,16 @@
+# fb-0152: a big token stack to split between three opponents, one of them with a planeswalker.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=40
+p0battlefield=T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=40
+p1battlefield=Mountain;Teferi, Time Raveler|Counters:LOYALTY=4
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p2life=40
+p2battlefield=Mountain
+p2library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p3life=40
+p3battlefield=Mountain
+p3library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
