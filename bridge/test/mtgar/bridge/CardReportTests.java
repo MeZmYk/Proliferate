@@ -6,10 +6,14 @@ import static mtgar.bridge.BoardsQaTests.many;
 import static mtgar.bridge.BoardsQaTests.opt;
 import static mtgar.bridge.BoardsQaTests.pick;
 import static mtgar.bridge.BoardsQaTests.stackEmpty;
+import static mtgar.bridge.BoardsQaTests.turn;
 import static mtgar.bridge.LiveTests.check;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 
 import com.google.gson.JsonObject;
 
@@ -102,5 +106,55 @@ final class CardReportTests {
         // one creature: Mutiny and Breaking of the Fellowship need two; no land for The Fall of Kroog
         List<String> one = offered("p0life=20", hand, mine, yard, "p1life=20", "p1hand=", "p1battlefield=Hill Giant");
         for (String s : all) check(one.stream().anyMatch(o -> o.startsWith(s)) == (s.contains("Searing") || s.contains("Keeper")), s + " with one creature and no land: " + one);
+    }
+
+    // ------------------------------------------------------------------ fb-0207
+
+    /** Scute Swarm with seven lands, a land each turn: only the copies made this turn may not attack. */
+    static void scuteSwarm() throws Exception {
+        Map<Integer, List<String>> attack = new LinkedHashMap<>();   // turn -> what the table had when attackers were asked
+        List<String> wrong = new ArrayList<>();
+        TreeSet<Integer> before = new TreeSet<>(), now = new TreeSet<>();
+        int[] last = { 0 };
+        java.util.function.Consumer<JsonObject> look = m -> {
+            JsonObject st = m.getAsJsonObject("state");
+            int t = st.get("turn").getAsInt();
+            JsonObject me = BoardsQaTests.player(st, "You");
+            if (me == null || t < 1) return;
+            if (t != last[0]) { last[0] = t; if (t % 2 == 1) before.addAll(now); }   // your turns: what was there before can attack
+            for (var e : me.getAsJsonArray("battlefield")) {
+                JsonObject c = e.getAsJsonObject();
+                if (!ScriptPolicy.str(c, "name").startsWith("Scute Swarm")) continue;
+                int id = c.get("id").getAsInt();
+                now.add(id);
+                boolean isNew = !before.contains(id);
+                if (t > 1 && c.has("summoningSick") != isNew) wrong.add("turn " + t + " " + ScriptPolicy.str(st, "phase") + " " + ScriptPolicy.str(m, "type") + " " + ScriptPolicy.str(m, "event") + ": #" + id + (isNew ? " new" : " old") + " sick " + c.has("summoningSick"));
+            }
+        };
+        Bot you = new Bot(d -> {
+            int t = turn(d);
+            if (t >= 6) return concede();
+            if (is(d, "attack")) {
+                TreeSet<Integer> can = new TreeSet<>();
+                for (var o : d.getAsJsonArray("options")) can.add(o.getAsJsonObject().getAsJsonObject("card").get("id").getAsInt());
+                attack.put(t, List.of(can.size() + " can attack of " + now.size()));
+                if (t > 1 && !can.equals(before)) wrong.add("turn " + t + ": " + can + " can attack, " + before + " were there before");
+                return null;
+            }
+            if (is(d, "priority") && stackEmpty(d) && opt(d, "Play Forest") >= 0) return pick(d, opt(d, "Play Forest"));
+            return null;
+        }) {
+            @Override
+            public synchronized JsonObject onMessage(JsonObject m) {   // every state the table draws, not only the ones with a question
+                if (m.has("state")) look.accept(m);
+                return super.onMessage(m);
+            }
+        };
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + many("Forest", 3), "p0battlefield=Scute Swarm;" + many("Forest", 7), "p1life=20", "p1hand=", "p1battlefield="), 120,
+                new S("You", you), new S("Bob", null));
+        System.out.println("  " + attack + " wrong " + wrong + ", at the end " + now.size() + " Scute Swarms");
+        check(now.size() == 8, "a land on turns 1, 3 and 5: 1, 2, 4, 8 Scute Swarms: " + now.size());
+        check(attack.containsKey(3) && attack.containsKey(5), "attackers were asked on turns 3 and 5: " + attack);
+        check(wrong.isEmpty(), "only the new ones are summoning sick: " + wrong);
     }
 }

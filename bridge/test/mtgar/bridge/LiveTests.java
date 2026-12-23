@@ -169,6 +169,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
         run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
         run("laterTarget", only, CardReportTests::laterTarget);
+        run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
         run("sameNoToAll", only, SameAnswerTests::sameNoToAll);
         run("sameYesToAll", only, SameAnswerTests::sameYesToAll);
         run("sameStop", only, SameAnswerTests::sameStop);

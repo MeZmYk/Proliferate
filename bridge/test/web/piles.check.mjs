@@ -39,18 +39,22 @@ export default async ({ eq, root }) => {
   eq('one Aura each, but not the same one: apart', same(squirrel({ attachments: [{ id: 5, name: 'Pacifism' }] }), squirrel({ attachments: [{ id: 6, name: 'Rancor' }] })), false);
   // the row itself: placeBattlefield, with stand-ins for the page's elements
   const cut = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i) + b.length); };
-  const board = (bf, { open = [], phone = false } = {}) => {
-    const kids = {}, expanded = new Set(open), c2 = { ...ctx, me: 'You', phone: { active: phone }, state: { activePlayer: 'You', players: [] } };
+  const board = (bf, { open = [], phone = false, row = 'oth', turn = 'You' } = {}) => {
+    const kids = {}, expanded = new Set(open), c2 = { ...ctx, me: 'You', phone: { active: phone }, state: { activePlayer: turn, players: [] } };
     const place = new Function('isLand', 'isCreature', 'isType', 'combatRole', 'ctx', 'isWalker', 'expanded', 'splitKey', 'phasedCards', 'cards', 'setPile', 'tuck', 'replaceIfChanged',
       `${cut('  const isManaSource = c =>', '\n')}${cut('  function rowOf(c)', '\n  }\n')}${src.slice(from, to)}${cut('  const attOwner = new Map();', '\n')}${cut('  const attOwner = new Map();', '\n    }\n  }\n').replace('  const attOwner = new Map();', '')}\nreturn placeBattlefield;`)(
-      is('Land'), is('Creature'), (c, t) => is(t)(c), () => '', c2, () => false, expanded, () => '', () => ({}), { get: c => ({ c }) }, (e, k, m) => { e.n = m.length; }, () => {}, (row, els) => { kids[row] = els.map(e => e.c.name.replace(' Token', '') + (e.n > 1 ? ' x' + e.n : '')); });
+      is('Land'), is('Creature'), (c, t) => is(t)(c), () => '', c2, () => false, expanded, () => '', () => ({}), { get: c => ({ c }) }, (e, k, m) => { e.n = m.length; }, () => {}, (row, els) => { kids[row] = els.map(e => e.c.name.replace(' Token', '') + (e.n > 1 ? ' x' + e.n : '') + (e.c.summoningSick ? ' sick' : '')); });
     place({ querySelector: q => /data-row="(\w+)"/.exec(q)[1] }, { name: 'You', battlefield: bf }, false);
-    return kids.oth;
+    return kids[row];
   };
   const many = (n, f, x) => Array.from({ length: n }, (_, i) => f({ ...x, id: Math.random() })), foodTok = x => token('Food Token', ['Artifact'], x), art = (name, x) => ({ id: name, name, types: ['Artifact'], tapped: false, ...x }), rock = { manaArtifact: true, produces: ['C'] };
   const infinite = [...many(30, foodTok), art("Ashnod's Altar", rock), ...many(30, treasure), ...many(10, treasure, { tapped: true }), art("Witch's Oven"), ...many(30, treasure), art('Sol Ring', rock)];
   eq("Ashnod's Altar never stands between piles of tokens: cards at both ends, rocks beside the lands", board(infinite), ["Witch's Oven", 'Food x30', 'Treasure x60', 'Treasure x10', "Ashnod's Altar", 'Sol Ring']);
   eq('a phone (the row starts at its left end): every card first', board(infinite, { phone: true }), ["Witch's Oven", "Ashnod's Altar", 'Sol Ring', 'Food x30', 'Treasure x60', 'Treasure x10']);
+  // fb-0207: Scute Swarm, three copies from the turn before and four new ones (LiveTests scuteSwarm: the server marks only the new ones)
+  const scute = x => ({ id: Math.random(), name: 'Scute Swarm', types: ['Creature'], power: 1, toughness: 1, tapped: false, ...x }), swarm = [scute(), ...many(3, scute, { token: true }), ...many(4, scute, { token: true, ...sick })];
+  eq('Scute Swarm on your turn: the new copies are a pile of their own, the others are not marked', board(swarm, { row: 'cre' }), ['Scute Swarm', 'Scute Swarm x3', 'Scute Swarm x4 sick']);
+  eq('... on another turn: one pile, not marked', board(swarm, { row: 'cre', turn: 'Bob' }), ['Scute Swarm', 'Scute Swarm x7']);
   const key = pileKey(treasure(), false, true, true);
   const click = (...sizes) => { const open = new Set(), said = []; const row = { children: sizes.map((n, i) => ({ _pileKey: key, dataset: { cid: i }, n })) }; row.children.forEach(e => { e.parentElement = row; });
     new Function('ctx', 'expanded', 'SPREAD_MAX', 'toast', 'render', 'decide', `${cut('  function togglePile(e)', '\n  }\n')}\nreturn togglePile;`)({ pileMembers: i => Array(sizes[i] - 1) }, open, 24, t => said.push(t), () => {}, { render() {} })(row.children[0]); return [open.size, said.length]; };
