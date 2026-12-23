@@ -18,10 +18,14 @@ import forge.game.zone.ZoneType;
  * It thinks in full for the first three of a pile, for the 8th, 16th, 32nd... (the board may have grown by then), for the last
  * one, and whenever its hand, permanents, mana or graveyard, anyone's life or the step is no longer what it was. A trigger with
  * targets is always thought about. Nothing here chooses a play: the worst it can do is pass once more on what was passed before.
+ * When one such thought takes longer than {@link #SLOW_NANOS} (hundreds of creatures: up to the 5 second limit each), it thinks for
+ * the first and the last of the pile only.
  */
 final class RepeatedTriggers {
     /** How many decisions were saved, in all games (for tests). */
     static final AtomicLong SAVED = new AtomicLong();
+
+    private static final long SLOW_NANOS = 500_000_000L;
 
     private final Player player;
     private final Game game;
@@ -29,6 +33,8 @@ final class RepeatedTriggers {
     private long situation;
     private int stackSize;
     private int seen;         // how many of this pile came by in a row
+    private long began;       // when the open decision began
+    private boolean slow;     // the last full thought about this pile took long
 
     RepeatedTriggers(final Player player, final Game game) {
         this.player = player;
@@ -37,6 +43,7 @@ final class RepeatedTriggers {
 
     /** Is this the pass from before once more? (Asked once per priority, before the AI thinks.) */
     boolean passAgain() {
+        began = System.nanoTime();
         final int size = game.getStack().size();
         final String top = size < 2 ? null : key(game.getStack().peek());
         if (top == null || !top.equals(pile) || size != stackSize - 1 || situation() != situation) {
@@ -47,20 +54,26 @@ final class RepeatedTriggers {
         below.next();
         final boolean last = !top.equals(key(below.next()));
         final int number = seen + 1;
-        if (last || number <= 3 || number >= 8 && Integer.bitCount(number) == 1) {
+        if (last || !slow && (number <= 3 || number >= 8 && Integer.bitCount(number) == 1)) {
             return false;
         }
         SAVED.incrementAndGet();
+        remember();
         return true;
     }
 
-    /** What came of this priority: a pass on a trigger is remembered for the next one of its pile. */
+    /** What came of a full thought: a pass on a trigger is remembered for the next one of its pile. */
     void decided(final boolean passed) {
         pile = passed && !game.getStack().isEmpty() ? key(game.getStack().peek()) : null;
         if (pile == null) {
             seen = 0;
             return;
         }
+        slow = System.nanoTime() - began > SLOW_NANOS;
+        remember();
+    }
+
+    private void remember() {
         seen++;
         stackSize = game.getStack().size();
         situation = situation();
