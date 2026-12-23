@@ -19,6 +19,7 @@ export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="tr
 // R8: two small glyphs the sprite doesn't have (rename, tile menu); same 24-unit stroke style as assets/icons.svg
 const INLINE = {
   pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  cards: '<rect x="4" y="3" width="7" height="8" rx="1"/><rect x="13" y="3" width="7" height="8" rx="1"/><rect x="4" y="13" width="7" height="8" rx="1"/><rect x="13" y="13" width="7" height="8" rx="1"/>',
   more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>',
 };
 export const glyph = (name, cls = '') =>

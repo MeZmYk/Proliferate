@@ -336,7 +336,8 @@ export async function mayReplaceDraft(next = null) {
   }
 }
 
-export async function openInLab(d) {
+/** tab (fb-0136): the Lab tab to open, 'cards' for the deck's pictures. */
+export async function openInLab(d, tab = '') {
   // 0.3.3 (lost data): everything the server has to answer comes before the question, and the deck is opened right after it.
   // A late answer replaced what was typed in the Deck Lab meanwhile. On another screen by then: the deck is not opened.
   const at = location.hash, here = () => location.hash === at;
@@ -359,7 +360,7 @@ export async function openInLab(d) {
       if (d.from && !own) toast(`The saved deck “${deckTitle(d.from)}” has changed since, and stays as it is. This list opens as “${name}”.`, '', 8000);
       saveDraft({ ...(own ? { file: d.from, base: own.base } : {}), line: d.line, name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
     }
-    location.hash = '#/lab';
+    location.hash = '#/lab' + (tab ? '?tab=' + tab : '');
   } catch (e) {
     toast(e.message, 'bad', 10000);
   }

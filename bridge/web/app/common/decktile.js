@@ -242,10 +242,12 @@ function openMenu(el, btn, d, recent = null) {
   const name = d.name || deckTitle(d.file);
   const menu = h(recent ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} See the cards</button>
       ${d.text ? `<button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>` : ''}
       <button type="button" role="menuitem" data-m="forget">${icon('close', 'sm')} Remove from Recent decks</button>
     </div>` : `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} See the cards</button>
       <button type="button" role="menuitem" data-m="share">${icon('external', 'sm')} Share deck</button>
       <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>
       <button type="button" role="menuitem" data-m="delete" class="danger">${icon('trash', 'sm')} Delete… <kbd>Del</kbd></button>
@@ -259,8 +261,8 @@ function openMenu(el, btn, d, recent = null) {
   btn.setAttribute('aria-expanded', 'true');
   const items = [...menu.querySelectorAll('[role="menuitem"]')];
   const run = m => {
-    closeMenu(m === 'open' ? false : true);
-    if (m === 'open') import('../views/home.js').then(x => x.openInLab(d));
+    closeMenu(m === 'open' || m === 'cards' ? false : true);
+    if (m === 'open' || m === 'cards') import('../views/home.js').then(x => x.openInLab(d, m === 'cards' ? 'cards' : ''));   // fb-0136: + the deck as pictures
     else if (recent) recentRun(el, d, recent, m);
     else if (m === 'share') import('./share.js').then(x => x.shareDeckFile(d.file, name));   // R21 connect
     else if (m === 'rename') renameDeckFlow(d.file);
