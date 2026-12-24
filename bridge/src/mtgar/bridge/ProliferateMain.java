@@ -218,7 +218,8 @@ public final class ProliferateMain {
         lastLog = log;
         // 2026-12-20 Mac app: like the Store build, Forge runs from a copy in the data folder (Proliferate.app stays unchanged:
         // macOS checks an app bundle, and one opened from Downloads may even run from a read-only copy)
-        Path forgeRun = Release.storeBuild() || isMac() ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
+	// Linux: same copy, because AppImage and /usr/lib/ installs are read-only
+        Path forgeRun = Release.storeBuild() || isMac() || System.getProperty("os.name").startsWith("Linux") ? storeForgeRun(home.resolve("forge-run")) : home.resolve("forge-run");
         Process server = serverProcess(cmd, forgeRun, log);
         java.util.concurrent.atomic.AtomicReference<Process> current = new java.util.concurrent.atomic.AtomicReference<>(server);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> { Process p = current.get(); if (p != null) p.destroy(); }));
