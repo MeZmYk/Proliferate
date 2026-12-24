@@ -252,6 +252,23 @@ mvn -B -pl forge-gui-desktop -am -DskipTests package     # ~1.5 min on 8 cores
 ```
 Output: `forge-gui-desktop/target/forge-gui-desktop-2.0.17-SNAPSHOT-jar-with-dependencies.jar`
 
+## Building for Linux (x86_64)
+Needs JDK 17, Git, curl, rsync, binutils, desktop-file-utils and [nfPM](https://nfpm.goreleaser.com/). Set 'JAVA_HOME' to the JDK and put its 'bin' folder on your 'PATH'.
+```sh
+java bridge/Launcher.java setup
+bash tools/package-linux.sh
+```
+
+Output is in 'build/'. Run the AppImage directly, or install one of these:
+| System | Command |
+| --- | --- |
+|Any (per user) | `bash tools/linux/install.sh build/proliferate-linux.tar.gz` |
+|Debian/Ubuntu | `sudo apt install ./build/*.deb` |
+| Fedora | `sudo dnf install ./build/*.rpm` |
+|Arch | `sudo pacman -U build/*.pkg.tar.zst` |
+
+To remove the per-user install: `bash tools/linux/install.sh --uninstall`
+
 ## Run a headless AI-vs-AI game
 ```sh
 engine/run-sim.sh                 # one game, full log
