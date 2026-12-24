@@ -1,0 +1,35 @@
+name: proliferate
+arch: amd64
+platform: linux
+version: ${VERSION}
+maintainer: MeZmYk <25984217+MeZmYk@users.noreply.github.com>
+description: Test your MtG Commander decks against AI opponents
+license: GPL-3.0-or-later
+
+# set dependencies for Debian/Ubuntu, Fedora, and Arch distros.
+
+overrides:
+  deb:
+    depends: [xdg-utils, curl, libx11-6, libxext6, libxi6, libxrender1, libxtst6, fontconfig]
+  rpm:
+    depends: [xdg-utils, curl, libX11, libXext, libXi, libXrender, libXtst, fontconfig]
+  archlinux:
+    depends: [xdg-utils, curl, libx11, libxext, libxi, libxrender, libxtst, fontconfig]
+
+contents:
+  - src: build/Proliferate
+    dst: /usr/lib/proliferate
+    type: tree
+
+  # command link
+  - type: symlink
+    src: /usr/lib/proliferate/proliferate.sh
+    dst: /usr/bin/proliferate
+
+  # desktop file
+  - src: tools/linux/proliferate.desktop
+    dst: /usr/share/applications/proliferate.desktop
+
+  # icon
+  - src: build/Proliferate/proliferate.png
+    dst: /usr/share/pixmaps/proliferate.png

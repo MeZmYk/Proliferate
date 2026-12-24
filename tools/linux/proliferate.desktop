@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Proliferate
+Exec=proliferate
+Icon=proliferate
+Categories=Game;CardGame;
+Actions=Quit;
+
+[Desktop Action Quit]
+Name=Quit Proliferate
+Exec=curl -X POST http://127.0.0.1:7778/api/app/quit

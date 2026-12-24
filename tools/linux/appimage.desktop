@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Proliferate
+Exec=proliferate.sh
+Icon=proliferate
+Categories=Game;CardGame;
